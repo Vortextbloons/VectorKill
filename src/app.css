@@ -20,3 +20,51 @@
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+/* Crisp chamfered architectural game UI geometry */
+.vk-chamfer {
+  clip-path: polygon(
+    0 10px,
+    10px 0,
+    100% 0,
+    100% calc(100% - 10px),
+    calc(100% - 10px) 100%,
+    0 100%
+  );
+}
+
+.vk-chamfer-sm {
+  clip-path: polygon(
+    0 6px,
+    6px 0,
+    100% 0,
+    100% calc(100% - 6px),
+    calc(100% - 6px) 100%,
+    0 100%
+  );
+}
+
+.vk-chamfer-btn {
+  clip-path: polygon(
+    0 0,
+    calc(100% - 12px) 0,
+    100% 12px,
+    100% 100%,
+    12px 100%,
+    0 calc(100% - 12px)
+  );
+}
+
+/* Very subtle blueprint dot-matrix texture inside cards */
+.vk-grid-surface {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Subtle horizontal CRT/film vignette grain on paused & upgrade scrims */
+.vk-scrim {
+  background:
+    radial-gradient(ellipse at center, rgba(11, 14, 22, 0.62) 0%, rgba(5, 7, 11, 0.9) 100%);
+}

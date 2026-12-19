@@ -20,16 +20,25 @@ export class Renderer implements GameRenderHost {
 
   private readonly shadowG = new Graphics();
   private readonly playerG = new Graphics();
+  private readonly titleFxG = new Graphics();
   private readonly headband = new VerletHeadband();
   private readonly enemyGraphics: Graphics[] = [];
   private readonly gemGraphics: Graphics[] = [];
   private readonly pillarGraphics: Graphics[] = [];
+
+  // Lightweight fixed array for ambient drifting embers on Title screen (zero alloc)
+  private readonly emberX = new Float32Array(28);
+  private readonly emberY = new Float32Array(28);
+  private readonly emberSpeed = new Float32Array(28);
+  private readonly emberSize = new Float32Array(28);
+  private readonly emberPhase = new Float32Array(28);
 
   private vfx!: VfxRenderer;
   private damageTextPool!: DamageTextPool;
 
   private camX = 0;
   private camY = 0;
+  private camZoom = 1;
   private timeSec = 0;
   private ready = false;
   private destroyed = false;
@@ -102,6 +111,15 @@ export class Renderer implements GameRenderHost {
     this.entityLayer.addChild(this.playerG);
 
     this.vfx = new VfxRenderer(this.decalLayer, this.vfxLayer);
+    this.titleFxG.blendMode = 'add';
+    this.vfxLayer.addChild(this.titleFxG);
+    for (let i = 0; i < this.emberX.length; i++) {
+      this.emberX[i] = (Math.random() - 0.5) * 900;
+      this.emberY[i] = (Math.random() - 0.5) * 520;
+      this.emberSpeed[i] = 14 + Math.random() * 24;
+      this.emberSize[i] = 1.4 + Math.random() * 2.2;
+      this.emberPhase[i] = Math.random() * Math.PI * 2;
+    }
     this.damageTextPool = new DamageTextPool(this.damageTextLayer);
 
     this.resetCamera(world);
@@ -204,8 +222,10 @@ export class Renderer implements GameRenderHost {
 
   resetCamera(world: World): void {
     const p = worldToScreen(world.player.x, world.player.y, 0);
-    this.camX = p.sx;
-    this.camY = p.sy;
+    this.camZoom = world.phase === 'TITLE' ? 1.32 : 1;
+    const viewW = this.app.screen?.width ?? 1280;
+    this.camX = world.phase === 'TITLE' ? p.sx - (viewW * 0.14) / this.camZoom : p.sx;
+    this.camY = world.phase === 'TITLE' ? p.sy - 10 : p.sy;
     this.headband.reset(p.sx - 12, p.sy - 44);
   }
 
@@ -216,10 +236,21 @@ export class Renderer implements GameRenderHost {
     const p = world.player;
     const target = worldToScreen(p.x, p.y, 0);
 
+    const isTitle = world.phase === 'TITLE';
+    const viewW = this.app.screen.width;
+    const viewH = this.app.screen.height;
+
+    // Gentle orbital framing & cinematic zoom on Title screen so Kensei sits heroically right-of-center
+    const targetZoom = isTitle ? 1.32 : 1;
+    this.camZoom += (targetZoom - this.camZoom) * (1 - Math.exp(-5 * frameDt));
+
+    const goalCamX = isTitle ? target.sx - (viewW * 0.14) / this.camZoom + Math.sin(this.timeSec * 0.35) * 26 : target.sx;
+    const goalCamY = isTitle ? target.sy - 10 + Math.cos(this.timeSec * 0.28) * 14 : target.sy;
+
     // Smooth camera lerp: 1 - exp(-10 * dt)
     const lerpFactor = 1 - Math.exp(-10 * frameDt);
-    this.camX += (target.sx - this.camX) * lerpFactor;
-    this.camY += (target.sy - this.camY) * lerpFactor;
+    this.camX += (goalCamX - this.camX) * lerpFactor;
+    this.camY += (goalCamY - this.camY) * lerpFactor;
 
     // Directional decaying camera shake
     let shakeX = 0;
@@ -233,9 +264,11 @@ export class Renderer implements GameRenderHost {
       shakeY = ((syDir / sLen) + jitter) * world.shakeMag;
     }
 
-    const viewW = this.app.screen.width;
-    const viewH = this.app.screen.height;
-    this.worldRoot.position.set(viewW * 0.5 - this.camX + shakeX, viewH * 0.5 - this.camY + shakeY);
+    this.worldRoot.scale.set(this.camZoom);
+    this.worldRoot.position.set(
+      viewW * 0.5 - this.camX * this.camZoom + shakeX,
+      viewH * 0.5 - this.camY * this.camZoom + shakeY,
+    );
 
     // 1) Grounded shadows strictly at z = 0
     this.renderShadows(world);
@@ -269,6 +302,7 @@ export class Renderer implements GameRenderHost {
 
     // 6) VFX (decals, telegraphs, additive slashes & trails, particles)
     this.vfx.update(world, this.timeSec);
+    this.renderTitleAtmosphere(isTitle, target.sx, target.sy, frameDt);
 
     // 7) Damage numbers
     this.damageTextPool.update(world);
@@ -431,6 +465,71 @@ export class Renderer implements GameRenderHost {
     for (let i = active; i < this.gemGraphics.length; i++) {
       const g = this.gemGraphics[i]!;
       if (g.visible) g.visible = false;
+    }
+  }
+
+  private renderTitleAtmosphere(isTitle: boolean, px: number, py: number, dt: number): void {
+    const g = this.titleFxG;
+    g.clear();
+    if (!isTitle) return;
+
+    // Breathing vermilion spotlight & dojo ring accent around Kensei
+    const pulse = 0.65 + Math.sin(this.timeSec * 2.1) * 0.25;
+    g.ellipse(px, py, 128, 64).stroke({
+      width: 2.2,
+      color: 0xef4444,
+      alpha: 0.28 + pulse * 0.22,
+    });
+    g.ellipse(px, py, 74, 37).stroke({
+      width: 1.4,
+      color: 0x38bdf8,
+      alpha: 0.18 + pulse * 0.18,
+    });
+
+    // Floating warm dojo embers drifting upward across right backdrop
+    for (let i = 0; i < this.emberX.length; i++) {
+      let ey = this.emberY[i]! - this.emberSpeed[i]! * dt;
+      if (ey < -260) {
+        ey = 260;
+        this.emberX[i] = (Math.random() - 0.5) * 900;
+      }
+      this.emberY[i] = ey;
+      const ex = this.emberX[i]! + Math.sin(this.timeSec * 1.4 + this.emberPhase[i]!) * 16;
+      const alpha = (0.35 + Math.sin(this.timeSec * 3.1 + this.emberPhase[i]!) * 0.25) * Math.min(1, (ey + 260) / 140);
+      const col = i % 3 === 0 ? 0xfbbf24 : 0xef4444;
+      g.circle(px + ex, py + ey, this.emberSize[i]!).fill({ color: col, alpha: Math.max(0.05, alpha) });
+    }
+
+    // Periodic showcase Kinetic Slash crescent wave cutting through the dojo
+    const cycle = this.timeSec % 3.2;
+    if (cycle < 0.52) {
+      const t = cycle / 0.52;
+      const alpha = Math.sin(t * Math.PI) * 0.85;
+      const travel = t * 210;
+      const baseAngle = -0.32;
+      const segs = 12;
+      const arc = 1.48;
+      const radius = 64;
+      const cx = px + Math.cos(baseAngle) * (24 + travel);
+      const cy = py - 24 + Math.sin(baseAngle) * (24 + travel) * 0.5;
+
+      for (let s = 0; s <= segs; s++) {
+        const ang = baseAngle - arc * 0.5 + (s / segs) * arc;
+        const sx = cx + Math.cos(ang) * radius * 0.72;
+        const sy = cy + Math.sin(ang) * radius * 0.44;
+        if (s === 0) g.moveTo(sx, sy);
+        else g.lineTo(sx, sy);
+      }
+      g.stroke({ width: 12, color: 0x38bdf8, alpha: alpha * 0.55, cap: 'round', join: 'round' });
+
+      for (let s = 0; s <= segs; s++) {
+        const ang = baseAngle - arc * 0.46 + (s / segs) * arc * 0.92;
+        const sx = cx + Math.cos(ang) * radius * 0.76;
+        const sy = cy + Math.sin(ang) * radius * 0.46;
+        if (s === 0) g.moveTo(sx, sy);
+        else g.lineTo(sx, sy);
+      }
+      g.stroke({ width: 4.5, color: 0xe0f2fe, alpha, cap: 'round', join: 'round' });
     }
   }
 

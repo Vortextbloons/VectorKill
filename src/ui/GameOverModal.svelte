@@ -1,78 +1,139 @@
 <script lang="ts">
-  import { Home, RotateCcw, Skull, Trophy } from '@lucide/svelte';
   import { formatRunTime, hudStore } from '../state/hudStore.svelte';
+  import UpgradeIcon from './UpgradeIcon.svelte';
 
   const hud = $derived(hudStore.state);
+  const isNewBest = $derived(
+    hud.kills > 0 &&
+      (Math.floor(hud.elapsedSeconds) >= Math.floor(hud.bestTimeSeconds) || hud.kills >= hud.bestKills),
+  );
 </script>
 
-<div class="pointer-events-auto absolute inset-0 flex items-center justify-center bg-zinc-950/80 p-4 backdrop-blur-sm">
-  <div class="w-full max-w-md rounded-2xl border border-red-500/35 bg-zinc-900/95 p-7 shadow-[0_0_50px_rgba(239,68,68,0.2)]">
-    <div class="text-center">
-      <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-500/15 text-red-400 ring-1 ring-red-500/40">
-        <Skull size={24} />
-      </div>
-      <h2 class="mt-3 text-4xl font-black tracking-tight text-white">FALLEN</h2>
-      <p class="mt-1 text-xs font-semibold tracking-[0.2em] text-zinc-400 uppercase">
-        {hud.characterName} · Level {hud.level}
-      </p>
-    </div>
+<div class="pointer-events-auto vk-scrim absolute inset-0 flex items-center justify-center p-6 backdrop-blur-md">
+  <div class="w-full max-w-3xl">
+    <!-- Top Crimson Accent Rule -->
+    <div class="h-[3px] w-full bg-gradient-to-r from-red-500 via-red-500/70 to-transparent"></div>
 
-    <!-- Run Stats Grid -->
-    <div class="mt-6 grid grid-cols-2 gap-3">
-      <div class="rounded-xl border border-white/10 bg-zinc-950/70 p-3 text-center">
-        <div class="text-[10px] font-bold tracking-widest text-zinc-400 uppercase">Survived</div>
-        <div class="mt-1 text-2xl font-black text-white tabular-nums">{formatRunTime(hud.elapsedSeconds)}</div>
-      </div>
-      <div class="rounded-xl border border-white/10 bg-zinc-950/70 p-3 text-center">
-        <div class="text-[10px] font-bold tracking-widest text-zinc-400 uppercase">Kills</div>
-        <div class="mt-1 text-2xl font-black text-rose-400 tabular-nums">{hud.kills}</div>
-      </div>
-      <div class="rounded-xl border border-white/10 bg-zinc-950/70 p-3 text-center">
-        <div class="text-[10px] font-bold tracking-widest text-zinc-400 uppercase">Damage Dealt</div>
-        <div class="mt-1 text-xl font-black text-sky-300 tabular-nums">{hud.damageDealt.toLocaleString()}</div>
-      </div>
-      <div class="rounded-xl border border-white/10 bg-zinc-950/70 p-3 text-center">
-        <div class="text-[10px] font-bold tracking-widest text-zinc-400 uppercase">Elites / Pillars</div>
-        <div class="mt-1 text-xl font-black text-amber-300 tabular-nums">{hud.eliteKills} / {hud.pillarsBroken}</div>
-      </div>
-    </div>
+    <div class="border-b border-white/12 bg-[#0b0e15]/92 px-7 py-8 sm:px-10 sm:py-9">
+      <!-- Header -->
+      <div class="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-6">
+        <div class="flex items-stretch gap-4">
+          <div class="w-1.5 bg-red-500"></div>
+          <div>
+            <div class="flex items-center gap-3 text-[11px] font-bold tracking-[0.26em] uppercase">
+              <span class="text-red-400">Run Terminated</span>
+              {#if isNewBest}
+                <span class="border border-amber-400/50 bg-amber-400/12 px-2 py-0.5 text-[9px] text-amber-300">
+                  Personal Best
+                </span>
+              {/if}
+            </div>
+            <h2 class="mt-1 text-5xl font-black tracking-tight text-white uppercase sm:text-6xl">
+              Defeated
+            </h2>
+          </div>
+        </div>
 
-    {#if hud.activeMutations.length > 0}
-      <div class="mt-4 flex flex-wrap justify-center gap-1.5">
-        {#each hud.activeMutations as item (item.id)}
-          <span
-            class="rounded-md border bg-zinc-950/80 px-2 py-0.5 text-[10px] font-bold"
-            style:border-color={`${item.accentColor}55`}
-            style:color={item.isMutation ? item.accentColor : '#cbd5e1'}
+        <div class="text-right">
+          <div class="text-xs font-bold tracking-[0.2em] text-zinc-200 uppercase">
+            {hud.characterName}
+          </div>
+          <div class="mt-0.5 font-mono text-[11px] font-semibold tracking-wider text-zinc-400 uppercase tabular-nums">
+            LV {hud.level} · BEST {formatRunTime(hud.bestTimeSeconds)} / {hud.bestKills} KO
+          </div>
+        </div>
+      </div>
+
+      <!-- Structured Telemetry Strip (Hairline Dividers, Zero Box Soup) -->
+      <div class="grid grid-cols-2 divide-y divide-white/10 border-b border-white/10 sm:grid-cols-5 sm:divide-x sm:divide-y-0">
+        <div class="py-5 sm:pr-5">
+          <div class="text-[10px] font-bold tracking-[0.24em] text-zinc-500 uppercase">Survived</div>
+          <div class="mt-1.5 font-mono text-3xl font-black text-white tabular-nums">
+            {formatRunTime(hud.elapsedSeconds)}
+          </div>
+        </div>
+        <div class="py-5 sm:px-5">
+          <div class="text-[10px] font-bold tracking-[0.24em] text-zinc-500 uppercase">Kills</div>
+          <div class="mt-1.5 font-mono text-3xl font-black text-red-400 tabular-nums">
+            {hud.kills}
+          </div>
+        </div>
+        <div class="py-5 sm:px-5">
+          <div class="text-[10px] font-bold tracking-[0.24em] text-zinc-500 uppercase">Damage</div>
+          <div class="mt-1.5 font-mono text-2xl font-black text-sky-300 tabular-nums">
+            {hud.damageDealt.toLocaleString()}
+          </div>
+        </div>
+        <div class="py-5 sm:px-5">
+          <div class="text-[10px] font-bold tracking-[0.24em] text-zinc-500 uppercase">Elites</div>
+          <div class="mt-1.5 font-mono text-2xl font-black text-amber-300 tabular-nums">
+            {hud.eliteKills}
+          </div>
+        </div>
+        <div class="col-span-2 py-5 sm:col-span-1 sm:pl-5">
+          <div class="text-[10px] font-bold tracking-[0.24em] text-zinc-500 uppercase">Pillars</div>
+          <div class="mt-1.5 font-mono text-2xl font-black text-zinc-200 tabular-nums">
+            {hud.pillarsBroken}
+          </div>
+        </div>
+      </div>
+
+      <!-- Loadout Debrief with Bespoke Icons -->
+      {#if hud.activeMutations.length > 0}
+        <div class="border-b border-white/10 py-5">
+          <div class="mb-3 text-[10px] font-bold tracking-[0.24em] text-zinc-500 uppercase">
+            Final Loadout
+          </div>
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
+            {#each hud.activeMutations as item (item.id)}
+              <div class="flex items-center gap-3 border border-white/10 bg-[#111520]/85 px-3 py-2">
+                <div
+                  class="flex h-8 w-8 shrink-0 items-center justify-center border bg-black/40"
+                  style:border-color={`${item.accentColor}55`}
+                >
+                  <UpgradeIcon id={item.id} size={22} color={item.accentColor} />
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="truncate text-xs font-bold text-white">{item.name}</div>
+                  <div
+                    class="text-[9px] font-bold tracking-[0.18em] uppercase"
+                    style:color={item.isMutation ? item.accentColor : '#94a3b8'}
+                  >
+                    {item.isMutation ? 'Mutation' : 'Tuner'}
+                  </div>
+                </div>
+                <span class="font-mono text-xs font-bold text-zinc-300 tabular-nums">
+                  ×{item.stacks}
+                </span>
+              </div>
+            {/each}
+          </div>
+        </div>
+      {/if}
+
+      <!-- Action Footer -->
+      <div class="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="text-[11px] font-medium tracking-[0.18em] text-zinc-500 uppercase">
+          Kinetic Slash · Instant Redeploy Ready
+        </div>
+
+        <div class="flex items-center gap-3">
+          <button
+            type="button"
+            class="vk-chamfer-sm cursor-pointer border border-white/15 bg-transparent px-6 py-3.5 text-xs font-bold tracking-[0.22em] text-zinc-300 uppercase transition hover:border-white/35 hover:bg-white/5 hover:text-white"
+            onclick={() => hudStore.returnToTitle()}
           >
-            {item.name}{item.stacks > 1 ? ` ×${item.stacks}` : ''}
-          </span>
-        {/each}
+            Main Menu
+          </button>
+          <button
+            type="button"
+            class="vk-chamfer-btn cursor-pointer bg-red-500 px-9 py-3.5 text-sm font-black tracking-[0.22em] text-white uppercase shadow-[0_10px_28px_rgba(239,68,68,0.28)] transition hover:bg-red-400 active:scale-[0.98]"
+            onclick={() => hudStore.restart()}
+          >
+            Play Again
+          </button>
+        </div>
       </div>
-    {/if}
-
-    <div class="mt-4 flex items-center justify-center gap-2 text-xs text-amber-300/90 tabular-nums">
-      <Trophy size={13} />
-      <span>Best {formatRunTime(hud.bestTimeSeconds)} · {hud.bestKills} KO</span>
-    </div>
-
-    <div class="mt-6 flex flex-col gap-2.5 sm:flex-row">
-      <button
-        type="button"
-        class="inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-red-500 px-4 py-3 text-sm font-black tracking-wider text-white uppercase shadow-[0_6px_24px_rgba(239,68,68,0.35)] transition hover:bg-red-400"
-        onclick={() => hudStore.restart()}
-      >
-        <RotateCcw size={16} />
-        Restart
-      </button>
-      <button
-        type="button"
-        class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/12 bg-zinc-800/80 px-5 py-3 text-sm font-bold text-zinc-200 transition hover:bg-zinc-700"
-        onclick={() => hudStore.returnToTitle()}
-      >
-        <Home size={16} />
-        Title
-      </button>
     </div>
   </div>
 </div>
