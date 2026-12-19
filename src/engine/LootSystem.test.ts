@@ -20,9 +20,9 @@ describe('LootSystem XP curve, gem merging & kill-threshold chests', () => {
     expect(xpToNextLevel(10)).toBeGreaterThan(xpToNextLevel(5));
   });
 
-  it('awards skill points only every 3rd level (3, 6, 9...)', () => {
+  it('awards skill points only every 2nd level (2, 4, 6...)', () => {
     expect([1, 2, 3, 4, 5, 6, 7, 8, 9].map(grantsSkillPoint)).toEqual([
-      false, false, true, false, false, true, false, false, true,
+      false, true, false, true, false, true, false, true, false,
     ]);
 
     const world = new World();
@@ -35,13 +35,13 @@ describe('LootSystem XP curve, gem merging & kill-threshold chests', () => {
       }
     };
 
-    gainLevels(1, 3); // Lv2: no point; Lv3: +1
-    expect(world.player.level).toBe(3);
+    gainLevels(1, 2); // Lv2: +1
+    expect(world.player.level).toBe(2);
     expect(world.player.skillPoints).toBe(1);
 
-    gainLevels(3, 6); // Lv4, Lv5: none; Lv6: +1
+    gainLevels(2, 6); // Lv3: none; Lv4: +1; Lv5: none; Lv6: +1
     expect(world.player.level).toBe(6);
-    expect(world.player.skillPoints).toBe(2);
+    expect(world.player.skillPoints).toBe(3);
   });
 
   it('merges oldest unmagnetized gems outside magnet radius when count exceeds 140 without losing XP', () => {

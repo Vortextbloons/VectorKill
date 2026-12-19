@@ -202,7 +202,7 @@
             <div class="mt-2.5 flex items-center justify-between border border-amber-400/35 bg-amber-950/35 px-3 py-1.5 text-[10px] font-bold tracking-wider uppercase">
               <span class="text-amber-300">Phoenix Ember</span>
               <span class="font-mono text-amber-200 tabular-nums">
-                {hud.stats.phoenixCooldown > 0 ? `${hud.stats.phoenixCooldown.toFixed(0)}s CD` : 'READY'}
+                {hud.stats.phoenixCooldown > 0 ? `${Math.ceil(hud.stats.phoenixCooldown)} KILLS` : 'READY'}
               </span>
             </div>
           {/if}
@@ -398,7 +398,7 @@
               </div>
               {#if unlockedSkills.length === 0}
                 <div class="border border-dashed border-white/12 bg-black/25 px-4 py-4 text-xs text-zinc-400">
-                  No skills unlocked yet — press <strong class="text-zinc-200">T</strong> when you have Skill Points (+1 every 3 levels).
+                  No skills unlocked yet — press <strong class="text-zinc-200">T</strong> when you have Skill Points (+1 every 2 levels).
                 </div>
               {:else}
                 <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">

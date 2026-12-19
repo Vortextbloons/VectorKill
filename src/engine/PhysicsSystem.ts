@@ -2,6 +2,7 @@ import { getEnemyArchetype } from '../data/enemies';
 import { getZoneAt } from '../data/maps';
 import { getPassiveBehavior, type PassiveContext } from '../data/passives';
 import type { BrazierState, DamageSource, Enemy, PillarState } from '../data/types';
+import { getEnemySlowFraction } from './combat/StatusEffectSystem';
 import type { MoveVector } from './InputManager';
 import type { World } from './world/World';
 
@@ -138,7 +139,9 @@ export interface PhysicsCallbacks {
     isWallSlam?: boolean,
   ) => void;
   onLandingAoe?: (enemy: Enemy) => void;
+  onSkyImpact?: (enemy: Enemy, damage: number) => void;
   onTickStatuses?: (enemy: Enemy, dt: number) => void;
+  onWildfireDashRefresh?: (x: number, y: number, excludeId: number) => void;
 }
 
 export class PhysicsSystem {
@@ -166,13 +169,18 @@ export class PhysicsSystem {
     const prevRiposte = p.riposteBuffTimer;
     const prevSkirmisher = p.skirmisherBuffTimer;
     const prevAdrenaline = p.adrenalineTimer;
+    const prevCrimson = p.crimsonPriceTimer;
+    const prevHp = p.hp;
+    const prevDashCharges = p.abilities[0].charges;
 
     if (p.wrathBuffTimer > 0) p.wrathBuffTimer = Math.max(0, p.wrathBuffTimer - dt);
     if (p.slipstreamTimer > 0) p.slipstreamTimer = Math.max(0, p.slipstreamTimer - dt);
     if (p.riposteBuffTimer > 0) p.riposteBuffTimer = Math.max(0, p.riposteBuffTimer - dt);
     if (p.skirmisherBuffTimer > 0) p.skirmisherBuffTimer = Math.max(0, p.skirmisherBuffTimer - dt);
     if (p.adrenalineTimer > 0) p.adrenalineTimer = Math.max(0, p.adrenalineTimer - dt);
+    if (p.crimsonPriceTimer > 0) p.crimsonPriceTimer = Math.max(0, p.crimsonPriceTimer - dt);
     if (p.tempestEchoWindowTimer > 0) p.tempestEchoWindowTimer = Math.max(0, p.tempestEchoWindowTimer - dt);
+    if (p.ghostAnchorTimer > 0) p.ghostAnchorTimer = Math.max(0, p.ghostAnchorTimer - dt);
     if (p.guidingStarCd > 0) p.guidingStarCd = Math.max(0, p.guidingStarCd - dt);
     if (p.markedPreyCd > 0) p.markedPreyCd = Math.max(0, p.markedPreyCd - dt);
     if (move.magnitude < 0.08 && p.dashTimer <= 0) {
@@ -180,7 +188,6 @@ export class PhysicsSystem {
     } else {
       p.standStillTimer = 0;
     }
-    if (p.phoenixCooldown > 0) p.phoenixCooldown = Math.max(0, p.phoenixCooldown - dt);
     if (p.shieldDelayTimer > 0) {
       p.shieldDelayTimer = Math.max(0, p.shieldDelayTimer - dt);
     } else if (p.shieldMax > 0 && p.shieldHp < p.shieldMax) {
@@ -231,6 +238,9 @@ export class PhysicsSystem {
       (prevRiposte > 0) !== (p.riposteBuffTimer > 0) ||
       (prevSkirmisher > 0) !== (p.skirmisherBuffTimer > 0) ||
       (prevAdrenaline > 0) !== (p.adrenalineTimer > 0) ||
+      (prevCrimson > 0) !== (p.crimsonPriceTimer > 0) ||
+      p.hp !== prevHp ||
+      p.abilities[0].charges !== prevDashCharges ||
       (prevOverdrive > 0) !== (p.passiveOverdriveTimer > 0);
     if (Math.abs(p.momentum - prevMomentum) > 0.0001 || buffChanged) {
       world.recomputeStats();
@@ -318,6 +328,17 @@ export class PhysicsSystem {
         callbacks?.onDashStep?.(p.x, p.y, p.dashDirX, p.dashDirY, true);
         p.dashKind = '';
         p.dashSlot = -1;
+      }
+      // Wildfire Talisman: dashing past a burning enemy refreshes all nearby burn timers
+      const wfStacks = world.getItemStacks('ashen_talisman');
+      if (wfStacks > 0) {
+        const dashCnt = world.spatialHash.queryRadius(p.x, p.y, p.radius + 54, world.queryScratch);
+        for (let di = 0; di < dashCnt; di++) {
+          const e = world.queryScratch[di]!;
+          if (e.state !== 'alive' || e.burnTimer <= 0 || e.burnRefreshCooldown > 0) continue;
+          e.burnRefreshCooldown = 0.35;
+          callbacks?.onWildfireDashRefresh?.(e.x, e.y, e.id);
+        }
       }
     } else {
       // Crisp accel/decel for responsive feel
@@ -566,6 +587,12 @@ export class PhysicsSystem {
             callbacks.onLandingAoe?.(e);
             e.launchAoeDamage = 0;
           }
+          // Skybreaker: pending launch impact detonates on touchdown.
+          if ((e.skyImpactDamage ?? 0) > 0) {
+            const impact = e.skyImpactDamage!;
+            e.skyImpactDamage = 0;
+            callbacks.onSkyImpact?.(e, impact);
+          }
           e.vz = 0;
         }
       }
@@ -583,7 +610,7 @@ export class PhysicsSystem {
       const distP = Math.hypot(toPx, toPy);
       const dirX = distP > 0.001 ? toPx / distP : 1;
       const dirY = distP > 0.001 ? toPy / distP : 0;
-      const effSpeed = e.speed * (e.slowTimer > 0 ? 0.7 : 1);
+      const effSpeed = e.speed * (1 - getEnemySlowFraction(e));
 
       if (e.aiPhase === 'chase') {
         const accel = e.z > 4 ? 3 : 8;

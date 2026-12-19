@@ -62,37 +62,48 @@ export interface AbilityParams {
 export interface SkillMechanics {
   // Kensei — Weapon
   riposteParry: boolean;
-  slipstreamBlade: boolean;
+  velocityEdge: boolean;
+  /** Rank of Velocity Edge (0 = none); scales the speed-scaling payoff. */
+  velocityEdgeRank: number;
   momentumSheathe: boolean;
-  iaidoRhythm: boolean;
+  momentumCashout: boolean;
   // Kensei — Passive
   relentlessFlow: boolean;
   coyoteFlow: boolean;
-  windshield: boolean;
+  stormAegis: boolean;
+  /** Rank of Storm Aegis (0 = none); scales the full-Momentum dash barrier grant. */
+  stormAegisRank: number;
   endlessFlowBlades: boolean;
   // Kensei — SPACE / E
-  blinkRefund: boolean;
+  storedKinetic: boolean;
   cyclonePull: boolean;
   tempestDashEcho: boolean;
-  stormEye: boolean;
-  bloodLotus: boolean;
+  skybreaker: boolean;
+  crimsonPrice: boolean;
+  /** Rank of Crimson Price (0 = none); scales the missing-HP damage buff. */
+  crimsonPriceRank: number;
   chainDraw: boolean;
   judgmentCut: boolean;
   // Yumi — Weapon
-  pinningShot: boolean;
+  tetherPin: boolean;
   volleyCadence: boolean;
   overdraw: boolean;
   horizonScaling: boolean;
   // Yumi — Passive
-  turretStance: boolean;
+  bastionDraw: boolean;
   skirmisherEye: boolean;
   markedPrey: boolean;
   eagleSovereign: boolean;
   // Yumi — SPACE / E
-  railgunBeam: boolean;
-  afterimageVault: boolean;
+  overPierceRefraction: boolean;
+  /** Rank of Over-Pierce Refraction (0 = none); scales spirit shard cap. */
+  overPierceRefractionRank: number;
+  ghostAnchor: boolean;
   dawnMoveCharge: boolean;
-  meteorRain: boolean;
+  brittleFrost: boolean;
+  cinderCadence: boolean;
+  /** Rank of Cinder Cadence (0 = none); scales burn tick haste. */
+  cinderCadenceRank: number;
   guidingStar: boolean;
   supernovaImplode: boolean;
 }
@@ -100,32 +111,38 @@ export interface SkillMechanics {
 export function createDefaultSkillMechanics(): SkillMechanics {
   return {
     riposteParry: false,
-    slipstreamBlade: false,
+    velocityEdge: false,
+    velocityEdgeRank: 0,
     momentumSheathe: false,
-    iaidoRhythm: false,
+    momentumCashout: false,
     relentlessFlow: false,
     coyoteFlow: false,
-    windshield: false,
+    stormAegis: false,
+    stormAegisRank: 0,
     endlessFlowBlades: false,
-    blinkRefund: false,
+    storedKinetic: false,
     cyclonePull: false,
     tempestDashEcho: false,
-    stormEye: false,
-    bloodLotus: false,
+    skybreaker: false,
+    crimsonPrice: false,
+    crimsonPriceRank: 0,
     chainDraw: false,
     judgmentCut: false,
-    pinningShot: false,
+    tetherPin: false,
     volleyCadence: false,
     overdraw: false,
     horizonScaling: false,
-    turretStance: false,
+    bastionDraw: false,
     skirmisherEye: false,
     markedPrey: false,
     eagleSovereign: false,
-    railgunBeam: false,
-    afterimageVault: false,
+    overPierceRefraction: false,
+    overPierceRefractionRank: 0,
+    ghostAnchor: false,
     dawnMoveCharge: false,
-    meteorRain: false,
+    brittleFrost: false,
+    cinderCadence: false,
+    cinderCadenceRank: 0,
     guidingStar: false,
     supernovaImplode: false,
   };

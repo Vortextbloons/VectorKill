@@ -32,6 +32,20 @@ describe('Item rarity system & chest thresholds', () => {
     expect(legChoices.every((c) => c.kind === 'item')).toBe(true);
   });
 
+  it('keeps Hunter\'s Compass a Common 15%/rank stat stick and Rift Pendulum a Rare 6s-to-3.5s stall pull', () => {
+    const compass = ITEM_MAP.hunters_compass!;
+    expect(compass.rarity).toBe('common');
+    expect(compass.description).toContain('15%');
+    expect(compass.getTargetDamageMult!({ slowTimer: 0, bleedTimer: 1, burnTimer: 0 } as never, 2)).toBeCloseTo(1.3);
+    expect(compass.getTargetDamageMult!({ slowTimer: 0, bleedTimer: 0, burnTimer: 0 } as never, 2)).toBe(1);
+
+    const rift = ITEM_MAP.rift_pendulum!;
+    expect(rift.rarity).toBe('rare');
+    expect(rift.description).toContain('every 6 seconds');
+    expect(rift.description).toContain('down to 3.5s');
+    expect(rift.description).toContain('stalls enemy projectiles');
+  });
+
   it('uncaps all items so they stay eligible at any stack count', () => {
     for (const def of ITEMS) {
       expect(def.infinite).toBe(true);

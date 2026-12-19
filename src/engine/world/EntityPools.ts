@@ -1,4 +1,5 @@
 import type {
+  BloodOrb,
   Chest,
   ChestSource,
   DamageNumber,
@@ -7,35 +8,46 @@ import type {
   EnemyProjectile,
   GroundDecal,
   ItemRarity,
+  MirrorSilhouette,
   Particle,
   Projectile,
   SkyArrow,
+  StormCoil,
   Telegraph,
+  TimeGhost,
   WeaponKind,
   XpGem,
 } from '../../data/types';
 import {
+  POOL_BLOOD_ORBS,
   POOL_CHESTS,
   POOL_DAMAGE_NUMBERS,
   POOL_DELAYED_SLASHES,
   POOL_DECALS,
   POOL_ENEMIES,
   POOL_ENEMY_PROJECTILES,
+  POOL_MIRROR_SILHOUETTES,
   POOL_PARTICLES,
   POOL_PROJECTILES,
   POOL_SKY_ARROWS,
+  POOL_STORM_COILS,
   POOL_TELEGRAPHS,
+  POOL_TIME_GHOSTS,
   POOL_XP_GEMS,
+  createBloodOrbSlot,
   createChestSlot,
   createDamageNumberSlot,
   createDecalSlot,
   createDelayedSlashSlot,
   createEnemyProjectileSlot,
   createEnemySlot,
+  createMirrorSilhouetteSlot,
   createParticleSlot,
   createProjectileSlot,
   createSkyArrowSlot,
+  createStormCoilSlot,
   createTelegraphSlot,
+  createTimeGhostSlot,
   createXpGemSlot,
 } from './EntityFactories';
 
@@ -86,10 +98,26 @@ export class EntityPools {
   readonly delayedSlashes: DelayedSlash[];
   activeDelayedSlashCount = 0;
 
+  readonly stormCoils: StormCoil[];
+  activeStormCoilCount = 0;
+
+  readonly bloodOrbs: BloodOrb[];
+  activeBloodOrbCount = 0;
+
+  readonly timeGhosts: TimeGhost[];
+  activeTimeGhostCount = 0;
+
+  readonly mirrorSilhouettes: MirrorSilhouette[];
+  activeMirrorSilhouetteCount = 0;
+
   readonly queryScratch: Enemy[] = new Array<Enemy>(128);
 
   nextEntityId = 1;
   nextGemOrder = 1;
+  nextCoilOrder = 1;
+  nextOrbOrder = 1;
+  nextGhostOrder = 1;
+  nextMirrorOrder = 1;
 
   constructor() {
     this.enemies = Array.from({ length: POOL_ENEMIES }, (_, i) => createEnemySlot(i));
@@ -103,6 +131,10 @@ export class EntityPools {
     this.decals = Array.from({ length: POOL_DECALS }, createDecalSlot);
     this.telegraphs = Array.from({ length: POOL_TELEGRAPHS }, createTelegraphSlot);
     this.delayedSlashes = Array.from({ length: POOL_DELAYED_SLASHES }, createDelayedSlashSlot);
+    this.stormCoils = Array.from({ length: POOL_STORM_COILS }, createStormCoilSlot);
+    this.bloodOrbs = Array.from({ length: POOL_BLOOD_ORBS }, createBloodOrbSlot);
+    this.timeGhosts = Array.from({ length: POOL_TIME_GHOSTS }, createTimeGhostSlot);
+    this.mirrorSilhouettes = Array.from({ length: POOL_MIRROR_SILHOUETTES }, createMirrorSilhouetteSlot);
   }
 
   reset(): void {
@@ -128,8 +160,20 @@ export class EntityPools {
     this.activeTelegraphCount = 0;
     for (let i = 0; i < this.activeDelayedSlashCount; i++) this.delayedSlashes[i]!.active = false;
     this.activeDelayedSlashCount = 0;
+    for (let i = 0; i < this.activeStormCoilCount; i++) this.stormCoils[i]!.active = false;
+    this.activeStormCoilCount = 0;
+    for (let i = 0; i < this.activeBloodOrbCount; i++) this.bloodOrbs[i]!.active = false;
+    this.activeBloodOrbCount = 0;
+    for (let i = 0; i < this.activeTimeGhostCount; i++) this.timeGhosts[i]!.active = false;
+    this.activeTimeGhostCount = 0;
+    for (let i = 0; i < this.activeMirrorSilhouetteCount; i++) this.mirrorSilhouettes[i]!.active = false;
+    this.activeMirrorSilhouetteCount = 0;
     this.nextEntityId = 1;
     this.nextGemOrder = 1;
+    this.nextCoilOrder = 1;
+    this.nextOrbOrder = 1;
+    this.nextGhostOrder = 1;
+    this.nextMirrorOrder = 1;
   }
 
   acquireEnemy(): Enemy | null {
@@ -142,12 +186,27 @@ export class EntityPools {
     slot.bleedBaseDps = 0;
     slot.bleedStackBonus = 0;
     slot.bleedStacks = 0;
+    slot.launchAoeDamage = 0;
+    slot.launchAoeRadius = 0;
+    slot.lastLaunchVz = 0;
+    slot.seismicChainDepth = 0;
+    slot.catalystCooldown = 0;
     slot.burnTimer = 0;
     slot.burnTickTimer = 0;
     slot.burnDps = 0;
     slot.burnStacks = 0;
+    slot.burnSpreadCooldown = 0;
+    slot.burnRefreshCooldown = 0;
     slot.markedTimer = 0;
+    slot.ink = slot.airHits = slot.webCd = slot.wireCd = 0;
+    slot.launched = false;
     slot.slowTimer = 0;
+    slot.slowStrength = 0;
+    slot.stunTimer = 0;
+    slot.bountyTimer = 0;
+    slot.pinStacks = 0;
+    slot.pinTimer = 0;
+    slot.pinDamage = 0;
     slot.aimX = 1;
     slot.aimY = 0;
     return slot;
@@ -161,6 +220,9 @@ export class EntityPools {
     if (this.activeEnemyProjectileCount >= this.enemyProjectiles.length) return null;
     const slot = this.enemyProjectiles[this.activeEnemyProjectileCount++]!;
     slot.active = true;
+    slot.stallTimer = 0;
+    slot.slowTimer = 0;
+    slot.slowMult = 1;
     return slot;
   }
 
@@ -182,12 +244,16 @@ export class EntityPools {
     slot.isEcho = false;
     slot.isSplitChild = false;
     slot.isAbility = false;
+    slot.body = null;
+    slot.uppercut = slot.refreshed = false;
+    slot.bounces = -1;
     slot.hasSplit = false;
     slot.orbitActive = false;
     slot.vacuumMode = false;
     slot.impactPopMode = false;
     slot.emberMode = false;
     slot.isChargedShot = false;
+    slot.homing = false;
     slot.frostMode = false;
     slot.bindingMode = false;
     slot.chargeBlastRadius = 0;
@@ -327,5 +393,117 @@ export class EntityPools {
 
   releaseDelayedSlash(index: number): void {
     this.activeDelayedSlashCount = swapRelease(this.delayedSlashes, this.activeDelayedSlashCount, index);
+  }
+
+  acquireStormCoil(maxActive = 2): StormCoil {
+    let slot: StormCoil;
+    if (this.activeStormCoilCount >= maxActive || this.activeStormCoilCount >= this.stormCoils.length) {
+      let oldestIdx = 0;
+      let oldestOrder = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < this.activeStormCoilCount; i++) {
+        const c = this.stormCoils[i]!;
+        if (c.spawnOrder < oldestOrder) {
+          oldestOrder = c.spawnOrder;
+          oldestIdx = i;
+        }
+      }
+      slot = this.stormCoils[oldestIdx]!;
+    } else {
+      slot = this.stormCoils[this.activeStormCoilCount++]!;
+    }
+    slot.active = true;
+    slot.id = this.nextEntityId++;
+    slot.spawnOrder = this.nextCoilOrder++;
+    slot.dropZ = 42;
+    slot.triggerCooldown = 0;
+    slot.pulseFlashTimer = 0.25;
+    slot.bobPhase = Math.random() * Math.PI * 2;
+    return slot;
+  }
+
+  releaseStormCoil(index: number): void {
+    this.activeStormCoilCount = swapRelease(this.stormCoils, this.activeStormCoilCount, index);
+  }
+
+  acquireBloodOrb(): BloodOrb {
+    let slot: BloodOrb;
+    if (this.activeBloodOrbCount >= this.bloodOrbs.length) {
+      let oldestIdx = 0;
+      let oldestOrder = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < this.activeBloodOrbCount; i++) {
+        const o = this.bloodOrbs[i]!;
+        if (o.spawnOrder < oldestOrder) {
+          oldestOrder = o.spawnOrder;
+          oldestIdx = i;
+        }
+      }
+      slot = this.bloodOrbs[oldestIdx]!;
+    } else {
+      slot = this.bloodOrbs[this.activeBloodOrbCount++]!;
+    }
+    slot.active = true;
+    slot.id = this.nextEntityId++;
+    slot.spawnOrder = this.nextOrbOrder++;
+    slot.magnetized = false;
+    slot.bobPhase = Math.random() * Math.PI * 2;
+    return slot;
+  }
+
+  releaseBloodOrb(index: number): void {
+    this.activeBloodOrbCount = swapRelease(this.bloodOrbs, this.activeBloodOrbCount, index);
+  }
+
+  acquireTimeGhost(): TimeGhost {
+    let slot: TimeGhost;
+    if (this.activeTimeGhostCount >= this.timeGhosts.length) {
+      let oldestIdx = 0;
+      let oldestOrder = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < this.activeTimeGhostCount; i++) {
+        const g = this.timeGhosts[i]!;
+        if (g.spawnOrder < oldestOrder) {
+          oldestOrder = g.spawnOrder;
+          oldestIdx = i;
+        }
+      }
+      slot = this.timeGhosts[oldestIdx]!;
+    } else {
+      slot = this.timeGhosts[this.activeTimeGhostCount++]!;
+    }
+    slot.active = true;
+    slot.id = this.nextEntityId++;
+    slot.spawnOrder = this.nextGhostOrder++;
+    return slot;
+  }
+
+  releaseTimeGhost(index: number): void {
+    this.activeTimeGhostCount = swapRelease(this.timeGhosts, this.activeTimeGhostCount, index);
+  }
+
+  acquireMirrorSilhouette(maxActive = 1): MirrorSilhouette {
+    let slot: MirrorSilhouette;
+    if (this.activeMirrorSilhouetteCount >= maxActive || this.activeMirrorSilhouetteCount >= this.mirrorSilhouettes.length) {
+      let oldestIdx = 0;
+      let oldestOrder = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < this.activeMirrorSilhouetteCount; i++) {
+        const m = this.mirrorSilhouettes[i]!;
+        if (m.spawnOrder < oldestOrder) {
+          oldestOrder = m.spawnOrder;
+          oldestIdx = i;
+        }
+      }
+      slot = this.mirrorSilhouettes[oldestIdx]!;
+    } else {
+      slot = this.mirrorSilhouettes[this.activeMirrorSilhouetteCount++]!;
+    }
+    slot.active = true;
+    slot.id = this.nextEntityId++;
+    slot.spawnOrder = this.nextMirrorOrder++;
+    slot.flashTimer = 0.25;
+    slot.attackPoseTimer = 0;
+    return slot;
+  }
+
+  releaseMirrorSilhouette(index: number): void {
+    this.activeMirrorSilhouetteCount = swapRelease(this.mirrorSilhouettes, this.activeMirrorSilhouetteCount, index);
   }
 }

@@ -2,7 +2,6 @@
   import { ArrowLeft, ChevronRight, Swords, Zap } from '@lucide/svelte';
   import { onMount } from 'svelte';
   import { CHARACTERS } from '../data/characters';
-  import { ITEMS, RARITY_COLORS } from '../data/items';
   import { MUTATIONS, type MutationDefinition } from '../data/mutations';
   import { getSkillTreeForCharacter } from '../data/skillTrees';
   import type { HudSkillBranch } from '../data/types';
@@ -411,39 +410,6 @@
                 {@render mutationCard(mut)}
               {/each}
             </div>
-
-            <div class="mt-7 mb-3.5 border-t border-white/10 pt-5 text-[11px] font-bold tracking-[0.22em] text-zinc-500 uppercase">
-              Universal Items from World Chests ({ITEMS.length})
-            </div>
-            <div class="grid grid-cols-1 gap-3.5 @xl:grid-cols-2 2xl:grid-cols-2">
-              {#each ITEMS as item (item.id)}
-                <div
-                  class="vk-chamfer-sm flex min-h-[112px] items-start gap-4 border bg-[#10141f]/90 p-4"
-                  style:border-color={`${item.accentColor}40`}
-                  style:border-left-width="3px"
-                  style:border-left-color={item.accentColor}
-                >
-                  <div
-                    class="flex h-14 w-14 shrink-0 items-center justify-center border bg-black/50"
-                    style:border-color={`${item.accentColor}60`}
-                  >
-                    <UpgradeIcon id={item.id} size={36} color={item.accentColor} />
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <div class="flex items-center justify-between gap-2">
-                      <span class="text-sm font-black text-white">{item.name}</span>
-                      <span class="font-mono text-[10px] font-bold tracking-wider uppercase" style:color={item.accentColor}>
-                        {RARITY_COLORS[item.rarity].label}
-                      </span>
-                    </div>
-                    <p class="mt-1.5 text-[12.5px] leading-relaxed text-zinc-300">{item.description}</p>
-                    {#if item.synergyHint}
-                      <p class="mt-1.5 text-[11px] italic text-zinc-400">{item.synergyHint}</p>
-                    {/if}
-                  </div>
-                </div>
-              {/each}
-            </div>
           {:else}
             <div class="mb-3.5 flex items-center justify-between gap-2">
               <span class="text-[11px] font-bold tracking-[0.22em] text-zinc-500 uppercase">
@@ -467,7 +433,7 @@
             </div>
             <p class="mt-3.5 text-xs leading-relaxed text-zinc-400">
               This is the real mastery graph — hover or tap any node to inspect its bonuses and
-              prerequisites. Nodes unlock in a run with Skill Points earned every 3 levels.
+              prerequisites. Nodes unlock in a run with Skill Points earned every 2 levels.
             </p>
           {/if}
         </div>

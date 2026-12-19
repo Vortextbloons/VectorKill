@@ -115,6 +115,40 @@ export class AudioManager {
       case 'charge_start':
         this.playChargeStart();
         break;
+      case 'wire_whip':
+        if (!this.canPlay(ev.type, 150)) break;
+        this.noiseSweep(750, 7900, 0.16, 0.15);
+        this.tone(1550, 370, 0.05, 0.16, 0.085, 'triangle');
+        break;
+      case 'edge_reflect':
+        if (!this.canPlay(ev.type, 70)) break;
+        this.tone(760, 1390, 0, 0.09, 0.13, 'triangle');
+        this.tone(2100, 1860, 0.018, 0.22, 0.055);
+        this.noiseSweep(4800, 1000, 0.07, 0.08);
+        break;
+      case 'spirit_string':
+        if (!this.canPlay(ev.type, 100)) break;
+        this.tone(990, 880, 0, 0.2, 0.08, 'triangle');
+        this.tone(1320, 1320, 0.043, 0.28, 0.055);
+        break;
+      case 'prism_tick': {
+        if (!this.canPlay(ev.type, 65)) break;
+        const pitch = 240 + 220 * ev.magnitude;
+        this.tone(pitch * 0.95, pitch, 0, 0.19, 0.064, 'triangle');
+        this.tone(pitch * 2.02, pitch * 2, 0.01, 0.15, 0.025);
+        break;
+      }
+      case 'echo_forming':
+        if (!this.canPlay(ev.type, 220)) break;
+        this.tone(330, 660, 0, 0.31, 0.08);
+        this.tone(495, 990, 0.09, 0.36, 0.065);
+        this.noiseSweep(2800, 610, 0.27, 0.07);
+        break;
+      case 'sky_lift':
+        if (!this.canPlay(ev.type, 95)) break;
+        this.noiseSweep(410, 5600, 0.17, 0.13);
+        this.tone(180, 990, 0, 0.19, 0.083, 'triangle');
+        break;
       case 'charge_tick':
         this.playChargeTick(ev.magnitude);
         break;
@@ -125,7 +159,162 @@ export class AudioManager {
         this.playTempestDraw();
         break;
       case 'phoenix':
-        this.playHeavySlam();
+        if (!this.canPlay(ev.type, 600)) break;
+        this.tone(150, 36, 0, 0.45, 0.34, 'triangle');
+        this.noiseSweep(500, 4600, 0.38, 0.26);
+        this.tone(330, 660, 0.06, 0.48, 0.14);
+        this.tone(990, 990, 0.2, 0.65, 0.1);
+        this.tone(1320, 1320, 0.32, 0.75, 0.08);
+        break;
+      case 'chain_arc':
+        if (!this.canPlay(ev.type, 120)) break;
+        for (let i = 0; i < Math.min(3, ev.magnitude); i++) {
+          this.tone(1400 + 400 * i, 220, i * 0.035, 0.07, 0.075, 'sawtooth');
+        }
+        break;
+      case 'kill_bell':
+        if (!this.canPlay(ev.type, 320)) break;
+        this.tone(523, 523, 0, 0.42, 0.09);
+        this.tone(1410, 1400, 0, 0.17, 0.045);
+        break;
+      case 'bleed_apply':
+        if (this.canPlay(ev.type, 180)) this.tone(1850, 320, 0, 0.085, 0.07, 'triangle');
+        break;
+      case 'ignite':
+        if (this.canPlay(ev.type, 220)) this.noiseSweep(900, 5100, 0.16, 0.15);
+        break;
+      case 'bonus_hit':
+        if (this.canPlay(ev.type, 230)) this.tone(980, 1470, 0.018, 0.085, 0.055);
+        break;
+      case 'shrapnel':
+        if (!this.canPlay(ev.type, 160)) break;
+        this.noiseSweep(6800, 650, 0.13, 0.23);
+        this.tone(240, 56, 0, 0.15, 0.19, 'triangle');
+        break;
+      case 'ember_burst':
+        if (!this.canPlay(ev.type, 210)) break;
+        this.noiseSweep(1800, 160, 0.32, 0.32);
+        this.tone(105, 40, 0.025, 0.24, 0.17);
+        break;
+      case 'heal':
+        if (!this.canPlay(ev.type, 280)) break;
+        this.tone(392, 523, 0, 0.16, 0.1);
+        this.tone(659, 784, 0.075, 0.28, 0.09);
+        break;
+      case 'static_ready':
+        if (!this.canPlay(ev.type, 300)) break;
+        this.tone(740, 1480, 0, 0.14, 0.065, 'triangle');
+        this.tone(1480, 1480, 0.09, 0.12, 0.05);
+        break;
+      case 'static_release':
+        if (!this.canPlay(ev.type, 180)) break;
+        this.tone(1100, 92, 0, 0.19, 0.095, 'sawtooth');
+        this.tone(190, 48, 0.02, 0.27, 0.24);
+        this.noiseSweep(5500, 400, 0.18, 0.22);
+        break;
+      case 'coil_plant':
+        if (!this.canPlay(ev.type, 120)) break;
+        this.tone(240, 72, 0, 0.14, 0.22, 'triangle');
+        this.tone(360, 880, 0.02, 0.18, 0.09, 'sine');
+        this.noiseSweep(2400, 900, 0.09, 0.14);
+        break;
+      case 'coil_thunderclap':
+        if (!this.canPlay(ev.type, 160)) break;
+        this.noiseSweep(7800, 120, 0.36, 0.38);
+        this.tone(2200, 130, 0, 0.11, 0.12, 'sawtooth');
+        this.tone(145, 34, 0.02, 0.44, 0.34, 'triangle');
+        this.tone(95, 42, 0.12, 0.32, 0.16);
+        break;
+      case 'blood_orb_drop':
+        if (!this.canPlay(ev.type, 140)) break;
+        this.tone(620, 940, 0, 0.09, 0.075, 'sine');
+        break;
+      case 'blood_orb_heal':
+        if (!this.canPlay(ev.type, 180)) break;
+        this.tone(440, 587, 0, 0.16, 0.11);
+        this.tone(659, 880, 0.06, 0.26, 0.09);
+        break;
+      case 'blood_orb_overcharge': {
+        if (!this.canPlay(ev.type, 120)) break;
+        const s = Math.max(1, Math.min(3, Math.round(ev.magnitude)));
+        const base = 360 * (1 + (s - 1) * 0.22);
+        this.tone(base, base * 1.5, 0, 0.16, 0.12, 'triangle');
+        this.tone(base * 2, base * 2.4, 0.05, 0.2, 0.08, 'sine');
+        break;
+      }
+      case 'blood_overcharge_release':
+        if (!this.canPlay(ev.type, 140)) break;
+        this.tone(210, 52, 0, 0.24, 0.28, 'triangle');
+        this.noiseSweep(3400, 280, 0.22, 0.26);
+        this.tone(660, 180, 0.01, 0.14, 0.1, 'sawtooth');
+        break;
+      case 'wildfire_spread':
+        if (!this.canPlay(ev.type, 190)) break;
+        this.noiseSweep(1200, 4200, 0.12, 0.12);
+        break;
+      case 'wildfire_flare':
+        if (!this.canPlay(ev.type, 220)) break;
+        this.noiseSweep(2200, 220, 0.28, 0.28);
+        this.tone(160, 52, 0, 0.22, 0.22, 'triangle');
+        this.tone(520, 780, 0.02, 0.16, 0.06, 'sine');
+        break;
+      case 'seismic_domino':
+        if (!this.canPlay(ev.type, 180)) break;
+        this.tone(110, 32, 0, 0.3, 0.3, 'triangle');
+        this.noiseSweep(680, 90, 0.24, 0.24);
+        break;
+      case 'time_ghost_spawn':
+        if (!this.canPlay(ev.type, 160)) break;
+        this.tone(880, 440, 0, 0.22, 0.1, 'triangle');
+        this.tone(1320, 660, 0.08, 0.26, 0.075, 'sine');
+        this.noiseSweep(3200, 600, 0.16, 0.1);
+        break;
+      case 'time_ghost_replay':
+        if (!this.canPlay(ev.type, 160)) break;
+        this.tone(587, 880, 0, 0.24, 0.13, 'triangle');
+        this.tone(1174, 1760, 0.04, 0.32, 0.08, 'sine');
+        this.tone(160, 48, 0.02, 0.26, 0.2, 'triangle');
+        break;
+      case 'mirror_unfold':
+        if (!this.canPlay(ev.type, 220)) break;
+        this.tone(988, 1480, 0, 0.2, 0.09, 'sine');
+        this.tone(1318, 1975, 0.05, 0.26, 0.075, 'triangle');
+        this.noiseSweep(5200, 2200, 0.14, 0.1);
+        break;
+      case 'mirror_reflect':
+        if (!this.canPlay(ev.type, 100)) break;
+        this.tone(1760, 2640, 0, 0.11, 0.11, 'sine');
+        this.tone(2200, 880, 0.02, 0.09, 0.07, 'triangle');
+        break;
+      case 'phoenix_ready':
+        if (!this.canPlay(ev.type, 400)) break;
+        this.tone(440, 880, 0, 0.36, 0.14, 'triangle');
+        this.tone(659, 1318, 0.09, 0.44, 0.11, 'sine');
+        this.noiseSweep(800, 4800, 0.32, 0.16);
+        break;
+      case 'catalyst_fracture':
+        if (!this.canPlay(ev.type, 160)) break;
+        this.noiseSweep(6800, 420, 0.24, 0.26);
+        this.tone(180, 42, 0, 0.26, 0.24, 'triangle');
+        this.tone(1046, 1568, 0.01, 0.22, 0.085, 'sine');
+        this.tone(1396, 1046, 0.06, 0.26, 0.07, 'triangle');
+        break;
+      case 'rift_pull':
+        if (!this.canPlay(ev.type, 400)) break;
+        this.noiseSweep(2800, 140, 0.36, 0.25);
+        this.tone(80, 460, 0, 0.35, 0.17, 'triangle');
+        this.tone(150, 35, 0.25, 0.32, 0.27);
+        break;
+      case 'mirror_shot':
+        if (!this.canPlay(ev.type, 160)) break;
+        this.tone(1568, 784, 0, 0.15, 0.075);
+        this.tone(784, 1568, 0.045, 0.18, 0.07);
+        break;
+      case 'chrono_echo':
+        if (!this.canPlay(ev.type, 240)) break;
+        this.tone(1320, 660, 0, 0.125, 0.12, 'triangle');
+        this.tone(1320, 660, 0.1, 0.16, 0.08, 'triangle');
+        this.tone(1320, 660, 0.2, 0.2, 0.045, 'triangle');
         break;
       case 'starfall':
         this.playStarfall();
@@ -136,11 +325,56 @@ export class AudioManager {
       case 'cross_cut':
         this.playCrossCut();
         break;
+      case 'tether_pin':
+        this.playTetherPin();
+        break;
+      case 'tether_detonate':
+        this.playTetherDetonate();
+        break;
+      case 'bastion_draw':
+        this.playBastionDraw();
+        break;
+      case 'over_pierce':
+        this.playOverPierce();
+        break;
+      case 'ghost_anchor':
+        this.playGhostAnchor();
+        break;
+      case 'brittle_frost':
+        this.playBrittleFrost();
+        break;
+      case 'cinder_tick':
+        this.playCinderTick();
+        break;
+      case 'cinder_proc':
+        this.playCinderProc();
+        break;
       case 'ability_ready':
         this.playAbilityReady(ev.magnitude);
         break;
       case 'flow_state':
         this.playFlowState();
+        break;
+      case 'velocity_edge':
+        this.playVelocityEdge();
+        break;
+      case 'storm_aegis_pulse':
+        this.playStormAegisPulse();
+        break;
+      case 'aegis_overflow':
+        this.playAegisOverflow();
+        break;
+      case 'stored_kinetic':
+        this.playStoredKinetic();
+        break;
+      case 'skybreaker_slam':
+        this.playSkybreakerSlam();
+        break;
+      case 'crimson_price':
+        this.playCrimsonPrice();
+        break;
+      case 'momentum_cashout':
+        this.playMomentumCashout();
         break;
       case 'lightning':
         this.playLightning();
@@ -150,10 +384,16 @@ export class AudioManager {
       case 'shield_ready':
         if (this.canPlay(ev.type, 100)) {
           if (ev.type === 'shield_ready') {
-            this.tone(660, 990, 0, 0.25, 0.06);
+            this.tone(660, 990, 0, 0.25, 0.08);
+            this.tone(1320, 1320, 0.08, 0.28, 0.055);
           } else {
             this.tone(1140, 740, 0, 0.14, 0.11);
-            if (ev.type === 'shield_break') this.tone(580, 115, 0.035, 0.29, 0.14, 'triangle');
+            if (ev.type === 'shield_break') {
+              this.noiseSweep(6200, 680, 0.21, 0.2);
+              this.tone(580, 115, 0.035, 0.29, 0.14, 'triangle');
+            } else {
+              this.tone(320, 260, 0, 0.12, 0.1, 'triangle');
+            }
           }
         }
         break;
@@ -202,9 +442,13 @@ export class AudioManager {
       case 'pillar_hit':
         this.playHit();
         break;
-      case 'death':
       case 'landing_aoe':
-        this.playDeathPop(ev.type === 'death' && ev.magnitude >= 2);
+        if (!this.canPlay(ev.type, 145)) break;
+        this.tone(155, 35, 0, 0.28, 0.29, 'triangle');
+        this.noiseSweep(960, 125, 0.22, 0.28);
+        break;
+      case 'death':
+        this.playDeathPop(ev.magnitude >= 2);
         break;
       case 'vacuum_pulse':
         this.playVacuumPulse();
@@ -531,11 +775,32 @@ export class AudioManager {
     this.tone(base * 1.5, base * 1.5, 0.06, 0.25, 0.12, 'triangle');
   }
 
-  /** Bright double chime when a level grants a skill point (every 3rd level). */
+  /** Bright double chime when a level grants a skill point (every 2nd level). */
   playSkillPoint(): void {
     if (!this.canPlay('skill_point', 150)) return;
     this.tone(783.99, 783.99, 0, 0.18, 0.11, 'sine');
     this.tone(1174.66, 1174.66, 0.07, 0.3, 0.1, 'sine');
+  }
+
+  private noiseSweep(startHz: number, endHz: number, duration: number, volume: number): void {
+    if (!this.noiseBuffer || this.activeVoices >= MAX_CONCURRENT_VOICES) return;
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(startHz, t);
+    filter.frequency.exponentialRampToValueAtTime(endHz, t + duration);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.compressor!);
+    src.start(t);
+    src.stop(t + duration);
+    this.trackVoice(duration);
   }
 
   private tone(startHz: number, endHz: number, delay: number, duration: number, volume: number, wave: OscillatorType = 'sine'): void {
@@ -643,7 +908,7 @@ export class AudioManager {
     this.trackVoice(0.095);
   }
 
-  /** Short triangle pitch-drop (260Hz -> 90Hz in 45ms) with ±12% random jitter */
+  /** Short triangle pitch-drop (260Hz -> 90Hz in 45ms) with Ã‚Â±12% random jitter */
   playHit(): void {
     if (!this.canPlay('hit', 35)) return;
     const ctx = this.ctx!;
@@ -1297,6 +1562,292 @@ export class AudioManager {
     }
   }
 
+  /** Crisp needle-pluck as an arrow bites in and tethers the target. */
+  playTetherPin(): void {
+    if (!this.canPlay('tether_pin', 45)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(1480, t);
+    osc.frequency.exponentialRampToValueAtTime(720, t + 0.055);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.09, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+    osc.connect(g);
+    g.connect(out);
+    osc.start(t);
+    osc.stop(t + 0.08);
+    this.trackVoice(0.08);
+    if (this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.Q.value = 4;
+      f.frequency.setValueAtTime(2600, t);
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.07, t);
+      ng.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+      src.connect(f);
+      f.connect(ng);
+      ng.connect(out);
+      src.start(t);
+      src.stop(t + 0.05);
+      this.trackVoice(0.05);
+    }
+  }
+
+  /** Stored-energy burst: deep thump + metallic spirit shards scattering. */
+  playTetherDetonate(): void {
+    if (!this.canPlay('tether_detonate', 70)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+    const sub = ctx.createOscillator();
+    const sg = ctx.createGain();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(190, t);
+    sub.frequency.exponentialRampToValueAtTime(42, t + 0.24);
+    sg.gain.setValueAtTime(0.32, t);
+    sg.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+    sub.connect(sg);
+    sg.connect(out);
+    sub.start(t);
+    sub.stop(t + 0.3);
+    this.trackVoice(0.3);
+    const notes = [987.77, 1318.51, 1975.53];
+    for (let i = 0; i < notes.length; i++) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = i === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(notes[i]! * (0.94 + Math.random() * 0.12), t + i * 0.018);
+      osc.frequency.exponentialRampToValueAtTime(notes[i]! * 0.72, t + 0.2 + i * 0.03);
+      g.gain.setValueAtTime(0.001, t + i * 0.018);
+      g.gain.linearRampToValueAtTime(0.09, t + i * 0.018 + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.24 + i * 0.03);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(t + i * 0.018);
+      osc.stop(t + 0.28 + i * 0.03);
+      this.trackVoice(0.32);
+    }
+    if (this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.Q.value = 1.2;
+      f.frequency.setValueAtTime(1800, t);
+      f.frequency.exponentialRampToValueAtTime(420, t + 0.2);
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.2, t);
+      ng.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      src.connect(f);
+      f.connect(ng);
+      ng.connect(out);
+      src.start(t);
+      src.stop(t + 0.24);
+      this.trackVoice(0.24);
+    }
+  }
+
+  /** Golden resonant lock-in as Bastion Draw accelerates Piercing Dawn. */
+  playBastionDraw(): void {
+    if (!this.canPlay('bastion_draw', 120)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(196, t);
+    osc.frequency.exponentialRampToValueAtTime(392, t + 0.18);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.16, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+    osc.connect(g);
+    g.connect(out);
+    osc.start(t);
+    osc.stop(t + 0.28);
+    this.trackVoice(0.28);
+    this.tone(784, 1174.66, 0.04, 0.2, 0.07, 'sine');
+  }
+
+  /** Glassy refracted shimmer as unused pierce becomes homing spirit shards. */
+  playOverPierce(): void {
+    if (!this.canPlay('over_pierce', 60)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+    const notes = [1174.66, 1567.98, 2093];
+    for (let i = 0; i < notes.length; i++) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(notes[i]!, t + i * 0.022);
+      osc.frequency.exponentialRampToValueAtTime(notes[i]! * 1.12, t + i * 0.022 + 0.09);
+      g.gain.setValueAtTime(0.001, t + i * 0.022);
+      g.gain.linearRampToValueAtTime(0.075, t + i * 0.022 + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.022 + 0.16);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(t + i * 0.022);
+      osc.stop(t + i * 0.022 + 0.18);
+      this.trackVoice(0.2);
+    }
+  }
+
+  /** Airy spectral whoosh + soft anchor pulse on Ghost Anchor vault. */
+  playGhostAnchor(): void {
+    if (!this.canPlay('ghost_anchor', 120)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+    if (this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.Q.value = 2.4;
+      f.frequency.setValueAtTime(480, t);
+      f.frequency.exponentialRampToValueAtTime(1900, t + 0.12);
+      f.frequency.exponentialRampToValueAtTime(360, t + 0.28);
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.001, t);
+      ng.gain.linearRampToValueAtTime(0.2, t + 0.025);
+      ng.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+      src.connect(f);
+      f.connect(ng);
+      ng.connect(out);
+      src.start(t);
+      src.stop(t + 0.32);
+      this.trackVoice(0.32);
+    }
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(330, t);
+    osc.frequency.exponentialRampToValueAtTime(165, t + 0.18);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.12, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    osc.connect(g);
+    g.connect(out);
+    osc.start(t);
+    osc.stop(t + 0.24);
+    this.trackVoice(0.24);
+  }
+
+  /** Icy crystalline crack + shimmer when Brittle Frost spreads a slow on crit. */
+  playBrittleFrost(): void {
+    if (!this.canPlay('brittle_frost', 60)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+    const notes = [1318.51, 1975.53, 2637.02, 3135.96];
+    for (let i = 0; i < notes.length; i++) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(notes[i]!, t + i * 0.012);
+      g.gain.setValueAtTime(0.001, t + i * 0.012);
+      g.gain.linearRampToValueAtTime(0.065, t + i * 0.012 + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.012 + 0.17);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(t + i * 0.012);
+      osc.stop(t + i * 0.012 + 0.19);
+      this.trackVoice(0.2);
+    }
+    if (this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const f = ctx.createBiquadFilter();
+      f.type = 'highpass';
+      f.frequency.value = 3400;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.1, t);
+      ng.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+      src.connect(f);
+      f.connect(ng);
+      ng.connect(out);
+      src.start(t);
+      src.stop(t + 0.08);
+      this.trackVoice(0.08);
+    }
+  }
+
+  /** Soft sizzling ember tick for accelerated Cinder Cadence burns. */
+  playCinderTick(): void {
+    if (!this.canPlay('cinder_tick', 110)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+    if (this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.Q.value = 3;
+      f.frequency.setValueAtTime(2200, t);
+      f.frequency.exponentialRampToValueAtTime(900, t + 0.05);
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.045, t);
+      ng.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+      src.connect(f);
+      f.connect(ng);
+      ng.connect(out);
+      src.start(t);
+      src.stop(t + 0.07);
+      this.trackVoice(0.07);
+    }
+  }
+
+  /** Fiery burst when Supernova Seal / Solar Nova force-triggers burn damage. */
+  playCinderProc(): void {
+    if (!this.canPlay('cinder_proc', 75)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1600, t);
+    lp.frequency.exponentialRampToValueAtTime(260, t + 0.22);
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(280, t);
+    osc.frequency.exponentialRampToValueAtTime(64, t + 0.24);
+    g.gain.setValueAtTime(0.22, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(out);
+    osc.start(t);
+    osc.stop(t + 0.28);
+    this.trackVoice(0.28);
+    if (this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.setValueAtTime(1300, t);
+      f.frequency.exponentialRampToValueAtTime(320, t + 0.2);
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.2, t);
+      ng.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      src.connect(f);
+      f.connect(ng);
+      ng.connect(out);
+      src.start(t);
+      src.stop(t + 0.24);
+      this.trackVoice(0.24);
+    }
+  }
+
   /** Subtle crisp ready-ping when an ability charge refreshes */
   playAbilityReady(slotNum = 1): void {
     if (!this.canPlay('ability_ready_' + Math.round(slotNum), 260)) return;
@@ -1340,6 +1891,101 @@ export class AudioManager {
       osc.stop(t + 0.42 + i * 0.04);
       this.trackVoice(0.45);
     }
+  }
+
+  /** Short rising wind streak while Velocity Edge empowers moving slashes */
+  playVelocityEdge(): void {
+    if (!this.canPlay('velocity_edge', 140)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+    if (this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.value = 1.6;
+      filter.frequency.setValueAtTime(620, t);
+      filter.frequency.exponentialRampToValueAtTime(2100, t + 0.09);
+      filter.frequency.exponentialRampToValueAtTime(700, t + 0.16);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.11, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.17);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(out);
+      src.start(t);
+      src.stop(t + 0.18);
+      this.trackVoice(0.18);
+    }
+    this.tone(720, 1440, 0, 0.11, 0.04, 'sine');
+  }
+
+  /** Deep bell-and-boom discharge when the Storm Aegis barrier is spent */
+  playStormAegisPulse(): void {
+    if (!this.canPlay('storm_aegis_pulse', 120)) return;
+    this.tone(196, 58, 0, 0.34, 0.3, 'triangle');
+    this.tone(659, 988, 0.02, 0.3, 0.12, 'sine');
+    this.tone(1318, 1760, 0.05, 0.22, 0.07, 'sine');
+  }
+
+  /** Soft chime as overheal converts into Wind Barrier */
+  playAegisOverflow(): void {
+    if (!this.canPlay('aegis_overflow', 300)) return;
+    this.tone(740, 1108, 0, 0.18, 0.07, 'sine');
+    this.tone(1108, 1479, 0.05, 0.16, 0.05, 'sine');
+  }
+
+  /** Rising electric charge whine when a dash banks Stored Kinetic energy */
+  playStoredKinetic(): void {
+    if (!this.canPlay('stored_kinetic', 150)) return;
+    this.tone(320, 980, 0, 0.18, 0.12, 'triangle');
+    this.tone(1440, 1920, 0.04, 0.14, 0.07, 'sine');
+  }
+
+  /** Cracked-earth slam boom when a Skybreaker-launched enemy hits the ground */
+  playSkybreakerSlam(): void {
+    if (!this.canPlay('skybreaker_slam', 80)) return;
+    this.tone(170, 38, 0, 0.34, 0.34, 'triangle');
+    this.tone(2600, 320, 0, 0.09, 0.13, 'square');
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+    if (this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'highpass';
+      filter.frequency.value = 1600;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.2, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(out);
+      src.start(t);
+      src.stop(t + 0.1);
+      this.trackVoice(0.1);
+    }
+  }
+
+  /** Twin heartbeat thumps + wet slice for the Crimson Price sacrifice */
+  playCrimsonPrice(): void {
+    if (!this.canPlay('crimson_price', 200)) return;
+    this.tone(95, 48, 0, 0.16, 0.32, 'sine');
+    this.tone(88, 44, 0.17, 0.15, 0.26, 'sine');
+    this.tone(1900, 520, 0.01, 0.13, 0.1, 'triangle');
+  }
+
+  /** Deep gong + bright shimmer when Momentum Cashout detonates the stored Flow */
+  playMomentumCashout(): void {
+    if (!this.canPlay('momentum_cashout', 250)) return;
+    this.tone(65, 32, 0, 0.45, 0.3, 'sine');
+    this.tone(196, 98, 0, 0.5, 0.24, 'triangle');
+    this.tone(1046, 1046, 0.03, 0.3, 0.09, 'sine');
+    this.tone(1568, 1568, 0.07, 0.34, 0.08, 'sine');
+    this.tone(2093, 2093, 0.11, 0.3, 0.06, 'sine');
   }
 
   /** Heavy dramatic defeat sting on lethal blow */

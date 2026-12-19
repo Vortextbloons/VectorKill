@@ -1,6 +1,11 @@
+import type { Enemy } from './enemy';
 import type { WeaponKind, WeaponTag } from './weapon';
 
 export interface Projectile {
+  body: Enemy | null;
+  uppercut: boolean;
+  bounces: number;
+  refreshed: boolean;
   id: number;
   active: boolean;
   kind: WeaponKind;
@@ -45,6 +50,8 @@ export interface Projectile {
   impactPopMode: boolean;
   emberMode: boolean;
   isChargedShot: boolean;
+  /** Over-Pierce Refraction spirit shard: curves toward the nearest enemy every frame. */
+  homing: boolean;
   frostMode: boolean;
   bindingMode: boolean;
   chargeBlastRadius: number;
@@ -70,6 +77,11 @@ export interface EnemyProjectile {
   life: number;
   maxLife: number;
   color: number;
+  /** Seconds remaining frozen in place by Rift Pendulum; while > 0 the bolt does not move, age, or hit. */
+  stallTimer: number;
+  /** Seconds remaining slowed by Brass Hourglass time dilation. */
+  slowTimer: number;
+  slowMult: number;
 }
 
 export interface DelayedSlash {

@@ -6,11 +6,25 @@ export const tempestDrawBehavior: AbilityBehavior = {
     const { world, params, stats } = ctx;
     const p = world.player;
     const mech = world.skillMechanics;
+    // Crimson Price: sacrifice 15% of current HP (non-lethal) to double the base
+    // radius and ignite the missing-HP damage buff for 4s (all sources, via StatResolver).
+    if (mech.crimsonPrice) {
+      const sacrifice = Math.min(Math.floor(p.hp * 0.15), p.hp - 1);
+      if (sacrifice > 0) {
+        p.hp -= sacrifice;
+        p.crimsonPriceTimer = 4;
+        world.recomputeStats();
+        world.spawnParticleBurst(p.x, p.y, 20, 14, 0xf43f5e, 90, 260, 2, 5, 0.16, 0.36, 200, 'spark', true);
+        world.spawnRingParticle(p.x, p.y, 18, 10, 72, 0xf43f5e, 0.28, true);
+        world.events.push('crimson_price', p.x, p.y, 26, 0, 0, sacrifice, 0xf43f5e);
+        world.addScreenFlash(0xf43f5e, 0.18);
+        world.addHitStop(0.035);
+      }
+    }
     const momScale = 1 + p.momentum * 0.45;
-    const radius = params.radius * momScale * params.radiusMult;
-    const lowHpBonus = mech.bloodLotus ? 1 + (1 - p.hp / Math.max(1, p.maxHp)) * 0.65 : 1;
-    const dmg = Math.round(stats.damage * (2.5 + p.momentum * 1.0) * params.damageMult * lowHpBonus);
-    const kbSign = mech.stormEye ? -1 : ctx.getKnockbackSign();
+    const radius = params.radius * momScale * params.radiusMult * (mech.crimsonPrice ? 2 : 1);
+    const dmg = Math.round(stats.damage * (2.5 + p.momentum * 1.0) * params.damageMult);
+    const kbSign = mech.skybreaker ? -1 : ctx.getKnockbackSign();
     const color = ctx.getAbilityAccentColor(0xf43f5e);
     p.tempestEchoWindowTimer = 3.5;
 
@@ -79,8 +93,10 @@ export const tempestDrawBehavior: AbilityBehavior = {
 
     if (params.healPerKill > 0 && killHeals > 0) {
       const heal = Math.min(params.healCap, killHeals * params.healPerKill);
-      p.hp = Math.min(p.maxHp, p.hp + heal);
-      world.acquireDamageNumber(p.x, p.y, 56, heal, false, false, true);
+      const healed = world.healPlayer(heal);
+      if (healed > 0) {
+        world.acquireDamageNumber(p.x, p.y, 56, healed, false, false, true);
+      }
     }
 
     // Chain Draw (E <-> SPACE): 3+ kills inside Tempest refunds 25% E CD & restores 1 Gale Step charge!

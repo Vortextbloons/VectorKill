@@ -7,6 +7,40 @@ export type SimEventType =
   | 'elite_death'
   | 'player_hurt'
   | 'item_taken'
+  | 'chain_arc'
+  | 'kill_bell'
+  | 'bleed_apply'
+  | 'ignite'
+  | 'shrapnel'
+  | 'ember_burst'
+  | 'bonus_hit'
+  | 'heal'
+  | 'static_ready'
+  | 'static_release'
+  | 'sky_bolt'
+  | 'coil_plant'
+  | 'coil_thunderclap'
+  | 'blood_orb_drop'
+  | 'blood_orb_heal'
+  | 'blood_orb_overcharge'
+  | 'blood_overcharge_release'
+  | 'wildfire_spread'
+  | 'wildfire_flare'
+  | 'seismic_domino'
+  | 'time_ghost_spawn'
+  | 'time_ghost_replay'
+  | 'mirror_unfold'
+  | 'mirror_reflect'
+  | 'phoenix_ready'
+  | 'catalyst_fracture'
+  | 'metronome_tick'
+  | 'spiked_retaliate'
+  | 'ricochet_shockwave'
+  | 'bounty_mark'
+  | 'bounty_claim'
+  | 'rift_pull'
+  | 'mirror_shot'
+  | 'chrono_echo'
   | 'mutation_taken'
   | 'shield_block'
   | 'shield_break'
@@ -35,6 +69,12 @@ export type SimEventType =
   | 'gale_burst'
   | 'tempest'
   | 'charge_start'
+  | 'wire_whip'
+  | 'edge_reflect'
+  | 'spirit_string'
+  | 'prism_tick'
+  | 'echo_forming'
+  | 'sky_lift'
   | 'charge_tick'
   | 'charged_shot'
   | 'starfall'
@@ -50,7 +90,22 @@ export type SimEventType =
   | 'enemy_signal'
   | 'enemy_dash'
   | 'enemy_hazard'
-  | 'enemy_shoot';
+  | 'enemy_shoot'
+  | 'velocity_edge'
+  | 'storm_aegis_pulse'
+  | 'aegis_overflow'
+  | 'stored_kinetic'
+  | 'skybreaker_slam'
+  | 'crimson_price'
+  | 'momentum_cashout'
+  | 'tether_pin'
+  | 'tether_detonate'
+  | 'bastion_draw'
+  | 'over_pierce'
+  | 'ghost_anchor'
+  | 'brittle_frost'
+  | 'cinder_tick'
+  | 'cinder_proc';
 
 export interface SimEvent {
   type: SimEventType;
@@ -70,6 +125,15 @@ export class EventQueue {
   private readonly buffer: SimEvent[];
   private writeIndex = 0;
   private count = 0;
+  private batch = 1;
+  private readonly lastBatch: Partial<Record<SimEventType, number>> = {};
+
+  // A single piercing shot can apply the same effect to dozens of targets.
+  pushOnce(type: SimEventType, x: number, y: number, z = 0): void {
+    if (this.lastBatch[type] === this.batch) return;
+    this.lastBatch[type] = this.batch;
+    this.push(type, x, y, z);
+  }
 
   constructor(capacity = MAX_SIM_EVENTS) {
     this.buffer = new Array<SimEvent>(capacity);
@@ -124,10 +188,11 @@ export class EventQueue {
       const idx = (start + i) % len;
       handler(this.buffer[idx]!);
     }
-    this.count = 0;
+    this.clear();
   }
 
   clear(): void {
+    this.batch++;
     this.writeIndex = 0;
     this.count = 0;
   }

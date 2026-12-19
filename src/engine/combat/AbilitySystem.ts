@@ -76,6 +76,7 @@ export class AbilitySystem {
       this.activeWorld = prevWorld;
     }
 
+    world.arts.cast(world, this.damage, slot);
     this.hooks.runOnAbilityCast(world, slot);
     return true;
   }

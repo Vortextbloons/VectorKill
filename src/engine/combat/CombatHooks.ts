@@ -31,13 +31,16 @@ export interface CombatHookDelegate {
   triggerChainLightning: (x: number, y: number, z: number, excludeId: number, damage: number, bounces: number) => void;
   applyBleed: (enemy: Enemy, dps: number, duration: number, stackBonus: number) => void;
   applyBurn: (enemy: Enemy, dps: number, duration: number) => void;
-  triggerShatterExplosion: (x: number, y: number, radius: number, damage: number, excludeId: number) => void;
+  refreshNearbyBurns: (x: number, y: number, radius: number, duration: number, excludeId?: number) => void;
+  triggerShatterExplosion: ItemHookContext['triggerShatterExplosion'];
   triggerStaticShock: (x: number, y: number, radius: number, damage: number) => void;
-  triggerGravityPull: (x: number, y: number, radius: number, strength: number) => void;
-  callSkyBolt: (damage: number) => void;
-  spawnMirrorAttack: (angleOffset: number, damageMult: number) => void;
-  spawnEchoAttack: (damageMult: number) => void;
-  tryPhoenixRevive: (cooldown: number, reviveRatio: number, blastRadius: number, blastDamage: number) => boolean;
+  triggerGravityPull: (x: number, y: number, radius: number, strength: number, projectileStall?: number) => void;
+  plantStormCoil: (x: number, y: number, duration: number, maxActive: number, blastRadius: number, damage: number) => void;
+  spawnBloodOrb: (x: number, y: number, z: number, healAmount: number) => void;
+  spawnTimeGhost: (slot: 0 | 1, delay: number, powerMult: number, slowRadius: number, slowDuration: number, slowStrength: number) => void;
+  unfoldMirror: (duration: number, damageMult: number, reflectMult: number) => void;
+  markBountyTarget: (duration: number) => void;
+  tryPhoenixRevive: (killsToRecharge: number, reviveRatio: number, blastRadius: number, blastDamage: number) => boolean;
 }
 
 /**
@@ -120,9 +123,9 @@ export class CombatHooks {
     if (w.player.soulHealCounter >= everyN) {
       w.player.soulHealCounter = 0;
       const p = w.player;
-      if (p.hp < p.maxHp) {
-        p.hp = Math.min(p.maxHp, p.hp + healAmount);
-        w.acquireDamageNumber(p.x, p.y, 54, healAmount, false, false, true);
+      const healed = w.healPlayer(healAmount);
+      if (healed > 0) {
+        w.acquireDamageNumber(p.x, p.y, 54, healed, false, false, true);
       }
     }
   };
@@ -187,28 +190,82 @@ export class CombatHooks {
     duration: number,
     stackBonus: number,
   ): void => {
+    if (enemy.bleedTimer <= 0) this.currentWorld?.events.pushOnce('bleed_apply', enemy.x, enemy.y, enemy.z);
     this.delegate.applyBleed(enemy, dps, duration, stackBonus);
   };
   private readonly cbApplyBurn = (enemy: Enemy, dps: number, duration: number): void => {
+    if (enemy.burnTimer <= 0) this.currentWorld?.events.pushOnce('ignite', enemy.x, enemy.y, enemy.z);
     this.delegate.applyBurn(enemy, dps, duration);
   };
-  private readonly cbTriggerGravityPull = (x: number, y: number, radius: number, strength: number): void => {
-    this.delegate.triggerGravityPull(x, y, radius, strength);
+  private readonly cbRefreshNearbyBurns = (x: number, y: number, radius: number, duration: number, excludeId?: number): void => {
+    this.delegate.refreshNearbyBurns(x, y, radius, duration, excludeId);
   };
-  private readonly cbCallSkyBolt = (damage: number): void => {
-    this.delegate.callSkyBolt(damage);
+  private readonly cbTriggerGravityPull = (x: number, y: number, radius: number, strength: number, projectileStall?: number): void => {
+    this.delegate.triggerGravityPull(x, y, radius, strength, projectileStall);
   };
-  private readonly cbAddShieldMax = (_amount: number): void => {};
-  private readonly cbIncrementAbilityCast = (everyN: number): boolean => {
+  private readonly cbPlantStormCoil = (
+    x: number,
+    y: number,
+    duration: number,
+    maxActive: number,
+    blastRadius: number,
+    damage: number,
+  ): void => {
+    this.delegate.plantStormCoil(x, y, duration, maxActive, blastRadius, damage);
+  };
+  private readonly cbSpawnBloodOrb = (x: number, y: number, z: number, healAmount: number): void => {
+    this.delegate.spawnBloodOrb(x, y, z, healAmount);
+  };
+  private readonly cbSpawnTimeGhost = (
+    slot: 0 | 1,
+    delay: number,
+    powerMult: number,
+    slowRadius: number,
+    slowDuration: number,
+    slowStrength: number,
+  ): void => {
+    this.delegate.spawnTimeGhost(slot, delay, powerMult, slowRadius, slowDuration, slowStrength);
+  };
+  private readonly cbUnfoldMirror = (duration: number, damageMult: number, reflectMult: number): void => {
+    this.delegate.unfoldMirror(duration, damageMult, reflectMult);
+  };
+  private readonly cbTickMirrorTimer = (dt: number, interval: number): boolean => {
     const w = this.currentWorld;
     if (!w) return false;
-    w.player.abilityCastCounter++;
-    if (w.player.abilityCastCounter >= everyN) {
-      w.player.abilityCastCounter = 0;
+    w.player.mirrorTimer += dt;
+    if (w.player.mirrorTimer >= interval) {
+      w.player.mirrorTimer = 0;
       return true;
     }
     return false;
   };
+  private readonly cbTickBountyTimer = (dt: number, interval: number): boolean => {
+    const w = this.currentWorld;
+    if (!w) return false;
+    w.player.bountyTimer += dt;
+    if (w.player.bountyTimer >= interval) {
+      w.player.bountyTimer = 0;
+      return true;
+    }
+    return false;
+  };
+  private readonly cbMarkBountyTarget = (duration: number): void => {
+    this.delegate.markBountyTarget(duration);
+  };
+  private readonly cbTriggerMetronome = (duration: number): void => {
+    const w = this.currentWorld;
+    if (!w) return;
+    w.player.metronomeTimer = Math.max(w.player.metronomeTimer, duration);
+    w.recomputeStats();
+    w.spawnRingParticle(w.player.x, w.player.y, 18, 10, 44, 0xfef08a, 0.2, true);
+    w.events.push('metronome_tick', w.player.x, w.player.y, 24, 0, 0, 1, 0xfef08a);
+  };
+  private readonly cbIsPhoenixReady = (): boolean => {
+    const w = this.currentWorld;
+    if (!w) return false;
+    return w.player.phoenixKillsLeft <= 0;
+  };
+  private readonly cbAddShieldMax = (_amount: number): void => {};
   private readonly cbTickRiftTimer = (dt: number, interval: number): boolean => {
     const w = this.currentWorld;
     if (!w) return false;
@@ -219,14 +276,10 @@ export class CombatHooks {
     }
     return false;
   };
-  private readonly cbTriggerShatterExplosion = (
-    x: number,
-    y: number,
-    radius: number,
-    damage: number,
-    excludeId: number,
-  ): void => {
-    this.delegate.triggerShatterExplosion(x, y, radius, damage, excludeId);
+  private readonly cbTriggerShatterExplosion: ItemHookContext['triggerShatterExplosion'] = (
+    x, y, radius, damage, excludeId, sound,
+  ) => {
+    this.delegate.triggerShatterExplosion(x, y, radius, damage, excludeId, sound);
   };
   private readonly cbTriggerStaticShock = (x: number, y: number, radius: number, damage: number): void => {
     this.delegate.triggerStaticShock(x, y, radius, damage);
@@ -235,14 +288,22 @@ export class CombatHooks {
     const w = this.currentWorld;
     if (!w) return;
     const p = w.player;
-    if (p.hp >= p.maxHp) return;
-    p.hp = Math.min(p.maxHp, p.hp + amount);
-    w.acquireDamageNumber(p.x, p.y, 54, amount, false, false, true);
+    const healed = w.healPlayer(amount);
+    if (healed > 0) {
+      w.events.pushOnce('heal', p.x, p.y);
+      w.spawnRingParticle(p.x, p.y, 16, 36, 8, 0x4ade80, 0.25, true);
+      w.acquireDamageNumber(p.x, p.y, 54, healed, false, false, true);
+    }
   };
   private readonly cbAddStaticCharge = (amount: number): void => {
     const w = this.currentWorld;
     if (!w) return;
+    if (w.player.staticCharge >= 1) return;
     w.player.staticCharge = Math.min(1, w.player.staticCharge + amount);
+    if (w.player.staticCharge >= 1) {
+      w.events.push('static_ready', w.player.x, w.player.y);
+      w.spawnRingParticle(w.player.x, w.player.y, 5, 42, 12, 0x7dd3fc, 0.18, true);
+    }
   };
   private readonly cbConsumeStaticCharge = (): boolean => {
     const w = this.currentWorld;
@@ -253,32 +314,17 @@ export class CombatHooks {
     }
     return false;
   };
-  private readonly cbIncrementCritHeal = (everyN: number): boolean => {
-    const w = this.currentWorld;
-    if (!w) return false;
-    w.player.critHealCounter++;
-    if (w.player.critHealCounter >= everyN) {
-      w.player.critHealCounter = 0;
-      return true;
-    }
-    return false;
-  };
-  private readonly cbSpawnMirrorAttack = (angleOffset: number, damageMult: number): void => {
-    this.delegate.spawnMirrorAttack(angleOffset, damageMult);
-  };
-  private readonly cbSpawnEchoAttack = (damageMult: number): void => {
-    this.delegate.spawnEchoAttack(damageMult);
-  };
   private readonly cbEmitCritSpark = (x: number, y: number, z: number): void => {
+    this.currentWorld?.events.pushOnce('kill_bell', x, y, z);
     this.currentWorld?.spawnParticleBurst(x, y, z, 8, 0xfef08a, 130, 290, 2, 4.5, 0.14, 0.28, 120, 'spark', true);
   };
   private readonly cbTryPhoenixRevive = (
-    cooldown: number,
+    killsToRecharge: number,
     reviveRatio: number,
     blastRadius: number,
     blastDamage: number,
   ): boolean => {
-    return this.delegate.tryPhoenixRevive(cooldown, reviveRatio, blastRadius, blastDamage);
+    return this.delegate.tryPhoenixRevive(killsToRecharge, reviveRatio, blastRadius, blastDamage);
   };
 
   constructor() {
@@ -312,6 +358,10 @@ export class CombatHooks {
       tickTimer: this.cbTickTimer,
       isOverdrive: false,
       isStandingStill: false,
+      playerVx: 0,
+      playerVy: 0,
+      playerFacingAngle: 0,
+      isDashing: false,
     }));
 
     this.itemContexts = Array.from({ length: MAX_HOOK_DEPTH }, () => ({
@@ -330,19 +380,24 @@ export class CombatHooks {
       triggerChainLightning: this.cbTriggerChainLightning,
       applyBleed: this.cbApplyBleed,
       applyBurn: this.cbApplyBurn,
+      refreshNearbyBurns: this.cbRefreshNearbyBurns,
       triggerShatterExplosion: this.cbTriggerShatterExplosion,
       triggerStaticShock: this.cbTriggerStaticShock,
       triggerGravityPull: this.cbTriggerGravityPull,
-      callSkyBolt: this.cbCallSkyBolt,
+      plantStormCoil: this.cbPlantStormCoil,
+      spawnBloodOrb: this.cbSpawnBloodOrb,
+      spawnTimeGhost: this.cbSpawnTimeGhost,
+      unfoldMirror: this.cbUnfoldMirror,
+      tickMirrorTimer: this.cbTickMirrorTimer,
+      tickBountyTimer: this.cbTickBountyTimer,
+      markBountyTarget: this.cbMarkBountyTarget,
+      triggerMetronome: this.cbTriggerMetronome,
+      isPhoenixReady: this.cbIsPhoenixReady,
       addShieldMax: this.cbAddShieldMax,
-      incrementAbilityCast: this.cbIncrementAbilityCast,
       tickRiftTimer: this.cbTickRiftTimer,
       healPlayer: this.cbHealPlayer,
       addStaticCharge: this.cbAddStaticCharge,
       consumeStaticCharge: this.cbConsumeStaticCharge,
-      incrementCritHeal: this.cbIncrementCritHeal,
-      spawnMirrorAttack: this.cbSpawnMirrorAttack,
-      spawnEchoAttack: this.cbSpawnEchoAttack,
       emitCritSpark: this.cbEmitCritSpark,
       tryPhoenixRevive: this.cbTryPhoenixRevive,
     }));
@@ -391,6 +446,10 @@ export class CombatHooks {
     ctx.killDepth = killDepth;
     ctx.playerX = world.player.x;
     ctx.playerY = world.player.y;
+    ctx.playerVx = world.player.vx;
+    ctx.playerVy = world.player.vy;
+    ctx.playerFacingAngle = world.player.facingAngle;
+    ctx.isDashing = world.player.dashTimer > 0;
     ctx.isOverdrive = world.player.momentum >= 0.99 || world.player.passiveOverdriveTimer > 0;
     ctx.isStandingStill = world.player.standStillTimer >= 0.15;
     return ctx;
@@ -538,7 +597,9 @@ export class CombatHooks {
     }
     for (let i = 0; i < itemHooks.length; i++) {
       const entry = itemHooks[i]!;
-      mult *= entry.def.getTargetDamageMult!(enemy, entry.stacks);
+      const bonus = entry.def.getTargetDamageMult!(enemy, entry.stacks);
+      if (bonus > 1) world.events.pushOnce('bonus_hit', enemy.x, enemy.y, enemy.z);
+      mult *= bonus;
     }
     return mult;
   }

@@ -1,10 +1,28 @@
+import {
+  BURN_DURATION,
+  SEISMIC_AIRBORNE_DMG_BONUS,
+  SEISMIC_AIRBORNE_STACK_BONUS,
+  SEISMIC_DOMINO_HEIGHT_RATIO,
+  WARD_RECHARGE_DELAY,
+  WILDFIRE_REFRESH_BASE_RADIUS,
+  WILDFIRE_REFRESH_STACK_RADIUS,
+} from '../../data/items';
 import { ELITE_MODIFIERS } from '../../data/enemies';
 import { RUIN_MARK_CRIT_BONUS } from '../../data/mutations';
 import { getPassiveBehavior, type PassiveContext, type PassiveHitModifier } from '../../data/passives';
-import type { DamageRequest, DamageResult, DamageSource, Enemy, EnemyDeathKind, Projectile } from '../../data/types';
+import type { DamageRequest, DamageResult, DamageSource, Enemy, EnemyDeathKind, Projectile, StormCoil } from '../../data/types';
 import type { World } from '../world/World';
 import type { CombatHooks } from './CombatHooks';
 import { normalizeDirection, type DeathSystem } from './DeathSystem';
+import {
+  BASE_SLOW_STRENGTH,
+  applyBurnStack,
+  applySlowEffect,
+  getEnemySlowFraction,
+  TETHER_PIN_MAX_STACKS,
+  TETHER_PIN_STORE_RATIO,
+  type StatusEffectSystem,
+} from './StatusEffectSystem';
 
 const MAX_CHAIN_BOUNCES = 16;
 
@@ -16,8 +34,11 @@ const MAX_CHAIN_BOUNCES = 16;
 export class DamageSystem {
   private readonly swingKills = new Map<number, number>();
   private readonly chainHitIds = new Int32Array(MAX_CHAIN_BOUNCES + 1);
+  private readonly chainCoilIds = new Int32Array(8);
   private readonly kbScratch = { xy: 0, z: 0 };
   private readonly dirScratch = { x: 1, y: 0 };
+  private statusesRef: StatusEffectSystem | null = null;
+  private onCoilArc: ((world: World, coil: StormCoil, fromX: number, fromY: number, fromZ: number) => void) | null = null;
   private readonly passiveModScratch: PassiveHitModifier = {
     damageBonus: 0,
     critBonus: 0,
@@ -31,14 +52,36 @@ export class DamageSystem {
     },
   };
   private dirtyWorldRef: World | null = null;
+  // Depth-indexed scratch buffers prevent hostile AoE queries from corrupting outer hit loops.
+  private readonly scratchPool: Enemy[][] = Array.from({ length: 8 }, () => new Array<Enemy>(128));
+  private scratchDepth = 0;
+
+  private acquireScratch(): Enemy[] {
+    const buf = this.scratchPool[Math.min(this.scratchDepth, this.scratchPool.length - 1)]!;
+    this.scratchDepth++;
+    return buf;
+  }
+
+  private releaseScratch(): void {
+    if (this.scratchDepth > 0) this.scratchDepth--;
+  }
 
   constructor(
     private readonly hooks: CombatHooks,
     private readonly deaths: DeathSystem,
   ) {}
 
+  bindStatuses(statuses: StatusEffectSystem): void {
+    this.statusesRef = statuses;
+  }
+
+  bindCoilArcHandler(handler: (world: World, coil: StormCoil, fromX: number, fromY: number, fromZ: number) => void): void {
+    this.onCoilArc = handler;
+  }
+
   reset(): void {
     this.swingKills.clear();
+    this.scratchDepth = 0;
   }
 
   clearSwing(projId: number): void {
@@ -118,27 +161,34 @@ export class DamageSystem {
       dmgMult += Math.min(0.65, (travel / 520) * 0.65);
     }
 
-    // Pinning Shot: consecutive hits on the same target ramp +15% dmg (up to 5x = +75%)
-    if (mech.pinningShot && req.applySourceModifiers && proj && req.source === 'projectile') {
-      if (world.player.pinTargetId === enemy.id) {
-        world.player.pinStacks = Math.min(5, world.player.pinStacks + 1);
-      } else {
-        world.player.pinTargetId = enemy.id;
-        world.player.pinStacks = 1;
-      }
-      dmgMult += (world.player.pinStacks - 1) * 0.15;
-    }
-
     // Conditional mutation & item damage multiplier hooks
     if (req.applySourceModifiers) {
       dmgMult *= this.hooks.runGetDamageMult(world, enemy);
     }
 
+    // Skybreaker: Kinetic Slash projectiles and Gale Step dash strikes always crit airborne targets.
+    if (mech.skybreaker && enemy.z > 10 && ((proj && proj.kind === 'slash') || req.isDashStrike)) {
+      bonusCrit += 1;
+    }
+
     // Stage 2: Crit calculation
+    const slowFraction = req.applyTargetModifiers ? getEnemySlowFraction(enemy) : 0;
     const isCrit = req.canCrit && Math.random() < (req.critChance ?? 0) + bonusCrit;
     let critMult = req.critMultiplier ?? world.computedWeaponStats.critMultiplier;
     if (req.applyTargetModifiers && enemy.markedTimer > 0) {
       critMult += RUIN_MARK_CRIT_BONUS;
+    }
+    // Bastion Draw: while planted, every 1% DR grants +1.5% crit multiplier (additive).
+    if (
+      mech.bastionDraw &&
+      (world.player.standStillTimer >= 0.15 || world.player.ghostAnchorTimer > 0)
+    ) {
+      const dr = Math.max(0, Math.min(0.75, world.computedWeaponStats.damageReduction));
+      critMult += 1.5 * dr;
+    }
+    // Brittle Frost: +1% bonus crit damage per 1% Slow on the target.
+    if (mech.brittleFrost && slowFraction > 0) {
+      critMult += slowFraction;
     }
 
     if (isCrit && req.triggerPassiveHit) {
@@ -191,7 +241,7 @@ export class DamageSystem {
       mech.guidingStar &&
       req.applySourceModifiers &&
       world.player.guidingStarCd <= 0 &&
-      (enemy.slowTimer > 0 || enemy.burnTimer > 0 || enemy.markedTimer > 0)
+      (enemy.slowTimer > 0 || enemy.pinStacks > 0 || enemy.burnTimer > 0 || enemy.markedTimer > 0)
     ) {
       world.player.guidingStarCd = 0.85;
       const sa = world.acquireSkyArrow();
@@ -215,6 +265,14 @@ export class DamageSystem {
 
     let dmg = req.baseDamage * dmgMult * (isCrit ? critMult : 1);
 
+    // Seismic Anvil: airborne enemies take +40% damage (+15% per extra rank) from ALL sources!
+    if (enemy.z > 8) {
+      const seismicStacks = world.getItemStacks('seismic_anvil');
+      if (seismicStacks > 0) {
+        dmg *= 1 + SEISMIC_AIRBORNE_DMG_BONUS + (seismicStacks - 1) * SEISMIC_AIRBORNE_STACK_BONUS;
+      }
+    }
+
     // Stage 3: Target modifiers (armor)
     if (req.applyTargetModifiers && !req.isExecute && enemy.eliteModifier !== 'none') {
       const elite = ELITE_MODIFIERS[enemy.eliteModifier];
@@ -230,7 +288,8 @@ export class DamageSystem {
       }
     }
 
-    const finalDmg = Math.max(1, Math.round(dmg));
+    const rounded = Math.max(1, Math.round(dmg));
+    const finalDmg = proj ? world.arts.onDamage(world, proj, enemy, rounded) : rounded;
 
     // Stage 4: Health application
     enemy.hp -= finalDmg;
@@ -238,6 +297,45 @@ export class DamageSystem {
     if (req.fromPlayer) {
       enemy.lastHitByPlayer = true;
       world.damageDealt += finalDmg;
+    }
+
+    // Tether Pin: bow arrows stack Pinned (max 5) and bank 20% of dealt arrow damage.
+    if (
+      mech.tetherPin &&
+      req.applySourceModifiers &&
+      req.source === 'projectile' &&
+      proj &&
+      proj.kind === 'arrow' &&
+      !proj.isAbility &&
+      !proj.isChargedShot &&
+      !proj.isSplitChild &&
+      enemy.hp > 0
+    ) {
+      enemy.pinStacks = Math.min(TETHER_PIN_MAX_STACKS, enemy.pinStacks + 1);
+      enemy.pinTimer = 5;
+      enemy.pinDamage += finalDmg * TETHER_PIN_STORE_RATIO;
+      world.spawnParticleBurst(
+        enemy.x,
+        enemy.y,
+        enemy.z + 22,
+        3,
+        0x5eead4,
+        55,
+        150,
+        1.6,
+        3.2,
+        0.12,
+        0.24,
+        100,
+        'shard',
+        true,
+      );
+      world.events.pushOnce('tether_pin', enemy.x, enemy.y, enemy.z + 24);
+    }
+
+    // Brittle Frost: critting a slowed enemy extends the slow and spreads it outward.
+    if (isCrit && mech.brittleFrost && slowFraction > 0 && req.applyTargetModifiers) {
+      this.triggerBrittleFrost(world, enemy);
     }
 
     // Stage 5: Hit hooks & knockback calculation
@@ -263,7 +361,31 @@ export class DamageSystem {
         enemy.vy += dirY * this.kbScratch.xy * kbResist;
       }
       if (this.kbScratch.z > 0) {
-        enemy.vz = Math.max(enemy.vz, this.kbScratch.z * Math.max(0.45, kbResist));
+        const appliedVz = this.kbScratch.z * Math.max(0.45, kbResist);
+        enemy.vz = Math.max(enemy.vz, appliedVz);
+        enemy.lastLaunchVz = Math.max(enemy.lastLaunchVz, appliedVz);
+        // Skybreaker: launched enemies carry a pending landing impact scaled by
+        // launch height (peak from vz under 720 gravity) and their Max HP.
+        if (mech.skybreaker && req.source === 'ability' && enemy.vz > 30) {
+          const peak = (enemy.vz * enemy.vz) / (2 * 720);
+          const pct = 0.07 + Math.min(0.13, peak * 0.0018);
+          const impact = Math.round(enemy.maxHp * pct + world.computedWeaponStats.damage * 0.6);
+          enemy.skyImpactDamage = Math.max(enemy.skyImpactDamage ?? 0, impact);
+        }
+      }
+    }
+
+    // Wildfire Talisman: dashing or launching a burning enemy refreshes all nearby burn timers
+    if (
+      enemy.burnTimer > 0 &&
+      enemy.burnRefreshCooldown <= 0 &&
+      (req.isDashStrike || this.kbScratch.z > 0)
+    ) {
+      const wfStacks = world.getItemStacks('ashen_talisman');
+      if (wfStacks > 0 && this.statusesRef) {
+        enemy.burnRefreshCooldown = 0.35;
+        const rad = WILDFIRE_REFRESH_BASE_RADIUS + (wfStacks - 1) * WILDFIRE_REFRESH_STACK_RADIUS;
+        this.statusesRef.refreshNearbyBurns(world, enemy.x, enemy.y, rad, BURN_DURATION, enemy.id);
       }
     }
 
@@ -394,29 +516,141 @@ export class DamageSystem {
     }
     world.spawnParticleBurst(x, y, 16, 8, color, 70, 220, 2, 4.5, 0.14, 0.3, 200, 'spark', true);
 
-    const count = world.spatialHash.queryRadius(x, y, radius, world.queryScratch);
-    for (let i = 0; i < count; i++) {
-      const e = world.queryScratch[i]!;
-      if (e.id === excludeId || e.state !== 'alive' || e.spawnDelay > 0) continue;
-      this.applyDamage(world, {
-        source,
-        target: e,
-        baseDamage: damage,
-        dirX: e.x - x,
-        dirY: e.y - y,
-        fromPlayer: true,
-        canCrit: false,
-        knockbackXY: kbXY,
-        knockbackZ: kbZ,
-        color,
-        applySourceModifiers: false,
-        applyTargetModifiers: false,
-        triggerOnHitHooks: false,
-        triggerOnKillHooks: true,
-        triggerPassiveHit: false,
-        showDamageNumber: true,
-      });
+    const scratch = this.acquireScratch();
+    try {
+      const count = world.spatialHash.queryRadius(x, y, radius, scratch);
+      for (let i = 0; i < count; i++) {
+        const e = scratch[i]!;
+        if (e.id === excludeId || e.state !== 'alive' || e.spawnDelay > 0) continue;
+        this.applyDamage(world, {
+          source,
+          target: e,
+          baseDamage: damage,
+          dirX: e.x - x,
+          dirY: e.y - y,
+          fromPlayer: true,
+          canCrit: false,
+          knockbackXY: kbXY,
+          knockbackZ: kbZ,
+          color,
+          applySourceModifiers: false,
+          applyTargetModifiers: false,
+          triggerOnHitHooks: false,
+          triggerOnKillHooks: true,
+          triggerPassiveHit: false,
+          showDamageNumber: true,
+        });
+      }
+    } finally {
+      this.releaseScratch();
     }
+  }
+
+  /** Tether Pin detonation: consumes all stored arrow damage and blasts it outward in an AoE. */
+  detonateTetherPin(world: World, enemy: Enemy): void {
+    const stacks = enemy.pinStacks;
+    const stored = enemy.pinDamage;
+    enemy.pinStacks = 0;
+    enemy.pinDamage = 0;
+    enemy.pinTimer = 0;
+    if (stacks <= 0 || stored < 1) return;
+
+    const dmg = Math.max(1, Math.round(stored));
+    const radius = 112 + stacks * 10;
+    world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 10, 14, radius * 1.08, 0x5eead4, 0.34, true);
+    world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 12, 8, radius * 0.58, 0xfef08a, 0.24, true);
+    world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 8, 26, 6, 0xccfbf1, 0.2, true);
+    world.spawnParticleBurst(
+      enemy.x,
+      enemy.y,
+      enemy.z + 22,
+      14 + stacks * 2,
+      0x5eead4,
+      120,
+      340,
+      2,
+      5.2,
+      0.18,
+      0.4,
+      160,
+      'shard',
+      true,
+    );
+    world.spawnParticleBurst(
+      enemy.x,
+      enemy.y,
+      enemy.z + 22,
+      8 + stacks,
+      0xfef08a,
+      90,
+      260,
+      2,
+      4.4,
+      0.14,
+      0.32,
+      80,
+      'ember',
+      true,
+    );
+    world.addShake(5 + stacks * 0.8, 0, 1);
+    world.addHitStop(0.022);
+    world.events.push('tether_detonate', enemy.x, enemy.y, enemy.z + 22, 0, 0, stacks, 0x5eead4);
+    this.dealRadialBurst(world, enemy.x, enemy.y, radius, dmg, 0x5eead4, -1, 150, 95, true, 'ability');
+  }
+
+  /** Brittle Frost: extends the target's slow by 0.25s and spreads it to nearby enemies. */
+  private triggerBrittleFrost(world: World, enemy: Enemy): void {
+    enemy.slowTimer = Math.min(8, Math.max(0, enemy.slowTimer) + 0.25);
+    enemy.slowStrength = Math.max(enemy.slowStrength, BASE_SLOW_STRENGTH);
+    const spreadDur = Math.min(2.5, Math.max(1.25, enemy.slowTimer));
+
+    const scratch = this.acquireScratch();
+    try {
+      const count = world.spatialHash.queryRadius(enemy.x, enemy.y, 120, scratch);
+      for (let i = 0; i < count; i++) {
+        const other = scratch[i]!;
+        if (other.id === enemy.id || other.state !== 'alive' || other.spawnDelay > 0) continue;
+        applySlowEffect(other, spreadDur, BASE_SLOW_STRENGTH);
+        world.spawnParticleBurst(
+          other.x,
+          other.y,
+          other.z + 20,
+          2,
+          0x67e8f9,
+          40,
+          120,
+          1.5,
+          3,
+          0.12,
+          0.24,
+          80,
+          'shard',
+          true,
+        );
+      }
+    } finally {
+      this.releaseScratch();
+    }
+
+    world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 10, 10, 120, 0x67e8f9, 0.28, true);
+    world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 14, 4, 62, 0xbae6fd, 0.2, true);
+    world.spawnParticleBurst(
+      enemy.x,
+      enemy.y,
+      enemy.z + 24,
+      7,
+      0xbae6fd,
+      70,
+      220,
+      2,
+      4.5,
+      0.14,
+      0.32,
+      140,
+      'shard',
+      true,
+    );
+    world.events.pushOnce('brittle_frost', enemy.x, enemy.y, enemy.z + 24);
   }
 
   chainLightning(
@@ -436,6 +670,7 @@ export class DamageSystem {
     const maxSteps = Math.min(MAX_CHAIN_BOUNCES, bounces);
     this.chainHitIds[0] = excludeId;
     let hitCount = 1;
+    let coilHitCount = 0;
 
     for (let b = 0; b < maxSteps; b++) {
       const count = world.spatialHash.queryRadius(cx, cy, 210, world.queryScratch);
@@ -460,13 +695,50 @@ export class DamageSystem {
           best = cand;
         }
       }
+
+      // Check active Lightning Rod Storm Coils within bounce range (250px)
+      let bestCoil: StormCoil | null = null;
+      let bestCoilDSq = 250 * 250;
+      if (this.onCoilArc && world.activeStormCoilCount > 0) {
+        for (let ci = 0; ci < world.activeStormCoilCount; ci++) {
+          const coil = world.stormCoils[ci]!;
+          if (!coil.active || coil.triggerCooldown > 0) continue;
+          let seenCoil = false;
+          for (let h = 0; h < coilHitCount; h++) {
+            if (this.chainCoilIds[h] === coil.id) {
+              seenCoil = true;
+              break;
+            }
+          }
+          if (seenCoil) continue;
+          const dx = coil.x - cx;
+          const dy = coil.y - cy;
+          const dSq = dx * dx + dy * dy;
+          if (dSq < bestCoilDSq) {
+            bestCoilDSq = dSq;
+            bestCoil = coil;
+          }
+        }
+      }
+
+      if (bestCoil && (!best || bestCoilDSq <= bestDSq)) {
+        if (coilHitCount < this.chainCoilIds.length) {
+          this.chainCoilIds[coilHitCount++] = bestCoil.id;
+        }
+        this.onCoilArc!(world, bestCoil, cx, cy, cz);
+        cx = bestCoil.x;
+        cy = bestCoil.y;
+        cz = 48;
+        lastId = -1;
+        continue;
+      }
+
       if (!best) break;
       if (hitCount < this.chainHitIds.length) {
         this.chainHitIds[hitCount++] = best.id;
       }
 
       world.spawnLightningBolt(cx, cy, cz, best.x, best.y, best.z + 24, 0x7dd3fc, 0.16);
-      world.events.push('lightning', best.x, best.y, 20, 0, 0, 0.8, 0x7dd3fc);
 
       this.applyDamage(world, {
         source: 'chain_lightning',
@@ -491,51 +763,171 @@ export class DamageSystem {
       cz = best.z + 24;
       lastId = best.id;
     }
+    if (hitCount > 1) world.events.push('chain_arc', startX, startY, startZ, 0, 0, hitCount - 1, 0x7dd3fc);
   }
 
   handleLandingAoe(world: World, source: Enemy): void {
     const r = source.launchAoeRadius;
     const dmg = Math.max(8, Math.round(source.launchAoeDamage));
+    const seismicStacks = world.getItemStacks('seismic_anvil');
+    const canDomino = seismicStacks > 0 && source.seismicChainDepth < 2 && source.lastLaunchVz > 95;
+    const dominoZ = canDomino ? Math.max(105, source.lastLaunchVz * SEISMIC_DOMINO_HEIGHT_RATIO) : 80;
+
     world.spawnRingParticle(source.x, source.y, 6, 10, r, 0xf97316, 0.3, true);
-    world.spawnParticleBurst(source.x, source.y, 8, 8, 0xfb923c, 80, 220, 2, 5, 0.15, 0.32, 240, 'spark', true);
-    world.addShake(3.8, 0, 1);
+    if (canDomino) {
+      world.spawnRingParticle(source.x, source.y, 10, 14, r * 0.72, 0xfef08a, 0.24, true);
+      world.spawnDecal(source.x, source.y, r * 0.48, 0x1a120a, 'scorch', 6, 0.35);
+      world.events.push('seismic_domino', source.x, source.y, 8, 0, 0, dominoZ, 0xfbbf24);
+    }
+    world.spawnParticleBurst(source.x, source.y, 8, canDomino ? 12 : 8, 0xfb923c, 80, 240, 2, 5, 0.15, 0.32, 240, 'spark', true);
+    world.addShake(canDomino ? 5.2 : 3.8, 0, 1);
     world.events.push('landing_aoe', source.x, source.y, 6, 0, 0, dmg, 0xf97316);
 
-    const count = world.spatialHash.queryRadius(source.x, source.y, r, world.queryScratch);
-    for (let i = 0; i < count; i++) {
-      const other = world.queryScratch[i]!;
-      if (other.id === source.id || other.state !== 'alive') continue;
-      this.applyDamage(world, {
-        source: 'landing_aoe',
-        target: other,
-        baseDamage: dmg,
-        dirX: other.x - source.x,
-        dirY: other.y - source.y,
-        fromPlayer: true,
-        canCrit: false,
-        knockbackXY: 140,
-        knockbackZ: 80,
-        color: 0xf97316,
-        applySourceModifiers: false,
-        applyTargetModifiers: false,
-        triggerOnHitHooks: false,
-        triggerOnKillHooks: true,
-        triggerPassiveHit: false,
-        showDamageNumber: true,
-      });
+    const scratch = this.acquireScratch();
+    try {
+      const count = world.spatialHash.queryRadius(source.x, source.y, r, scratch);
+      for (let i = 0; i < count; i++) {
+        const other = scratch[i]!;
+        if (other.id === source.id || other.state !== 'alive') continue;
+        if (canDomino && dominoZ >= 120) {
+          other.seismicChainDepth = source.seismicChainDepth + 1;
+          other.lastLaunchVz = Math.max(other.lastLaunchVz, dominoZ);
+          other.launchAoeDamage = Math.max(other.launchAoeDamage, Math.round(dmg * SEISMIC_DOMINO_HEIGHT_RATIO));
+          other.launchAoeRadius = Math.max(other.launchAoeRadius, Math.round(r * 0.85));
+        }
+        this.applyDamage(world, {
+          source: 'landing_aoe',
+          target: other,
+          baseDamage: dmg,
+          dirX: other.x - source.x,
+          dirY: other.y - source.y,
+          fromPlayer: true,
+          canCrit: false,
+          knockbackXY: 140,
+          knockbackZ: dominoZ,
+          color: 0xf97316,
+          applySourceModifiers: false,
+          applyTargetModifiers: false,
+          triggerOnHitHooks: false,
+          triggerOnKillHooks: true,
+          triggerPassiveHit: false,
+          showDamageNumber: true,
+        });
+      }
+    } finally {
+      this.releaseScratch();
     }
+  }
+
+  /** Catalyst Core: fractures an enemy with 2+ conditions, blasting AoE & spreading all active conditions. */
+  triggerCatalystFracture(world: World, source: Enemy, radius: number, damage: number): void {
+    const hasBleed = source.bleedStacks > 0 || source.bleedTimer > 0;
+    const hasBurn = source.burnTimer > 0;
+    const hasSlow = source.slowTimer > 0;
+    const hasAir = source.z > 8;
+
+    world.spawnRingParticle(source.x, source.y, source.z + 10, 12, radius, 0xfbbf24, 0.34, true);
+    world.spawnRingParticle(source.x, source.y, source.z + 14, 8, radius * 0.65, hasBurn ? 0xf97316 : hasSlow ? 0x67e8f9 : 0xf43f5e, 0.25, true);
+    world.spawnSlashLine(source.x, source.y, source.z + 24, 0.78, 42, 0xffffff, 0.2);
+    world.spawnSlashLine(source.x, source.y, source.z + 24, -0.78, 42, 0xfbbf24, 0.2);
+    world.spawnParticleBurst(source.x, source.y, source.z + 22, 16, 0xfef08a, 100, 290, 2, 5.5, 0.16, 0.36, 180, 'shard', true);
+    world.addHitStop(0.018);
+    world.addShake(3.6, 0, 1);
+    world.events.pushOnce('catalyst_fracture', source.x, source.y, source.z + 20);
+
+    const scratch = this.acquireScratch();
+    try {
+      const count = world.spatialHash.queryRadius(source.x, source.y, radius, scratch);
+      for (let i = 0; i < count; i++) {
+        const other = scratch[i]!;
+        if (other.id === source.id || other.state !== 'alive' || other.spawnDelay > 0) continue;
+        if (hasBleed && this.statusesRef) {
+          this.statusesRef.applyBleed(other, Math.max(4, source.bleedBaseDps), 3.5, source.bleedStackBonus || 0.35);
+        }
+        if (hasBurn) {
+          applyBurnStack(other, Math.max(5, source.burnDps), BURN_DURATION);
+        }
+        if (hasSlow) {
+          applySlowEffect(other, Math.max(2.0, source.slowTimer), Math.max(BASE_SLOW_STRENGTH, source.slowStrength));
+        }
+        this.applyDamage(world, {
+          source: 'radial_burst',
+          target: other,
+          baseDamage: damage,
+          dirX: other.x - source.x,
+          dirY: other.y - source.y,
+          fromPlayer: true,
+          canCrit: false,
+          knockbackXY: 165,
+          knockbackZ: hasAir ? 210 : 75,
+          color: 0xfbbf24,
+          applySourceModifiers: false,
+          applyTargetModifiers: false,
+          triggerOnHitHooks: false,
+          triggerOnKillHooks: true,
+          triggerPassiveHit: false,
+          showDamageNumber: true,
+        });
+      }
+    } finally {
+      this.releaseScratch();
+    }
+  }
+
+  /** Skybreaker: a launched enemy slams into the ground for heavy self-impact damage on touchdown. */
+  handleSkyImpact(world: World, enemy: Enemy, damage: number): void {
+    const dmg = Math.max(1, Math.round(damage));
+    world.spawnRingParticle(enemy.x, enemy.y, 6, 10, 68, 0xf43f5e, 0.3, true);
+    world.spawnParticleBurst(enemy.x, enemy.y, 8, 10, 0xfb7185, 90, 240, 2, 5, 0.15, 0.34, 240, 'spark', true);
+    world.spawnDecal(enemy.x, enemy.y, enemy.radius * 1.5, 0x1a0b12, 'rubble', 7, 0.4);
+    world.addShake(5, 0, 1);
+    world.events.push('skybreaker_slam', enemy.x, enemy.y, 8, 0, 0, dmg, 0xf43f5e);
+    this.applyDamage(world, {
+      source: 'landing_aoe',
+      target: enemy,
+      baseDamage: dmg,
+      dirX: 0,
+      dirY: 1,
+      fromPlayer: true,
+      canCrit: false,
+      color: 0xf43f5e,
+      preferredDeathKind: 'launch',
+      applySourceModifiers: false,
+      applyTargetModifiers: false,
+      triggerOnHitHooks: false,
+      triggerOnKillHooks: true,
+      triggerPassiveHit: false,
+      showDamageNumber: true,
+      emitHitVfx: false,
+      emitHitEvent: false,
+    });
+  }
+
+  /** Storm Aegis: spend the whole Wind Barrier on a 250%-of-barrier AoE pulse. */
+  private dischargeStormAegis(world: World): void {
+    const p = world.player;
+    if (!world.skillMechanics.stormAegis || p.shieldHp <= 0) return;
+    const pulse = Math.round(p.shieldHp * 2.5);
+    p.shieldHp = 0;
+    world.spawnRingParticle(p.x, p.y, 20, 14, 170, 0x5eead4, 0.3, true);
+    world.spawnRingParticle(p.x, p.y, 16, 8, 110, 0xa78bfa, 0.24, true);
+    world.spawnParticleBurst(p.x, p.y, 22, 12, 0x5eead4, 100, 280, 2, 4.5, 0.16, 0.34, 180, 'spark', true);
+    world.events.push('storm_aegis_pulse', p.x, p.y, 22, 0, 0, pulse, 0x5eead4);
+    world.addShake(5.5, 0, -1);
+    this.dealRadialBurst(world, p.x, p.y, 160, pulse, 0x5eead4, -1, 260, 140, true, 'ability');
   }
 
   tryPhoenixRevive(
     world: World,
-    cooldown: number,
+    killsToRecharge: number,
     reviveRatio: number,
     blastRadius: number,
     blastDamage: number,
   ): boolean {
     const p = world.player;
-    if (p.phoenixCooldown > 0) return false;
-    p.phoenixCooldown = cooldown;
+    if (p.phoenixKillsLeft > 0) return false;
+    p.phoenixKillsLeft = Math.max(1, Math.round(killsToRecharge));
+    world.recomputeStats();
     p.hp = Math.round(p.maxHp * reviveRatio);
     p.invulnTimer = 1.6;
     world.addHitStop(0.06);
@@ -562,7 +954,7 @@ export class DamageSystem {
     const mitigated = Math.max(1, Math.round(damage * (1 - totalDr)));
 
     // Jade Ward barrier absorbs incoming damage before health and resets recharge delay
-    p.shieldDelayTimer = 4.5;
+    p.shieldDelayTimer = WARD_RECHARGE_DELAY;
     let remaining = mitigated;
     if (p.shieldHp > 0) {
       const absorbed = Math.min(p.shieldHp, remaining);
@@ -577,11 +969,16 @@ export class DamageSystem {
         world.addShake(broken ? 6 : 3, fromX, fromY);
         world.addHitStop(0.032);
         world.addScreenFlash(0x5eead4, broken ? 0.15 : 0.07);
+        // Storm Aegis: taking a hit while the barrier holds discharges what remains.
+        this.dischargeStormAegis(world);
         return;
       }
     }
     const lostHp = Math.min(p.hp, remaining);
     p.hp = Math.max(0, p.hp - remaining);
+
+    // Storm Aegis: a hit that reaches HP still discharges any barrier that held.
+    this.dischargeStormAegis(world);
 
     if (p.hp <= 0 && this.hooks.runOnFatalDamage(world)) {
       return;

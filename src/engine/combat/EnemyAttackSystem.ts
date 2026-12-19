@@ -33,9 +33,85 @@ export class EnemyAttackSystem {
     let epi = 0;
     while (epi < world.activeEnemyProjectileCount) {
       const ep = world.enemyProjectiles[epi]!;
-      ep.life -= dt;
-      ep.x += ep.vx * dt;
-      ep.y += ep.vy * dt;
+      // Rift-stalled bolts hang frozen and harmless, giving the player a window to slip past.
+      let stepDt = dt;
+      if (ep.stallTimer > 0) {
+        const remaining = ep.stallTimer - dt;
+        if (remaining > 0) {
+          ep.stallTimer = remaining;
+          epi++;
+          continue;
+        }
+        ep.stallTimer = 0;
+        stepDt = -remaining;
+      }
+      // Brass Hourglass time dilation slows enemy bolts by 50%.
+      if (ep.slowTimer > 0) {
+        ep.slowTimer = Math.max(0, ep.slowTimer - dt);
+        stepDt *= ep.slowMult;
+        if (ep.slowTimer === 0) ep.slowMult = 1;
+      }
+      ep.life -= stepDt;
+      ep.x += ep.vx * stepDt;
+      ep.y += ep.vy * stepDt;
+
+      // Folding Mirror Silhouette reflects enemy projectiles back at 3x damage!
+      let reflected = false;
+      for (let mi = 0; mi < world.activeMirrorSilhouetteCount; mi++) {
+        const m = world.mirrorSilhouettes[mi]!;
+        if (!m.active) continue;
+        const mdx = m.x - ep.x;
+        const mdy = m.y - ep.y;
+        const mr = 36 + ep.radius;
+        if (mdx * mdx + mdy * mdy <= mr * mr) {
+          m.flashTimer = 0.25;
+          const refl = world.acquireProjectile();
+          if (refl) {
+            const ang = Math.atan2(-ep.vy, -ep.vx);
+            const spd = Math.max(760, Math.hypot(ep.vx, ep.vy) * 1.9);
+            refl.kind = 'arrow';
+            refl.x = ep.x;
+            refl.y = ep.y;
+            refl.z = ep.z;
+            refl.startX = ep.x;
+            refl.startY = ep.y;
+            refl.angle = ang;
+            refl.baseAngle = ang;
+            refl.speed = spd;
+            refl.vx = Math.cos(ang) * spd;
+            refl.vy = Math.sin(ang) * spd;
+            refl.scale = 1.25;
+            refl.radius = 22;
+            refl.collisionScale = 1;
+            refl.trailInterval = 0.012;
+            refl.arcWidth = 0.4;
+            refl.damage = Math.max(18, Math.round(ep.damage * m.reflectMult));
+            refl.critChance = world.computedWeaponStats.critChance;
+            refl.critMultiplier = world.computedWeaponStats.critMultiplier;
+            refl.knockbackXY = 220;
+            refl.knockbackZ = 95;
+            refl.pierceLeft = 3;
+            refl.maxLife = 1.4;
+            refl.life = 1.4;
+            refl.color = 0xe2e8f0;
+            refl.coreColor = 0x38bdf8;
+            refl.alpha = 1;
+            refl.isEcho = true;
+            refl.trailX[0] = ep.x;
+            refl.trailY[0] = ep.y;
+            refl.trailCount = 1;
+          }
+          world.spawnRingParticle(ep.x, ep.y, ep.z, 6, 46, 0xe2e8f0, 0.22, true);
+          world.spawnParticleBurst(ep.x, ep.y, ep.z, 8, 0x38bdf8, 80, 220, 2, 4.5, 0.14, 0.28, 80, 'shard', true);
+          world.events.push('mirror_reflect', ep.x, ep.y, ep.z, -ep.vx, -ep.vy, m.reflectMult, 0xe2e8f0);
+          reflected = true;
+          break;
+        }
+      }
+      if (reflected) {
+        world.releaseEnemyProjectile(epi);
+        continue;
+      }
 
       const dx = p.x - ep.x;
       const dy = p.y - ep.y;
@@ -253,6 +329,7 @@ export class EnemyAttackSystem {
       ep.maxLife = 2.4;
       ep.life = ep.maxLife;
       ep.color = color;
+      ep.stallTimer = 0;
     }
     e.squash = Math.max(e.squash, 0.34);
     world.spawnParticleBurst(e.x, e.y, arch.boss ? 37 : 22, count + 3, color, 55, 160, 2, 4, 0.12, 0.3, 85, 'spark', true);
@@ -466,7 +543,7 @@ export class EnemyAttackSystem {
       world.spawnRingParticle(s.x, s.y, 12, 28, novaR, 0xfef08a, 0.48, true);
     } else if (s.kind === 'renewal') {
       const healAmt = Math.round(p.maxHp * 0.35);
-      p.hp = Math.min(p.maxHp, p.hp + healAmt);
+      world.healPlayer(healAmt);
       world.acquireDamageNumber(p.x, p.y, 58, healAmt, false, false, true);
       const count = world.spatialHash.queryRadius(s.x, s.y, 360, world.queryScratch);
       for (let i = 0; i < count; i++) {

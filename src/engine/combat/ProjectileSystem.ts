@@ -1,15 +1,25 @@
-import type { Enemy, Projectile } from '../../data/types';
+import type { Enemy, Projectile, StormCoil } from '../../data/types';
 import { damageBrazier, damagePillar } from '../PhysicsSystem';
 import { MAX_PROJ_HIT_IDS, PROJ_TRAIL_LENGTH, type World } from '../world/World';
 import type { CombatHooks } from './CombatHooks';
-import { applyBurnStack } from './StatusEffectSystem';
+import { applyBurnStack, applySlowEffect, getAggregateBurnDps } from './StatusEffectSystem';
 import type { DamageSystem } from './DamageSystem';
+import type { WeaponSystem } from './WeaponSystem';
 
 export class ProjectileSystem {
+  private readonly hitScratch: Enemy[] = new Array<Enemy>(128);
+  private readonly skyScratch: Enemy[] = new Array<Enemy>(128);
+  private onCoilArc: ((world: World, coil: StormCoil, fromX: number, fromY: number, fromZ: number) => void) | null = null;
+
   constructor(
     private readonly hooks: CombatHooks,
     private readonly damage: DamageSystem,
+    private readonly weapons: WeaponSystem,
   ) {}
+
+  bindCoilArcHandler(handler: (world: World, coil: StormCoil, fromX: number, fromY: number, fromZ: number) => void): void {
+    this.onCoilArc = handler;
+  }
 
   private hasHitId(proj: Projectile, enemyId: number): boolean {
     for (let i = 0; i < proj.hitCount; i++) {
@@ -32,13 +42,29 @@ export class ProjectileSystem {
     let i = 0;
     while (i < world.activeProjectileCount) {
       const proj = world.projectiles[i]!;
+      const oldX = proj.x, oldY = proj.y;
       proj.life -= dt;
+
+      if (proj.homing) {
+        const target = world.spatialHash.queryNearest(proj.x, proj.y, 720);
+        if (target) {
+          const desired = Math.atan2(target.y - proj.y, target.x - proj.x);
+          let diff = desired - proj.angle;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          const maxTurn = 9.5 * dt;
+          proj.angle += Math.max(-maxTurn, Math.min(maxTurn, diff));
+          proj.vx = Math.cos(proj.angle) * proj.speed;
+          proj.vy = Math.sin(proj.angle) * proj.speed;
+        }
+      }
 
       proj.x += proj.vx * dt;
       proj.y += proj.vy * dt;
 
       this.hooks.runOnProjectileUpdate(world, proj, dt);
 
+      if (world.activeMutations.length) world.arts.travel(world, this.damage, proj, dt, oldX, oldY);
       proj.trailTimer -= dt;
       if (proj.trailTimer <= 0) {
         proj.trailTimer = proj.trailInterval;
@@ -67,6 +93,7 @@ export class ProjectileSystem {
         if (dx * dx + dy * dy <= hitR * hitR) {
           this.recordHitId(proj, pillarKey);
           const dLen = Math.hypot(dx, dy) || 1;
+          world.arts.pillar(world, proj, -dx / dLen, -dy / dLen, this.weapons);
           damagePillar(world, pil, Math.max(12, proj.damage * 0.65), dx / dLen, dy / dLen);
         }
       }
@@ -86,9 +113,24 @@ export class ProjectileSystem {
         }
       }
 
-      const eraseOrbs =
-        (proj.kind === 'slash' && world.skillMechanics.riposteParry) ||
-        (proj.isChargedShot && world.skillMechanics.railgunBeam);
+      // Lightning Rod (Storm Coil): player weapon attacks arc to nearby planted coils -> thunderclap!
+      if (this.onCoilArc && world.activeStormCoilCount > 0) {
+        for (let ci = 0; ci < world.activeStormCoilCount; ci++) {
+          const coil = world.stormCoils[ci]!;
+          if (!coil.active || coil.triggerCooldown > 0) continue;
+          const coilKey = 3000000 + coil.id;
+          if (this.hasHitId(proj, coilKey)) continue;
+          const dx = coil.x - proj.x;
+          const dy = coil.y - proj.y;
+          const hitR = coil.hitRadius + proj.radius * 0.65;
+          if (dx * dx + dy * dy <= hitR * hitR) {
+            this.recordHitId(proj, coilKey);
+            this.onCoilArc(world, coil, proj.x, proj.y, proj.z);
+          }
+        }
+      }
+
+      const eraseOrbs = proj.kind === 'slash' && world.skillMechanics.riposteParry;
       if (eraseOrbs && world.activeEnemyProjectileCount > 0) {
         let epIdx = 0;
         while (epIdx < world.activeEnemyProjectileCount) {
@@ -100,6 +142,7 @@ export class ProjectileSystem {
             world.spawnParticleBurst(ep.x, ep.y, ep.z, 5, 0x38bdf8, 60, 180, 1.5, 3, 0.1, 0.22, 40, 'spark', true);
             world.releaseEnemyProjectile(epIdx);
             if (proj.kind === 'slash' && world.skillMechanics.riposteParry) {
+              world.arts.parried = true;
               world.player.riposteBuffTimer = 1.6;
               world.recomputeStats();
             }
@@ -113,12 +156,12 @@ export class ProjectileSystem {
         proj.x,
         proj.y,
         proj.radius * proj.collisionScale,
-        world.queryScratch,
+        this.hitScratch,
       );
       let expired = false;
 
-      for (let h = 0; h < hits; h++) {
-        const enemy = world.queryScratch[h]!;
+      for (let h = 0; h < hits && proj.life > 0; h++) {
+        const enemy = this.hitScratch[h]!;
         if (enemy.state !== 'alive' || enemy.spawnDelay > 0) continue;
         if (this.hasHitId(proj, enemy.id)) continue;
 
@@ -157,7 +200,23 @@ export class ProjectileSystem {
           proj,
         );
 
+        // Tether Pin: Piercing Dawn lances detonate any Pinned target they strike.
+        if (proj.isChargedShot && world.skillMechanics.tetherPin && enemy.pinStacks > 0) {
+          this.damage.detonateTetherPin(world, enemy);
+        }
+
+        if (world.arts.impact(world, proj, enemy, this.weapons)) {
+          expired = true;
+          break;
+        }
         if (proj.isChargedShot && proj.chargeBlastRadius > 0) {
+          // Cinder Cadence: Solar Nova's push detonation instantly burns burning targets.
+          if (world.skillMechanics.cinderCadence) {
+            if (enemy.burnTimer > 0 && enemy.state === 'alive') {
+              this.triggerCinderProc(world, enemy, dirX, dirY);
+            }
+            this.triggerSolarNovaCinder(world, enemy.x, enemy.y, proj.chargeBlastRadius, enemy.id);
+          }
           this.damage.dealRadialBurst(
             world,
             enemy.x,
@@ -195,6 +254,15 @@ export class ProjectileSystem {
         Math.abs(proj.x) > boundX ||
         Math.abs(proj.y) > boundY
       ) {
+        if (
+          world.skillMechanics.overPierceRefraction &&
+          !proj.homing &&
+          proj.pierceLeft > 0 &&
+          (proj.kind === 'arrow' || proj.isChargedShot)
+        ) {
+          this.triggerOverPierce(world, proj);
+        }
+        world.arts.expire(world, proj);
         this.hooks.runOnProjectileExpire(world, proj);
         this.damage.clearSwing(proj.id);
         world.releaseProjectile(i);
@@ -202,6 +270,95 @@ export class ProjectileSystem {
       }
 
       i++;
+    }
+  }
+
+  /** Over-Pierce Refraction: converts leftover pierce into homing shards, then shaves Starfall CD. */
+  private triggerOverPierce(world: World, proj: Projectile): void {
+    const rank = Math.max(1, world.skillMechanics.overPierceRefractionRank);
+    const cap = 4 + 2 * rank;
+    const unused = Math.max(0, Math.floor(proj.pierceLeft));
+    if (unused <= 0) return;
+
+    const shardDamage = Math.max(8, Math.round(proj.damage * 0.35));
+    let spawned = 0;
+    let shaved = 0;
+    for (let i = 0; i < unused; i++) {
+      if (spawned < cap && this.weapons.spawnHomingSpiritShard(world, proj.x, proj.y, proj.z, shardDamage)) {
+        spawned++;
+      } else {
+        const rt = world.player.abilities[1];
+        if (rt && rt.cooldownLeft > 0) {
+          rt.cooldownLeft = Math.max(0, rt.cooldownLeft - 0.1);
+          shaved++;
+        }
+      }
+    }
+    if (spawned > 0 || shaved > 0) {
+      world.events.push('over_pierce', proj.x, proj.y, proj.z, 0, 0, spawned > 0 ? 2 : 1, 0x6ee7b7);
+    }
+    if (shaved > 0) {
+      world.spawnRingParticle(proj.x, proj.y, proj.z, 4, 26, 0x34d399, 0.2, true);
+    }
+  }
+
+  /** Cinder Cadence: instantly deal 1 full second of aggregated Burn damage to a burning enemy. */
+  private triggerCinderProc(world: World, enemy: Enemy, dirX: number, dirY: number): void {
+    if (!world.skillMechanics.cinderCadence || enemy.burnTimer <= 0 || enemy.state !== 'alive') return;
+    const dmg = Math.max(2, Math.round(getAggregateBurnDps(enemy)));
+    this.damage.applyDamage(world, {
+      source: 'dot',
+      target: enemy,
+      baseDamage: dmg,
+      dirX,
+      dirY,
+      fromPlayer: true,
+      canCrit: false,
+      applySourceModifiers: false,
+      applyTargetModifiers: false,
+      triggerOnHitHooks: false,
+      triggerOnKillHooks: true,
+      triggerPassiveHit: false,
+      showDamageNumber: true,
+      color: 0xf97316,
+    });
+    world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 12, 14, 64, 0xf97316, 0.26, true);
+    world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 12, 5, 40, 0xfef08a, 0.2, true);
+    world.spawnParticleBurst(
+      enemy.x,
+      enemy.y,
+      enemy.z + 22,
+      9,
+      0xffb347,
+      80,
+      250,
+      2,
+      5,
+      0.16,
+      0.4,
+      -70,
+      'ember',
+      true,
+    );
+    world.events.pushOnce('cinder_proc', enemy.x, enemy.y, enemy.z + 22);
+  }
+
+  /** Solar Nova push: every burning enemy caught in the blast takes an instant second of burn. */
+  private triggerSolarNovaCinder(
+    world: World,
+    x: number,
+    y: number,
+    radius: number,
+    excludeId: number,
+  ): void {
+    const cnt = world.spatialHash.queryRadius(x, y, radius, this.skyScratch);
+    for (let i = 0; i < cnt; i++) {
+      const e = this.skyScratch[i]!;
+      if (e.id === excludeId || e.state !== 'alive' || e.spawnDelay > 0 || e.burnTimer <= 0) continue;
+      const dx = e.x - x;
+      const dy = e.y - y;
+      const d = Math.hypot(dx, dy) || 1;
+      this.triggerCinderProc(world, e, dx / d, dy / d);
     }
   }
 
@@ -271,9 +428,9 @@ export class ProjectileSystem {
         );
         if (sa.implodePull) {
           const pullR = sa.radius * 1.4;
-          const pCnt = world.spatialHash.queryRadius(sa.x, sa.y, pullR, world.queryScratch);
+          const pCnt = world.spatialHash.queryRadius(sa.x, sa.y, pullR, this.skyScratch);
           for (let h = 0; h < pCnt; h++) {
-            const e = world.queryScratch[h]!;
+            const e = this.skyScratch[h]!;
             if (e.state !== 'alive') continue;
             const pdx = sa.x - e.x;
             const pdy = sa.y - e.y;
@@ -281,6 +438,18 @@ export class ProjectileSystem {
             const res = 1 - e.knockbackResist;
             e.vx += (pdx / pd) * 420 * res;
             e.vy += (pdy / pd) * 420 * res;
+            if (world.skillMechanics.cinderCadence && e.burnTimer > 0) {
+              this.triggerCinderProc(world, e, pdx / pd, pdy / pd);
+            }
+          }
+        }
+        // Tether Pin: Starfall arrows detonate every Pinned enemy caught in the ring.
+        if (world.skillMechanics.tetherPin) {
+          const pinCnt = world.spatialHash.queryRadius(sa.x, sa.y, sa.radius, this.skyScratch);
+          for (let h = 0; h < pinCnt; h++) {
+            const e = this.skyScratch[h]!;
+            if (e.state !== 'alive' || e.spawnDelay > 0 || e.pinStacks <= 0) continue;
+            this.damage.detonateTetherPin(world, e);
           }
         }
         this.damage.dealRadialBurst(
@@ -297,11 +466,11 @@ export class ProjectileSystem {
           'ability',
         );
         if (sa.slowDuration > 0 || sa.burnDuration > 0) {
-          const hitCnt = world.spatialHash.queryRadius(sa.x, sa.y, sa.radius, world.queryScratch);
+          const hitCnt = world.spatialHash.queryRadius(sa.x, sa.y, sa.radius, this.skyScratch);
           for (let h = 0; h < hitCnt; h++) {
-            const e = world.queryScratch[h]!;
+            const e = this.skyScratch[h]!;
             if (e.state !== 'alive') continue;
-            if (sa.slowDuration > 0) e.slowTimer = Math.max(e.slowTimer, sa.slowDuration);
+            if (sa.slowDuration > 0) applySlowEffect(e, sa.slowDuration);
             if (sa.burnDuration > 0) {
               applyBurnStack(e, sa.damage * 0.35, sa.burnDuration);
             }

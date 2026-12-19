@@ -325,6 +325,7 @@ export class WaveDirector {
     slot.stridePhase = Math.random() * Math.PI * 2;
     slot.launchAoeDamage = 0;
     slot.launchAoeRadius = 0;
+    slot.skyImpactDamage = 0;
     slot.aiPhase = 'chase';
     slot.aiTimer = 1 + Math.random() * 1.4;
     slot.attackIndex = 0;

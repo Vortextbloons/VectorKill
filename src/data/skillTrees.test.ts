@@ -33,15 +33,15 @@ describe('Character Skill Trees (4 Dedicated Kit Paths)', () => {
     expect(canUnlockSkillNode('kensei', 'k_ab2_1', {}, 1)).toBe(true);
 
     // Tier-descent gates: a met prerequisite alone is not enough — the same
-    // branch must already hold 2 / 4 / 6 invested points for Tier 1 / 2 / 3.
-    expect(canUnlockSkillNode('kensei', 'k_wpn_2a', { k_wpn_1: 1 }, 5)).toBe(false);
-    expect(canUnlockSkillNode('kensei', 'k_wpn_2a', { k_wpn_1: 2 }, 5)).toBe(true);
-    expect(canUnlockSkillNode('kensei', 'k_wpn_3', { k_wpn_1: 2, k_wpn_2a: 1 }, 5)).toBe(false);
-    expect(canUnlockSkillNode('kensei', 'k_wpn_3', { k_wpn_1: 2, k_wpn_2a: 1, k_wpn_2b: 1 }, 5)).toBe(true);
-    expect(canUnlockSkillNode('kensei', 'k_wpn_key', { k_wpn_1: 2, k_wpn_2a: 1, k_wpn_2b: 1, k_wpn_3: 1 }, 5)).toBe(false);
-    expect(canUnlockSkillNode('kensei', 'k_wpn_key', { k_wpn_1: 2, k_wpn_2a: 1, k_wpn_2b: 1, k_wpn_3: 2 }, 5)).toBe(true);
+    // branch must already hold 1 / 3 / 5 invested points for Tier 1 / 2 / 3.
+    // Tier 1 opens after a single starter point, so a splash unlocks a mechanic right away.
+    expect(canUnlockSkillNode('kensei', 'k_wpn_2a', { k_wpn_1: 1 }, 5)).toBe(true);
+    expect(canUnlockSkillNode('kensei', 'k_wpn_3', { k_wpn_1: 1, k_wpn_2a: 1 }, 5)).toBe(false);
+    expect(canUnlockSkillNode('kensei', 'k_wpn_3', { k_wpn_1: 1, k_wpn_2a: 1, k_wpn_2b: 1 }, 5)).toBe(true);
+    expect(canUnlockSkillNode('kensei', 'k_wpn_key', { k_wpn_1: 1, k_wpn_2a: 1, k_wpn_2b: 1, k_wpn_3: 1 }, 5)).toBe(false);
+    expect(canUnlockSkillNode('kensei', 'k_wpn_key', { k_wpn_1: 2, k_wpn_2a: 1, k_wpn_2b: 1, k_wpn_3: 1 }, 5)).toBe(true);
     // Investment in another branch does not count toward the gate.
-    expect(canUnlockSkillNode('kensei', 'k_wpn_2a', { k_wpn_1: 1, k_pas_1: 4 }, 5)).toBe(false);
+    expect(canUnlockSkillNode('kensei', 'k_wpn_3', { k_wpn_1: 1, k_wpn_2a: 1, k_pas_1: 4 }, 5)).toBe(false);
   });
 
   it('updates world weapon stats, passive params, and ability charges across multiple ranks', () => {
@@ -51,7 +51,7 @@ describe('Character Skill Trees (4 Dedicated Kit Paths)', () => {
 
     expect(world.player.abilities[0].maxCharges).toBe(3);
     expect(world.unlockSkill('k_ab1_1')).toBe(true);
-    expect(world.unlockSkill('k_ab1_1')).toBe(true); // Tier 1 gate: 2 branch points
+    expect(world.unlockSkill('k_ab1_1')).toBe(true); // Tier 1 gate: 1 branch point (already met)
     expect(world.unlockSkill('k_ab1_2a')).toBe(true);
     expect(world.unlockSkill('k_ab1_2a')).toBe(true);
     expect(world.unlockSkill('k_pas_1')).toBe(true);
@@ -61,7 +61,7 @@ describe('Character Skill Trees (4 Dedicated Kit Paths)', () => {
     expect(world.player.abilities[0].maxCharges).toBe(5);
     expect(world.player.abilities[0].charges).toBe(5);
     expect(world.passiveParams.maxSpeedBonus).toBeGreaterThan(world.character.passive.maxSpeedBonus);
-    expect(world.skillMechanics.blinkRefund).toBe(true);
+    expect(world.skillMechanics.storedKinetic).toBe(true);
   });
 
   it('activates cross-kit and keystone mechanics on both Kensei and Yumi', () => {
@@ -77,7 +77,7 @@ describe('Character Skill Trees (4 Dedicated Kit Paths)', () => {
     expect(kWorld.unlockSkill('k_wpn_key')).toBe(true);
     expect(kWorld.skillMechanics.riposteParry).toBe(true);
     expect(kWorld.skillMechanics.momentumSheathe).toBe(true);
-    expect(kWorld.skillMechanics.iaidoRhythm).toBe(true);
+    expect(kWorld.skillMechanics.momentumCashout).toBe(true);
 
     const yWorld = new World();
     yWorld.reset('yumi');
@@ -89,8 +89,8 @@ describe('Character Skill Trees (4 Dedicated Kit Paths)', () => {
     expect(yWorld.unlockSkill('y_ab1_3')).toBe(true);
     expect(yWorld.unlockSkill('y_ab1_3')).toBe(true);
     expect(yWorld.unlockSkill('y_ab1_key')).toBe(true);
-    expect(yWorld.skillMechanics.railgunBeam).toBe(true);
-    expect(yWorld.skillMechanics.afterimageVault).toBe(true);
+    expect(yWorld.skillMechanics.overPierceRefraction).toBe(true);
+    expect(yWorld.skillMechanics.ghostAnchor).toBe(true);
     expect(yWorld.skillMechanics.dawnMoveCharge).toBe(true);
   });
 });

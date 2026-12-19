@@ -88,6 +88,53 @@ describe('CombatSystem correctness & architectural regressions', () => {
     }
   });
 
+  it('charges once while moving and spends Static Anklet on just the first hit', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('yumi');
+    world.addItem('static_anklet');
+    combat.updateMoveHooks(world, 2, 0);
+    expect(world.player.staticCharge).toBe(0);
+    combat.updateMoveHooks(world, 2, 1);
+    combat.updateMoveHooks(world, 1, 1);
+    expect(world.player.staticCharge).toBe(1);
+
+    const enemy = spawnTestEnemy(world, 30, 0, 500);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+    const shot = world.acquireProjectile()!;
+    shot.damage = 100;
+    for (let i = 0; i < 2; i++) {
+      combat.hooks.runOnHit(world, shot, enemy, false, 100, { xy: 0, z: 0 });
+    }
+    expect(world.player.staticCharge).toBe(0);
+    expect(enemy.hp).toBe(380);
+    const events: string[] = [];
+    world.events.drain(ev => events.push(ev.type));
+    expect(events.filter(type => type.startsWith('static_'))).toEqual(['static_ready', 'static_release']);
+  });
+
+  it('stacks bleed and fire across a crowd without repeating their initial cues', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('yumi');
+    world.addItem('crimson_needle');
+    world.addItem('ashen_talisman');
+    const shot = world.acquireProjectile()!;
+    shot.damage = 100;
+    const enemies = [spawnTestEnemy(world, 30, 0), spawnTestEnemy(world, 50, 0)];
+    const events: string[] = [];
+    for (let i = 1; i <= 2; i++) {
+      for (const enemy of enemies) {
+        combat.hooks.runOnHit(world, shot, enemy, false, 100, { xy: 0, z: 0 });
+        expect(enemy.bleedStacks).toBe(i);
+        expect(enemy.burnStacks).toBe(i);
+        expect(enemy.burnTimer).toBe(4);
+      }
+      world.events.drain(ev => events.push(ev.type));
+    }
+    expect(events.sort()).toEqual(['bleed_apply', 'ignite']);
+  });
+
   it('P0.3: guards Shatter Gauntlet against infinite recursion on dense kill clusters', () => {
     const world = new World();
     const combat = new CombatSystem();
@@ -217,7 +264,7 @@ describe('CombatSystem correctness & architectural regressions', () => {
     expect(world.unlockSkill('k_ab1_2a')).toBe(true);
     expect(world.unlockSkill('k_ab1_2b')).toBe(true);
     expect(world.unlockSkill('k_ab1_3')).toBe(true);
-    expect(world.unlockSkill('k_ab1_1')).toBe(true); // Tier 3 gate: 6 branch points
+    expect(world.unlockSkill('k_ab1_1')).toBe(true); // Tier 3 gate: 5 branch points (already met)
     expect(world.unlockSkill('k_ab1_key')).toBe(true);
 
     const galeParams = world.player.abilities[0].params;
@@ -226,7 +273,7 @@ describe('CombatSystem correctness & architectural regressions', () => {
     expect(galeParams.dashFinishBurstRadius).toBe(110 + 32);
     expect(galeParams.cooldownMult).toBeCloseTo(0.9, 4);
     expect(galeParams.dashWakeEcho).toBe(true);
-    expect(world.skillMechanics.blinkRefund).toBe(true);
+    expect(world.skillMechanics.storedKinetic).toBe(true);
     expect(world.skillMechanics.cyclonePull).toBe(true);
     expect(world.skillMechanics.tempestDashEcho).toBe(true);
 
@@ -234,8 +281,8 @@ describe('CombatSystem correctness & architectural regressions', () => {
     world.addItem('phoenix_ember');
     world.player.hp = 5;
     combat.hurtPlayer(world, 999, 1, 0);
-    expect(world.player.hp).toBe(Math.round(world.player.maxHp * 0.45));
-    expect(world.player.phoenixCooldown).toBeGreaterThan(0);
+    expect(world.player.hp).toBe(Math.round(world.player.maxHp * 0.5));
+    expect(world.player.phoenixKillsLeft).toBeGreaterThan(0);
   });
 
   it('Yumi Piercing Dawn plants feet for ~1.0s then releases a massive charged piercing shot', () => {
@@ -312,13 +359,13 @@ describe('CombatSystem correctness & architectural regressions', () => {
     world.reset('yumi');
     world.phase = 'PLAYING';
     world.addItem('jade_ward');
-    expect(world.player.shieldMax).toBe(16);
-    expect(world.player.shieldHp).toBe(16);
+    expect(world.player.shieldMax).toBe(15);
+    expect(world.player.shieldHp).toBe(15);
 
     const startHp = world.player.hp;
     combat.hurtPlayer(world, 10, 1, 0);
     expect(world.player.hp).toBe(startHp);
-    expect(world.player.shieldHp).toBe(6);
+    expect(world.player.shieldHp).toBe(5);
     const hits: [string, number][] = [];
     world.events.drain((ev) => hits.push([ev.type, ev.magnitude]));
     expect(hits).toEqual([['shield_block', 10]]);
@@ -326,8 +373,8 @@ describe('CombatSystem correctness & architectural regressions', () => {
     world.player.invulnTimer = 0;
     combat.hurtPlayer(world, 10, 1, 0);
     world.events.drain((ev) => hits.push([ev.type, ev.magnitude]));
-    expect(hits.slice(1)).toEqual([['shield_break', 6], ['player_hurt', 4]]);
-    expect(world.player.hp).toBe(startHp - 4);
+    expect(hits.slice(1)).toEqual([['shield_break', 5], ['player_hurt', 5]]);
+    expect(world.player.hp).toBe(startHp - 5);
 
     world.addItem('hunters_compass');
     const normal = spawnTestEnemy(world, 50, 0, 1000);
@@ -366,7 +413,60 @@ describe('CombatSystem correctness & architectural regressions', () => {
     });
 
     expect(rNorm.finalDamage).toBe(100);
-    expect(rBurn.finalDamage).toBe(118);
+    expect(rBurn.finalDamage).toBe(115);
+  });
+
+  it('Rift Pendulum (Rare) pulls on a 6s rhythm and stalls enemy projectiles caught in the pull', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.addItem('rift_pendulum');
+
+    const enemy = spawnTestEnemy(world, 120, 0, 500);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+
+    const inside = world.acquireEnemyProjectile()!;
+    inside.x = world.player.x + 180;
+    inside.y = world.player.y;
+    inside.z = 22;
+    inside.vx = -330;
+    inside.vy = 0;
+    inside.life = 2.4;
+    inside.maxLife = 2.4;
+    inside.damage = 10;
+
+    const outside = world.acquireEnemyProjectile()!;
+    outside.x = world.player.x + 600;
+    outside.y = world.player.y;
+    outside.z = 22;
+    outside.vx = -330;
+    outside.vy = 0;
+    outside.life = 2.4;
+    outside.maxLife = 2.4;
+    outside.damage = 10;
+
+    // 6s interval: a 5.9s tick must not fire the pull yet, the next tick must.
+    combat.updateMoveHooks(world, 5.9, 0);
+    expect(inside.stallTimer).toBe(0);
+    combat.updateMoveHooks(world, 0.2, 0);
+    expect(inside.stallTimer).toBeCloseTo(1.25, 5);
+    expect(outside.stallTimer).toBe(0);
+    expect(enemy.vx).toBeLessThan(0);
+
+    // While stalled the bolt neither moves, ages, nor hits the player standing in its path.
+    const frozenX = inside.x;
+    const frozenLife = inside.life;
+    combat.updateEnemyAttacksAndTelegraphs(world, 0.5);
+    expect(inside.x).toBe(frozenX);
+    expect(inside.life).toBe(frozenLife);
+    expect(inside.stallTimer).toBeCloseTo(0.75, 5);
+    expect(world.player.hp).toBe(world.player.maxHp);
+
+    // Once the stall expires the bolt resumes its original flight.
+    combat.updateEnemyAttacksAndTelegraphs(world, 1.0);
+    expect(inside.stallTimer).toBeLessThanOrEqual(0);
+    expect(inside.x).toBeLessThan(frozenX);
   });
 
   it('Whole-kit mutations trigger on ability casts, taking damage, and periodic aura ticks', () => {
@@ -446,10 +546,11 @@ describe('CombatSystem correctness & architectural regressions', () => {
     expect(world.phase).toBe('SKILL_TREE');
     expect(world.player.skillPoints).toBe(1);
 
-    // Spending the point unlocks the exit again.
+    // Spending the last point auto-closes the tree once the invest flourish plays.
     game.unlockSkill('k_ab1_1');
     expect(world.player.skillPoints).toBe(0);
-    game.toggleSkillTree();
+    expect(world.phase).toBe('SKILL_TREE');
+    (game as unknown as { frame(dt: number): void }).frame(0.5);
     expect(world.phase).toBe('PLAYING');
 
     // With nothing left to buy, unspendable points must not soft-lock the player in the tree.
@@ -492,9 +593,423 @@ describe('CombatSystem correctness & architectural regressions', () => {
     game.toggleSkillTree(); // refused while the point is unspent
     expect(world.phase).toBe('SKILL_TREE');
 
-    expect(world.unlockSkill('k_ab1_1')).toBe(true);
-    game.toggleSkillTree();
+    game.unlockSkill('k_ab1_1');
+    expect(world.phase).toBe('SKILL_TREE'); // invest flourish still playing
+    (game as unknown as { frame(dt: number): void }).frame(0.5);
     expect(world.phase).toBe('PLAYING');
     // No game.destroy(): InputManager touches `window`, which node tests don't provide.
+  });
+
+  it('auto-closes the skill tree only after the last spendable point, and never from the character sheet', () => {
+    const game = new Game();
+    const world = game.world;
+    world.reset('kensei');
+    game.transitionTo('PLAYING', null);
+    const advance = (dt: number) =>
+      (game as unknown as { frame(step: number): void }).frame(dt);
+
+    // Two spendable points: investing the first keeps the tree open.
+    world.player.skillPoints = 2;
+    game.toggleSkillTree();
+    expect(world.phase).toBe('SKILL_TREE');
+    game.unlockSkill('k_ab1_1');
+    advance(1);
+    expect(world.phase).toBe('SKILL_TREE');
+    expect(world.player.skillPoints).toBe(1);
+
+    // Investing the last one closes it on its own.
+    game.unlockSkill('k_ab1_1');
+    expect(world.player.skillPoints).toBe(0);
+    advance(1);
+    expect(world.phase).toBe('PLAYING');
+
+    // Investing from the character sheet leaves the sheet open.
+    world.player.skillPoints = 1;
+    game.toggleCharacterSheet();
+    expect(world.phase).toBe('CHARACTER_SHEET');
+    game.unlockSkill('k_ab1_1');
+    advance(1);
+    expect(world.phase).toBe('CHARACTER_SHEET');
+    expect(world.player.skillPoints).toBe(0);
+  });
+
+  it('Velocity Edge scales slash crit and width with the current move-speed bonus', () => {
+    const world = new World();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.player.skillPoints = 10;
+    world.player.momentum = 1;
+    world.recomputeStats();
+    const critBefore = world.computedWeaponStats.critChance;
+    const areaBefore = world.computedWeaponStats.area;
+
+    expect(world.unlockSkill('k_wpn_1')).toBe(true);
+    expect(world.unlockSkill('k_wpn_1')).toBe(true);
+    expect(world.unlockSkill('k_wpn_2b')).toBe(true);
+    expect(world.skillMechanics.velocityEdge).toBe(true);
+    expect(world.skillMechanics.velocityEdgeRank).toBe(1);
+
+    world.player.momentum = 1;
+    world.recomputeStats();
+    expect(world.computedWeaponStats.critChance).toBeGreaterThan(critBefore);
+    expect(world.computedWeaponStats.area).toBeGreaterThan(areaBefore);
+  });
+
+  it('Stored Kinetic grants attack speed per banked dash charge', () => {
+    const world = new World();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.player.skillPoints = 10;
+    expect(world.unlockSkill('k_ab1_1')).toBe(true);
+    expect(world.unlockSkill('k_ab1_1')).toBe(true);
+    expect(world.unlockSkill('k_ab1_2a')).toBe(true);
+    expect(world.skillMechanics.storedKinetic).toBe(true);
+
+    world.player.abilities[0].charges = world.player.abilities[0].maxCharges;
+    world.recomputeStats();
+    const bankedCd = world.computedWeaponStats.cooldown;
+    world.player.abilities[0].charges = 0;
+    world.recomputeStats();
+    expect(world.computedWeaponStats.cooldown).toBeGreaterThan(bankedCd);
+  });
+
+  it('Crimson Price buff scales damage with missing HP while the timer runs', () => {
+    const world = new World();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.player.skillPoints = 10;
+    expect(world.unlockSkill('k_ab2_1')).toBe(true);
+    expect(world.unlockSkill('k_ab2_1')).toBe(true);
+    expect(world.unlockSkill('k_ab2_2b')).toBe(true);
+    expect(world.skillMechanics.crimsonPrice).toBe(true);
+    expect(world.skillMechanics.crimsonPriceRank).toBe(1);
+
+    world.player.hp = Math.round(world.player.maxHp * 0.5);
+    world.player.crimsonPriceTimer = 0;
+    world.recomputeStats();
+    const plain = world.computedWeaponStats.damage;
+    world.player.crimsonPriceTimer = 4;
+    world.recomputeStats();
+    expect(world.computedWeaponStats.damage).toBeGreaterThan(plain);
+  });
+
+  it('Storm Aegis converts overheal into barrier and discharges it on hit', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.player.skillPoints = 10;
+    expect(world.unlockSkill('k_pas_1')).toBe(true);
+    expect(world.unlockSkill('k_pas_1')).toBe(true);
+    expect(world.unlockSkill('k_pas_2a')).toBe(true);
+    expect(world.unlockSkill('k_pas_2b')).toBe(true);
+    expect(world.unlockSkill('k_pas_3')).toBe(true);
+    expect(world.skillMechanics.stormAegis).toBe(true);
+
+    const p = world.player;
+    p.hp = p.maxHp;
+    p.shieldHp = 0;
+    world.healPlayer(40);
+    expect(p.hp).toBe(p.maxHp);
+    expect(p.shieldHp).toBeGreaterThan(0);
+    world.healPlayer(9999);
+    expect(p.shieldHp).toBe(Math.round(p.maxHp * 0.5));
+
+    const bystander = spawnTestEnemy(world, 50, 0, 1000);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+    p.invulnTimer = 0;
+    combat.hurtPlayer(world, 5, 1, 0);
+    expect(p.shieldHp).toBe(0);
+    expect(bystander.hp).toBeLessThan(1000 - 30);
+  });
+
+  it('Skybreaker crits airborne targets and slams launched enemies on landing', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.player.skillPoints = 10;
+    expect(world.unlockSkill('k_ab2_1')).toBe(true);
+    expect(world.unlockSkill('k_ab2_1')).toBe(true);
+    expect(world.unlockSkill('k_ab2_2a')).toBe(true);
+    expect(world.skillMechanics.skybreaker).toBe(true);
+
+    const proj = world.acquireProjectile()!;
+    proj.kind = 'slash';
+
+    const airborne = spawnTestEnemy(world, 100, 0, 100000);
+    airborne.z = 60;
+    const grounded = spawnTestEnemy(world, 140, 0, 100000);
+    const baseReq = {
+      source: 'projectile' as const,
+      baseDamage: 10,
+      dirX: 1,
+      dirY: 0,
+      fromPlayer: true,
+      canCrit: true,
+      critChance: 0,
+      critMultiplier: 2,
+      applySourceModifiers: false,
+      applyTargetModifiers: false,
+      triggerOnHitHooks: false,
+      triggerOnKillHooks: false,
+      triggerPassiveHit: false,
+      showDamageNumber: false,
+    };
+    expect(combat.damage.applyDamage(world, { ...baseReq, target: airborne }, proj).isCrit).toBe(true);
+    expect(combat.damage.applyDamage(world, { ...baseReq, target: grounded }, proj).isCrit).toBe(false);
+
+    const launched = spawnTestEnemy(world, 180, 0, 100000);
+    combat.damage.applyDamage(world, {
+      ...baseReq,
+      source: 'ability' as const,
+      target: launched,
+      canCrit: false,
+      knockbackZ: 300,
+    });
+    const impact = launched.skyImpactDamage ?? 0;
+    expect(impact).toBeGreaterThan(0);
+    const hpBefore = launched.hp;
+    combat.handleSkyImpact(world, launched, impact);
+    expect(hpBefore - launched.hp).toBe(impact);
+  });
+
+  it('Momentum Cashout drains Momentum into the next slash after a 0.35s pause', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.player.skillPoints = 20;
+    expect(world.unlockSkill('k_wpn_1')).toBe(true);
+    expect(world.unlockSkill('k_wpn_1')).toBe(true);
+    expect(world.unlockSkill('k_wpn_2a')).toBe(true);
+    expect(world.unlockSkill('k_wpn_2b')).toBe(true);
+    expect(world.unlockSkill('k_wpn_3')).toBe(true);
+    expect(world.unlockSkill('k_wpn_3')).toBe(true);
+    expect(world.unlockSkill('k_wpn_key')).toBe(true);
+    expect(world.skillMechanics.momentumCashout).toBe(true);
+
+    spawnTestEnemy(world, 200, 0, 100000);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+    const p = world.player;
+    p.momentum = 0.8;
+    p.standStillTimer = 0.4;
+    p.weaponCooldownTimer = 0;
+    p.abilities[0].charges = 1;
+    p.abilities[0].cooldownLeft = 2.5;
+
+    combat.updateAutoFire(world, 0.016);
+
+    expect(p.momentum).toBe(0);
+    expect(p.abilities[0].cooldownLeft).toBeCloseTo(1.5, 4);
+    expect(world.activeProjectileCount).toBeGreaterThan(0);
+    const shot = world.projectiles[0]!;
+    expect(shot.critChance).toBe(1);
+    expect(shot.damage).toBeGreaterThan(world.computedWeaponStats.damage * 3);
+  });
+});
+
+describe('Signature weapon mutations', () => {
+  function setup(id: string, yumi = false) {
+    const world = new World();
+    world.reset(yumi ? 'yumi' : 'kensei');
+    world.player.x = world.player.y = 0;
+    for (const pillar of world.pillars) pillar.destroyed = true;
+    world.addMutation(id);
+    const combat = new CombatSystem();
+    return { world, combat };
+  }
+  it('Razor Tether flies to range, holds for 1.5 seconds and sweeps during Gale Step', () => {
+    const { world: w, combat: c } = setup('orbiting_edge');
+    const q = c.weapons.fireWeaponProjectile(w, 0, 0, 26, 0, 0)!;
+    c.updateProjectiles(w, q.life - 1.5 + 0.00001);
+    expect(q.x).toBeCloseTo(w.computedWeaponStats.range, 1);
+    expect(q.speed).toBe(0);
+    const e = spawnTestEnemy(w, 110, 45, 1000);
+    w.player.dashTimer = 0.2;
+    c.updateProjectiles(w, 0.03);
+    expect(q.y).toBeGreaterThan(50);
+    expect(e.hp).toBeLessThan(1000);
+    c.updateProjectiles(w, 1.48);
+    expect(w.activeProjectileCount).toBe(0);
+  });
+  it('banks at most six attacks and releases together on stopping', () => {
+    const { world: w, combat: c } = setup('parry_bank');
+    w.player.vx = 120;
+    for (let i = 0; i < 9; i++) c.updateAutoFire(w, 1);
+    expect(w.arts.bank).toBe(6);
+    expect(w.activeProjectileCount).toBe(0);
+    w.player.vx = 0;
+    c.updateAutoFire(w, 0.01);
+    expect(w.activeProjectileCount).toBe(6);
+    expect(w.arts.bank).toBe(0);
+  });
+  it('releases a bank on parry and dash completion while still moving', () => {
+    const { world: w, combat: c } = setup('parry_bank');
+    w.player.vx = 150;
+    c.updateAutoFire(w, 1);
+    w.arts.parried = true;
+    c.updateAutoFire(w, 0.016);
+    expect(w.activeProjectileCount).toBe(1);
+    w.player.dashTimer = 0.1;
+    c.updateAutoFire(w, 1);
+    w.player.dashTimer = 0;
+    c.updateAutoFire(w, 0.016);
+    expect(w.activeProjectileCount).toBe(2);
+    expect(w.arts.bank).toBe(0);
+  });
+  it('only snaps marks crossed by the dash segment', () => {
+    const { world: w, combat: c } = setup('ink_brand');
+    const a = spawnTestEnemy(w, 60, 0, 1000),
+      b = spawnTestEnemy(w, 60, 150, 1000);
+    a.ink = b.ink = 100;
+    c.updateAutoFire(w, 0.016);
+    w.player.dashTimer = 0.1;
+    w.player.x = 120;
+    c.updateAutoFire(w, 0.016);
+    expect(a.hp).toBe(820);
+    expect(b.hp).toBe(1000);
+    expect(b.ink).toBe(100);
+  });
+  it('brands retain full pre-discount damage until Tempest Draw', () => {
+    const { world: w, combat: c } = setup('ink_brand');
+    const e = spawnTestEnemy(w, 40, 0, 1000);
+    expect(w.arts.onDamage(w, c.weapons.fireWeaponProjectile(w, 0, 0, 26, 0, 0)!, e, 100)).toBe(35);
+    w.arts.cast(w, c.damage, 1);
+    expect(e.hp).toBe(820);
+    expect(e.ink).toBe(0);
+  });
+  it('intersections detonate once as the newer cut passes through', () => {
+    const { world: w, combat: c } = setup('cross_cut_loom');
+    const e = spawnTestEnemy(w, 0, 0, 1000);
+    w.spatialHash.rebuild(w.enemies, 1);
+    const a = c.weapons.fireWeaponProjectile(w, -100, 0, 26, 0, 0)!;
+    const b = c.weapons.fireWeaponProjectile(w, 0, -100, 26, 1.57, 0)!;
+    a.x = 100;
+    a.y = 0;
+    b.x = 0;
+    b.y = 10;
+    w.arts.travel(w, c.damage, a, 0.01, -100, 0);
+    w.arts.travel(w, c.damage, b, 0.01, 0, -100);
+    const hp = e.hp;
+    expect(hp).toBeLessThan(1000);
+    b.y = 20;
+    w.arts.travel(w, c.damage, b, 0.01, 0, 10);
+    expect(e.hp).toBe(hp);
+  });
+  it('reflects, grows, and refreshes on a dash', () => {
+    const { world: w, combat: c } = setup('pinball_edge');
+    const q = c.weapons.fireWeaponProjectile(w, w.map.halfWidth - 30, 0, 26, 0, 0)!;
+    const speed = q.speed;
+    c.updateProjectiles(w, 0.05);
+    expect(q.vx).toBeCloseTo(-speed * 1.25);
+    expect(q.bounces).toBe(2);
+    w.player.x = q.x;
+    w.player.dashTimer = 0.2;
+    c.updateProjectiles(w, 0.01);
+    expect(q.critChance).toBe(1);
+    expect(q.bounces).toBe(3);
+  });
+  it('juggles airborne targets ahead of closer enemies and slams on landing', () => {
+    const { world: w, combat: c } = setup('sky_juggler');
+    spawnTestEnemy(w, 40, 0);
+    const e = spawnTestEnemy(w, 120, 0, 1000);
+    e.z = 32;
+    w.spatialHash.rebuild(w.enemies, 2);
+    expect(w.arts.target(w, 0, 0, 200)).toBe(e);
+    w.arts.onDamage(w, c.weapons.fireWeaponProjectile(w, 0, 0, 26, 0, 0)!, e, 12);
+    expect(e.airHits).toBe(1);
+    expect(e.vz).toBeGreaterThan(0);
+    e.z = e.vz = 0;
+    c.updateAutoFire(w, 0.01);
+    expect(e.hp).toBeLessThan(1000);
+  });
+  it('electrifies the connected component and leaves distant anchors alone', () => {
+    const { world: w, combat: c } = setup('spirit_loom', true);
+    const q = c.weapons.fireWeaponProjectile(w, 0, 0, 26, 0, 0)!;
+    for (const x of [0, 200, 400, 850]) {
+      q.x = x;
+      w.arts.expire(w, q);
+    }
+    q.isChargedShot = true;
+    q.x = 100;
+    q.y = 20;
+    w.arts.travel(w, c.damage, q, 0.01, 100, -20);
+    expect(w.arts.fields.filter((f) => f.charge > 0)).toHaveLength(3);
+    const e = spawnTestEnemy(w, 300, 0, 1000);
+    w.spatialHash.rebuild(w.enemies, 1);
+    c.updateAutoFire(w, 0.01);
+    expect(e.slowTimer).toBeGreaterThan(0);
+    expect(e.hp).toBeLessThan(1000);
+  });
+  it('redirects a spent arrow into delayed Starfall over a cluster', () => {
+    const { world: w, combat: c } = setup('sky_ricochet', true);
+    const e = spawnTestEnemy(w, 30, 0, 1000);
+    spawnTestEnemy(w, 210, 0);
+    spawnTestEnemy(w, 220, 0);
+    w.spatialHash.rebuild(w.enemies, 3);
+    const q = c.weapons.fireWeaponProjectile(w, 0, 0, 26, 0, 0)!;
+    expect(w.arts.impact(w, q, e, c.weapons)).toBe(true);
+    expect(w.skyArrows[0]!.x).toBeGreaterThan(190);
+    expect(w.skyArrows[0]!.delay - w.skyArrows[0]!.z / w.skyArrows[0]!.vz).toBeCloseTo(0.55);
+  });
+  it('carries a kill into a pillar and passes crit to the splinters', () => {
+    const { world: w, combat: c } = setup('skewer_volley', true);
+    const e = spawnTestEnemy(w, 30, 0, 1);
+    w.spatialHash.rebuild(w.enemies, 1);
+    const q = c.weapons.fireWeaponProjectile(w, 0, 0, 26, 0, 0)!;
+    q.critChance = 1;
+    c.updateProjectiles(w, 0.012);
+    expect(q.body).toBe(e);
+    w.arts.pillar(w, q, -1, 0, c.weapons);
+    expect(w.activeProjectileCount).toBe(8);
+    expect(w.projectiles[1]!.critChance).toBe(1);
+  });
+  it('pulls enemies and curves other arrows toward a well', () => {
+    const { world: w, combat: c } = setup('gravity_well', true);
+    const e = spawnTestEnemy(w, 80, 50);
+    const q = c.weapons.fireWeaponProjectile(w, 0, 0, 26, 0, 0)!;
+    expect(q.speed).toBeCloseTo(w.computedWeaponStats.projectileSpeed * 0.6);
+    w.arts.impact(w, q, e, c.weapons);
+    c.updateAutoFire(w, 0.01);
+    expect(e.y).toBeLessThan(50);
+    const other = c.weapons.fireWeaponProjectile(w, -60, 60, 26, 0, 0)!;
+    c.updateProjectiles(w, 0.02);
+    expect(other.vy).toBeLessThan(0);
+  });
+  it('caps clones at two and duplicates charged shots at 45%', () => {
+    const { world: w, combat: c } = setup('echo_archer', true);
+    w.player.weaponCooldownTimer = 100;
+    for (let i = 0; i < 3; i++) {
+      w.player.vx = 120;
+      c.updateAutoFire(w, 0.02);
+      w.player.x += 80;
+      w.player.vx = 0;
+      c.updateAutoFire(w, 1.21);
+    }
+    c.weapons.fireWeaponProjectile(w, 0, 0, 26, 0, 0, false, true, {
+      ...w.computedWeaponStats,
+      damage: 100,
+      isChargedShot: true,
+      radius: 20,
+      speed: 1100,
+      life: 1,
+    });
+    expect(w.activeProjectileCount).toBe(3);
+    expect(w.projectiles[1]!.damage).toBe(45);
+    expect(w.projectiles[1]!.isChargedShot).toBe(true);
+  });
+  it('converts auto-fire into a ray and pierces at full Focus', () => {
+    const { world: w, combat: c } = setup('prism_beam', true);
+    const e = spawnTestEnemy(w, 70, 0, 1000),
+      b = spawnTestEnemy(w, 140, 0, 1000);
+    w.spatialHash.rebuild(w.enemies, 2);
+    c.updateAutoFire(w, 0.01);
+    expect(w.activeProjectileCount).toBe(0);
+    expect(e.hp).toBeLessThan(1000);
+    expect(b.hp).toBe(1000);
+    w.player.momentum = 1;
+    c.updateAutoFire(w, 0.5);
+    expect(b.hp).toBeLessThan(1000);
   });
 });

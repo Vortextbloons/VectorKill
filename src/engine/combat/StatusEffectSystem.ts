@@ -1,3 +1,14 @@
+import {
+  BURN_DURATION,
+  CATALYST_BASE_DMG_MULT,
+  CATALYST_BASE_RADIUS,
+  CATALYST_COOLDOWN,
+  CATALYST_MIN_CONDITIONS,
+  CATALYST_STACK_DMG_MULT,
+  CATALYST_STACK_RADIUS,
+  WILDFIRE_SPREAD_BONUS_RANGE,
+  WILDFIRE_SPREAD_STACK_RANGE,
+} from '../../data/items';
 import type { Enemy } from '../../data/types';
 import type { World } from '../world/World';
 
@@ -5,6 +16,40 @@ import type { World } from '../world/World';
 export const BURN_STACK_BONUS = 0.15;
 
 const TICK_INTERVAL = 0.5;
+
+export const BASE_SLOW_STRENGTH = 0.3;
+export const TETHER_PIN_MAX_STACKS = 5;
+export const TETHER_PIN_SLOW_PER_STACK = 0.08;
+export const TETHER_PIN_STORE_RATIO = 0.2;
+
+/** Effective movement slow fraction (0..0.85): strongest of generic slow and Tether Pin stacks. */
+export function getEnemySlowFraction(enemy: Enemy): number {
+  const generic = enemy.slowTimer > 0 ? Math.max(BASE_SLOW_STRENGTH, enemy.slowStrength) : 0;
+  const pin = Math.min(TETHER_PIN_MAX_STACKS, Math.max(0, enemy.pinStacks)) * TETHER_PIN_SLOW_PER_STACK;
+  return Math.min(0.85, Math.max(generic, pin));
+}
+
+export function applySlowEffect(enemy: Enemy, duration: number, strength = BASE_SLOW_STRENGTH): void {
+  if (duration <= 0) return;
+  const prevStrength = enemy.slowTimer > 0 ? enemy.slowStrength : 0;
+  enemy.slowTimer = Math.max(enemy.slowTimer, duration);
+  enemy.slowStrength = Math.max(BASE_SLOW_STRENGTH, prevStrength, strength);
+}
+
+export function getAggregateBurnDps(enemy: Enemy): number {
+  const stacks = Math.max(1, enemy.burnStacks);
+  return enemy.burnDps * (1 + (stacks - 1) * BURN_STACK_BONUS);
+}
+
+/** Cinder Cadence scales burn tick cadence with weapon attack speed (baseline 1 attack/s = 0.5s ticks). */
+export function getBurnTickInterval(world: World): number {
+  if (!world.skillMechanics.cinderCadence) return TICK_INTERVAL;
+  const stats = world.computedWeaponStats;
+  const attacksPerSec = 1 / Math.max(0.1, stats.cooldown);
+  const rankBonus = 1 + 0.25 * Math.max(0, world.skillMechanics.cinderCadenceRank - 1);
+  const haste = Math.max(0.5, attacksPerSec * rankBonus);
+  return Math.max(0.08, Math.min(TICK_INTERVAL, TICK_INTERVAL / haste));
+}
 
 /** Adds one burn stack: stacks are unbounded, share one duration, and every application refreshes it. */
 export function applyBurnStack(enemy: Enemy, dps: number, duration: number): void {
@@ -37,12 +82,52 @@ export class StatusEffectSystem {
     enemy.markedTimer = Math.max(enemy.markedTimer, duration);
   }
 
-  applySlow(enemy: Enemy, duration: number): void {
-    enemy.slowTimer = Math.max(enemy.slowTimer, duration);
+  applySlow(enemy: Enemy, duration: number, strength = BASE_SLOW_STRENGTH): void {
+    applySlowEffect(enemy, duration, strength);
   }
 
   applyBurn(enemy: Enemy, dps: number, duration: number): void {
     applyBurnStack(enemy, dps, duration);
+  }
+
+  /** Refreshes burn timers on all living burning enemies within `radius` (Wildfire dash/launch flare). */
+  refreshNearbyBurns(
+    world: World,
+    x: number,
+    y: number,
+    radius: number,
+    duration: number,
+    excludeId = -1,
+  ): number {
+    let refreshed = 0;
+    const cnt = world.spatialHash.queryRadius(x, y, radius, world.queryScratch);
+    for (let i = 0; i < cnt; i++) {
+      const other = world.queryScratch[i]!;
+      if (other.state !== 'alive' || other.spawnDelay > 0 || other.burnTimer <= 0) continue;
+      if (other.id !== excludeId) {
+        other.burnTimer = Math.max(other.burnTimer, duration);
+        refreshed++;
+        world.spawnLightningBolt(x, y, 22, other.x, other.y, other.z + 22, 0xfb923c, 0.16);
+      } else {
+        other.burnTimer = Math.max(other.burnTimer, duration);
+        refreshed++;
+      }
+      world.spawnParticleBurst(other.x, other.y, other.z + 22, 3, 0xfbbf24, 30, 100, 1.8, 3.6, 0.14, 0.3, -55, 'ember', true);
+    }
+    world.spawnRingParticle(x, y, 10, 16, radius, 0xf97316, 0.32, true);
+    world.spawnRingParticle(x, y, 14, 10, radius * 0.62, 0xfef08a, 0.22, true);
+    world.events.pushOnce('wildfire_flare', x, y, 20);
+    return refreshed;
+  }
+
+  /** Counts Catalyst Core conditions active on an enemy (Bleed, Burn, Slow, Airborne). */
+  countConditions(enemy: Enemy): number {
+    let count = 0;
+    if (enemy.bleedStacks > 0 || enemy.bleedTimer > 0) count++;
+    if (enemy.burnTimer > 0) count++;
+    if (enemy.slowTimer > 0) count++;
+    if (enemy.z > 8) count++;
+    return count;
   }
 
   tickEnemyStatuses(
@@ -50,40 +135,81 @@ export class StatusEffectSystem {
     enemy: Enemy,
     dt: number,
     onBleedTick: (enemy: Enemy, dmg: number) => void,
+    onCatalystFracture?: (enemy: Enemy, radius: number, damage: number) => void,
   ): void {
     if (enemy.markedTimer > 0) enemy.markedTimer = Math.max(0, enemy.markedTimer - dt);
-    if (enemy.slowTimer > 0) enemy.slowTimer = Math.max(0, enemy.slowTimer - dt);
+    if (enemy.burnSpreadCooldown > 0) enemy.burnSpreadCooldown = Math.max(0, enemy.burnSpreadCooldown - dt);
+    if (enemy.burnRefreshCooldown > 0) enemy.burnRefreshCooldown = Math.max(0, enemy.burnRefreshCooldown - dt);
+    if (enemy.catalystCooldown > 0) enemy.catalystCooldown = Math.max(0, enemy.catalystCooldown - dt);
+    if (enemy.slowTimer > 0) {
+      enemy.slowTimer = Math.max(0, enemy.slowTimer - dt);
+      if (enemy.slowTimer <= 0) enemy.slowStrength = 0;
+    }
+    if (enemy.pinTimer > 0) {
+      enemy.pinTimer = Math.max(0, enemy.pinTimer - dt);
+      if (enemy.pinTimer <= 0) {
+        enemy.pinStacks = 0;
+        enemy.pinDamage = 0;
+      }
+    }
 
     if (enemy.burnTimer > 0 && enemy.state === 'alive') {
+      const cinder = world.skillMechanics.cinderCadence;
+      const tickInterval = getBurnTickInterval(world);
+      if (cinder && enemy.burnTickTimer > tickInterval) enemy.burnTickTimer = tickInterval;
       enemy.burnTimer -= dt;
       enemy.burnTickTimer -= dt;
       if (enemy.burnTickTimer <= 0) {
-        enemy.burnTickTimer = TICK_INTERVAL;
-        const stacks = Math.max(1, enemy.burnStacks);
-        const aggDps = enemy.burnDps * (1 + (stacks - 1) * BURN_STACK_BONUS);
-        const fDmg = Math.max(2, Math.round(aggDps * 0.5));
+        enemy.burnTickTimer = tickInterval;
+        const aggDps = getAggregateBurnDps(enemy);
+        const fDmg = Math.max(2, Math.round(aggDps * tickInterval));
         world.spawnParticleBurst(
           enemy.x,
           enemy.y,
           enemy.z + 24,
-          2,
-          0xf97316,
+          cinder ? 3 : 2,
+          cinder ? 0xffb347 : 0xf97316,
           20,
-          65,
+          cinder ? 85 : 65,
           1.8,
-          3.5,
+          cinder ? 4.2 : 3.5,
           0.16,
           0.32,
           -40,
           'ember',
           true,
         );
+        if (cinder) {
+          world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 16, 4, 24, 0xf97316, 0.14, true);
+          world.events.pushOnce('cinder_tick', enemy.x, enemy.y, enemy.z + 24);
+        }
         onBleedTick(enemy, fDmg);
       }
       if (enemy.burnTimer <= 0) {
         enemy.burnTimer = 0;
+        enemy.burnTickTimer = 0;
         enemy.burnDps = 0;
         enemy.burnStacks = 0;
+      } else if (enemy.burnSpreadCooldown <= 0) {
+        const wfStacks = world.getItemStacks('ashen_talisman');
+        if (wfStacks > 0) {
+          enemy.burnSpreadCooldown = 0.25;
+          const touchPad = WILDFIRE_SPREAD_BONUS_RANGE + (wfStacks - 1) * WILDFIRE_SPREAD_STACK_RANGE;
+          const queryR = enemy.radius + 36 + touchPad;
+          const cnt = world.spatialHash.queryRadius(enemy.x, enemy.y, queryR, world.queryScratch);
+          for (let j = 0; j < cnt; j++) {
+            const other = world.queryScratch[j]!;
+            if (other.id === enemy.id || other.state !== 'alive' || other.spawnDelay > 0 || other.burnTimer > 0) continue;
+            const dx = other.x - enemy.x;
+            const dy = other.y - enemy.y;
+            const touchR = enemy.radius + other.radius + touchPad;
+            if (dx * dx + dy * dy > touchR * touchR) continue;
+            applyBurnStack(other, Math.max(4, enemy.burnDps * 0.85), BURN_DURATION);
+            world.spawnLightningBolt(enemy.x, enemy.y, enemy.z + 20, other.x, other.y, other.z + 20, 0xf97316, 0.14);
+            world.spawnParticleBurst(other.x, other.y, other.z + 22, 4, 0xfb923c, 35, 110, 1.8, 3.8, 0.14, 0.3, -45, 'ember', true);
+            world.events.pushOnce('wildfire_spread', other.x, other.y, other.z + 20);
+          }
+        }
       }
     }
 
@@ -127,6 +253,20 @@ export class StatusEffectSystem {
         } else {
           enemy.bleedBaseDps = 0;
         }
+      }
+    }
+
+    // Catalyst Core: enemies suffering 2+ conditions (Bleed, Burn, Slow, Airborne) Fracture!
+    if (enemy.state === 'alive' && enemy.catalystCooldown <= 0 && onCatalystFracture) {
+      const catStacks = world.getItemStacks('catalyst_core');
+      if (catStacks > 0 && this.countConditions(enemy) >= CATALYST_MIN_CONDITIONS) {
+        enemy.catalystCooldown = CATALYST_COOLDOWN;
+        const rad = CATALYST_BASE_RADIUS + (catStacks - 1) * CATALYST_STACK_RADIUS;
+        const dmg = Math.max(
+          28,
+          Math.round(world.computedWeaponStats.damage * (CATALYST_BASE_DMG_MULT + (catStacks - 1) * CATALYST_STACK_DMG_MULT)),
+        );
+        onCatalystFracture(enemy, rad, dmg);
       }
     }
   }

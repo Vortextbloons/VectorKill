@@ -1,14 +1,18 @@
 import type {
+  BloodOrb,
   Chest,
   DamageNumber,
   DelayedSlash,
   Enemy,
   EnemyProjectile,
   GroundDecal,
+  MirrorSilhouette,
   Particle,
   Projectile,
   SkyArrow,
+  StormCoil,
   Telegraph,
+  TimeGhost,
   XpGem,
 } from '../../data/types';
 import { MAX_BLEED_STACKS } from '../../data/types';
@@ -18,6 +22,10 @@ export const POOL_PROJECTILES = 520;
 export const POOL_ENEMY_PROJECTILES = 120;
 export const POOL_XP_GEMS = 250;
 export const POOL_CHESTS = 24;
+export const POOL_STORM_COILS = 4;
+export const POOL_BLOOD_ORBS = 24;
+export const POOL_TIME_GHOSTS = 4;
+export const POOL_MIRROR_SILHOUETTES = 2;
 export const POOL_SKY_ARROWS = 64;
 export const POOL_PARTICLES = 900;
 export const POOL_DAMAGE_NUMBERS = 120;
@@ -35,8 +43,8 @@ export function xpToNextLevel(level: number): number {
   return Math.floor(18 + (level - 1) * 12 + Math.pow(level - 1, 1.62) * 6);
 }
 
-/** Skill points are awarded only on every 3rd level (3, 6, 9, ...) — the sole source. */
-export const SKILL_POINT_LEVEL_INTERVAL = 3;
+/** Skill points are awarded only on every 2nd level (2, 4, 6, ...) — the sole source. */
+export const SKILL_POINT_LEVEL_INTERVAL = 2;
 
 export function grantsSkillPoint(level: number): boolean {
   return level > 0 && level % SKILL_POINT_LEVEL_INTERVAL === 0;
@@ -81,6 +89,10 @@ export function createEnemySlot(index: number): Enemy {
     stridePhase: 0,
     launchAoeDamage: 0,
     launchAoeRadius: 0,
+    lastLaunchVz: 0,
+    seismicChainDepth: 0,
+    catalystCooldown: 0,
+    skyImpactDamage: 0,
     bleedTimer: 0,
     bleedTickTimer: 0,
     bleedBaseDps: 0,
@@ -91,8 +103,17 @@ export function createEnemySlot(index: number): Enemy {
     burnTickTimer: 0,
     burnDps: 0,
     burnStacks: 0,
+    burnSpreadCooldown: 0,
+    burnRefreshCooldown: 0,
     markedTimer: 0,
+    ink: 0, airHits: 0, launched: false, webCd: 0, wireCd: 0,
     slowTimer: 0,
+    slowStrength: 0,
+    stunTimer: 0,
+    bountyTimer: 0,
+    pinStacks: 0,
+    pinTimer: 0,
+    pinDamage: 0,
     aiTimer: 0,
     aiPhase: 'chase',
     attackIndex: 0,
@@ -121,6 +142,9 @@ export function createEnemyProjectileSlot(): EnemyProjectile {
     life: 0,
     maxLife: 2.2,
     color: 0xf472b6,
+    stallTimer: 0,
+    slowTimer: 0,
+    slowMult: 1,
   };
 }
 
@@ -159,6 +183,7 @@ export function createProjectileSlot(index: number): Projectile {
     isEcho: false,
     isSplitChild: false,
     isAbility: false,
+    body: null, uppercut: false, bounces: -1, refreshed: false,
     hasSplit: false,
     orbitActive: false,
     orbitAngle: 0,
@@ -170,6 +195,7 @@ export function createProjectileSlot(index: number): Projectile {
     impactPopMode: false,
     emberMode: false,
     isChargedShot: false,
+    homing: false,
     frostMode: false,
     bindingMode: false,
     chargeBlastRadius: 0,
@@ -336,5 +362,77 @@ export function createDelayedSlashSlot(): DelayedSlash {
     vacuumMode: false,
     impactPopMode: false,
     orbitActive: false,
+  };
+}
+
+export function createStormCoilSlot(): StormCoil {
+  return {
+    active: false,
+    id: 0,
+    x: 0,
+    y: 0,
+    dropZ: 0,
+    life: 0,
+    maxLife: 6,
+    triggerCooldown: 0,
+    pulseFlashTimer: 0,
+    hitRadius: 56,
+    blastRadius: 150,
+    damage: 30,
+    bobPhase: 0,
+    spawnOrder: 0,
+  };
+}
+
+export function createBloodOrbSlot(): BloodOrb {
+  return {
+    active: false,
+    id: 0,
+    x: 0,
+    y: 0,
+    z: 0,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    healAmount: 5,
+    life: 0,
+    maxLife: 10,
+    bobPhase: 0,
+    magnetized: false,
+    spawnOrder: 0,
+  };
+}
+
+export function createTimeGhostSlot(): TimeGhost {
+  return {
+    active: false,
+    id: 0,
+    x: 0,
+    y: 0,
+    angle: 0,
+    abilityKind: '',
+    slot: 0,
+    timer: 0,
+    duration: 1.2,
+    powerMult: 0.7,
+    slowRadius: 230,
+    spawnOrder: 0,
+  };
+}
+
+export function createMirrorSilhouetteSlot(): MirrorSilhouette {
+  return {
+    active: false,
+    id: 0,
+    x: 0,
+    y: 0,
+    angle: 0,
+    life: 0,
+    maxLife: 5,
+    damageMult: 0.6,
+    reflectMult: 3,
+    flashTimer: 0,
+    attackPoseTimer: 0,
+    spawnOrder: 0,
   };
 }

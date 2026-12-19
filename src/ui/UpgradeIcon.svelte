@@ -1,4 +1,6 @@
 <script module lang="ts">
+  import { MUTATION_ICONS } from './mutationIcons';
+
   // Silhouette, lit face, and engraved details in the shared 48-unit viewBox.
   const gear: Record<string, [string, string, string]> = {
     weighted_whetstone: ['M4 26 30 7 44 15V24L18 43 4 35Z', 'M4 26 30 7 44 15 18 34Z', 'M4 26 18 34 44 15M18 34V43M15 24 29 14'],
@@ -12,17 +14,21 @@
     crimson_needle: ['M4 44 31 8Q44 -2 43 12L39 17Z', 'M4 44 31 8 34 14Z', 'M34 14 39 9M36 11C12 0 3 15 14 21'],
     static_anklet: ['M4 17C4 1 44 1 44 17V25C44 41 4 41 4 25ZM10 16C10 9 38 9 38 16S10 23 10 16Z', 'M6 21 18 26V33L6 27ZM42 21 30 26V33L42 27Z', 'M25 23 18 34H27L22 43 34 30H25Z'],
     shatter_gauntlet: ['M9 42 11 31 4 21 9 16 15 22 12 9 18 7 21 16 20 5 27 4 29 15 30 7 36 8 36 17 40 12 44 16 36 32 37 42Z', 'M9 42 11 32H36L37 42ZM14 20 35 17 31 24 18 26Z', 'M12 32H36M25 19 22 24 27 25 23 31'],
-    vampiric_knot: ['M24 12C5 -7 -6 26 16 30L24 44 32 30C54 26 43 -7 24 12Z', 'M24 12 10 22 17 29 31 17ZM17 31 24 44 25 32Z', 'M15 13 33 28M33 13 15 28M19 33H29'],
-    seismic_anvil: ['M3 10H44V21H35Q25 32 39 35V41H12V35Q24 32 16 23Q6 21 3 10Z', 'M3 10H44V16H6ZM12 35H39V41H12Z', 'M16 22H34M16 35H35'],
-    chrono_hourglass: ['M9 5H39V12H35Q35 20 28 24Q35 28 35 36H39V43H9V36H13Q13 28 20 24Q13 20 13 12H9Z', 'M9 5H39V11H9ZM9 37H39V43H9ZM14 36 24 28 34 36Z', 'M14 12H34M18 18H30L24 24Z'],
-    twin_mirror: ['M6 7 24 12 42 7V37L24 43 6 37Z', 'M10 12 21 15V37L10 34ZM28 15 38 12V22L28 32Z', 'M24 12V43M12 25 18 19M31 33 37 27'],
-    phoenix_ember: ['M12 39Q4 30 15 20L18 26Q26 17 23 4Q42 15 35 24L41 21Q44 35 31 42H16Z', 'M17 39Q13 33 24 24L25 31 32 25Q36 37 26 41Z', 'M10 7 16 13M6 17 10 19'],
+    vampiric_knot: ['M24 5C18 14 11 20 11 28A13 13 0 0 0 37 28C37 20 30 14 24 5Z', 'M14 27A10 10 0 0 0 24 38V14Q16 20 14 27Z', 'M6 16Q15 24 24 19Q33 24 42 16M18 29A6 6 0 0 1 24 23M24 39V45'],
+    seismic_anvil: ['M3 10H44V21H35Q25 32 39 35V41H12V35Q24 32 16 23Q6 21 3 10Z', 'M3 10H44V16H6ZM12 35H39V41H12Z', 'M16 22H34M8 31 4 38M40 31 44 38M24 3 20 8M24 3 28 8'],
+    chrono_hourglass: ['M10 5H38V12H34Q34 20 28 24Q34 28 34 36H38V43H10V36H14Q14 28 20 24Q14 20 14 12H10Z', 'M10 5H38V11H10ZM10 37H38V43H10ZM15 36 24 28 33 36Z', 'M15 12H33M4 24A20 20 0 0 1 10 10M44 24A20 20 0 0 1 38 38'],
+    twin_mirror: ['M6 7 24 12 42 7V37L24 43 6 37Z', 'M10 12 21 15V37L10 34ZM28 15 38 12V22L28 32Z', 'M24 12V43M12 25 18 19M31 33 37 27M4 22 1 25M44 22 47 25'],
+    phoenix_ember: ['M4 20Q12 10 21 16L24 4 27 16Q36 10 44 20Q36 24 32 30L37 40 24 35 11 40 16 30Q12 24 4 20Z', 'M24 9 20 26 24 34 28 26Z', 'M12 20 18 22M36 20 30 22M24 38V44'],
     jade_ward: ['M24 4 41 12V28L24 44 7 28V12ZM24 15 16 20V26L24 33 32 26V20Z', 'M7 12 24 4 41 12 32 20 24 15 16 20Z', 'M24 4V15M7 28 16 26M32 26 41 28M24 33V44'],
     hunters_compass: ['M20 9V4H28V9A18 18 0 1 1 20 9Z', 'M12 38 20 22 36 14 28 30Z', 'M20 22 28 30M11 26H14M34 26H37M24 13V16M24 36V39'],
-    ashen_talisman: ['M15 7 34 10 40 16 33 44 8 39Z', 'M15 7 34 10 40 16 13 12ZM10 33 34 38 33 44 8 39Z', 'M22 10Q18 1 28 4L27 11M24 17 19 25 25 23 24 32 31 22'],
-    storm_coil: ['M18 4H30V11L39 13V35L30 37V44H18V37L9 35V13L18 11Z', 'M18 4H30V11H18ZM18 37H30V44H18Z', 'M9 19 39 13M9 27 39 21M9 35 39 29'],
+    ashen_talisman: ['M14 8H34L38 15 32 42H16L10 15Z', 'M14 8H34L38 15 10 15ZM18 34Q12 25 24 16Q36 25 30 34Z', 'M6 19Q3 28 10 35M42 19Q45 28 38 35M24 20 20 29H28L24 38'],
+    storm_coil: ['M21 4H27L29 14H35V19H29L30 26H36V31H30L39 43H32L24 33 16 43H9L18 31H12V26H18L19 19H13V14H19Z', 'M19 14H29V19H19ZM18 26H30V31H18Z', 'M9 9 15 13 11 18M39 9 33 13 37 18M24 4A4 4 0 1 1 24 4.1'],
+    catalyst_core: ['M24 3 41 18 35 41H13L7 18Z', 'M24 3 34 20 24 41 14 20Z', 'M7 18H41M13 41 24 20 35 41M14 9 19 13M34 9 29 13'],
     rift_pendulum: ['M21 4H27V21L39 30 24 45 9 30 21 21Z', 'M9 30 24 20V45Z', 'M9 30H39M24 20V43M6 11Q3 21 6 25M42 11Q45 21 42 25'],
   };
+
+  // Item gear plus the filled-silhouette mutation icons from mutationIcons.ts.
+  const filledIcons: Record<string, readonly [string, string, string]> = { ...gear, ...MUTATION_ICONS };
 </script>
 
 <script lang="ts">
@@ -92,8 +98,8 @@
     <path d="M24 7L39 24L24 41L9 24L24 7Z" stroke={color} stroke-width="2.8" />
     <circle cx="24" cy="24" r="5" fill={color} />
     <path d="M24 12V17M24 31V36" stroke={color} stroke-width="2" />
-  {:else if gear[id]}
-    {@const [outline, face, detail] = gear[id]}
+  {:else if filledIcons[id]}
+    {@const [outline, face, detail] = filledIcons[id]}
     <g stroke-linejoin="round" stroke-linecap="round">
       <path d={outline} fill="#14121a" fill-rule="evenodd" stroke={color} stroke-width="2.6" />
       <path d={outline} fill={color} fill-rule="evenodd" opacity=".32" />

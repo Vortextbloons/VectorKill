@@ -1,5 +1,11 @@
 import { getEnemyArchetype } from '../data/enemies';
-import { getItemDefinition, rollItemChoices } from '../data/items';
+import {
+  BURN_DURATION,
+  WILDFIRE_REFRESH_BASE_RADIUS,
+  WILDFIRE_REFRESH_STACK_RADIUS,
+  getItemDefinition,
+  rollItemChoices,
+} from '../data/items';
 import { getZoneAt } from '../data/maps';
 import { getMutationDefinition, rollMutationChoices } from '../data/mutations';
 import { canUnlockSkillNode, getSkillTreeForCharacter } from '../data/skillTrees';
@@ -31,6 +37,8 @@ const LEVEL_UP_INPUT_GUARD_SEC = 0.25;
 const CHEST_SEAL_HOLD_SEC = 0.45;
 const CHEST_REVEAL_FIRST_SEC = 0.14;
 const CHEST_REVEAL_INTERVAL_SEC = 0.17;
+// Investing the last spendable point auto-closes the skill tree after the node's invest flourish (rank-wave animation) has played.
+const SKILL_TREE_AUTO_CLOSE_SEC = 0.48;
 
 export interface GameRenderHost {
   render(world: World, frameDt: number): void;
@@ -54,6 +62,7 @@ export class Game {
   private accumulator = 0;
   private hudTimer = 0;
   private running = false;
+  private skillTreeAutoCloseTimer = 0;
   private recentRewards: readonly HudChoice[] = [];
   private rewardsUntil = 0;
 
@@ -125,8 +134,22 @@ export class Game {
       onLandingAoe: (enemy) => {
         this.combat.handleLandingAoe(this.world, enemy);
       },
+      onSkyImpact: (enemy, damage) => {
+        this.combat.handleSkyImpact(this.world, enemy, damage);
+      },
       onTickStatuses: (enemy, dt) => {
-        this.combat.statuses.tickEnemyStatuses(this.world, enemy, dt, this.handleTickBleed);
+        this.combat.statuses.tickEnemyStatuses(
+          this.world,
+          enemy,
+          dt,
+          this.handleTickBleed,
+          (src, rad, dmg) => this.combat.damage.triggerCatalystFracture(this.world, src, rad, dmg),
+        );
+      },
+      onWildfireDashRefresh: (x, y, excludeId) => {
+        const wfStacks = this.world.getItemStacks('ashen_talisman');
+        const rad = WILDFIRE_REFRESH_BASE_RADIUS + Math.max(0, wfStacks - 1) * WILDFIRE_REFRESH_STACK_RADIUS;
+        this.combat.statuses.refreshNearbyBurns(this.world, x, y, rad, BURN_DURATION, excludeId);
       },
     };
     this.input = new InputManager({
@@ -182,6 +205,7 @@ export class Game {
   transitionTo(next: RunPhase, returnPhase?: RunPhase | null): void {
     const w = this.world;
     w.phase = next;
+    if (next !== 'SKILL_TREE') this.skillTreeAutoCloseTimer = 0;
     if (returnPhase !== undefined) {
       w.returnPhase = returnPhase;
     } else if (next === 'PLAYING' || next === 'TITLE' || next === 'GAME_OVER') {
@@ -267,6 +291,14 @@ export class Game {
       }
     }
 
+    if (w.phase === 'SKILL_TREE' && this.skillTreeAutoCloseTimer > 0) {
+      this.skillTreeAutoCloseTimer -= frameDt;
+      if (this.skillTreeAutoCloseTimer <= 0) {
+        this.skillTreeAutoCloseTimer = 0;
+        this.closeOverlay();
+      }
+    }
+
     if ((w.phase === 'LEVEL_UP' || w.phase === 'CHEST') && w.levelUpInputGuardTimer > 0) {
       w.levelUpInputGuardTimer = Math.max(0, w.levelUpInputGuardTimer - frameDt);
     }
@@ -348,6 +380,7 @@ export class Game {
     this.physics.updateEnemies(w, dt, this.physicsCallbacks);
 
     this.combat.updateEnemyAttacksAndTelegraphs(w, dt);
+    this.combat.updateItemEntities(w, dt);
     this.combat.updateMapInteractions(w, dt, this.handleSpawnAmbush);
     this.loot.update(w, dt);
     this.physics.updateParticlesAndEffects(w, dt);
@@ -422,7 +455,7 @@ export class Game {
     const w = this.world;
     const choices = rollItemChoices(w.activeItems, rarity, 3);
     if (choices.length === 0) {
-      w.player.hp = Math.min(w.player.maxHp, w.player.hp + 30);
+      w.healPlayer(30);
       w.acquireDamageNumber(w.player.x, w.player.y, 56, 30, false, false, true);
       return false;
     }
@@ -633,6 +666,13 @@ export class Game {
     this.audio.unlock();
     if (this.world.unlockSkill(nodeId)) {
       this.pushSnapshot();
+      // Investing the last spendable point dismisses the (forced) tree on its
+      // own instead of leaving the player to hunt for the close button. Points
+      // still held keep the tree open; investing from the character sheet does
+      // not close that screen.
+      if (this.world.phase === 'SKILL_TREE' && !this.hasSpendableSkillPoint()) {
+        this.skillTreeAutoCloseTimer = SKILL_TREE_AUTO_CLOSE_SEC;
+      }
     }
   }
 
@@ -901,7 +941,7 @@ export class Game {
         magnetRadius: Math.round(p.magnetRadius),
         damageReduction: cs.damageReduction,
         abilityCooldownMult: cs.abilityCooldownMult,
-        phoenixCooldown: p.phoenixCooldown,
+        phoenixCooldown: p.phoenixKillsLeft,
         hasPhoenix: w.statResolver.hasReviveItem,
       },
       pendingChoices: w.pendingChoices.map((c) => ({ ...c, tags: [...c.tags] })),

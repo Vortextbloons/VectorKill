@@ -24,10 +24,29 @@ export const galeStepBehavior: AbilityBehavior = {
     } else {
       p.momentum = Math.min(1, p.momentum + params.dashMomentumGain);
     }
-    if (world.skillMechanics.windshield && p.momentum >= 0.99) {
-      p.shieldMax = Math.max(p.shieldMax, 24);
-      p.shieldHp = Math.min(p.shieldMax, p.shieldHp + 18);
+    // Storm Aegis: dashing discharges the Wind Barrier into an AoE pulse (250% of
+    // the current barrier), then a full-Momentum dash re-grants barrier up to the cap.
+    if (world.skillMechanics.stormAegis && p.shieldHp > 0) {
+      const pulse = Math.round(p.shieldHp * 2.5);
+      p.shieldHp = 0;
+      ctx.dealRadialBurst(p.x, p.y, 160, pulse, 0x5eead4, -1, 260, 140, true);
+      world.spawnRingParticle(p.x, p.y, 20, 14, 170, 0x5eead4, 0.3, true);
+      world.spawnRingParticle(p.x, p.y, 16, 8, 110, 0xa78bfa, 0.24, true);
+      world.spawnParticleBurst(p.x, p.y, 20, 12, 0x5eead4, 100, 280, 2, 4.5, 0.16, 0.34, 180, 'spark', true);
+      world.events.push('storm_aegis_pulse', p.x, p.y, 22, 0, 0, pulse, 0x5eead4);
+      world.addShake(6, 0, -1);
+    }
+    if (world.skillMechanics.stormAegis && p.momentum >= 0.99) {
+      const cap = Math.max(p.shieldMax, Math.round(p.maxHp * 0.5), 24);
+      p.shieldMax = cap;
+      p.shieldHp = Math.min(cap, p.shieldHp + 12 + 6 * world.skillMechanics.stormAegisRank);
       world.spawnRingParticle(p.x, p.y, 18, 10, 48, 0x5eead4, 0.25, true);
+    }
+    // Stored Kinetic: banking dash charges empowers the next slash into a guaranteed crit.
+    if (world.skillMechanics.storedKinetic) {
+      p.kineticCritReady = true;
+      world.spawnRingParticle(p.x, p.y, 24, 8, 40, 0xfef08a, 0.22, true);
+      world.events.push('stored_kinetic', p.x, p.y, 26, 0, 0, 1, 0xfef08a);
     }
     world.recomputeStats();
     ctx.clearDashHits();
@@ -77,12 +96,6 @@ export const galeStepBehavior: AbilityBehavior = {
       if (e.state !== 'alive' || e.spawnDelay > 0) continue;
       if (ctx.hasDashHit(e.id)) continue;
       ctx.recordDashHit(e.id);
-      if (world.skillMechanics.blinkRefund) {
-        const ab0 = world.player.abilities[0];
-        if (ab0.charges < ab0.maxCharges) {
-          ab0.cooldownLeft = Math.max(0.05, ab0.cooldownLeft - ab0.cooldownMax * 0.35);
-        }
-      }
       ctx.applyDamage({
         source: 'ability',
         target: e,
@@ -106,6 +119,7 @@ export const galeStepBehavior: AbilityBehavior = {
         showDamageNumber: true,
         emitHitVfx: false,
         emitHitEvent: false,
+        isDashStrike: true,
       });
       world.spawnSlashLine(e.x, e.y, e.z + 24, ang, 34, 0x7dd3fc, 0.16);
     }

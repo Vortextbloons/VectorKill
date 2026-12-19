@@ -5,7 +5,8 @@ export const keenSightPassive: PassiveBehavior = {
   onUpdate(ctx, moveMagnitude, dt) {
     const p = ctx.player;
     const params = ctx.params;
-    if (params.standStillFocusRate > 0 && moveMagnitude < 0.08 && p.dashTimer <= 0) {
+    const planted = (moveMagnitude < 0.08 && p.dashTimer <= 0) || p.ghostAnchorTimer > 0;
+    if (params.standStillFocusRate > 0 && planted) {
       p.momentum = Math.min(1, p.momentum + params.standStillFocusRate * dt);
       if (p.momentum >= 0.99 && params.overdriveSustainDuration > 0) {
         p.passiveOverdriveTimer = Math.max(p.passiveOverdriveTimer, params.overdriveSustainDuration);

@@ -1,4 +1,8 @@
-import { getItemDefinition, type ItemDefinition } from '../../data/items';
+import {
+  PHOENIX_AURA_ASPD,
+  getItemDefinition,
+  type ItemDefinition,
+} from '../../data/items';
 import {
   applyPassiveAndClampInto,
   getMutationDefinition,
@@ -195,6 +199,11 @@ export class StatResolver {
       if (def.onFatalDamage) this.itemOnFatalDamageHooks.push({ def, stacks: up.stacks });
       if (def.getTargetDamageMult) this.itemGetTargetDamageMultHooks.push({ def, stacks: up.stacks });
     }
+    // Storm Aegis: the Wind Barrier can hold up to 50% of Max HP (overheal overflow fills it).
+    if (this.skillMechanics.stormAegis) {
+      const aegisCap = Math.round((player.baseMaxHp + this.permanentStats.maxHpBonus) * 0.5);
+      if (aegisCap > totalShieldMax) totalShieldMax = aegisCap;
+    }
     if (totalShieldMax > player.shieldMax) {
       player.shieldHp += totalShieldMax - player.shieldMax;
     }
@@ -280,6 +289,45 @@ export class StatResolver {
       this.finalStats.cooldown /= 1.26;
       this.finalStats.moveSpeedMult *= 1.18;
       this.finalStats.critChance += 0.1;
+    }
+
+    // Velocity Edge: slash damage, crit chance, and slash width scale with the
+    // current move-speed bonus (+1% damage, +1.5% crit, +2% width per +1% speed).
+    if (this.skillMechanics.velocityEdge && this.passiveBonuses.moveSpeedBonus > 0) {
+      const speedBonus = this.passiveBonuses.moveSpeedBonus;
+      const rankScale = 0.75 + 0.25 * this.skillMechanics.velocityEdgeRank;
+      this.finalStats.damage *= 1 + Math.min(0.3, speedBonus * rankScale);
+      this.finalStats.critChance = Math.min(0.95, this.finalStats.critChance + 1.5 * speedBonus * rankScale);
+      this.finalStats.area *= 1 + Math.min(0.6, 2 * speedBonus * rankScale);
+    }
+
+    // Phoenix Ember active aura: +20% attack speed per stack while revive is ready
+    if (this.hasReviveItem && player.phoenixKillsLeft <= 0) {
+      let phoenixStacks = 0;
+      for (let i = 0; i < activeItems.length; i++) {
+        if (activeItems[i]!.id === 'phoenix_ember') {
+          phoenixStacks = activeItems[i]!.stacks;
+          break;
+        }
+      }
+      if (phoenixStacks > 0) {
+        this.finalStats.cooldown = Math.max(0.08, this.finalStats.cooldown / (1 + PHOENIX_AURA_ASPD * phoenixStacks));
+      }
+    }
+
+    // Stored Kinetic: +18% attack speed for every unused Gale Step charge banked.
+    if (this.skillMechanics.storedKinetic) {
+      const banked = player.abilities[0].charges;
+      if (banked > 0) {
+        this.finalStats.cooldown = Math.max(0.08, this.finalStats.cooldown / (1 + 0.18 * banked));
+      }
+    }
+
+    // Crimson Price: after the sacrifice, +1% all-source damage per 1% missing HP for 4s.
+    if (this.skillMechanics.crimsonPrice && player.crimsonPriceTimer > 0) {
+      const missing = 1 - player.hp / Math.max(1, player.maxHp);
+      const rankScale = 0.8 + 0.2 * this.skillMechanics.crimsonPriceRank;
+      this.finalStats.damage *= 1 + Math.min(1, missing * rankScale);
     }
 
     // Passive overdrive damage & crit damage bonuses (Momentum Flow / Keen Sight Focus)

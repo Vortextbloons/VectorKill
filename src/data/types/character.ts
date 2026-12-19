@@ -116,16 +116,24 @@ export interface PlayerState {
   skillRanks: Record<string, number>;
   /** Item & interactive skill runtime counters (zero alloc) */
   staticCharge: number;
-  critHealCounter: number;
-  phoenixCooldown: number;
+  bloodOverchargeStacks: number;
+  phoenixKillsLeft: number;
+  mirrorTimer: number;
+  metronomeTimer: number;
+  bountyTimer: number;
   shieldHp: number;
   shieldMax: number;
   shieldDelayTimer: number;
-  abilityCastCounter: number;
   riftTimer: number;
   standStillTimer: number;
+  /** Ghost Anchor: seconds remaining where the player still counts as planted after vaulting. */
+  ghostAnchorTimer: number;
   riposteBuffTimer: number;
   skirmisherBuffTimer: number;
+  /** Set by a Gale Step dash under Stored Kinetic; consumed by the next slash as a guaranteed crit. */
+  kineticCritReady: boolean;
+  /** Remaining Crimson Price damage-buff window after sacrificing HP to Tempest Draw. */
+  crimsonPriceTimer: number;
   tempestEchoWindowTimer: number;
   judgmentTimer: number;
   judgmentX: number;
@@ -134,8 +142,6 @@ export interface PlayerState {
   judgmentDamage: number;
   endlessBladeTimer: number;
   flowKillCounter: number;
-  pinTargetId: number;
-  pinStacks: number;
   guidingStarCd: number;
   markedPreyCd: number;
   /** Whole-kit mutation runtime counters (zero alloc) */

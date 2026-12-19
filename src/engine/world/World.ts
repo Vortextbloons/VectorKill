@@ -1,9 +1,11 @@
+import { WeaponArts } from '../../data/weaponArts';
 import { getCharacterConfig } from '../../data/characters';
 import { DOJO_MAP } from '../../data/maps';
 import { getSkillNode, canUnlockSkillNode } from '../../data/skillTrees';
 import { getWeaponConfig } from '../../data/weapons';
 import type {
   ActiveUpgrade,
+  BloodOrb,
   BrazierState,
   CharacterConfig,
   Chest,
@@ -17,6 +19,7 @@ import type {
   HudChoice,
   ItemRarity,
   MapConfig,
+  MirrorSilhouette,
   Particle,
   PassiveParams,
   PillarState,
@@ -25,7 +28,9 @@ import type {
   RunPhase,
   ShrineState,
   SkyArrow,
+  StormCoil,
   Telegraph,
+  TimeGhost,
   WeaponConfig,
   WeaponStats,
   WindstreamState,
@@ -36,16 +41,20 @@ import { SpatialHash } from '../SpatialHash';
 import { EffectSpawner } from './EffectSpawner';
 import {
   MAX_PROJ_HIT_IDS,
+  POOL_BLOOD_ORBS,
   POOL_CHESTS,
   POOL_DAMAGE_NUMBERS,
   POOL_DECALS,
   POOL_DELAYED_SLASHES,
   POOL_ENEMIES,
   POOL_ENEMY_PROJECTILES,
+  POOL_MIRROR_SILHOUETTES,
   POOL_PARTICLES,
   POOL_PROJECTILES,
   POOL_SKY_ARROWS,
+  POOL_STORM_COILS,
   POOL_TELEGRAPHS,
+  POOL_TIME_GHOSTS,
   POOL_XP_GEMS,
   PROJ_TRAIL_LENGTH,
   SKILL_POINT_LEVEL_INTERVAL,
@@ -60,16 +69,20 @@ import { StatResolver } from './StatResolver';
 
 export {
   MAX_PROJ_HIT_IDS,
+  POOL_BLOOD_ORBS,
   POOL_CHESTS,
   POOL_DAMAGE_NUMBERS,
   POOL_DECALS,
   POOL_DELAYED_SLASHES,
   POOL_ENEMIES,
   POOL_ENEMY_PROJECTILES,
+  POOL_MIRROR_SILHOUETTES,
   POOL_PARTICLES,
   POOL_PROJECTILES,
   POOL_SKY_ARROWS,
+  POOL_STORM_COILS,
   POOL_TELEGRAPHS,
+  POOL_TIME_GHOSTS,
   POOL_XP_GEMS,
   PROJ_TRAIL_LENGTH,
   SKILL_POINT_LEVEL_INTERVAL,
@@ -78,6 +91,8 @@ export {
 };
 
 export class World {
+  arts = new WeaponArts();
+  readonly artsScratch: Enemy[] = new Array<Enemy>(128);
   readonly map: MapConfig = DOJO_MAP;
   readonly spatialHash = new SpatialHash();
   readonly events = new EventQueue();
@@ -191,6 +206,14 @@ export class World {
   get activeTelegraphCount(): number { return this.pools.activeTelegraphCount; }
   get delayedSlashes(): DelayedSlash[] { return this.pools.delayedSlashes; }
   get activeDelayedSlashCount(): number { return this.pools.activeDelayedSlashCount; }
+  get stormCoils(): StormCoil[] { return this.pools.stormCoils; }
+  get activeStormCoilCount(): number { return this.pools.activeStormCoilCount; }
+  get bloodOrbs(): BloodOrb[] { return this.pools.bloodOrbs; }
+  get activeBloodOrbCount(): number { return this.pools.activeBloodOrbCount; }
+  get timeGhosts(): TimeGhost[] { return this.pools.timeGhosts; }
+  get activeTimeGhostCount(): number { return this.pools.activeTimeGhostCount; }
+  get mirrorSilhouettes(): MirrorSilhouette[] { return this.pools.mirrorSilhouettes; }
+  get activeMirrorSilhouetteCount(): number { return this.pools.activeMirrorSilhouetteCount; }
   get queryScratch(): Enemy[] { return this.pools.queryScratch; }
   get nextGemOrder(): number { return this.pools.nextGemOrder; }
   set nextGemOrder(v: number) { this.pools.nextGemOrder = v; }
@@ -272,6 +295,7 @@ export class World {
   reset(characterId = 'kensei'): void {
     this.character = getCharacterConfig(characterId);
     this.weapon = getWeaponConfig(this.character.weaponId);
+    this.arts = new WeaponArts();
     this.pools.reset();
     this.run.reset();
     this.progression.reset();
@@ -343,6 +367,29 @@ export class World {
     );
   }
 
+  /**
+   * Central heal path: restores HP, and under Storm Aegis any excess healing
+   * overflows into the Wind Barrier (capped at 50% Max HP). Returns HP actually restored.
+   */
+  healPlayer(amount: number): number {
+    const p = this.player;
+    if (amount <= 0 || p.hp <= 0) return 0;
+    const healed = Math.min(amount, p.maxHp - p.hp);
+    p.hp += healed;
+    const overflow = amount - healed;
+    if (overflow > 0 && this.skillMechanics.stormAegis) {
+      const cap = Math.max(p.shieldMax, Math.round(p.maxHp * 0.5));
+      p.shieldMax = cap;
+      const added = Math.min(overflow, cap - p.shieldHp);
+      if (added > 0) {
+        p.shieldHp += added;
+        this.events.push('aegis_overflow', p.x, p.y, 30, 0, 0, added, 0x5eead4);
+        this.spawnRingParticle(p.x, p.y, 22, 14, 44, 0x5eead4, 0.22, true);
+      }
+    }
+    return healed;
+  }
+
   addMutation(id: string): void {
     this.progression.addMutation(id);
     this.statResolver.markPermanentDirty();
@@ -405,6 +452,14 @@ export class World {
   releaseParticle(index: number): void { this.pools.releaseParticle(index); }
   acquireDelayedSlash(): DelayedSlash | null { return this.pools.acquireDelayedSlash(); }
   releaseDelayedSlash(index: number): void { this.pools.releaseDelayedSlash(index); }
+  acquireStormCoil(maxActive = 2): StormCoil { return this.pools.acquireStormCoil(maxActive); }
+  releaseStormCoil(index: number): void { this.pools.releaseStormCoil(index); }
+  acquireBloodOrb(): BloodOrb { return this.pools.acquireBloodOrb(); }
+  releaseBloodOrb(index: number): void { this.pools.releaseBloodOrb(index); }
+  acquireTimeGhost(): TimeGhost { return this.pools.acquireTimeGhost(); }
+  releaseTimeGhost(index: number): void { this.pools.releaseTimeGhost(index); }
+  acquireMirrorSilhouette(maxActive = 1): MirrorSilhouette { return this.pools.acquireMirrorSilhouette(maxActive); }
+  releaseMirrorSilhouette(index: number): void { this.pools.releaseMirrorSilhouette(index); }
   releaseDamageNumber(index: number): void { this.pools.releaseDamageNumber(index); }
   releaseDecal(index: number): void { this.pools.releaseDecal(index); }
   releaseTelegraph(index: number): void { this.pools.releaseTelegraph(index); }

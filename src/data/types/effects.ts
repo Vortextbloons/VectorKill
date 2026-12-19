@@ -40,6 +40,8 @@ export interface DamageRequest {
   triggerPassiveHit: boolean;
   showDamageNumber: boolean;
   isWallSlam?: boolean;
+  /** True for Gale Step dash-pass damage (Skybreaker crits airborne targets on dash strikes). */
+  isDashStrike?: boolean;
   emitHitVfx?: boolean;
   emitHitEvent?: boolean;
   forceCritDisplay?: boolean;
@@ -119,4 +121,68 @@ export interface Telegraph {
   color: number;
   damage: number;
   kind: 'brute_slam' | 'enemy_spawn' | 'elite_blast' | 'enemy_hazard' | 'player_slam' | 'brazier_blast' | 'starfall' | 'snare_ring';
+}
+
+export interface StormCoil {
+  active: boolean;
+  id: number;
+  x: number;
+  y: number;
+  dropZ: number;
+  life: number;
+  maxLife: number;
+  triggerCooldown: number;
+  pulseFlashTimer: number;
+  hitRadius: number;
+  blastRadius: number;
+  damage: number;
+  bobPhase: number;
+  spawnOrder: number;
+}
+
+export interface BloodOrb {
+  active: boolean;
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  healAmount: number;
+  life: number;
+  maxLife: number;
+  bobPhase: number;
+  magnetized: boolean;
+  spawnOrder: number;
+}
+
+export interface TimeGhost {
+  active: boolean;
+  id: number;
+  x: number;
+  y: number;
+  angle: number;
+  abilityKind: string;
+  slot: 0 | 1;
+  timer: number;
+  duration: number;
+  powerMult: number;
+  slowRadius: number;
+  spawnOrder: number;
+}
+
+export interface MirrorSilhouette {
+  active: boolean;
+  id: number;
+  x: number;
+  y: number;
+  angle: number;
+  life: number;
+  maxLife: number;
+  damageMult: number;
+  reflectMult: number;
+  flashTimer: number;
+  attackPoseTimer: number;
+  spawnOrder: number;
 }

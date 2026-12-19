@@ -307,6 +307,7 @@ export function drawPlayerStickman(
   overrideAttackT = 0,
   overrideAttackAngle = 0,
   outPose?: PlayerPoseSnapshot,
+  hasPhoenixAura = false,
 ): void {
   g.clear();
   g.rotation = 0;
@@ -527,6 +528,40 @@ export function drawPlayerStickman(
         color: 0xfbbf24,
         alpha: 0.65 * ap,
       });
+    }
+    // Phoenix Ember active aura while revive is ready
+    if (hasPhoenixAura) {
+      const fp = 0.72 + Math.sin(timeSec * 12) * 0.28;
+      g.ellipse(0, 0, 29, 14.5).stroke({ width: 2.4, color: 0xf97316, alpha: 0.62 * fp });
+      g.ellipse(0, -18, 22, 26).stroke({ width: 1.5, color: 0xfbbf24, alpha: 0.22 * fp });
+      for (let w = 0; w < 2; w++) {
+        const s = w === 0 ? -1 : 1;
+        const flap = Math.sin(timeSec * 7 + w * 0.4) * 5;
+        g.moveTo(s * 6, -28)
+          .quadraticCurveTo(s * 22, -40 + flap, s * 28, -22 + flap)
+          .stroke({ width: 3.0, color: 0xf97316, alpha: 0.42 * fp, cap: 'round' })
+          .moveTo(s * 6, -28)
+          .quadraticCurveTo(s * 18, -36 + flap, s * 22, -24 + flap)
+          .stroke({ width: 1.6, color: 0xfef08a, alpha: 0.55 * fp, cap: 'round' });
+      }
+    }
+    // Blood Tether overcharge orbs (1..3 orbiting crimson droplets showing ready stacks!)
+    if (player.bloodOverchargeStacks > 0) {
+      const n = player.bloodOverchargeStacks;
+      const bp = 0.78 + Math.sin(timeSec * 16) * 0.22;
+      g.ellipse(0, 0, 24 + n * 2.5, 12 + n * 1.2).stroke({
+        width: 2.2,
+        color: 0xf43f5e,
+        alpha: 0.55 * bp,
+      });
+      for (let k = 0; k < n; k++) {
+        const a = timeSec * 4.8 + (k * Math.PI * 2) / n;
+        const ox = Math.cos(a) * 24;
+        const oy = -20 + Math.sin(a) * 9;
+        g.circle(ox, oy, 6.2).fill({ color: 0xf43f5e, alpha: 0.28 * bp });
+        g.circle(ox, oy, 3.8).fill({ color: 0xf43f5e, alpha: 0.96 });
+        g.circle(ox - 1, oy - 1, 1.6).fill({ color: 0xffe4e6, alpha: 0.95 });
+      }
     }
   }
 
@@ -776,7 +811,13 @@ export function drawPlayerStickman(
   }
 }
 
-export function drawEnemyStickman(g: Graphics, enemy: Enemy, timeSec: number): void {
+export function drawEnemyStickman(
+  g: Graphics,
+  enemy: Enemy,
+  timeSec: number,
+  showWildfireAura = false,
+  showAirborneVuln = false,
+): void {
   g.clear();
   const arch = getEnemyArchetype(enemy.archetypeId);
   const attack = getEnemyAttack(arch, enemy.bossPhase, enemy.attackIndex);
@@ -1167,8 +1208,96 @@ export function drawEnemyStickman(g: Graphics, enemy: Enemy, timeSec: number): v
       .fill({ color: 0xf43f5e, alpha: 0.92 })
       .stroke({ width: 1, color: 0xffffff, alpha: 0.85 });
   }
-  if (enemy.state === 'alive' && enemy.slowTimer > 0) {
-    g.ellipse(0, 0, 18, 9).stroke({ width: 2, color: 0x2dd4bf, alpha: 0.72 });
+  if (enemy.state === 'alive') {
+    const slowPct = Math.max(
+      enemy.slowTimer > 0 ? Math.max(0.3, enemy.slowStrength) : 0,
+      Math.min(5, enemy.pinStacks) * 0.08,
+    );
+    if (slowPct > 0) {
+      const ringPulse = 0.62 + Math.sin(timeSec * 9 + enemy.id) * 0.14;
+      g.ellipse(0, 0, 18 + slowPct * 14, 9 + slowPct * 7).stroke({
+        width: 1.8 + slowPct * 2.2,
+        color: enemy.slowTimer > 0 ? 0x67e8f9 : 0x2dd4bf,
+        alpha: Math.min(0.95, ringPulse + slowPct * 0.35),
+      });
+      if (enemy.slowTimer > 0) {
+        g.ellipse(0, 0, 12, 6).stroke({ width: 1.2, color: 0xbae6fd, alpha: 0.46 * ringPulse });
+      }
+    }
+    // Burning flame wisps & Wildfire Talisman heat-contagion aura
+    if (enemy.burnTimer > 0) {
+      const fl = 0.72 + Math.sin(timeSec * 22 + enemy.id) * 0.28;
+      if (showWildfireAura) {
+        const auraR = enemy.radius + 22;
+        g.ellipse(0, 0, auraR, auraR * 0.5).stroke({ width: 1.8, color: 0xf97316, alpha: 0.48 * fl });
+      }
+      for (let f = 0; f < 3; f++) {
+        const phase = (timeSec * 4.5 + f * 0.37 + enemy.id * 0.13) % 1;
+        const fx = Math.sin(timeSec * 9 + f * 2.1 + enemy.id) * (7 + f * 2);
+        const fy = -8 - phase * 32 * hs;
+        const r = (4.2 - phase * 2.6) * (f === 0 ? 1.15 : 0.9);
+        g.circle(fx, fy, Math.max(1.2, r)).fill({
+          color: f === 0 ? 0xfef08a : 0xf97316,
+          alpha: (1 - phase) * 0.86,
+        });
+      }
+    }
+    // Seismic Anvil airborne vulnerability marker (+40% damage from all sources)
+    if (showAirborneVuln && enemy.z > 8) {
+      const vy = headY - headR - 10 + Math.sin(timeSec * 18) * 2;
+      g.moveTo(headX - 6, vy - 3)
+        .lineTo(headX, vy + 3)
+        .lineTo(headX + 6, vy - 3)
+        .stroke({ width: 2.2, color: 0xfbbf24, alpha: 0.92, cap: 'round' });
+    }
+    // Tether Pin: glowing teal pins stuck into the body + stored-damage core orb.
+    if (enemy.pinStacks > 0) {
+      const pins = Math.min(5, enemy.pinStacks);
+      g.ellipse(hipX, hipY - 2, enemy.radius * 0.72, enemy.radius * 0.34).stroke({
+        width: 1.4,
+        color: 0x5eead4,
+        alpha: 0.5 + pins * 0.07,
+      });
+      for (let i = 0; i < pins; i++) {
+        const a = timeSec * 0.8 + (i / 5) * Math.PI * 2 + enemy.id * 0.7;
+        const px = neckX + Math.cos(a) * (11 + i * 1.4) * ws;
+        const py = neckY + 6 + Math.sin(a) * 6 * hs;
+        const nx = Math.cos(a);
+        const ny = Math.sin(a);
+        g.moveTo(px - nx * 8, py - ny * 4)
+          .lineTo(px + nx * 5, py + ny * 2.5)
+          .stroke({ width: 1.7, color: 0xccfbf1, alpha: 0.92, cap: 'round' });
+        g.poly([
+          px + nx * 7,
+          py + ny * 3.5,
+          px + nx * 3 - ny * 2.4,
+          py + ny * 1.5 + nx * 1.3,
+          px + nx * 3 + ny * 2.4,
+          py + ny * 1.5 - nx * 1.3,
+        ]).fill({ color: 0x5eead4, alpha: 0.95 });
+      }
+      if (enemy.pinDamage >= 1) {
+        const coreR =
+          (3.2 + Math.min(5, pins) * 0.8) * (0.82 + Math.sin(timeSec * 18 + enemy.id) * 0.18);
+        g.circle(neckX, neckY + 5, coreR * 1.8).fill({ color: 0x5eead4, alpha: 0.2 });
+        g.circle(neckX, neckY + 5, coreR).fill({ color: 0xfef08a, alpha: 0.75 });
+        g.circle(neckX, neckY + 5, coreR * 0.45).fill({ color: 0xffffff, alpha: 0.95 });
+      }
+    }
+    // Burning ember flicker rising off the body.
+    if (enemy.burnTimer > 0) {
+      const flick = 0.65 + Math.sin(timeSec * 26 + enemy.id * 1.7) * 0.3;
+      for (let i = 0; i < 3; i++) {
+        const t = (timeSec * 1.7 + i * 0.33 + enemy.id * 0.17) % 1;
+        const fx = neckX + Math.sin(i * 2.4 + enemy.id) * 8 * ws;
+        const fy = neckY - 4 - t * 16 * hs;
+        const fr = (3.4 - t * 2.2) * flick;
+        g.poly([fx, fy - fr, fx + fr * 0.7, fy, fx, fy + fr, fx - fr * 0.7, fy]).fill({
+          color: i % 2 === 0 ? 0xf97316 : 0xfbbf24,
+          alpha: (1 - t) * 0.85,
+        });
+      }
+    }
   }
 
   // Small crisp HP bar above damaged Elites or configured heavy archetypes

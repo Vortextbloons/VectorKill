@@ -2,7 +2,16 @@ import { BloomFilter } from 'pixi-filters';
 import { Application, Container, Graphics } from 'pixi.js';
 import type { GameRenderHost } from '../engine/Game';
 import { GEM_COLORS, RARITY_COLORS } from '../data/items';
-import { POOL_CHESTS, POOL_ENEMIES, POOL_XP_GEMS, type World } from '../engine/world/World';
+import {
+  POOL_BLOOD_ORBS,
+  POOL_CHESTS,
+  POOL_ENEMIES,
+  POOL_MIRROR_SILHOUETTES,
+  POOL_STORM_COILS,
+  POOL_TIME_GHOSTS,
+  POOL_XP_GEMS,
+  type World,
+} from '../engine/world/World';
 import { DamageTextPool } from './DamageTextPool';
 import { depthKey, ISO_SCALE_X, ISO_SCALE_Y, shadowScaleForHeight, worldToScreen } from './IsoMath';
 import { MapRenderer } from './MapRenderer';
@@ -48,6 +57,11 @@ export class Renderer implements GameRenderHost {
   private readonly gemGraphics: Graphics[] = [];
   private readonly chestGraphics: Graphics[] = [];
   private readonly pillarGraphics: Graphics[] = [];
+  private readonly stormCoilGraphics: Graphics[] = [];
+  private readonly bloodOrbGraphics: Graphics[] = [];
+  private readonly timeGhostGraphics: Graphics[] = [];
+  private readonly mirrorGraphics: Graphics[] = [];
+  private readonly itemLinkG = new Graphics();
 
   // Fixed pre-allocated ring buffer for Kensei speed/attack ghost afterimages (zero alloc)
   private readonly afterimages: PlayerPoseSnapshot[] = Array.from(
@@ -156,6 +170,33 @@ export class Renderer implements GameRenderHost {
     }
 
     // Player stickman rig & ghost afterimage trail inside sortable entityLayer
+    this.itemLinkG.blendMode = 'add';
+    this.vfxLayer.addChild(this.itemLinkG);
+    for (let i = 0; i < POOL_STORM_COILS; i++) {
+      const g = new Graphics();
+      g.visible = false;
+      this.entityLayer.addChild(g);
+      this.stormCoilGraphics.push(g);
+    }
+    for (let i = 0; i < POOL_BLOOD_ORBS; i++) {
+      const g = new Graphics();
+      g.visible = false;
+      this.entityLayer.addChild(g);
+      this.bloodOrbGraphics.push(g);
+    }
+    for (let i = 0; i < POOL_TIME_GHOSTS; i++) {
+      const g = new Graphics();
+      g.visible = false;
+      this.entityLayer.addChild(g);
+      this.timeGhostGraphics.push(g);
+    }
+    for (let i = 0; i < POOL_MIRROR_SILHOUETTES; i++) {
+      const g = new Graphics();
+      g.visible = false;
+      this.entityLayer.addChild(g);
+      this.mirrorGraphics.push(g);
+    }
+
     this.afterimageG.blendMode = 'add';
     this.entityLayer.addChild(this.afterimageG);
     this.entityLayer.addChild(this.playerG);
@@ -263,8 +304,12 @@ export class Renderer implements GameRenderHost {
     // 2) Pillars (isometric 2.5D beveled columns with cracks)
     this.renderPillars(world);
 
-    // 3) XP gems & glowing World Chests
+    // 3) XP gems, Blood Orbs, Storm Coils, Time Ghosts, Mirror Silhouettes & glowing World Chests
     this.renderGems(world);
+    this.renderBloodOrbs(world);
+    this.renderStormCoils(world);
+    this.renderTimeGhosts(world);
+    this.renderMirrors(world);
     this.renderChests(world);
 
     // 4) Player stickman rig + Verlet headband + ghost afterimage trail
@@ -284,11 +329,15 @@ export class Renderer implements GameRenderHost {
     const wantAfterimage =
       !isTitle &&
       deathProgress === 0 &&
-      (p.slipstreamTimer > 0 || p.momentum > 0.52 || p.attackPoseTimer > 0.04);
+      (p.slipstreamTimer > 0 ||
+        p.momentum > 0.52 ||
+        p.attackPoseTimer > 0.04 ||
+        p.ghostAnchorTimer > 0);
     this.afterimageTimer -= frameDt;
     const capturePose = wantAfterimage && this.afterimageTimer <= 0;
     const slot = capturePose ? this.afterimages[this.afterimageWrite]! : undefined;
 
+    const hasPhoenixAura = world.statResolver.hasReviveItem && p.phoenixKillsLeft <= 0;
     drawPlayerStickman(
       this.playerG,
       p,
@@ -302,18 +351,21 @@ export class Renderer implements GameRenderHost {
       titleAtkT,
       -0.32,
       slot,
+      hasPhoenixAura,
     );
 
     if (capturePose) {
       this.afterimageLife[this.afterimageWrite] = p.slipstreamTimer > 0 ? 0.28 : 0.2;
       this.afterimageColor[this.afterimageWrite] =
-        p.wrathBuffTimer > 0
-          ? 0xf97316
-          : p.slipstreamTimer > 0
-            ? 0x7dd3fc
-            : world.character.accentColor;
+        p.ghostAnchorTimer > 0
+          ? 0x5eead4
+          : p.wrathBuffTimer > 0
+            ? 0xf97316
+            : p.slipstreamTimer > 0
+              ? 0x7dd3fc
+              : world.character.accentColor;
       this.afterimageWrite = (this.afterimageWrite + 1) % MAX_AFTERIMAGES;
-      this.afterimageTimer = p.slipstreamTimer > 0 ? 0.036 : 0.055;
+      this.afterimageTimer = p.slipstreamTimer > 0 || p.ghostAnchorTimer > 0 ? 0.036 : 0.055;
     }
 
     // Draw decaying ghost afterimages right behind player
@@ -339,6 +391,8 @@ export class Renderer implements GameRenderHost {
     }
 
     // 5) Enemy stickmen (pre-allocated pool)
+    const showWildfire = world.getItemStacks('ashen_talisman') > 0;
+    const showAirborneVuln = world.getItemStacks('seismic_anvil') > 0;
     const activeE = world.activeEnemyCount;
     for (let i = 0; i < activeE; i++) {
       const e = world.enemies[i]!;
@@ -347,7 +401,7 @@ export class Renderer implements GameRenderHost {
       const ep = worldToScreen(e.x, e.y, e.z);
       g.position.set(ep.sx, ep.sy);
       g.zIndex = depthKey(e.x, e.y);
-      drawEnemyStickman(g, e, this.timeSec);
+      drawEnemyStickman(g, e, this.timeSec, showWildfire, showAirborneVuln);
     }
     for (let i = activeE; i < this.enemyGraphics.length; i++) {
       const g = this.enemyGraphics[i]!;
@@ -403,6 +457,43 @@ export class Renderer implements GameRenderHost {
         alpha: 0.72,
       });
     }
+    // Ghost Anchor: spectral teal ring that marks the post-vault planted window.
+    if (world.player.ghostAnchorTimer > 0) {
+      const gPulse = 0.75 + Math.sin(this.timeSec * 18) * 0.25;
+      const gAlpha = Math.min(1, world.player.ghostAnchorTimer / 0.4);
+      g.ellipse(pp.sx, pp.sy, 30 * gPulse, 15 * gPulse).stroke({
+        width: 2.4,
+        color: 0x5eead4,
+        alpha: 0.78 * gAlpha,
+      });
+      g.ellipse(pp.sx, pp.sy, 22, 11).stroke({
+        width: 1.4,
+        color: 0xccfbf1,
+        alpha: 0.55 * gAlpha,
+      });
+      for (let k = 0; k < 4; k++) {
+        const a = this.timeSec * 1.8 + (k / 4) * Math.PI * 2;
+        const ax = pp.sx + Math.cos(a) * 30 * gPulse;
+        const ay = pp.sy + Math.sin(a) * 15 * gPulse;
+        g.circle(ax, ay, 2.6).fill({ color: 0xccfbf1, alpha: 0.85 * gAlpha });
+      }
+    }
+    // Bastion Draw: golden planted sigil while standing still / ghost-anchored.
+    if (
+      world.skillMechanics.bastionDraw &&
+      (world.player.standStillTimer >= 0.15 || world.player.ghostAnchorTimer > 0)
+    ) {
+      const bPulse = 0.78 + Math.sin(this.timeSec * 11) * 0.22;
+      g.ellipse(pp.sx, pp.sy, 34 * bPulse, 17 * bPulse)
+        .stroke({ width: 2.2, color: 0xfbbf24, alpha: 0.62 })
+        .stroke({ width: 1.0, color: 0xfef08a, alpha: 0.55 });
+      for (let k = 0; k < 4; k++) {
+        const a = -this.timeSec * 1.4 + (k / 4) * Math.PI * 2;
+        const sx = pp.sx + Math.cos(a) * 34 * bPulse;
+        const sy = pp.sy + Math.sin(a) * 17 * bPulse;
+        g.poly([sx, sy - 4, sx + 4, sy, sx, sy + 4, sx - 4, sy]).fill({ color: 0xfef08a, alpha: 0.85 });
+      }
+    }
 
     // Pillar shadows (angled subtly to match light direction)
     for (let i = 0; i < world.pillars.length; i++) {
@@ -453,6 +544,39 @@ export class Renderer implements GameRenderHost {
       const cp = worldToScreen(ch.x, ch.y, 0);
       const sc = shadowScaleForHeight(ch.z);
       g.ellipse(cp.sx, cp.sy, 18 * sc, 9 * sc).fill({ color: 0x05060a, alpha: 0.44 * sc });
+    }
+
+    // Storm Coil shadows
+    for (let i = 0; i < world.activeStormCoilCount; i++) {
+      const c = world.stormCoils[i]!;
+      if (!c.active) continue;
+      const cp = worldToScreen(c.x, c.y, 0);
+      g.ellipse(cp.sx, cp.sy, 18, 9).fill({ color: 0x05060a, alpha: 0.46 });
+    }
+
+    // Blood Orb shadows
+    for (let i = 0; i < world.activeBloodOrbCount; i++) {
+      const o = world.bloodOrbs[i]!;
+      if (!o.active) continue;
+      const op = worldToScreen(o.x, o.y, 0);
+      const sc = shadowScaleForHeight(o.z);
+      g.ellipse(op.sx, op.sy, 8 * sc, 4 * sc).fill({ color: 0x05060a, alpha: 0.36 * sc });
+    }
+
+    // Time Ghost shadows
+    for (let i = 0; i < world.activeTimeGhostCount; i++) {
+      const tg = world.timeGhosts[i]!;
+      if (!tg.active) continue;
+      const gp = worldToScreen(tg.x, tg.y, 0);
+      g.ellipse(gp.sx, gp.sy, 16, 8).fill({ color: 0x05060a, alpha: 0.3 });
+    }
+
+    // Mirror Silhouette shadows
+    for (let i = 0; i < world.activeMirrorSilhouetteCount; i++) {
+      const m = world.mirrorSilhouettes[i]!;
+      if (!m.active) continue;
+      const mp = worldToScreen(m.x, m.y, 0);
+      g.ellipse(mp.sx, mp.sy, 15, 7.5).fill({ color: 0x05060a, alpha: 0.34 });
     }
   }
 
@@ -551,6 +675,205 @@ export class Renderer implements GameRenderHost {
 
     for (let i = active; i < this.gemGraphics.length; i++) {
       const g = this.gemGraphics[i]!;
+      if (g.visible) g.visible = false;
+    }
+  }
+
+  private renderBloodOrbs(world: World): void {
+    const active = world.activeBloodOrbCount;
+    for (let i = 0; i < active; i++) {
+      const o = world.bloodOrbs[i]!;
+      const g = this.bloodOrbGraphics[i]!;
+      g.visible = true;
+      g.clear();
+
+      const bob = Math.sin(o.bobPhase) * 3.5;
+      const op = worldToScreen(o.x, o.y, o.z + 10 + bob);
+      g.position.set(op.sx, op.sy);
+      g.zIndex = depthKey(o.x, o.y);
+
+      const blink = o.life < 2 ? 0.55 + Math.sin(this.timeSec * 24 + i) * 0.4 : 1;
+      const pulse = 1 + Math.sin(this.timeSec * 7 + o.bobPhase) * 0.14;
+      // Outer ruby aura
+      g.circle(0, 0, 12.5 * pulse).fill({ color: 0xf43f5e, alpha: 0.22 * blink });
+      g.circle(0, 0, 8.5 * pulse).fill({ color: 0xbe123c, alpha: 0.52 * blink });
+      // Core glowing blood orb + specular rose glint
+      g.circle(0, 0, 6.4).fill({ color: 0xf43f5e, alpha: 0.96 * blink }).stroke({ width: 1.4, color: 0xfda4af, alpha: 0.9 * blink });
+      g.circle(-2, -2, 2.2).fill({ color: 0xffe4e6, alpha: 0.95 * blink });
+      // Orbiting tether ring
+      const ang = this.timeSec * 4 + o.bobPhase;
+      g.circle(Math.cos(ang) * 9, Math.sin(ang) * 4.5, 1.8).fill({ color: 0xfda4af, alpha: 0.85 * blink });
+    }
+    for (let i = active; i < this.bloodOrbGraphics.length; i++) {
+      const g = this.bloodOrbGraphics[i]!;
+      if (g.visible) g.visible = false;
+    }
+  }
+
+  private renderStormCoils(world: World): void {
+    const link = this.itemLinkG;
+    link.clear();
+
+    const active = world.activeStormCoilCount;
+    for (let i = 0; i < active; i++) {
+      const c = world.stormCoils[i]!;
+      const g = this.stormCoilGraphics[i]!;
+      g.visible = true;
+      g.clear();
+
+      const cp = worldToScreen(c.x, c.y, c.dropZ);
+      g.position.set(cp.sx, cp.sy);
+      g.zIndex = depthKey(c.x, c.y);
+
+      const ready = c.triggerCooldown <= 0;
+      const lifeRatio = Math.max(0, c.life / Math.max(0.01, c.maxLife));
+      const flash = c.pulseFlashTimer > 0;
+      const pulse = 0.78 + Math.sin(this.timeSec * 12 + c.bobPhase) * 0.22;
+      const rx = c.blastRadius * ISO_SCALE_X * 1.0;
+      const ry = c.blastRadius * ISO_SCALE_Y * 1.0;
+
+      // Subtle floor thunderclap radius ring + duration sweep
+      g.ellipse(0, 0, rx, ry).stroke({
+        width: flash ? 2.6 : 1.4,
+        color: ready ? 0x38bdf8 : 0x64748b,
+        alpha: flash ? 0.65 : 0.24 * pulse,
+      });
+      // Remaining life arc at base
+      g.ellipse(0, 0, 22, 11).stroke({ width: 2.2, color: 0x38bdf8, alpha: 0.28 });
+      const endAng = -Math.PI * 0.5 + lifeRatio * Math.PI * 2;
+      g.arc(0, 0, 18, -Math.PI * 0.5, endAng, false).stroke({ width: 2.4, color: 0x7dd3fc, alpha: 0.85 });
+
+      // Tripod base
+      g.moveTo(-12, 3).lineTo(0, -10).lineTo(12, 3)
+        .moveTo(0, 6).lineTo(0, -10)
+        .stroke({ width: 3.4, color: 0x334155, alpha: 0.96, cap: 'round' });
+      // Central steel rod
+      g.moveTo(0, -4).lineTo(0, -48).stroke({ width: 4.4, color: 0x94a3b8, alpha: 0.98, cap: 'round' });
+      // Stacked glowing copper/cyan toroidal coils
+      const coilCol = flash ? 0xffffff : ready ? 0x38bdf8 : 0x64748b;
+      for (let k = 0; k < 3; k++) {
+        const y = -18 - k * 9.5;
+        const w = 10 - k * 1.2;
+        g.ellipse(0, y, w, 3.6).stroke({ width: 2.6, color: coilCol, alpha: 0.95 });
+      }
+      // Capacitor sphere orb on top
+      g.circle(0, -50, flash ? 14 : 10 * pulse).fill({ color: 0x38bdf8, alpha: flash ? 0.5 : 0.28 });
+      g.circle(0, -50, 6.2).fill({ color: flash ? 0xffffff : coilCol, alpha: 0.98 });
+      g.circle(0, -50, 3.0).fill({ color: 0xffffff, alpha: 0.98 });
+    }
+    for (let i = active; i < this.stormCoilGraphics.length; i++) {
+      const g = this.stormCoilGraphics[i]!;
+      if (g.visible) g.visible = false;
+    }
+
+    // Electric trap grid plasma tether between 2 active coils within 380px
+    if (active >= 2) {
+      const a = world.stormCoils[0]!;
+      const b = world.stormCoils[1]!;
+      if (a.active && b.active && Math.hypot(b.x - a.x, b.y - a.y) <= 380) {
+        const sa = worldToScreen(a.x, a.y, a.dropZ + 48);
+        const sb = worldToScreen(b.x, b.y, b.dropZ + 48);
+        const j1 = Math.sin(this.timeSec * 38) * 6;
+        const j2 = Math.cos(this.timeSec * 44) * 6;
+        const mx1 = sa.sx + (sb.sx - sa.sx) * 0.33 + j1;
+        const my1 = sa.sy + (sb.sy - sa.sy) * 0.33 - j1 * 0.6;
+        const mx2 = sa.sx + (sb.sx - sa.sx) * 0.66 - j2;
+        const my2 = sa.sy + (sb.sy - sa.sy) * 0.66 + j2 * 0.6;
+        link.moveTo(sa.sx, sa.sy).lineTo(mx1, my1).lineTo(mx2, my2).lineTo(sb.sx, sb.sy)
+          .stroke({ width: 3.6, color: 0x38bdf8, alpha: 0.35, cap: 'round', join: 'round' })
+          .moveTo(sa.sx, sa.sy).lineTo(mx1, my1).lineTo(mx2, my2).lineTo(sb.sx, sb.sy)
+          .stroke({ width: 1.4, color: 0xe0f2fe, alpha: 0.72, cap: 'round', join: 'round' });
+      }
+    }
+  }
+
+  private renderTimeGhosts(world: World): void {
+    const active = world.activeTimeGhostCount;
+    for (let i = 0; i < active; i++) {
+      const tg = world.timeGhosts[i]!;
+      const g = this.timeGhostGraphics[i]!;
+      g.visible = true;
+      g.clear();
+
+      const gp = worldToScreen(tg.x, tg.y, 0);
+      g.position.set(gp.sx, gp.sy);
+      g.zIndex = depthKey(tg.x, tg.y) - 0.2;
+
+      const prog = 1 - Math.max(0, tg.timer / Math.max(0.01, tg.duration));
+      const pulse = 0.72 + Math.sin(this.timeSec * 16 + i) * 0.28;
+      const rx = tg.slowRadius * ISO_SCALE_X;
+      const ry = tg.slowRadius * ISO_SCALE_Y;
+
+      // Temporal dilation bubble ring
+      g.ellipse(0, 0, rx, ry).stroke({ width: 1.8, color: 0xfbbf24, alpha: 0.22 * (1 - prog * 0.4) });
+      // Shrinking golden clock ring at feet
+      const clockR = 34 - prog * 18;
+      g.ellipse(0, 0, clockR, clockR * 0.5).stroke({ width: 2.6, color: 0xfef08a, alpha: 0.75 * pulse });
+      // Rotating clock hand
+      const handA = -Math.PI * 0.5 + prog * Math.PI * 2;
+      g.moveTo(0, 0).lineTo(Math.cos(handA) * 20, Math.sin(handA) * 10)
+        .stroke({ width: 2.2, color: 0xfbbf24, alpha: 0.9, cap: 'round' });
+
+      // Translucent golden-cyan stickman ghost figure
+      const a = 0.48 + prog * 0.35;
+      g.moveTo(-7, 0).lineTo(0, -18).lineTo(7, 0)
+        .moveTo(0, -18).lineTo(0, -37)
+        .moveTo(-11, -24).lineTo(0, -34).lineTo(12, -25)
+        .stroke({ width: 4.2, color: 0xfbbf24, alpha: a, cap: 'round', join: 'round' });
+      g.circle(0, -46, 7.6).fill({ color: 0xfef08a, alpha: a });
+    }
+    for (let i = active; i < this.timeGhostGraphics.length; i++) {
+      const g = this.timeGhostGraphics[i]!;
+      if (g.visible) g.visible = false;
+    }
+  }
+
+  private renderMirrors(world: World): void {
+    const active = world.activeMirrorSilhouetteCount;
+    const pScreen = worldToScreen(world.player.x, world.player.y, 24);
+    for (let i = 0; i < active; i++) {
+      const m = world.mirrorSilhouettes[i]!;
+      const g = this.mirrorGraphics[i]!;
+      g.visible = true;
+      g.clear();
+
+      const mp = worldToScreen(m.x, m.y, 0);
+      g.position.set(mp.sx, mp.sy);
+      g.zIndex = depthKey(m.x, m.y);
+
+      const flash = m.flashTimer > 0;
+      const lifeRatio = Math.max(0, m.life / Math.max(0.01, m.maxLife));
+      const alpha = lifeRatio < 0.15 ? (lifeRatio / 0.15) * 0.85 : 0.85;
+      const pulse = 0.8 + Math.sin(this.timeSec * 10 + i) * 0.2;
+
+      // Reflective tether shimmer line connecting player and Mirror Silhouette
+      this.itemLinkG.moveTo(pScreen.sx, pScreen.sy)
+        .lineTo(mp.sx, mp.sy - 24)
+        .stroke({ width: 1.5, color: 0xe2e8f0, alpha: 0.22 * alpha });
+
+      // Rotating crystalline diamond mirror halo at feet
+      g.ellipse(0, 0, 28, 14).stroke({ width: 2.0, color: flash ? 0xffffff : 0x38bdf8, alpha: 0.65 * alpha });
+      g.poly([0, -56, 20 * pulse, -28, 0, 0, -20 * pulse, -28]).stroke({
+        width: flash ? 2.6 : 1.4,
+        color: 0xe2e8f0,
+        alpha: 0.45 * alpha,
+      });
+
+      // Crystalline silver-cyan mirrored stickman silhouette
+      const bodyCol = flash ? 0xffffff : 0xe2e8f0;
+      const outCol = 0x38bdf8;
+      g.moveTo(-8, 0).lineTo(0, -18).lineTo(8, 0)
+        .moveTo(0, -18).lineTo(0, -37)
+        .moveTo(-12, -26).lineTo(0, -34).lineTo(13, -24)
+        .stroke({ width: 6.2, color: outCol, alpha: 0.45 * alpha, cap: 'round', join: 'round' })
+        .moveTo(-8, 0).lineTo(0, -18).lineTo(8, 0)
+        .moveTo(0, -18).lineTo(0, -37)
+        .moveTo(-12, -26).lineTo(0, -34).lineTo(13, -24)
+        .stroke({ width: 3.4, color: bodyCol, alpha: alpha * 0.92, cap: 'round', join: 'round' });
+      g.circle(0, -46, 7.6).fill({ color: bodyCol, alpha: alpha * 0.9 }).stroke({ width: 2.0, color: outCol, alpha: alpha * 0.85 });
+    }
+    for (let i = active; i < this.mirrorGraphics.length; i++) {
+      const g = this.mirrorGraphics[i]!;
       if (g.visible) g.visible = false;
     }
   }

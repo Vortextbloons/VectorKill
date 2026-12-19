@@ -1,3 +1,4 @@
+import { drawWeaponArts } from './WeaponArtsRenderer';
 import { Graphics, type Container } from 'pixi.js';
 import type { World } from '../engine/world/World';
 import { ISO_SCALE_X, ISO_SCALE_Y, worldToScreen } from './IsoMath';
@@ -243,6 +244,25 @@ export class VfxRenderer {
         .moveTo(start.sx, start.sy)
         .lineTo(endPt.sx, endPt.sy)
         .stroke({ width: 2 + progress * 4, color: 0xffffff, alpha: 0.25 + progress * 0.65, cap: 'round' });
+
+      // Bastion Draw: gold planted sigil + orbiting motes while charging
+      if (world.skillMechanics.bastionDraw) {
+        const base = this.proj(p.x, p.y, 4);
+        const pulse = 0.82 + Math.sin(timeSec * 16) * 0.18;
+        const rx = 40 * pulse;
+        const ry = 20 * pulse;
+        g.ellipse(base.sx, base.sy, rx, ry)
+          .stroke({ width: 2.4, color: 0xfbbf24, alpha: 0.55 + progress * 0.3 })
+          .ellipse(base.sx, base.sy, rx * 0.62, ry * 0.62)
+          .stroke({ width: 1.3, color: 0xfef08a, alpha: 0.5 + progress * 0.35 });
+        for (let k = 0; k < 4; k++) {
+          const a = timeSec * 2.2 + (k / 4) * Math.PI * 2;
+          g.circle(base.sx + Math.cos(a) * rx, base.sy + Math.sin(a) * ry, 2.6).fill({
+            color: 0xfef08a,
+            alpha: 0.85,
+          });
+        }
+      }
     }
   }
 
@@ -293,6 +313,7 @@ export class VfxRenderer {
   private renderSlashes(world: World): void {
     const g = this.slashG;
     g.clear();
+    if (world.activeMutations.length) drawWeaponArts(g, world);
 
     for (let i = 0; i < world.activeProjectileCount; i++) {
       const proj = world.projectiles[i]!;
@@ -320,6 +341,32 @@ export class VfxRenderer {
       }
 
       if (proj.kind === 'arrow') {
+        if (proj.homing) {
+          // Over-Pierce Refraction spirit shard: luminous rotating diamond with a curved light tail.
+          const sp = this.proj(proj.x, proj.y, proj.z);
+          const size = 8.5 * Math.min(1.35, proj.scale + 0.35);
+          const spin = proj.angle + proj.life * 9;
+          const cs = Math.cos(spin);
+          const sn = Math.sin(spin) * 0.62;
+          const tx = -Math.cos(proj.angle) * 18;
+          const ty = Math.sin(proj.angle) * 9 - Math.sin(proj.angle) * 6;
+          g.moveTo(sp.sx + tx, sp.sy + ty)
+            .lineTo(sp.sx, sp.sy)
+            .stroke({ width: size * 0.9, color: 0x34d399, alpha: alpha * 0.32, cap: 'round' });
+          g.circle(sp.sx, sp.sy, size * 2.1).fill({ color: proj.color, alpha: alpha * 0.18 });
+          g.poly([
+            sp.sx + cs * size * 1.45,
+            sp.sy + sn * size * 1.45,
+            sp.sx - sn * size * 0.95,
+            sp.sy + cs * size * 0.62,
+            sp.sx - cs * size * 1.45,
+            sp.sy - sn * size * 1.45,
+            sp.sx + sn * size * 0.95,
+            sp.sy - cs * size * 0.62,
+          ]).fill({ color: proj.color, alpha: alpha * 0.92 });
+          g.circle(sp.sx, sp.sy, size * 0.42).fill({ color: 0xffffff, alpha: alpha * 0.98 });
+          continue;
+        }
         if (proj.isChargedShot) {
           // Massive Piercing Dawn spirit lance with wide luminous aura & diamond arrowhead
           const headX = proj.x + Math.cos(proj.angle) * 34;
@@ -442,13 +489,24 @@ export class VfxRenderer {
       const ep = world.enemyProjectiles[i]!;
       if (!ep.active) continue;
       const sp = this.proj(ep.x, ep.y, ep.z);
-      const tailX = (ep.vx - ep.vy) * ISO_SCALE_X * 0.07;
-      const tailY = (ep.vx + ep.vy) * ISO_SCALE_Y * 0.07;
-      g.moveTo(sp.sx - tailX, sp.sy - tailY).lineTo(sp.sx, sp.sy)
-        .stroke({ width: ep.radius * 0.85, color: ep.color, alpha: 0.45, cap: 'round' });
+      const stalled = ep.stallTimer > 0;
+      if (!stalled) {
+        const tailX = (ep.vx - ep.vy) * ISO_SCALE_X * 0.07;
+        const tailY = (ep.vx + ep.vy) * ISO_SCALE_Y * 0.07;
+        g.moveTo(sp.sx - tailX, sp.sy - tailY).lineTo(sp.sx, sp.sy)
+          .stroke({ width: ep.radius * 0.85, color: ep.color, alpha: 0.45, cap: 'round' });
+      }
       g.circle(sp.sx, sp.sy, ep.radius * 1.45).fill({ color: ep.color, alpha: 0.36 });
       g.circle(sp.sx, sp.sy, ep.radius * 0.9).fill({ color: ep.color, alpha: 0.92 });
       g.circle(sp.sx, sp.sy, ep.radius * 0.45).fill({ color: 0xffffff, alpha: 0.98 });
+      // Rift-stalled bolts sit frozen inside a violet containment ring.
+      if (stalled) {
+        g.circle(sp.sx, sp.sy, ep.radius * 2.3).stroke({ width: 2.5, color: 0xc084fc, alpha: 0.95 });
+        g.circle(sp.sx, sp.sy, ep.radius * 2.9).stroke({ width: 1.4, color: 0xa855f7, alpha: 0.5 });
+      } else if (ep.slowTimer > 0) {
+        // Brass Hourglass time-dilated bolts shimmer inside a golden clock ring.
+        g.circle(sp.sx, sp.sy, ep.radius * 1.9).stroke({ width: 2.0, color: 0xfbbf24, alpha: 0.85 });
+      }
     }
 
     // Render Starfall Volley vertical plunging spirit arrows with sky shafts & feathered tips

@@ -85,6 +85,15 @@ export class DeathSystem {
       (kind === 'bisect' ? 9 + Math.random() * 5 : kind === 'shatter' ? 3.5 : 11 + Math.random() * 6);
 
     world.kills++;
+    if (fromPlayer && world.player.phoenixKillsLeft > 0) {
+      world.player.phoenixKillsLeft--;
+      if (world.player.phoenixKillsLeft === 0) {
+        world.recomputeStats();
+        world.events.push('phoenix_ready', world.player.x, world.player.y, 28, 0, 0, 1, 0xfbbf24);
+        world.spawnRingParticle(world.player.x, world.player.y, 16, 12, 86, 0xfbbf24, 0.36, true);
+        world.spawnParticleBurst(world.player.x, world.player.y, 24, 14, 0xf97316, 70, 210, 2, 5, 0.2, 0.45, -60, 'ember', true);
+      }
+    }
     if (fromPlayer && world.passiveParams.momentumOnKill > 0) {
       world.player.momentum = Math.min(1, world.player.momentum + world.passiveParams.momentumOnKill);
     }
@@ -98,9 +107,9 @@ export class DeathSystem {
       if (world.player.flowKillCounter >= 5) {
         world.player.flowKillCounter = 0;
         const p = world.player;
-        if (p.hp < p.maxHp) {
-          p.hp = Math.min(p.maxHp, p.hp + 4);
-          world.acquireDamageNumber(p.x, p.y, 56, 4, false, false, true);
+        const healed = world.healPlayer(4);
+        if (healed > 0) {
+          world.acquireDamageNumber(p.x, p.y, 56, healed, false, false, true);
         }
       }
     }

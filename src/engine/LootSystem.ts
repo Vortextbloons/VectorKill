@@ -1,4 +1,4 @@
-import { GEM_COLORS, getChestOpenDuration, getKillThresholdForChestIndex, rollChestRarity } from '../data/items';
+import { BLOOD_OVERCHARGE_MAX_STACKS, GEM_COLORS, getChestOpenDuration, getKillThresholdForChestIndex, rollChestRarity } from '../data/items';
 import { grantsSkillPoint, xpToNextLevel, type World } from './world/World';
 
 export { grantsSkillPoint, xpToNextLevel };
@@ -6,6 +6,7 @@ export { grantsSkillPoint, xpToNextLevel };
 export const GEM_MERGE_THRESHOLD = 140;
 const GEM_GRAVITY = 560;
 const GEM_PICKUP_RADIUS = 28;
+const BLOOD_ORB_PICKUP_RADIUS = 34;
 const CHEST_PICKUP_RADIUS = 44;
 
 export function spawnXpGem(
@@ -248,13 +249,13 @@ export class LootSystem {
           p.level++;
           p.xpToNext = xpToNextLevel(p.level);
           p.pendingLevelUps++;
-          // Skill points only every 3rd level; Game forces spending before play resumes.
+          // Skill points only every 2nd level; Game forces spending before play resumes.
           if (grantsSkillPoint(p.level)) {
             p.skillPoints++;
             world.events.push('skill_point', p.x, p.y, 56, 0, 0, 1, 0xfbbf24);
           }
           // Small heal pulse on level up feels rewarding
-          p.hp = Math.min(p.maxHp, p.hp + 10);
+          world.healPlayer(10);
           world.addScreenFlash(0x38bdf8, 0.2);
           world.spawnRingParticle(p.x, p.y, 12, 20, 120, 0x38bdf8, 0.44, true);
           world.events.push('level_up', p.x, p.y, 24, 0, 0, 1, 0x38bdf8);
@@ -265,6 +266,74 @@ export class LootSystem {
       }
 
       i++;
+    }
+
+    // 3) Blood Orbs (Blood Tether: heal 5 HP on pickup, or overcharge next attack at full HP up to 3 stacks)
+    const orbMagRSq = (magR * 0.72) * (magR * 0.72);
+    const orbPickRSq = BLOOD_ORB_PICKUP_RADIUS * BLOOD_ORB_PICKUP_RADIUS;
+    let oi = 0;
+    while (oi < world.activeBloodOrbCount) {
+      const orb = world.bloodOrbs[oi]!;
+      orb.life -= dt;
+      orb.bobPhase += dt * 5.2;
+      if (orb.life <= 0) {
+        world.releaseBloodOrb(oi);
+        continue;
+      }
+
+      if (orb.z > 0 || orb.vz > 0) {
+        orb.vz -= GEM_GRAVITY * dt;
+        orb.z += orb.vz * dt;
+        if (orb.z <= 0) {
+          orb.z = 0;
+          if (Math.abs(orb.vz) > 75) {
+            orb.vz = -orb.vz * 0.36;
+          } else {
+            orb.vz = 0;
+          }
+        }
+      }
+
+      const dx = p.x - orb.x;
+      const dy = p.y - orb.y;
+      const distSq = dx * dx + dy * dy;
+      if (distSq <= orbMagRSq) orb.magnetized = true;
+
+      if (orb.magnetized) {
+        const dist = Math.sqrt(Math.max(0.001, distSq));
+        const pullSpeed = Math.max(400, p.moveSpeed * 2.0);
+        orb.vx += ((dx / dist) * pullSpeed - orb.vx) * (1 - Math.exp(-13 * dt));
+        orb.vy += ((dy / dist) * pullSpeed - orb.vy) * (1 - Math.exp(-13 * dt));
+      } else {
+        const drag = Math.pow(0.08, dt);
+        orb.vx *= drag;
+        orb.vy *= drag;
+      }
+
+      orb.x = Math.max(-boundX, Math.min(boundX, orb.x + orb.vx * dt));
+      orb.y = Math.max(-boundY, Math.min(boundY, orb.y + orb.vy * dt));
+
+      if (distSq <= orbPickRSq) {
+        if (p.hp < p.maxHp) {
+          const healed = world.healPlayer(orb.healAmount);
+          world.spawnRingParticle(p.x, p.y, 18, 12, 44, 0x4ade80, 0.25, true);
+          world.spawnParticleBurst(p.x, p.y, 20, 6, 0xf43f5e, 50, 140, 1.8, 3.6, 0.14, 0.28, 60, 'ember', true);
+          world.events.push('blood_orb_heal', p.x, p.y, 22, 0, 0, orb.healAmount, 0x4ade80);
+          if (healed > 0) {
+            world.acquireDamageNumber(p.x, p.y, 54, healed, false, false, true);
+          }
+        } else {
+          p.bloodOverchargeStacks = Math.min(BLOOD_OVERCHARGE_MAX_STACKS, p.bloodOverchargeStacks + 1);
+          world.spawnRingParticle(p.x, p.y, 20, 10, 48 + p.bloodOverchargeStacks * 8, 0xf43f5e, 0.28, true);
+          world.spawnLightningBolt(orb.x, orb.y, orb.z + 10, p.x, p.y, 24, 0xfb7185, 0.14);
+          world.spawnParticleBurst(p.x, p.y, 24, 8, 0xf43f5e, 60, 180, 2, 4.2, 0.15, 0.3, -40, 'ember', true);
+          world.events.push('blood_orb_overcharge', p.x, p.y, 24, 0, 0, p.bloodOverchargeStacks, 0xf43f5e);
+        }
+        world.releaseBloodOrb(oi);
+        continue;
+      }
+
+      oi++;
     }
   }
 

@@ -38,10 +38,10 @@ export const starfallVolleyBehavior: AbilityBehavior = {
       slotArrow.critChance = stats.critChance + 0.1;
       slotArrow.critMultiplier = stats.critMultiplier;
       slotArrow.isFinal = false;
-      slotArrow.color = mech.meteorRain ? 0xf97316 : params.starfallSlowDuration > 0 ? 0x67e8f9 : i % 2 === 0 ? 0x34d399 : 0xfbbf24;
+      slotArrow.color = params.starfallSlowDuration > 0 ? 0x67e8f9 : i % 2 === 0 ? 0x34d399 : 0xfbbf24;
       slotArrow.delay = 0.1 + i * 0.05;
       slotArrow.slowDuration = params.starfallSlowDuration;
-      slotArrow.burnDuration = mech.meteorRain ? 3.5 : 0;
+      slotArrow.burnDuration = 0;
       slotArrow.implodePull = false;
       spawned++;
     }
@@ -55,15 +55,15 @@ export const starfallVolleyBehavior: AbilityBehavior = {
       slotArrow.y = targetY + Math.sin(a) * r;
       slotArrow.z = 620;
       slotArrow.vz = -1600;
-      slotArrow.radius = mech.meteorRain ? 90 : 70;
+      slotArrow.radius = 70;
       slotArrow.damage = Math.round(stats.damage * 1.5 * params.damageMult);
       slotArrow.critChance = stats.critChance + 0.15;
       slotArrow.critMultiplier = stats.critMultiplier;
       slotArrow.isFinal = false;
-      slotArrow.color = mech.meteorRain ? 0xf97316 : params.starfallSlowDuration > 0 ? 0x67e8f9 : 0x6ee7b7;
+      slotArrow.color = params.starfallSlowDuration > 0 ? 0x67e8f9 : 0x6ee7b7;
       slotArrow.delay = 0.35 + i * 0.05;
       slotArrow.slowDuration = params.starfallSlowDuration;
-      slotArrow.burnDuration = mech.meteorRain ? 3.5 : 0;
+      slotArrow.burnDuration = 0;
       slotArrow.implodePull = false;
       spawned++;
     }
@@ -83,7 +83,7 @@ export const starfallVolleyBehavior: AbilityBehavior = {
         slotArrow.color = 0xfef08a;
         slotArrow.delay = 0.9;
         slotArrow.slowDuration = params.starfallSlowDuration;
-        slotArrow.burnDuration = mech.meteorRain ? 4.0 : 0;
+        slotArrow.burnDuration = 0;
         slotArrow.implodePull = mech.supernovaImplode;
       }
     }

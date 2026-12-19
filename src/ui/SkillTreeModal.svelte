@@ -119,7 +119,7 @@
 
     <!-- Footer -->
     <div class="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#0a0f18]/90 px-5 py-2.5 text-[10px] font-semibold tracking-[0.22em] text-zinc-400 uppercase sm:px-6">
-      <span>+1 Skill Point every 3 levels (Lv 3, 6, 9…) — spend it to resume</span>
+      <span>+1 Skill Point every 2 levels (Lv 2, 4, 6…) — investing your last point closes the tree</span>
       <span class="flex items-center gap-2">
         {#if mustSpendSkillPoints}
           <Lock size={11} class="text-amber-300" />

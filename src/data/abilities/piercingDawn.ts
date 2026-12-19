@@ -3,13 +3,25 @@ import type { AbilityBehavior } from './types';
 export const piercingDawnBehavior: AbilityBehavior = {
   id: 'piercing_dawn',
   onCast(ctx) {
-    const { world, params, aimAngle } = ctx;
+    const { world, params, stats, aimAngle } = ctx;
     const p = world.player;
     // Plant feet and begin charging the massive piercing spirit lance
     p.vx = 0;
     p.vy = 0;
     p.speedRatio = 0;
-    p.chargeDuration = Math.max(0.35, params.chargeDuration);
+    let duration = Math.max(0.35, params.chargeDuration);
+    // Bastion Draw: every 1% of DR/Armor grants +2% Piercing Dawn charge speed.
+    if (world.skillMechanics.bastionDraw) {
+      const drPct = Math.max(0, Math.min(0.75, stats.damageReduction)) * 100;
+      if (drPct > 0) {
+        duration = Math.max(0.15, duration / (1 + drPct * 0.02));
+        world.spawnRingParticle(p.x, p.y, 18, 26, 74, 0xfbbf24, 0.3, true);
+        world.spawnRingParticle(p.x, p.y, 20, 10, 42, 0xfef08a, 0.22, true);
+        world.spawnParticleBurst(p.x, p.y, 24, 8, 0xfbbf24, 40, 130, 1.8, 3.8, 0.16, 0.34, -30, 'shard', true);
+        world.events.push('bastion_draw', p.x, p.y, 24, 0, 0, drPct, 0xfbbf24);
+      }
+    }
+    p.chargeDuration = duration;
     p.chargeTimer = p.chargeDuration;
     p.chargeAngle = aimAngle;
     p.chargeKind = 'piercing_dawn';
@@ -77,13 +89,19 @@ export const piercingDawnBehavior: AbilityBehavior = {
     p.facingY = dirY;
     p.attackPoseTimer = 0.32;
     p.attackPoseAngle = ang;
-    // Afterimage Vault (SPACE <-> E): leaps backward safely & drops a mini Starfall burst where Yumi stood!
-    if (world.skillMechanics.afterimageVault) {
+    // Ghost Anchor (SPACE <-> E): leaps backward safely, drops a mini Starfall burst, and keeps counting as planted for 1.5s!
+    if (world.skillMechanics.ghostAnchor) {
+      world.arts.vault(world);
       const oldX = p.x;
       const oldY = p.y;
       p.vx = -dirX * 680;
       p.vy = -dirY * 680;
       p.invulnTimer = Math.max(p.invulnTimer, 0.3);
+      p.ghostAnchorTimer = 1.5;
+      world.spawnRingParticle(oldX, oldY, 18, 18, 76, 0x5eead4, 0.34, true);
+      world.spawnRingParticle(oldX, oldY, 22, 8, 44, 0xccfbf1, 0.24, true);
+      world.spawnParticleBurst(oldX, oldY, 24, 12, 0x5eead4, 80, 230, 2, 4.6, 0.2, 0.42, -50, 'shard', true);
+      world.events.push('ghost_anchor', oldX, oldY, 22, -dirX, -dirY, 1.5, 0x5eead4);
       for (let i = 0; i < 4; i++) {
         const sa = world.acquireSkyArrow();
         if (!sa) break;
