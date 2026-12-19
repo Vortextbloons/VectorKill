@@ -84,6 +84,10 @@ export function createEnemySlot(index: number): Enemy {
     slowTimer: 0,
     aiTimer: 0,
     aiPhase: 'chase',
+    attackIndex: 0,
+    bossPhase: 0,
+    modifierTimer: 0,
+    guardAngle: 0,
     aimX: 1,
     aimY: 0,
     spawnDelay: 0,
@@ -221,6 +225,8 @@ export function createSkyArrowSlot(): SkyArrow {
     color: 0xfbbf24,
     delay: 0,
     slowDuration: 0,
+    burnDuration: 0,
+    implodePull: false,
   };
 }
 
@@ -291,6 +297,7 @@ export function createTelegraphSlot(): Telegraph {
     timer: 0,
     duration: 0.8,
     color: 0xef4444,
+    damage: 0,
     kind: 'brute_slam',
   };
 }

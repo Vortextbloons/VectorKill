@@ -55,6 +55,82 @@ export interface AbilityParams {
   starfallSlowDuration: number;
 }
 
+/**
+ * Resolved cross-kit & playstyle-changing skill mechanics from SkillNode.modifyMechanics hooks.
+ * Engine systems read these flags directly (zero hardcoded skill IDs in combat).
+ */
+export interface SkillMechanics {
+  // Kensei — Weapon
+  riposteParry: boolean;
+  slipstreamBlade: boolean;
+  momentumSheathe: boolean;
+  iaidoRhythm: boolean;
+  // Kensei — Passive
+  relentlessFlow: boolean;
+  coyoteFlow: boolean;
+  windshield: boolean;
+  endlessFlowBlades: boolean;
+  // Kensei — SPACE / E
+  blinkRefund: boolean;
+  cyclonePull: boolean;
+  tempestDashEcho: boolean;
+  stormEye: boolean;
+  bloodLotus: boolean;
+  chainDraw: boolean;
+  judgmentCut: boolean;
+  // Yumi — Weapon
+  pinningShot: boolean;
+  volleyCadence: boolean;
+  overdraw: boolean;
+  horizonScaling: boolean;
+  // Yumi — Passive
+  turretStance: boolean;
+  skirmisherEye: boolean;
+  markedPrey: boolean;
+  eagleSovereign: boolean;
+  // Yumi — SPACE / E
+  railgunBeam: boolean;
+  afterimageVault: boolean;
+  dawnMoveCharge: boolean;
+  meteorRain: boolean;
+  guidingStar: boolean;
+  supernovaImplode: boolean;
+}
+
+export function createDefaultSkillMechanics(): SkillMechanics {
+  return {
+    riposteParry: false,
+    slipstreamBlade: false,
+    momentumSheathe: false,
+    iaidoRhythm: false,
+    relentlessFlow: false,
+    coyoteFlow: false,
+    windshield: false,
+    endlessFlowBlades: false,
+    blinkRefund: false,
+    cyclonePull: false,
+    tempestDashEcho: false,
+    stormEye: false,
+    bloodLotus: false,
+    chainDraw: false,
+    judgmentCut: false,
+    pinningShot: false,
+    volleyCadence: false,
+    overdraw: false,
+    horizonScaling: false,
+    turretStance: false,
+    skirmisherEye: false,
+    markedPrey: false,
+    eagleSovereign: false,
+    railgunBeam: false,
+    afterimageVault: false,
+    dawnMoveCharge: false,
+    meteorRain: false,
+    guidingStar: false,
+    supernovaImplode: false,
+  };
+}
+
 export interface AbilityRuntimeState {
   id: string;
   charges: number;

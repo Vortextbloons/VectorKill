@@ -1,5 +1,5 @@
-import { ELITE_MODIFIERS, getEnemyArchetype } from '../../data/enemies';
-import type { BrazierState, ShrineState } from '../../data/types';
+import { ELITE_MODIFIERS, getEnemyArchetype, getEnemyAttack } from '../../data/enemies';
+import type { BrazierState, Enemy, EnemyAttackBehavior, EnemyArchetype, ShrineState } from '../../data/types';
 import { spawnChest, spawnXpGem } from '../LootSystem';
 import { damageBrazier } from '../PhysicsSystem';
 import type { World } from '../world/World';
@@ -11,106 +11,18 @@ export class EnemyAttackSystem {
   updateEnemyAttacksAndTelegraphs(world: World, dt: number): void {
     const p = world.player;
 
-    // 1) Generic enemy attack behaviors driven by arch.attack.kind
     for (let i = 0; i < world.activeEnemyCount; i++) {
       const e = world.enemies[i]!;
       if (!e.active || e.state !== 'alive' || e.spawnDelay > 0) continue;
 
-      const arch = getEnemyArchetype(e.archetypeId);
-      const atk = arch.attack;
       const dx = p.x - e.x;
       const dy = p.y - e.y;
       const dist = Math.hypot(dx, dy);
+      const arch = getEnemyArchetype(e.archetypeId);
+      this.updateAttack(world, e, arch, dx, dy, dist, dt);
+      if (e.isElite) this.updateEliteAttack(world, e, dist, dt);
 
-      if (atk.kind === 'slam' && atk.radius && atk.windup && atk.cooldown) {
-        e.aiTimer -= dt;
-        if (e.aiPhase === 'chase' && e.aiTimer <= 0 && dist < atk.radius * 1.1) {
-          e.aiPhase = 'windup';
-          e.aiTimer = atk.windup;
-          world.spawnTelegraph(e.x, e.y, atk.radius, atk.windup, 0xef4444, 'brute_slam');
-        } else if (e.aiPhase === 'windup' && e.aiTimer <= 0) {
-          e.aiPhase = 'recover';
-          e.aiTimer = atk.recover ?? 0.48;
-          e.squash = 0.78;
-          world.addShake(7.5, 0, 1);
-          world.spawnDecal(e.x, e.y, atk.radius * 0.58, 0x0b0712, 'scorch', 10, 0.48);
-          world.spawnRingParticle(e.x, e.y, 6, 16, atk.radius, 0xe11d48, 0.34, true);
-          world.spawnParticleBurst(e.x, e.y, 8, 14, 0xf43f5e, 100, 270, 2.5, 5.2, 0.2, 0.42, 340, 'spark', true);
-          world.spawnParticleBurst(e.x, e.y, 6, 8, 0x262133, 60, 180, 7, 15, 0.28, 0.55, 60, 'dust', false);
-          world.events.push('brute_slam', e.x, e.y, 4, 0, 0, 1, 0xe11d48);
-          if (dist <= atk.radius + p.radius) {
-            this.damage.hurtPlayer(world, e.damage, dx, dy);
-          }
-        } else if (e.aiPhase === 'recover' && e.aiTimer <= 0) {
-          e.aiPhase = 'chase';
-          e.aiTimer = atk.cooldown;
-        }
-      } else if (atk.kind === 'dash' && atk.speedMult && atk.windup && atk.duration && atk.cooldown) {
-        const maxTrigger = atk.triggerRange ?? 290;
-        const minTrigger = atk.minTriggerRange ?? 60;
-        e.aiTimer -= dt;
-        if (e.aiPhase === 'chase' && e.aiTimer <= 0 && dist < maxTrigger && dist > minTrigger) {
-          e.aiPhase = 'windup';
-          e.aiTimer = atk.windup;
-          e.facingX = dx / (dist || 1);
-          e.facingY = dy / (dist || 1);
-        } else if (e.aiPhase === 'windup' && e.aiTimer <= 0) {
-          e.aiPhase = 'action';
-          e.aiTimer = atk.duration;
-          e.vx = e.facingX * e.speed * atk.speedMult;
-          e.vy = e.facingY * e.speed * atk.speedMult;
-          world.spawnParticleBurst(e.x, e.y, 16, 4, 0xf59e0b, 60, 140, 2, 3.5, 0.12, 0.22, 80, 'spark', true);
-        } else if (e.aiPhase === 'action' && e.aiTimer <= 0) {
-          e.aiPhase = 'chase';
-          e.aiTimer = atk.cooldown;
-        }
-      } else if (
-        atk.kind === 'ranged' &&
-        atk.cooldown &&
-        atk.windup &&
-        atk.projectileSpeed &&
-        atk.projectileDamage
-      ) {
-        const maxTrigger = atk.triggerRange ?? 540;
-        const projCol = atk.projectileColor ?? arch.appearance.accentColor;
-        e.aiTimer -= dt;
-        if (e.aiPhase === 'chase' && e.aiTimer <= 0 && dist < maxTrigger) {
-          e.aiPhase = 'windup';
-          e.aiTimer = atk.windup;
-          const d = dist || 1;
-          e.aimX = dx / d;
-          e.aimY = dy / d;
-          e.facingX = e.aimX;
-          e.facingY = e.aimY;
-        } else if (e.aiPhase === 'windup') {
-          const d = dist || 1;
-          if (e.aiTimer > atk.windup * 0.42) {
-            e.aimX = dx / d;
-            e.aimY = dy / d;
-          }
-          if (e.aiTimer <= 0) {
-            const ep = world.acquireEnemyProjectile();
-            if (ep) {
-              ep.x = e.x + e.aimX * 18;
-              ep.y = e.y + e.aimY * 18;
-              ep.z = 22;
-              ep.vx = e.aimX * atk.projectileSpeed;
-              ep.vy = e.aimY * atk.projectileSpeed;
-              ep.radius = 9;
-              ep.damage = atk.projectileDamage;
-              ep.maxLife = 2.4;
-              ep.life = ep.maxLife;
-              ep.color = projCol;
-            }
-            world.events.push('enemy_shoot', e.x, e.y, 24, e.aimX, e.aimY, 1, projCol);
-            e.aiPhase = 'chase';
-            e.aiTimer = atk.cooldown;
-          }
-        }
-      }
-
-      const hitDist = e.radius + p.radius * 0.85;
-      if (dist <= hitDist && p.invulnTimer <= 0) {
+      if (dist <= e.radius + p.radius * 0.85 && p.invulnTimer <= 0) {
         this.damage.hurtPlayer(world, e.damage, dx, dy);
       }
     }
@@ -179,6 +91,14 @@ export class EnemyAttackSystem {
       }
 
       if (tg.timer >= tg.duration) {
+        if (tg.kind === 'enemy_hazard' && tg.damage > 0) {
+          this.impact(world, tg.x, tg.y, tg.radius, tg.damage, tg.color, true);
+          tg.damage = 0;
+          tg.timer = 0;
+          tg.duration = 0.16;
+          ti++;
+          continue;
+        }
         if (tg.kind === 'elite_blast') {
           const cfg = ELITE_MODIFIERS.explosive;
           world.addShake(9.5, 0, -1);
@@ -189,7 +109,7 @@ export class EnemyAttackSystem {
 
           const pDist = Math.hypot(p.x - tg.x, p.y - tg.y);
           if (pDist <= tg.radius + p.radius * 0.5) {
-            this.damage.hurtPlayer(world, cfg.explosionDamage, p.x - tg.x, p.y - tg.y);
+            this.damage.hurtPlayer(world, tg.damage, p.x - tg.x, p.y - tg.y);
           }
 
           const count = world.spatialHash.queryRadius(tg.x, tg.y, tg.radius, world.queryScratch);
@@ -221,6 +141,174 @@ export class EnemyAttackSystem {
       }
       ti++;
     }
+  }
+
+  private updateAttack(
+    world: World, e: Enemy, arch: EnemyArchetype, dx: number, dy: number, dist: number, dt: number,
+  ): void {
+    const color = arch.appearance.accentColor;
+    const atk = getEnemyAttack(arch, e.bossPhase, e.attackIndex);
+    if (atk.kind === 'none') return;
+
+    e.aiTimer -= dt;
+    if (e.aiPhase === 'chase') {
+      const nextPhase = arch.boss?.phases[e.bossPhase + 1];
+      if (nextPhase && e.hp <= e.maxHp * nextPhase.healthThreshold) {
+        e.bossPhase++;
+        e.attackIndex = 0;
+        e.aiTimer = 0.85;
+        e.squash = 0.67;
+        world.addShake(8);
+        world.addScreenFlash(color, 0.18);
+        world.spawnRingParticle(e.x, e.y, 10, 22, e.radius * 4.3, color, 0.52, true);
+        world.spawnParticleBurst(e.x, e.y, 30, 22, color, 110, 295, 3, 6, 0.25, 0.5, 275, 'spark', true);
+        world.events.push('enemy_signal', e.x, e.y, 20, 0, 0, 2, color);
+        return;
+      }
+      const trigger = atk.triggerRange ?? (atk.kind === 'slam' ? (atk.radius ?? 128) * 1.1 : atk.kind === 'dash' ? 290 : 540);
+      const minTrigger = atk.minTriggerRange ?? (atk.kind === 'dash' && !arch.boss ? 60 : 0);
+      if (e.aiTimer > 0 || dist >= trigger || dist < minTrigger) return;
+
+      e.aiPhase = 'windup';
+      e.aiTimer = atk.windup ?? 0.7;
+      e.aimX = dx / (dist || 1);
+      e.aimY = dy / (dist || 1);
+      e.facingX = e.aimX;
+      e.facingY = e.aimY;
+
+      if (atk.kind === 'slam') {
+        e.aimX = e.x;
+        e.aimY = e.y;
+        world.spawnTelegraph(e.x, e.y, atk.radius ?? 128, e.aiTimer, color, 'brute_slam');
+      } else if (atk.kind === 'hazard') {
+        this.castHazards(world, e, atk, color);
+      }
+      if (arch.boss || arch.movement.kind === 'flank' || (atk.projectileCount ?? 1) > 1) {
+        world.events.push('enemy_signal', e.x, e.y, 20, e.facingX, e.facingY, arch.boss ? 0.85 : 0.45, color);
+      }
+    } else if (e.aiPhase === 'windup') {
+      if (atk.kind === 'ranged' && e.aiTimer > (atk.windup ?? 0.7) * 0.42) {
+        e.aimX = dx / (dist || 1);
+        e.aimY = dy / (dist || 1);
+        e.facingX = e.aimX;
+        e.facingY = e.aimY;
+      }
+      if (e.aiTimer > 0) return;
+
+      if (atk.kind === 'dash') {
+        e.aiPhase = 'action';
+        e.aiTimer = atk.duration ?? 0.3;
+        e.vx = e.facingX * e.speed * (atk.speedMult ?? 3);
+        e.vy = e.facingY * e.speed * (atk.speedMult ?? 3);
+        world.spawnParticleBurst(e.x, e.y, 16, 8, color, 60, 180, 2, 4, 0.12, 0.26, 100, 'spark', true);
+        world.spawnRingParticle(e.x, e.y, 3, 12, 48, color, 0.2, true);
+        world.events.push('enemy_dash', e.x, e.y, 14, e.facingX, e.facingY, arch.boss ? 1.5 : 0.6, color);
+      } else if (atk.kind === 'ranged') {
+        this.fireVolley(world, e, arch, atk);
+        this.finishAttack(e, atk);
+      } else {
+        e.aiPhase = 'recover';
+        e.aiTimer = atk.recover ?? 0.48;
+        e.squash = 0.78;
+        if (atk.kind === 'slam') this.impact(world, e.aimX, e.aimY, atk.radius ?? 128, e.damage, color, false);
+      }
+    } else if (e.aiTimer <= 0) {
+      if (e.aiPhase === 'action' && atk.recover) {
+        e.aiPhase = 'recover';
+        e.aiTimer = atk.recover;
+        e.vx *= 0.18;
+        e.vy *= 0.18;
+      } else {
+        this.finishAttack(e, atk);
+      }
+    }
+  }
+
+  private finishAttack(e: Enemy, atk: EnemyAttackBehavior): void {
+    e.aiPhase = 'chase';
+    e.aiTimer = atk.cooldown ?? 1;
+    e.attackIndex++;
+  }
+
+  private fireVolley(world: World, e: Enemy, arch: EnemyArchetype, atk: EnemyAttackBehavior): void {
+    const count = atk.projectileCount ?? 1;
+    const spread = atk.spread ?? 0;
+    const angle = Math.atan2(e.aimY, e.aimX);
+    const speed = atk.projectileSpeed ?? 330;
+    const color = atk.projectileColor ?? arch.appearance.accentColor;
+    const damage = Math.round((atk.projectileDamage ?? arch.damage) * e.damage / arch.damage);
+    for (let i = 0; i < count; i++) {
+      const ep = world.acquireEnemyProjectile();
+      if (!ep) break;
+      const heading = angle + (i - (count - 1) * 0.5) * spread;
+      const aimX = Math.cos(heading);
+      const aimY = Math.sin(heading);
+      ep.x = e.x + aimX * e.radius;
+      ep.y = e.y + aimY * e.radius;
+      ep.z = arch.boss ? 37 : 22;
+      ep.vx = aimX * speed;
+      ep.vy = aimY * speed;
+      ep.radius = 9;
+      ep.damage = damage;
+      ep.maxLife = 2.4;
+      ep.life = ep.maxLife;
+      ep.color = color;
+    }
+    e.squash = Math.max(e.squash, 0.34);
+    world.spawnParticleBurst(e.x, e.y, arch.boss ? 37 : 22, count + 3, color, 55, 160, 2, 4, 0.12, 0.3, 85, 'spark', true);
+    world.events.push('enemy_shoot', e.x, e.y, 24, e.aimX, e.aimY, 1, color);
+  }
+
+  private castHazards(world: World, e: Enemy, atk: EnemyAttackBehavior, color: number): void {
+    const count = atk.hazardCount ?? 1;
+    const spacing = atk.hazardSpacing ?? 0;
+    const boundX = world.map.halfWidth;
+    const boundY = world.map.halfHeight;
+    for (let i = 0; i < count; i++) {
+      const offset = (i - (count - 1) * 0.5) * spacing;
+      const x = world.player.x + e.aimX * offset;
+      const y = world.player.y + e.aimY * offset;
+      if (Math.abs(x) > boundX || Math.abs(y) > boundY) continue;
+      world.spawnTelegraph(x, y, atk.radius ?? 80, e.aiTimer + i * (atk.hazardStagger ?? 0), color, 'enemy_hazard', e.damage);
+    }
+  }
+
+  private updateEliteAttack(world: World, e: Enemy, dist: number, dt: number): void {
+    if (e.eliteModifier === 'none') return;
+    const cfg = ELITE_MODIFIERS[e.eliteModifier];
+    if (cfg.guard) {
+      e.modifierTimer -= dt;
+      if (e.modifierTimer <= 0) {
+        e.modifierTimer += cfg.guard.duration + cfg.guard.opening;
+        e.guardAngle = Math.atan2(world.player.y - e.y, world.player.x - e.x);
+        world.spawnRingParticle(e.x, e.y, 8, 12, 44, cfg.ringColor, 0.24, true);
+        world.events.push('enemy_signal', e.x, e.y, 14, 0, 0, 0.38, cfg.ringColor);
+      }
+    }
+    const storm = cfg.storm;
+    if (!storm) return;
+    e.modifierTimer -= dt;
+    if (e.modifierTimer > 0 || dist > 480 || e.aiPhase !== 'chase') return;
+
+    e.modifierTimer = storm.cooldown;
+    const baseDamage = getEnemyArchetype(e.archetypeId).damage;
+    const damage = Math.round(storm.damage * e.damage / baseDamage);
+    world.spawnTelegraph(world.player.x, world.player.y, storm.radius, storm.windup, cfg.ringColor, 'enemy_hazard', damage);
+    world.spawnRingParticle(e.x, e.y, 14, 8, 62, cfg.ringColor, 0.3, true);
+    world.events.push('enemy_signal', e.x, e.y, 22, 0, 0, 0.7, cfg.ringColor);
+  }
+
+  private impact(world: World, x: number, y: number, radius: number, damage: number, color: number, hazard: boolean): void {
+    world.addShake(radius >= 150 ? 10 : 6);
+    world.spawnDecal(x, y, radius * 0.58, 0x0b0712, 'scorch', 10, 0.48);
+    world.spawnRingParticle(x, y, 6, 16, radius, color, 0.34, true);
+    world.spawnParticleBurst(x, y, hazard ? 38 : 8, 16, color, 100, 270, 2.5, 5.2, 0.2, 0.42, 340, 'spark', true);
+    world.spawnParticleBurst(x, y, 6, 8, 0x262133, 60, 180, 7, 15, 0.28, 0.55, 60, 'dust', false);
+    world.events.push(hazard ? 'enemy_hazard' : 'brute_slam', x, y, 4, 0, 0, 1, color);
+    const p = world.player;
+    const dx = p.x - x;
+    const dy = p.y - y;
+    if (Math.hypot(dx, dy) <= radius + p.radius * 0.5) this.damage.hurtPlayer(world, damage, dx, dy);
   }
 
   updateMapInteractions(

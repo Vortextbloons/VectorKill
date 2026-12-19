@@ -114,7 +114,7 @@ export interface PlayerState {
   pendingChests: ItemRarity[];
   skillPoints: number;
   skillRanks: Record<string, number>;
-  /** Item runtime counters (zero alloc) */
+  /** Item & interactive skill runtime counters (zero alloc) */
   staticCharge: number;
   critHealCounter: number;
   phoenixCooldown: number;
@@ -123,6 +123,27 @@ export interface PlayerState {
   shieldDelayTimer: number;
   abilityCastCounter: number;
   riftTimer: number;
+  standStillTimer: number;
+  riposteBuffTimer: number;
+  skirmisherBuffTimer: number;
+  tempestEchoWindowTimer: number;
+  judgmentTimer: number;
+  judgmentX: number;
+  judgmentY: number;
+  judgmentRadius: number;
+  judgmentDamage: number;
+  endlessBladeTimer: number;
+  flowKillCounter: number;
+  pinTargetId: number;
+  pinStacks: number;
+  guidingStarCd: number;
+  markedPreyCd: number;
+  /** Whole-kit mutation runtime counters (zero alloc) */
+  phasePulseTimer: number;
+  adrenalineTimer: number;
+  stillAuraTimer: number;
+  slipstreamTrailTimer: number;
+  soulHealCounter: number;
   magnetRadius: number;
   moveSpeed: number;
   slipstreamTimer: number;

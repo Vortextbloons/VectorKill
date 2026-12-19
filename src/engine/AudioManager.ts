@@ -145,11 +145,48 @@ export class AudioManager {
       case 'lightning':
         this.playLightning();
         break;
+      case 'shield_block':
+      case 'shield_break':
+      case 'shield_ready':
+        if (this.canPlay(ev.type, 100)) {
+          if (ev.type === 'shield_ready') {
+            this.tone(660, 990, 0, 0.25, 0.06);
+          } else {
+            this.tone(1140, 740, 0, 0.14, 0.11);
+            if (ev.type === 'shield_break') this.tone(580, 115, 0.035, 0.29, 0.14, 'triangle');
+          }
+        }
+        break;
+      case 'item_taken':
+      case 'mutation_taken':
+        if (this.canPlay(ev.type, 80)) {
+          const item = ev.type === 'item_taken';
+          const base = item ? 523.25 : 329.63;
+          this.tone(item ? 180 : 90, base, 0, 0.16, 0.12, 'triangle');
+          this.tone(base * 1.5, base * 1.5, 0.06, 0.28, 0.1);
+          this.tone(base * 2, base * 2, 0.12, 0.36, 0.09, item ? 'sine' : 'triangle');
+          if (ev.magnitude >= 2) this.tone(base * 2.5, base * 2.5, 0.18, 0.42, 0.065);
+          if (ev.magnitude >= 3) this.tone(base * 3, base * 3, 0.24, 0.55, 0.055);
+        }
+        break;
       case 'skill_unlock':
-        this.playSkillUnlock();
+        this.playSkillUnlock(ev.magnitude);
+        break;
+      case 'skill_denied':
+        this.playSkillDenied();
         break;
       case 'enemy_shoot':
         this.playEnemyShoot();
+        break;
+      case 'enemy_signal':
+        if (ev.magnitude >= 2) this.playHeavySlam();
+        this.playShrineCharge(Math.min(1, ev.magnitude));
+        break;
+      case 'enemy_dash':
+        this.playDash();
+        break;
+      case 'enemy_hazard':
+        this.playHeavySlam();
         break;
       case 'hit':
         this.playHit();
@@ -175,7 +212,7 @@ export class AudioManager {
         this.playHeavySlam();
         break;
       case 'gem_pickup':
-        this.playGemPickup();
+        this.playGemPickup(ev.magnitude);
         break;
       case 'level_up':
         this.playLevelUp();
@@ -388,7 +425,7 @@ export class AudioManager {
     this.trackVoice(0.5);
   }
 
-  /** Deep seal-break clunk + shimmering downbeat when the player unseals the chest. */
+  /** Deep seal-break clunk + shimmering downbeat when the chest finishes revealing. */
   playChestReveal(tier = 1): void {
     if (!this.canPlay('chest_reveal', 200)) return;
     const ctx = this.ctx!;
@@ -484,24 +521,50 @@ export class AudioManager {
     this.trackVoice(0.1);
   }
 
-  playSkillUnlock(): void {
+  playSkillUnlock(rank = 1): void {
     if (!this.canPlay('skill_unlock', 80)) return;
+    const base = 523.25 * PENTATONIC_RATIOS[Math.min(rank - 1, 3)]!;
+    this.tone(base, base, 0, 0.25, 0.12, 'triangle');
+    this.tone(base * 1.5, base * 1.5, 0.06, 0.25, 0.12, 'triangle');
+  }
+
+  private tone(startHz: number, endHz: number, delay: number, duration: number, volume: number, wave: OscillatorType = 'sine'): void {
+    if (this.activeVoices >= MAX_CONCURRENT_VOICES) return;
+    const ctx = this.ctx!;
+    const t = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = wave;
+    osc.frequency.setValueAtTime(startHz, t);
+    osc.frequency.exponentialRampToValueAtTime(endHz, t + duration * 0.55);
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.linearRampToValueAtTime(volume, t + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    osc.connect(gain);
+    gain.connect(this.compressor!);
+    osc.start(t);
+    osc.stop(t + duration);
+    this.trackVoice(delay + duration);
+  }
+
+  /** Dull locked-out thud when leaving the skill tree with a point still unspent. */
+  playSkillDenied(): void {
+    if (!this.canPlay('skill_denied', 150)) return;
     const ctx = this.ctx!;
     const out = this.compressor!;
     const t = ctx.currentTime;
-    [523.25, 783.99].forEach((f, i) => {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(f, t + i * 0.06);
-      g.gain.setValueAtTime(0.12, t + i * 0.06);
-      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.06 + 0.25);
-      osc.connect(g);
-      g.connect(out);
-      osc.start(t + i * 0.06);
-      osc.stop(t + i * 0.06 + 0.28);
-      this.trackVoice(0.3);
-    });
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(165, t);
+    osc.frequency.exponentialRampToValueAtTime(72, t + 0.13);
+    g.gain.setValueAtTime(0.16, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+    osc.connect(g);
+    g.connect(out);
+    osc.start(t);
+    osc.stop(t + 0.16);
+    this.trackVoice(0.18);
   }
 
   playEnemyShoot(): void {
@@ -728,7 +791,7 @@ export class AudioManager {
   }
 
   /** Sine/triangle bell chime stepping up a pentatonic scale on consecutive pickups within 0.4s */
-  playGemPickup(): void {
+  playGemPickup(value = 1): void {
     if (!this.canPlay('gem', 35)) return;
     const ctx = this.ctx!;
     const out = this.compressor!;
@@ -742,6 +805,7 @@ export class AudioManager {
     this.lastGemTime = t;
 
     const freq = 523.25 * PENTATONIC_RATIOS[this.gemStreak]!;
+    if (value >= 8) this.tone(freq * 1.5, freq * 1.5, 0.035, 0.19, 0.045);
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.type = 'sine';

@@ -4,9 +4,11 @@
   import { CHARACTERS } from '../data/characters';
   import { MUTATIONS } from '../data/mutations';
   import { getSkillTreeForCharacter } from '../data/skillTrees';
+  import type { HudSkillBranch } from '../data/types';
   import { getWeaponConfig } from '../data/weapons';
   import { hudStore } from '../state/hudStore.svelte';
   import CharacterPortrait from './CharacterPortrait.svelte';
+  import SkillTreeGraph from './SkillTreeGraph.svelte';
   import UpgradeIcon from './UpgradeIcon.svelte';
 
   let selectedId = $state(hudStore.state.characterId || CHARACTERS[0]!.id);
@@ -16,6 +18,39 @@
   const weapon = $derived(getWeaponConfig(selected.weaponId));
   const tree = $derived(getSkillTreeForCharacter(selected.id));
   const charMutations = $derived(MUTATIONS.filter((m) => m.weaponId === selected.weaponId));
+
+  // Static tree data normalized to the live-run HUD shape (all ranks 0) for the graph preview.
+  const previewBranches = $derived<HudSkillBranch[]>(
+    tree.branches.map((branch) => ({
+      id: branch.id,
+      name: branch.name,
+      slotLabel: branch.slotLabel,
+      accentHex: branch.accentHex,
+      investedPoints: 0,
+      maxPoints: branch.nodes.reduce((sum, n) => sum + n.maxRank, 0),
+      nodes: branch.nodes.map((node) => ({
+        id: node.id,
+        branchId: node.branchId,
+        tier: node.tier,
+        name: node.name,
+        description: node.description,
+        shape: node.shape,
+        isKeystone: node.isKeystone,
+        rank: 0,
+        maxRank: node.maxRank,
+        currentEffect: '',
+        nextEffect: node.formatRank?.(1) ?? '',
+        unlocked: false,
+        maxed: false,
+        canUnlock: false,
+        prereqIds: node.prereqIds,
+        prereqMode: node.prereqMode,
+        x: node.x,
+        y: node.y,
+        accentHex: node.accentHex,
+      })),
+    })),
+  );
 
   // Normalize comparative stat bars across roster (0..100%)
   const statBars = $derived.by(() => {
@@ -68,9 +103,9 @@
     style:background="linear-gradient(to right, {selected.accentHex}, transparent 65%)"
   ></div>
 
-  <div class="relative z-10 flex h-full w-full flex-col justify-between p-5 sm:p-8 lg:p-10">
+  <div class="relative z-10 flex h-full w-full flex-col justify-between p-4 sm:p-6 lg:p-7">
     <!-- Top Header -->
-    <div class="flex items-center justify-between border-b border-white/12 pb-4">
+    <div class="flex items-center justify-between border-b border-white/12 pb-3">
       <div class="flex items-center gap-4">
         <button
           type="button"
@@ -99,8 +134,10 @@
       </div>
     </div>
 
-    <!-- Main 3-Column Studio Grid -->
-    <div class="my-5 grid min-h-0 flex-1 grid-cols-1 gap-5 lg:grid-cols-[270px_1fr_470px]">
+    <!-- Main 3-Column Studio Grid (dossier always takes the majority of the screen) -->
+    <div
+      class="my-4 grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[250px_minmax(290px,0.5fr)_1.8fr] lg:gap-5"
+    >
       <!-- Column 1: Roster List -->
       <div class="flex flex-col gap-3 overflow-y-auto pr-1">
         {#each CHARACTERS as char (char.id)}
@@ -146,7 +183,7 @@
       <!-- Column 2: Hero Spotlight -->
       <div class="relative flex flex-col items-center justify-between overflow-hidden border border-white/10 bg-[#0a0d14]/45 p-6 backdrop-blur-[2px]">
         <div
-          class="pointer-events-none absolute inset-x-0 top-10 mx-auto h-56 w-56 rounded-full blur-3xl opacity-20"
+          class="pointer-events-none absolute inset-x-0 top-[26%] mx-auto h-72 w-72 rounded-full blur-3xl opacity-20"
           style:background-color={selected.accentHex}
         ></div>
 
@@ -174,14 +211,14 @@
           </p>
         </div>
 
-        <div class="relative z-10 my-4 flex items-center justify-center">
-          <CharacterPortrait characterId={selected.id} size={220} />
+        <div class="relative z-10 flex flex-1 items-center justify-center py-4">
+          <CharacterPortrait characterId={selected.id} size={170} />
         </div>
 
-        <div class="relative z-10 flex w-full items-center justify-between border-t border-white/12 pt-3.5 text-[11px]">
+        <div class="relative z-10 flex w-full items-center justify-between gap-3 border-t border-white/12 pt-3.5 text-[11px]">
           <div class="flex items-center gap-2">
             <Swords size={14} style="color: {selected.accentHex}" />
-            <span class="font-bold tracking-wider text-white uppercase">{weapon.name}</span>
+            <span class="font-bold whitespace-nowrap tracking-wider text-white uppercase">{weapon.name}</span>
           </div>
           <span class="max-w-[60%] truncate text-right text-[11px] text-zinc-400">
             {weapon.description}
@@ -226,7 +263,7 @@
         </div>
 
         <!-- Tab Body -->
-        <div class="flex-1 overflow-y-auto p-5">
+        <div class="flex-1 overflow-y-auto {activeTab === 'tree' ? 'p-3' : 'p-5'}">
           {#if activeTab === 'overview'}
             <!-- Base Stat Bars -->
             <div class="mb-5">
@@ -268,7 +305,7 @@
               <div class="mb-2.5 text-[10px] font-bold tracking-[0.22em] text-zinc-500 uppercase">
                 Active Abilities
               </div>
-              <div class="space-y-2.5">
+              <div class="grid grid-cols-1 gap-2.5 xl:grid-cols-2">
                 {#each selected.abilities as ab (ab.id)}
                   <div
                     class="vk-chamfer-sm border border-white/10 bg-black/40 p-3"
@@ -297,7 +334,7 @@
             <div class="mb-3 text-[10px] font-bold tracking-[0.22em] text-zinc-500 uppercase">
               Signature {weapon.name} Mutations
             </div>
-            <div class="space-y-2.5">
+            <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 2xl:grid-cols-3">
               {#each charMutations as mut (mut.id)}
                 <div class="vk-chamfer-sm flex items-start gap-3 border border-white/10 bg-black/38 p-3">
                   <div
@@ -320,35 +357,30 @@
               Plus universal mutations (<strong class="text-zinc-200">Twin Cadence</strong>, <strong class="text-zinc-200">Mark of Ruin</strong>) and all 16 universal Items from World Chests.
             </p>
           {:else}
-            <div class="mb-3 text-[10px] font-bold tracking-[0.22em] text-zinc-500 uppercase">
-              {tree.name} · 3 Branches
+            <div class="mb-3 flex items-center justify-between gap-2">
+              <span class="text-[10px] font-bold tracking-[0.22em] text-zinc-500 uppercase">
+                {tree.name} · {tree.branches.length} Branches
+              </span>
+              <span class="font-mono text-[9px] font-bold tracking-[0.18em] text-amber-300/90 uppercase">
+                Preview
+              </span>
             </div>
-            <div class="space-y-3">
-              {#each tree.branches as branch (branch.id)}
-                <div class="vk-chamfer-sm border border-white/10 bg-black/38 p-3">
-                  <div class="mb-2 text-[10px] font-black tracking-[0.2em] uppercase" style:color={branch.accentHex}>
-                    {branch.name}
-                  </div>
-                  <div class="space-y-1.5">
-                    {#each branch.nodes as node (node.id)}
-                      <div class="flex items-start gap-2 text-[11px]">
-                        <span
-                          class="mt-1.5 h-1.5 w-1.5 shrink-0 {node.isKeystone ? 'rotate-45' : 'rounded-full'}"
-                          style:background-color={branch.accentHex}
-                        ></span>
-                        <div>
-                          <span class="font-bold text-white">{node.name}</span>
-                          {#if node.isKeystone}
-                            <span class="ml-1 font-mono text-[9px] font-bold text-amber-300 uppercase">Keystone</span>
-                          {/if}
-                          <div class="text-zinc-400">{node.description}</div>
-                        </div>
-                      </div>
-                    {/each}
-                  </div>
-                </div>
-              {/each}
+            <div class="overflow-hidden border border-white/12 bg-[#06090f]">
+              <SkillTreeGraph
+                branches={previewBranches}
+                originX={tree.originX}
+                originY={tree.originY}
+                originName={tree.originName}
+                accentHex={selected.accentHex}
+                skillPoints={0}
+                interactive={false}
+                compact={false}
+              />
             </div>
+            <p class="mt-3 text-[11px] leading-relaxed text-zinc-400">
+              This is the real mastery graph — hover or tap any node to inspect its bonuses and
+              prerequisites. Nodes unlock in a run with Skill Points earned from levels and Elite kills.
+            </p>
           {/if}
         </div>
       </div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ITEMS } from '../../data/items';
-import { MUTATIONS } from '../../data/mutations';
+import { getSkillTreeForCharacter } from '../../data/skillTrees';
 import { Game } from '../Game';
 import { CombatSystem } from './CombatSystem';
 import { World } from '../world/World';
@@ -26,33 +26,25 @@ function spawnTestEnemy(world: World, x: number, y: number, hp = 100) {
 }
 
 describe('CombatSystem correctness & architectural regressions', () => {
-  it('P0.1: heals and returns to PLAYING when all chest and mutation rewards are exhausted', () => {
+  it('P0.1: heals and returns to PLAYING when all chest rewards are exhausted and no mutation can be added', () => {
     const game = new Game();
     const w = game.world;
     w.reset('kensei');
     w.phase = 'PLAYING';
     w.player.hp = 20;
 
-    // Max out every item and every mutation for Kensei
+    // Max out every item so chest pool is exhausted
     for (const item of ITEMS) {
       for (let i = 0; i < item.maxStacks; i++) w.addItem(item.id);
     }
-    for (const mut of MUTATIONS) {
-      if (!mut.weaponId || mut.weaponId === w.weapon.id) {
-        if (mut.incompatibleWith?.some((id) => w.getMutationStacks(id) > 0)) continue;
-        for (let i = 0; i < mut.maxStacks; i++) w.addMutation(mut.id);
-      }
-    }
 
     w.player.pendingChests.push('rare', 'legendary');
-    w.player.pendingLevelUps = 2;
 
     const opened = game.checkPendingModals();
     expect(opened).toBe(false);
     expect(w.phase).toBe('PLAYING');
     expect(w.pendingChoices).toEqual([]);
     expect(w.player.pendingChests).toEqual([]);
-    expect(w.player.pendingLevelUps).toBe(0);
     expect(w.player.hp).toBeGreaterThan(20);
   });
 
@@ -130,9 +122,12 @@ describe('CombatSystem correctness & architectural regressions', () => {
     const galeParams = world.player.abilities[0].params;
     expect(galeParams.dashDistanceMult).toBeCloseTo(1.08, 4);
     expect(galeParams.maxChargesBonus).toBe(1);
-    expect(galeParams.dashFinishBurstRadius).toBe(112 + 24);
-    expect(galeParams.cooldownMult).toBeCloseTo(0.88, 4);
+    expect(galeParams.dashFinishBurstRadius).toBe(112 + 32);
+    expect(galeParams.cooldownMult).toBeCloseTo(0.9, 4);
     expect(galeParams.dashWakeEcho).toBe(true);
+    expect(world.skillMechanics.blinkRefund).toBe(true);
+    expect(world.skillMechanics.cyclonePull).toBe(true);
+    expect(world.skillMechanics.tempestDashEcho).toBe(true);
 
     // Phoenix Ember revives via onFatalDamage hook
     world.addItem('phoenix_ember');
@@ -206,8 +201,8 @@ describe('CombatSystem correctness & architectural regressions', () => {
       showDamageNumber: false,
     });
 
-    expect(rHealthy.finalDamage).toBe(86);
-    expect(rWounded.finalDamage).toBe(140);
+    expect(rHealthy.finalDamage).toBe(100);
+    expect(rWounded.finalDamage).toBe(135);
   });
 
   it('Jade Ward absorbs incoming hits and Hunters Compass boosts damage vs afflicted foes', () => {
@@ -223,6 +218,15 @@ describe('CombatSystem correctness & architectural regressions', () => {
     combat.hurtPlayer(world, 10, 1, 0);
     expect(world.player.hp).toBe(startHp);
     expect(world.player.shieldHp).toBe(6);
+    const hits: [string, number][] = [];
+    world.events.drain((ev) => hits.push([ev.type, ev.magnitude]));
+    expect(hits).toEqual([['shield_block', 10]]);
+    expect(world.player.invulnTimer).toBeGreaterThan(0);
+    world.player.invulnTimer = 0;
+    combat.hurtPlayer(world, 10, 1, 0);
+    world.events.drain((ev) => hits.push([ev.type, ev.magnitude]));
+    expect(hits.slice(1)).toEqual([['shield_break', 6], ['player_hurt', 4]]);
+    expect(world.player.hp).toBe(startHp - 4);
 
     world.addItem('hunters_compass');
     const normal = spawnTestEnemy(world, 50, 0, 1000);
@@ -264,6 +268,44 @@ describe('CombatSystem correctness & architectural regressions', () => {
     expect(rBurn.finalDamage).toBe(118);
   });
 
+  it('Whole-kit mutations trigger on ability casts, taking damage, and periodic aura ticks', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.addMutation('storm_sovereign');
+    world.addMutation('titan_frame');
+    world.addMutation('frenzy_tempo');
+    world.addMutation('phase_shifter');
+
+    const baseMaxHp = world.player.maxHp;
+    expect(baseMaxHp).toBe(world.character.maxHp + 24);
+
+    const e = spawnTestEnemy(world, 60, 0, 500);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+
+    // Casting an ability triggers Adrenaline Surge + Storm Sovereign lightning strike
+    expect(combat.triggerAbility(world, 1)).toBe(true);
+    expect(world.player.adrenalineTimer).toBeGreaterThan(0);
+    expect(e.hp).toBeLessThan(500);
+
+    // Taking damage triggers Titan Retaliation shockwave & refreshes Adrenaline
+    const hpBeforeRetaliate = e.hp;
+    world.player.invulnTimer = 0;
+    combat.hurtPlayer(world, 12, 1, 0);
+    expect(e.hp).toBeLessThan(hpBeforeRetaliate);
+
+    // Phase Pulse clears enemy projectiles & slows nearby enemies on interval
+    const ep = world.acquireEnemyProjectile()!;
+    ep.x = 50;
+    ep.y = 0;
+    ep.z = 22;
+    ep.life = 2;
+    combat.updateMoveHooks(world, 6.0, 0);
+    expect(e.slowTimer).toBeGreaterThan(0);
+    expect(world.activeEnemyProjectileCount).toBe(0);
+  });
+
   it('P3.22: remembers PAUSED as returnPhase when opening and closing overlays', () => {
     const game = new Game();
     game.world.reset('kensei');
@@ -282,5 +324,44 @@ describe('CombatSystem correctness & architectural regressions', () => {
     expect(game.world.phase).toBe('CHARACTER_SHEET');
     game.toggleCharacterSheet();
     expect(game.world.phase).toBe('PAUSED');
+  });
+
+  it('locks every skill-tree exit until the held skill point is spent (but never traps a maxed tree)', () => {
+    const game = new Game();
+    const world = game.world;
+    world.reset('kensei');
+    game.transitionTo('PLAYING', null);
+    world.player.skillPoints = 1;
+
+    game.toggleSkillTree();
+    expect(world.phase).toBe('SKILL_TREE');
+
+    // T, ESC, and switching to the sheet all refuse to leave with a spendable point in hand.
+    game.toggleSkillTree();
+    expect(world.phase).toBe('SKILL_TREE');
+    (game as unknown as { handleEscape(): void }).handleEscape();
+    expect(world.phase).toBe('SKILL_TREE');
+    game.toggleCharacterSheet();
+    expect(world.phase).toBe('SKILL_TREE');
+    expect(world.player.skillPoints).toBe(1);
+
+    // Spending the point unlocks the exit again.
+    game.unlockSkill('k_ab1_1');
+    expect(world.player.skillPoints).toBe(0);
+    game.toggleSkillTree();
+    expect(world.phase).toBe('PLAYING');
+
+    // With nothing left to buy, unspendable points must not soft-lock the player in the tree.
+    for (const branch of getSkillTreeForCharacter('kensei').branches) {
+      for (const node of branch.nodes) {
+        world.player.skillRanks[node.id] = node.maxRank;
+      }
+    }
+    world.player.skillPoints = 3;
+    game.toggleSkillTree();
+    expect(world.phase).toBe('SKILL_TREE');
+    game.toggleSkillTree();
+    expect(world.phase).toBe('PLAYING');
+    // No game.destroy(): InputManager touches `window`, which node tests don't provide.
   });
 });

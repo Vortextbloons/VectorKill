@@ -16,6 +16,18 @@ export interface CombatHookDelegate {
   applySlow: (enemy: Enemy, duration: number) => void;
   markEnemy: (enemy: Enemy, duration: number) => void;
   emitVacuumPulse: (x: number, y: number, z: number, radius: number) => void;
+  triggerLightningStrikes: (count: number, damage: number) => void;
+  triggerShockwave: (
+    x: number,
+    y: number,
+    radius: number,
+    damage: number,
+    color: number,
+    eraseOrbs: boolean,
+    slowDur: number,
+    kbXY: number,
+    kbZ: number,
+  ) => void;
   triggerChainLightning: (x: number, y: number, z: number, excludeId: number, damage: number, bounces: number) => void;
   applyBleed: (enemy: Enemy, dps: number, duration: number, maxStacks: number, stackBonus: number) => void;
   applyBurn: (enemy: Enemy, dps: number, duration: number) => void;
@@ -72,6 +84,74 @@ export class CombatHooks {
   };
   private readonly cbEmitVacuumPulse = (x: number, y: number, z: number, radius: number): void => {
     this.delegate.emitVacuumPulse(x, y, z, radius);
+  };
+  private readonly cbTriggerLightningStrikes = (count: number, damage: number): void => {
+    this.delegate.triggerLightningStrikes(count, damage);
+  };
+  private readonly cbTriggerShockwave = (
+    x: number,
+    y: number,
+    radius: number,
+    damage: number,
+    color: number,
+    eraseOrbs: boolean,
+    slowDur: number,
+    kbXY: number,
+    kbZ: number,
+  ): void => {
+    this.delegate.triggerShockwave(x, y, radius, damage, color, eraseOrbs, slowDur, kbXY, kbZ);
+  };
+  private readonly cbTriggerAdrenaline = (duration: number): void => {
+    const w = this.currentWorld;
+    if (!w) return;
+    w.player.adrenalineTimer = Math.max(w.player.adrenalineTimer, duration);
+    w.recomputeStats();
+  };
+  private readonly cbGrantSlipstream = (duration: number): void => {
+    const w = this.currentWorld;
+    if (!w) return;
+    w.player.slipstreamTimer = Math.max(w.player.slipstreamTimer, duration);
+    w.recomputeStats();
+  };
+  private readonly cbTickSoulHeal = (everyN: number, healAmount: number): void => {
+    const w = this.currentWorld;
+    if (!w) return;
+    w.player.soulHealCounter++;
+    if (w.player.soulHealCounter >= everyN) {
+      w.player.soulHealCounter = 0;
+      const p = w.player;
+      if (p.hp < p.maxHp) {
+        p.hp = Math.min(p.maxHp, p.hp + healAmount);
+        w.acquireDamageNumber(p.x, p.y, 54, healAmount, false, false, true);
+      }
+    }
+  };
+  private readonly cbTickTimer = (kind: 'phase' | 'still' | 'trail', dt: number, interval: number): boolean => {
+    const w = this.currentWorld;
+    if (!w) return false;
+    const p = w.player;
+    if (kind === 'phase') {
+      p.phasePulseTimer += dt;
+      if (p.phasePulseTimer >= interval) {
+        p.phasePulseTimer = 0;
+        return true;
+      }
+      return false;
+    }
+    if (kind === 'still') {
+      p.stillAuraTimer += dt;
+      if (p.stillAuraTimer >= interval) {
+        p.stillAuraTimer = 0;
+        return true;
+      }
+      return false;
+    }
+    p.slipstreamTrailTimer += dt;
+    if (p.slipstreamTrailTimer >= interval) {
+      p.slipstreamTrailTimer = 0;
+      return true;
+    }
+    return false;
   };
   private readonly cbReduceWeaponCooldownRatio = (ratio: number): void => {
     const w = this.currentWorld;
@@ -223,6 +303,16 @@ export class CombatHooks {
       applySlow: this.cbApplySlow,
       markEnemy: this.cbMarkEnemy,
       emitVacuumPulse: this.cbEmitVacuumPulse,
+      triggerLightningStrikes: this.cbTriggerLightningStrikes,
+      triggerShockwave: this.cbTriggerShockwave,
+      triggerAdrenaline: this.cbTriggerAdrenaline,
+      reduceAbilityCooldownRatio: this.cbReduceAbilityCooldownRatio,
+      grantSlipstream: this.cbGrantSlipstream,
+      healPlayer: this.cbHealPlayer,
+      tickSoulHeal: this.cbTickSoulHeal,
+      tickTimer: this.cbTickTimer,
+      isOverdrive: false,
+      isStandingStill: false,
     }));
 
     this.itemContexts = Array.from({ length: MAX_HOOK_DEPTH }, () => ({
@@ -287,6 +377,8 @@ export class CombatHooks {
     ctx.killDepth = killDepth;
     ctx.playerX = world.player.x;
     ctx.playerY = world.player.y;
+    ctx.isOverdrive = world.player.momentum >= 0.99 || world.player.passiveOverdriveTimer > 0;
+    ctx.isStandingStill = world.player.standStillTimer >= 0.15;
     return ctx;
   }
 
@@ -322,18 +414,28 @@ export class CombatHooks {
   }
 
   runOnMove(world: World, dt: number, moveMagnitude: number): void {
-    const hooks = world.statResolver.itemOnMoveHooks;
-    if (hooks.length === 0) return;
+    const itemHooks = world.statResolver.itemOnMoveHooks;
+    const mutHooks = world.statResolver.mutationOnTickHooks;
+    if (itemHooks.length === 0 && mutHooks.length === 0) return;
     const prev = this.currentWorld;
     this.currentWorld = world;
     try {
-      for (let i = 0; i < hooks.length; i++) {
-        const entry = hooks[i]!;
+      for (let i = 0; i < itemHooks.length; i++) {
+        const entry = itemHooks[i]!;
         const ctx = this.acquireItemCtx(world, entry.stacks, false, 0, 'projectile', 0);
         try {
           entry.def.onMove!(dt, moveMagnitude, ctx);
         } finally {
           this.releaseItemCtx();
+        }
+      }
+      for (let i = 0; i < mutHooks.length; i++) {
+        const entry = mutHooks[i]!;
+        const ctx = this.acquireMutCtx(world, entry.stacks, 'ability', 0);
+        try {
+          entry.def.onTick!(dt, moveMagnitude, ctx);
+        } finally {
+          this.releaseMutCtx();
         }
       }
     } finally {
@@ -529,18 +631,48 @@ export class CombatHooks {
   }
 
   runOnAbilityCast(world: World, slot: 0 | 1): void {
-    const hooks = world.statResolver.itemOnAbilityCastHooks;
-    if (hooks.length === 0) return;
+    const itemHooks = world.statResolver.itemOnAbilityCastHooks;
+    const mutHooks = world.statResolver.mutationOnAbilityCastHooks;
+    if (itemHooks.length === 0 && mutHooks.length === 0) return;
     const prev = this.currentWorld;
     this.currentWorld = world;
     try {
-      for (let i = 0; i < hooks.length; i++) {
-        const entry = hooks[i]!;
+      for (let i = 0; i < itemHooks.length; i++) {
+        const entry = itemHooks[i]!;
         const ctx = this.acquireItemCtx(world, entry.stacks, false, world.computedWeaponStats.damage, 'ability', 0);
         try {
           entry.def.onAbilityCast!(slot, ctx);
         } finally {
           this.releaseItemCtx();
+        }
+      }
+      for (let i = 0; i < mutHooks.length; i++) {
+        const entry = mutHooks[i]!;
+        const ctx = this.acquireMutCtx(world, entry.stacks, 'ability', 0);
+        try {
+          entry.def.onAbilityCast!(slot, ctx);
+        } finally {
+          this.releaseMutCtx();
+        }
+      }
+    } finally {
+      this.currentWorld = prev;
+    }
+  }
+
+  runOnPlayerHurt(world: World): void {
+    const mutHooks = world.statResolver.mutationOnPlayerHurtHooks;
+    if (mutHooks.length === 0) return;
+    const prev = this.currentWorld;
+    this.currentWorld = world;
+    try {
+      for (let i = 0; i < mutHooks.length; i++) {
+        const entry = mutHooks[i]!;
+        const ctx = this.acquireMutCtx(world, entry.stacks, 'ability', 0);
+        try {
+          entry.def.onPlayerHurt!(ctx);
+        } finally {
+          this.releaseMutCtx();
         }
       }
     } finally {

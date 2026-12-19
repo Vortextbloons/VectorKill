@@ -1,19 +1,26 @@
 import { describe, expect, it } from 'vitest';
+import { BOSS_LIST, ENEMY_ARCHETYPES, getEnemyArchetype } from '../data/enemies';
+import { CombatSystem } from './combat/CombatSystem';
+import { FIXED_DT, Game } from './Game';
 import {
   BURST_DURATION,
   creditsPerSecond,
+  enemyDamageMultiplier,
   enemyHpMultiplier,
   enemySpeedMultiplier,
+  getEnemyLevel,
   getWavePhase,
   LULL_DURATION,
+  WaveDirector,
 } from './WaveDirector';
+import { World } from './world/World';
 
 describe('WaveDirector credit rate, rhythm, and scaling caps', () => {
-  it('computes credit rate accurately and ramps monotonically', () => {
-    expect(creditsPerSecond(0)).toBeCloseTo(1.4, 5);
-    const at2m = creditsPerSecond(120);
-    expect(at2m).toBeCloseTo(1.4 + 2 * 1.1 + Math.pow(2, 1.6) * 0.35, 5);
-    expect(at2m).toBeGreaterThan(creditsPerSecond(60));
+  it('ramps spawn income with time and gives player levels a capped influence', () => {
+    expect(creditsPerSecond(0)).toBe(1.65);
+    expect(creditsPerSecond(120)).toBeGreaterThan(creditsPerSecond(60));
+    expect(creditsPerSecond(120, 8)).toBeGreaterThan(creditsPerSecond(120, 1));
+    expect(creditsPerSecond(120, 50)).toBe(creditsPerSecond(120, 21));
   });
 
   it('alternates 3s lull and 9s burst rhythm', () => {
@@ -26,12 +33,133 @@ describe('WaveDirector credit rate, rhythm, and scaling caps', () => {
     expect(getWavePhase(12.2)).toBe('lull');
   });
 
-  it('scales enemy HP smoothly and caps speed multiplier at 1.35', () => {
+  it('scales HP and displayed enemy level while capping speed and damage', () => {
     expect(enemyHpMultiplier(0)).toBe(1);
-    expect(enemyHpMultiplier(120)).toBeCloseTo(1 + 0.5 + 0.16, 5);
-
+    expect(enemyHpMultiplier(120, 7)).toBeGreaterThan(enemyHpMultiplier(120, 1));
+    expect(getEnemyLevel(120, 7)).toBeGreaterThan(getEnemyLevel(120, 1));
     expect(enemySpeedMultiplier(0)).toBe(1);
-    expect(enemySpeedMultiplier(600)).toBeCloseTo(1.3, 5);
     expect(enemySpeedMultiplier(3600)).toBe(1.35);
+    expect(enemyDamageMultiplier(120)).toBeGreaterThan(1);
+    expect(enemyDamageMultiplier(3600)).toBe(2.1);
+  });
+});
+
+describe('Boss and elite encounters', () => {
+  it('requires both early gates, falls back to time alone, and never overlaps bosses', () => {
+    const waves = new WaveDirector();
+    const world = new World();
+    world.reset('kensei');
+    waves.reset();
+    const [first, second] = BOSS_LIST;
+    const early = first!.boss!;
+    const late = second!.boss!;
+    world.elapsedSeconds = early.earliestSeconds - 1;
+    world.player.level = early.playerLevel;
+    waves.update(world, 0);
+    expect(waves.activeBoss).toBeNull();
+    world.elapsedSeconds = early.earliestSeconds;
+    world.player.level = early.playerLevel - 1;
+    waves.update(world, 0);
+    expect(waves.activeBoss).toBeNull();
+    world.player.level = early.playerLevel;
+    waves.update(world, 0);
+    const boss = waves.activeBoss!;
+    expect(boss.archetypeId).toBe(first!.id);
+    world.elapsedSeconds = late.fallbackSeconds;
+    world.player.level = 1;
+    waves.update(world, 0);
+    expect(waves.activeBoss).toBe(boss);
+    boss.state = 'dying';
+    waves.update(world, 0);
+    expect(waves.activeBoss).toBeNull();
+    world.elapsedSeconds += 18;
+    waves.update(world, 0);
+    expect(waves.activeBoss?.archetypeId).toBe(second!.id);
+    expect(waves.nextBoss).toBeUndefined();
+    waves.reset();
+    expect(waves.activeBoss).toBeNull();
+    expect(waves.nextBoss).toBe(first);
+  });
+
+  it('changes boss behavior at health thresholds and resolves each warning just once', () => {
+    const waves = new WaveDirector();
+    const world = new World();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    const combat = new CombatSystem();
+    const tick = (frames: number) => {
+      for (let i = 0; i < frames; i++) combat.updateEnemyAttacksAndTelegraphs(world, 1 / 60);
+    };
+    const arch = getEnemyArchetype('iron_magistrate');
+    const boss = waves.spawnEnemy(world, arch, 270, 0, 'none')!;
+    boss.hp = boss.maxHp * 0.6;
+    tick(1);
+    expect(boss.bossPhase).toBe(1);
+    tick(52);
+    expect(boss.aiPhase).toBe('windup');
+    expect(world.activeTelegraphCount).toBe(5);
+    expect(world.telegraphs[2]?.x).toBe(0);
+
+    const startingHp = world.player.hp;
+    world.player.y = 300;
+    tick(36);
+    expect(world.player.hp).toBe(startingHp);
+    world.player.y = 0;
+    tick(44);
+    expect(world.player.hp).toBe(startingHp - boss.damage);
+    expect(world.telegraphs.find((tg) => tg.active && tg.x === 0)?.damage).toBe(0);
+  });
+
+  it('fires a spread from Fanweavers and lets players circle or wait out a Warded shield', () => {
+    const waves = new WaveDirector();
+    const world = new World();
+    world.reset('kensei');
+    const combat = new CombatSystem();
+    const caster = waves.spawnEnemy(world, ENEMY_ARCHETYPES.fanweaver, 320, 0, 'none')!;
+    caster.aiTimer = 0;
+    combat.updateEnemyAttacksAndTelegraphs(world, 0.01);
+    expect(world.activeEnemyProjectileCount).toBe(0);
+    combat.updateEnemyAttacksAndTelegraphs(world, 0.9);
+    expect(world.activeEnemyProjectileCount).toBe(3);
+    expect(world.enemyProjectiles[0]!.vy * world.enemyProjectiles[2]!.vy).toBeLessThan(0);
+
+    const guard = waves.spawnEnemy(world, ENEMY_ARCHETYPES.brute, -300, 0, 'warded')!;
+    const hit = (dirX: number) => combat.damage.applyDamage(world, {
+      source: 'ability', target: guard, baseDamage: 20, dirX, dirY: 0,
+      fromPlayer: true, canCrit: false, applyTargetModifiers: true, applySourceModifiers: false,
+      triggerOnHitHooks: false, triggerOnKillHooks: false, triggerPassiveHit: false, showDamageNumber: false,
+    }).finalDamage;
+    expect(hit(-1)).toBe(7);
+    expect(hit(1)).toBe(20);
+    guard.modifierTimer = 0.8;
+    expect(hit(-1)).toBe(20);
+  });
+
+  it('runs the scheduled encounters through the game loop and publishes their phases to the HUD', () => {
+    const game = new Game();
+    game.startGame('kensei');
+    const world = game.world;
+    const step = (game as unknown as { stepSimulation(dt: number): void }).stepSimulation.bind(game);
+    world.elapsedSeconds = 195;
+    step(FIXED_DT);
+    const first = game.waves.activeBoss!;
+    expect(game.buildSnapshot().boss).toMatchObject({ name: 'Iron Magistrate', phase: 1, arriving: true });
+    first.state = 'dying';
+    step(FIXED_DT);
+    world.elapsedSeconds = 390;
+    step(FIXED_DT);
+    const regent = game.waves.activeBoss!;
+    expect(regent.archetypeId).toBe('storm_regent');
+
+    regent.spawnDelay = 0;
+    regent.x = world.player.x + 300;
+    regent.y = world.player.y;
+    regent.hp = regent.maxHp * 0.6;
+    world.player.weaponCooldownTimer = 60;
+    for (let i = 0; i < 111; i++) step(FIXED_DT);
+
+    expect(game.buildSnapshot().boss).toMatchObject({ name: 'Storm Regent', phase: 2, phaseName: 'Thunderhead' });
+    const color = getEnemyArchetype(regent.archetypeId).appearance.accentColor;
+    expect(world.enemyProjectiles.filter((projectile) => projectile.active && projectile.color === color)).toHaveLength(12);
   });
 });

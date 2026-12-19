@@ -1,4 +1,5 @@
 import type { RunPhase } from '../../data/types';
+import { ELITE_INTERVAL_SECONDS } from '../WaveDirector';
 
 export class RunState {
   phase: RunPhase = 'TITLE';
@@ -13,7 +14,7 @@ export class RunState {
   bestTimeSeconds = 0;
   bestKills = 0;
   wavePhase: 'lull' | 'burst' = 'burst';
-  nextEliteSeconds = 90;
+  nextEliteSeconds = ELITE_INTERVAL_SECONDS;
 
   shakeMag = 0;
   shakeDirX = 0;
@@ -38,7 +39,7 @@ export class RunState {
     this.pillarsBroken = 0;
     this.shrinesActivated = 0;
     this.wavePhase = 'burst';
-    this.nextEliteSeconds = 90;
+    this.nextEliteSeconds = ELITE_INTERVAL_SECONDS;
     this.shakeMag = 0;
     this.shakeDirX = 0;
     this.shakeDirY = 0;

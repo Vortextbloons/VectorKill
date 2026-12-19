@@ -14,13 +14,11 @@
   const isSealed = $derived(hud.isItemChest && hud.chestRevealStage === 'sealed');
   const isRevealing = $derived(hud.isItemChest && hud.chestRevealStage === 'revealing');
   const modalTitle = $derived(
-    isSealed
-      ? 'Break the Seal'
-      : isRevealing
-        ? 'Revealing…'
-        : hud.isItemChest
-          ? 'Choose Item'
-          : 'Select Mutation',
+    isSealed || isRevealing
+      ? 'Revealing…'
+      : hud.isItemChest
+        ? 'Choose Item'
+        : 'Select Mutation',
   );
   let inputReady = $state(false);
 
@@ -48,7 +46,9 @@
             class="text-[11px] font-bold tracking-[0.28em] uppercase"
             style:color={hud.isItemChest ? chestColor : '#f87171'}
           >
-            {hud.isItemChest ? `${chestLabel} · Universal Artifact` : `Level ${hud.level} · Weapon Mutation`}
+            {hud.isItemChest
+              ? `${chestLabel} · Artifact`
+              : `Level ${hud.level} · Mutation Slots ${hud.activeMutations.length}/4`}
           </div>
           <h2 class="mt-1 text-3xl font-black tracking-tight text-white uppercase sm:text-5xl">
             {modalTitle}
@@ -64,17 +64,12 @@
       </div>
     </div>
 
-    <!-- Sealed reveal prompt: the loot stays a mystery until the player breaks the seal -->
+    <!-- Sealed beat: loot reveals itself after a moment — clicking a card only hurries it along -->
     {#if isSealed}
       <div class="mb-6 flex flex-col items-center">
-        <button
-          type="button"
-          onclick={() => hudStore.revealChest()}
-          class="vk-chamfer group relative cursor-pointer overflow-hidden border bg-[#0d1017]/95 px-8 py-4 transition hover:brightness-125 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
-          style:border-color={`${chestColor}88`}
-        >
+        <div class="relative flex items-center gap-3">
           <span
-            class="vk-seal-glow pointer-events-none absolute inset-x-10 bottom-0 h-full opacity-60 blur-md"
+            class="vk-seal-glow pointer-events-none absolute inset-x-4 bottom-0 h-full opacity-60 blur-md"
             style:background={`linear-gradient(to top, ${chestColor}55, transparent)`}
           ></span>
           <span class="relative flex items-center gap-3">
@@ -82,13 +77,12 @@
               <Gift size={20} />
             </span>
             <span class="text-sm font-black tracking-[0.22em] text-white uppercase">
-              Break the Seal
+              Revealing loot
             </span>
-            <span class="font-mono text-[10px] font-bold text-zinc-400">SPACE / 1</span>
           </span>
-        </button>
+        </div>
         <p class="mt-3 text-[11px] font-semibold tracking-[0.18em] text-zinc-500 uppercase">
-          Three artifacts stir inside — the chest has not decided what you get
+          Three artifacts stir inside — revealing on their own
         </p>
       </div>
     {:else if isRevealing}
@@ -97,7 +91,7 @@
       </p>
     {/if}
 
-    <!-- 3 Sharp Chamfered Plates (face-down while the chest is sealed) -->
+    <!-- 3 Sharp Chamfered Plates (face-down until the chest reveal flips them) -->
     <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
       {#each hud.pendingChoices as choice, idx (choice.id)}
         {@const faceUp = !hud.isItemChest || hud.chestRevealStage === 'revealed' || idx < hud.chestRevealCount}
@@ -183,41 +177,46 @@
                   {choice.description}
                 </p>
 
-                {#if choice.downside}
-                  <div class="mt-3 flex items-start gap-2 rounded-xs border border-rose-500/25 bg-rose-950/35 px-2.5 py-1.5 text-[11.5px] font-medium leading-snug text-rose-300">
-                    <span class="mt-px font-mono font-black text-rose-400">−</span>
-                    <span>{choice.downside}</span>
-                  </div>
-                {/if}
-
                 {#if choice.locksOut}
-                  <p class="mt-2 text-[11px] font-medium text-amber-300/80">
+                  <p class="mt-2.5 text-[11px] font-medium text-amber-300/80">
                     Can't combine with {choice.locksOut}
                   </p>
                 {/if}
               </div>
 
-              <!-- Footer: Rank Pips & Action Cue -->
+              <!-- Footer: Rank Pips (items) or Infinite Level Badge (mutations) & Action Cue -->
               <div class="relative mt-6 flex items-center justify-between border-t border-white/10 pt-3.5">
                 <div class="flex items-center gap-2.5">
-                  <div class="flex items-center gap-1">
-                    {#each Array.from({ length: choice.maxStacks }) as _, sIdx}
-                      <span
-                        class="h-2.5 w-3.5 -skew-x-12 border transition"
-                        style:border-color={sIdx <= choice.stacks ? choice.accentColor : 'rgba(255,255,255,0.18)'}
-                        style:background-color={
-                          sIdx < choice.stacks
-                            ? choice.accentColor
-                            : sIdx === choice.stacks
-                              ? `${choice.accentColor}44`
-                              : 'transparent'
-                        }
-                      ></span>
-                    {/each}
-                  </div>
-                  <span class="font-mono text-[11px] font-bold text-zinc-400 tabular-nums">
-                    {choice.stacks === 0 ? 'NEW' : `RK ${choice.stacks + 1}/${choice.maxStacks}`}
-                  </span>
+                  {#if choice.infinite}
+                    <span
+                      class="vk-chamfer-sm border px-2 py-0.5 font-mono text-[11px] font-black tabular-nums"
+                      style:border-color={`${choice.accentColor}77`}
+                      style:color={choice.accentColor}
+                      style:background-color={`${choice.accentColor}1a`}
+                    >
+                      {choice.stacks === 0 ? 'NEW · LV 1' : `LV ${choice.stacks} → LV ${choice.stacks + 1}`}
+                    </span>
+                    <span class="text-[11px] font-bold text-zinc-500">∞</span>
+                  {:else}
+                    <div class="flex items-center gap-1">
+                      {#each Array.from({ length: choice.maxStacks }) as _, sIdx}
+                        <span
+                          class="h-2.5 w-3.5 -skew-x-12 border transition"
+                          style:border-color={sIdx <= choice.stacks ? choice.accentColor : 'rgba(255,255,255,0.18)'}
+                          style:background-color={
+                            sIdx < choice.stacks
+                              ? choice.accentColor
+                              : sIdx === choice.stacks
+                                ? `${choice.accentColor}44`
+                                : 'transparent'
+                          }
+                        ></span>
+                      {/each}
+                    </div>
+                    <span class="font-mono text-[11px] font-bold text-zinc-400 tabular-nums">
+                      {choice.stacks === 0 ? 'NEW' : `RK ${choice.stacks + 1}/${choice.maxStacks}`}
+                    </span>
+                  {/if}
                 </div>
 
                 <span class="text-[10px] font-bold tracking-[0.22em] text-zinc-500 uppercase transition group-hover:text-white">
@@ -251,7 +250,7 @@
             </div>
             <div class="relative flex items-center justify-center border-t border-white/10 pt-3.5">
               <span class="text-[10px] font-bold tracking-[0.22em] text-zinc-500 uppercase">
-                Break the seal to reveal
+                Revealing…
               </span>
             </div>
           {/if}

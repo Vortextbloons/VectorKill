@@ -163,14 +163,32 @@ export class PhysicsSystem {
     const prevOverdrive = p.passiveOverdriveTimer;
     const prevWrath = p.wrathBuffTimer;
     const prevSlip = p.slipstreamTimer;
+    const prevRiposte = p.riposteBuffTimer;
+    const prevSkirmisher = p.skirmisherBuffTimer;
+    const prevAdrenaline = p.adrenalineTimer;
 
     if (p.wrathBuffTimer > 0) p.wrathBuffTimer = Math.max(0, p.wrathBuffTimer - dt);
     if (p.slipstreamTimer > 0) p.slipstreamTimer = Math.max(0, p.slipstreamTimer - dt);
+    if (p.riposteBuffTimer > 0) p.riposteBuffTimer = Math.max(0, p.riposteBuffTimer - dt);
+    if (p.skirmisherBuffTimer > 0) p.skirmisherBuffTimer = Math.max(0, p.skirmisherBuffTimer - dt);
+    if (p.adrenalineTimer > 0) p.adrenalineTimer = Math.max(0, p.adrenalineTimer - dt);
+    if (p.tempestEchoWindowTimer > 0) p.tempestEchoWindowTimer = Math.max(0, p.tempestEchoWindowTimer - dt);
+    if (p.guidingStarCd > 0) p.guidingStarCd = Math.max(0, p.guidingStarCd - dt);
+    if (p.markedPreyCd > 0) p.markedPreyCd = Math.max(0, p.markedPreyCd - dt);
+    if (move.magnitude < 0.08 && p.dashTimer <= 0) {
+      p.standStillTimer += dt;
+    } else {
+      p.standStillTimer = 0;
+    }
     if (p.phoenixCooldown > 0) p.phoenixCooldown = Math.max(0, p.phoenixCooldown - dt);
     if (p.shieldDelayTimer > 0) {
       p.shieldDelayTimer = Math.max(0, p.shieldDelayTimer - dt);
     } else if (p.shieldMax > 0 && p.shieldHp < p.shieldMax) {
       p.shieldHp = Math.min(p.shieldMax, p.shieldHp + p.shieldMax * 0.45 * dt);
+      if (p.shieldHp === p.shieldMax) {
+        world.spawnRingParticle(p.x, p.y, 20, 54, 18, 0x5eead4, 0.32, true);
+        world.events.push('shield_ready', p.x, p.y, 20, 0, 0, p.shieldMax, 0x5eead4);
+      }
     }
     if (p.passiveOverdriveTimer > 0) {
       p.passiveOverdriveTimer = Math.max(0, p.passiveOverdriveTimer - dt);
@@ -210,17 +228,72 @@ export class PhysicsSystem {
     const buffChanged =
       (prevWrath > 0) !== (p.wrathBuffTimer > 0) ||
       (prevSlip > 0) !== (p.slipstreamTimer > 0) ||
+      (prevRiposte > 0) !== (p.riposteBuffTimer > 0) ||
+      (prevSkirmisher > 0) !== (p.skirmisherBuffTimer > 0) ||
+      (prevAdrenaline > 0) !== (p.adrenalineTimer > 0) ||
       (prevOverdrive > 0) !== (p.passiveOverdriveTimer > 0);
     if (Math.abs(p.momentum - prevMomentum) > 0.0001 || buffChanged) {
       world.recomputeStats();
     }
 
-    // Active standing charge ability plants the player completely until release
+    // Judgment Cut delayed second execution ring!
+    if (p.judgmentTimer > 0) {
+      p.judgmentTimer = Math.max(0, p.judgmentTimer - dt);
+      if (p.judgmentTimer === 0 && p.judgmentRadius > 0) {
+        const jx = p.judgmentX;
+        const jy = p.judgmentY;
+        const jr = p.judgmentRadius;
+        const jd = p.judgmentDamage;
+        world.spawnRingParticle(jx, jy, 20, jr * 1.05, 16, 0xf43f5e, 0.34, true);
+        world.spawnRingParticle(jx, jy, 24, 16, jr * 1.08, 0xfef2f2, 0.28, true);
+        for (let k = 0; k < 8; k++) {
+          world.spawnSlashLine(jx, jy, 24, (k / 8) * Math.PI * 2, jr * 0.72, 0xf43f5e, 0.24);
+        }
+        world.events.push('tempest', jx, jy, 24, 0, 0, 1.3, 0xf43f5e);
+        const cnt = world.spatialHash.queryRadius(jx, jy, jr, world.queryScratch);
+        for (let i = 0; i < cnt; i++) {
+          const e = world.queryScratch[i]!;
+          if (e.state !== 'alive' || e.spawnDelay > 0) continue;
+          const isExec = e.hp / Math.max(1, e.maxHp) <= 0.25;
+          callbacks?.onEnemyDamage?.(e, isExec ? e.hp + 10 : jd, e.x - jx, e.y - jy, 'ability');
+        }
+        p.judgmentRadius = 0;
+      }
+    }
+
+    // Endless Flow Keystone: auto-erupt orbiting wind blades around Kensei in Flow State
+    if (world.skillMechanics.endlessFlowBlades && isOverdrive) {
+      p.endlessBladeTimer -= dt;
+      if (p.endlessBladeTimer <= 0) {
+        p.endlessBladeTimer = 1.25;
+        world.spawnRingParticle(p.x, p.y, 18, 12, 118, 0xa78bfa, 0.3, true);
+        for (let k = 0; k < 4; k++) {
+          world.spawnSlashLine(p.x, p.y, 22, (k / 4) * Math.PI * 2 + p.stridePhase, 72, 0xa78bfa, 0.2);
+        }
+        const cnt = world.spatialHash.queryRadius(p.x, p.y, 118, world.queryScratch);
+        for (let i = 0; i < cnt; i++) {
+          const e = world.queryScratch[i]!;
+          if (e.state !== 'alive' || e.spawnDelay > 0) continue;
+          callbacks?.onEnemyDamage?.(e, Math.round(world.computedWeaponStats.damage * 1.15), e.x - p.x, e.y - p.y, 'ability');
+        }
+      }
+    }
+
+    // Active standing charge ability (Dawnbreaker allows slow movement while charging!)
     if (p.chargeTimer > 0) {
       p.chargeTimer = Math.max(0, p.chargeTimer - dt);
-      p.vx = 0;
-      p.vy = 0;
-      p.speedRatio = 0;
+      if (world.skillMechanics.dawnMoveCharge) {
+        const crawl = move.magnitude > 0.05 ? p.moveSpeed * 0.52 : 0;
+        p.vx = move.x * crawl;
+        p.vy = move.y * crawl;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.speedRatio = move.magnitude > 0.05 ? 0.5 : 0;
+      } else {
+        p.vx = 0;
+        p.vy = 0;
+        p.speedRatio = 0;
+      }
       const progress = 1 - p.chargeTimer / Math.max(0.01, p.chargeDuration);
       if (p.chargeTimer === 0) {
         callbacks?.onChargeStep?.(dt, 1, true);
@@ -474,6 +547,11 @@ export class PhysicsSystem {
       // Spawn telegraph countdown (enemy emerges shortly after ring)
       if (e.spawnDelay > 0) {
         e.spawnDelay = Math.max(0, e.spawnDelay - dt);
+        if (e.spawnDelay === 0) {
+          const color = getEnemyArchetype(e.archetypeId).appearance.accentColor;
+          e.spawnPopTimer = 0.26;
+          world.spawnRingParticle(e.x, e.y, 3, e.radius * 0.5, e.radius * 1.8, color, 0.25, true);
+        }
         i++;
         continue;
       }
@@ -522,6 +600,14 @@ export class PhysicsSystem {
             desiredX = -dirY * effSpeed * 0.55;
             desiredY = dirX * effSpeed * 0.55;
           }
+        } else if (arch.movement.kind === 'flank') {
+          const range = arch.movement.preferredRange ?? 200;
+          if (distP < range * 1.75) {
+            const side = e.id % 2 === 0 ? 1 : -1;
+            const inward = Math.max(-0.55, Math.min(0.65, (distP - range) / range));
+            desiredX = (dirX * inward - dirY * side * 0.75) * effSpeed;
+            desiredY = (dirY * inward + dirX * side * 0.75) * effSpeed;
+          }
         }
         e.vx += (desiredX - e.vx) * blend;
         e.vy += (desiredY - e.vy) * blend;
@@ -532,9 +618,9 @@ export class PhysicsSystem {
         e.vx += (0 - e.vx) * blend;
         e.vy += (0 - e.vy) * blend;
       } else if (e.aiPhase === 'action') {
-        // Striker dash maintains velocity and trails amber sparks + dust
         if (Math.random() < dt * 28) {
-          world.spawnParticleBurst(e.x, e.y, 12, 1, 0xf59e0b, 20, 70, 2, 4, 0.14, 0.24, 60, 'spark', true);
+          const color = getEnemyArchetype(e.archetypeId).appearance.accentColor;
+          world.spawnParticleBurst(e.x, e.y, e.z + 12, 2, color, 20, 85, 2, 4, 0.14, 0.24, 60, 'spark', true);
         }
       } else if (e.aiPhase === 'recover') {
         e.vx *= Math.pow(0.05, dt);

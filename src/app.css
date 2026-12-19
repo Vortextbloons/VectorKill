@@ -138,6 +138,30 @@
   animation: vk-pop 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Blocked-exit nudge for the skill tree's SP counter */
+@keyframes vk-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-4px);
+  }
+  40% {
+    transform: translateX(4px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+
+.vk-shake {
+  animation: vk-shake 220ms ease-out both;
+}
+
 .vk-low-hp {
   animation: vk-pulse-low 900ms ease-in-out infinite;
 }

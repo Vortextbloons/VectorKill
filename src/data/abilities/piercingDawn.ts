@@ -77,9 +77,37 @@ export const piercingDawnBehavior: AbilityBehavior = {
     p.facingY = dirY;
     p.attackPoseTimer = 0.32;
     p.attackPoseAngle = ang;
-    // Slight recoil impulse backward feels weighty and cinematic
-    p.vx = -dirX * 190;
-    p.vy = -dirY * 190;
+    // Afterimage Vault (SPACE <-> E): leaps backward safely & drops a mini Starfall burst where Yumi stood!
+    if (world.skillMechanics.afterimageVault) {
+      const oldX = p.x;
+      const oldY = p.y;
+      p.vx = -dirX * 680;
+      p.vy = -dirY * 680;
+      p.invulnTimer = Math.max(p.invulnTimer, 0.28);
+      for (let i = 0; i < 4; i++) {
+        const sa = world.acquireSkyArrow();
+        if (!sa) break;
+        const a = (i / 4) * Math.PI * 2;
+        sa.x = oldX + Math.cos(a) * 58;
+        sa.y = oldY + Math.sin(a) * 58;
+        sa.z = 480;
+        sa.vz = -1550;
+        sa.radius = 60;
+        sa.damage = Math.round(stats.damage * 1.15);
+        sa.critChance = stats.critChance;
+        sa.critMultiplier = stats.critMultiplier;
+        sa.isFinal = false;
+        sa.color = 0x2dd4bf;
+        sa.delay = 0.08 + i * 0.05;
+        sa.slowDuration = 0;
+        sa.burnDuration = 0;
+        sa.implodePull = false;
+      }
+    } else {
+      // Slight recoil impulse backward feels weighty and cinematic
+      p.vx = -dirX * 190;
+      p.vy = -dirY * 190;
+    }
 
     ctx.fireProjectile(p.x, p.y, 26, ang, 0, false, true, {
       damage: dmg,

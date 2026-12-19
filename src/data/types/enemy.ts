@@ -100,7 +100,7 @@ export interface EliteModifierConfig {
   explosionRadius: number;
   explosionDamage: number;
   ringColor: number;
-  frontalGuard?: number;
+  guard?: { reduction: number; duration: number; opening: number };
   storm?: { cooldown: number; windup: number; radius: number; damage: number };
 }
 
@@ -162,6 +162,7 @@ export interface Enemy {
   attackIndex: number;
   bossPhase: number;
   modifierTimer: number;
+  guardAngle: number;
   aimX: number;
   aimY: number;
   spawnDelay: number;

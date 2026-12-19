@@ -110,4 +110,6 @@ export interface SkyArrow {
   color: number;
   delay: number;
   slowDuration: number;
+  burnDuration: number;
+  implodePull: boolean;
 }

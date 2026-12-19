@@ -1,4 +1,4 @@
-import { getChestOpenDuration, getKillThresholdForChestIndex, rollChestRarity } from '../data/items';
+import { GEM_COLORS, getChestOpenDuration, getKillThresholdForChestIndex, rollChestRarity } from '../data/items';
 import { xpToNextLevel, type World } from './world/World';
 
 export { xpToNextLevel };
@@ -238,8 +238,10 @@ export class LootSystem {
 
       if (distSq <= pickRSq) {
         p.xp += g.value;
-        world.events.push('gem_pickup', g.x, g.y, 10, 0, 0, g.value, 0x38bdf8);
-        world.spawnParticleBurst(g.x, g.y, 12, 3, g.tier >= 2 ? 0xfbbf24 : 0x38bdf8, 40, 100, 1.5, 3, 0.12, 0.24, 40, 'spark', true);
+        const color = GEM_COLORS[g.tier]!;
+        world.events.push('gem_pickup', g.x, g.y, 10, 0, 0, g.value, color);
+        world.spawnParticleBurst(g.x, g.y, 12, 3 + g.tier, color, 40, 100, 1.5, 3, 0.12, 0.24, 40, 'spark', true);
+        if (g.tier >= 2) world.spawnRingParticle(p.x, p.y, 14, 8, 18 + g.tier * 8, color, 0.23, true);
 
         while (p.xp >= p.xpToNext) {
           p.xp -= p.xpToNext;

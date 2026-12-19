@@ -85,6 +85,29 @@ export class ProjectileSystem {
         }
       }
 
+      const eraseOrbs =
+        (proj.kind === 'slash' && world.skillMechanics.riposteParry) ||
+        (proj.isChargedShot && world.skillMechanics.railgunBeam);
+      if (eraseOrbs && world.activeEnemyProjectileCount > 0) {
+        let epIdx = 0;
+        while (epIdx < world.activeEnemyProjectileCount) {
+          const ep = world.enemyProjectiles[epIdx]!;
+          const edx = ep.x - proj.x;
+          const edy = ep.y - proj.y;
+          const er = proj.radius * 0.9 + ep.radius;
+          if (edx * edx + edy * edy <= er * er) {
+            world.spawnParticleBurst(ep.x, ep.y, ep.z, 5, 0x38bdf8, 60, 180, 1.5, 3, 0.1, 0.22, 40, 'spark', true);
+            world.releaseEnemyProjectile(epIdx);
+            if (proj.kind === 'slash' && world.skillMechanics.riposteParry) {
+              world.player.riposteBuffTimer = 1.6;
+              world.recomputeStats();
+            }
+            continue;
+          }
+          epIdx++;
+        }
+      }
+
       const hits = world.spatialHash.queryRadius(
         proj.x,
         proj.y,
@@ -245,6 +268,20 @@ export class ProjectileSystem {
           'spark',
           true,
         );
+        if (sa.implodePull) {
+          const pullR = sa.radius * 1.4;
+          const pCnt = world.spatialHash.queryRadius(sa.x, sa.y, pullR, world.queryScratch);
+          for (let h = 0; h < pCnt; h++) {
+            const e = world.queryScratch[h]!;
+            if (e.state !== 'alive') continue;
+            const pdx = sa.x - e.x;
+            const pdy = sa.y - e.y;
+            const pd = Math.hypot(pdx, pdy) || 1;
+            const res = 1 - e.knockbackResist;
+            e.vx += (pdx / pd) * 420 * res;
+            e.vy += (pdy / pd) * 420 * res;
+          }
+        }
         this.damage.dealRadialBurst(
           world,
           sa.x,
@@ -258,12 +295,15 @@ export class ProjectileSystem {
           sa.isFinal,
           'ability',
         );
-        if (sa.slowDuration > 0) {
+        if (sa.slowDuration > 0 || sa.burnDuration > 0) {
           const hitCnt = world.spatialHash.queryRadius(sa.x, sa.y, sa.radius, world.queryScratch);
           for (let h = 0; h < hitCnt; h++) {
             const e = world.queryScratch[h]!;
-            if (e.state === 'alive') {
-              e.slowTimer = Math.max(e.slowTimer, sa.slowDuration);
+            if (e.state !== 'alive') continue;
+            if (sa.slowDuration > 0) e.slowTimer = Math.max(e.slowTimer, sa.slowDuration);
+            if (sa.burnDuration > 0) {
+              e.burnTimer = Math.max(e.burnTimer, sa.burnDuration);
+              e.burnDps = Math.max(e.burnDps, sa.damage * 0.35);
             }
           }
         }

@@ -101,7 +101,35 @@ export class DamageSystem {
       }
     }
 
-    // Conditional mutation damage multiplier hook (e.g. Executioner's Pact)
+    const mech = world.skillMechanics;
+    const isFullPassive =
+      world.player.momentum >= 0.99 || world.player.passiveOverdriveTimer > 0;
+
+    // Eagle Sovereign: at full Focus, every arrow counts as a longshot!
+    if (mech.eagleSovereign && isFullPassive && proj && !isLongshot) {
+      isLongshot = true;
+      dmgMult += world.passiveParams.longshotDamageBonus;
+      bonusCrit += world.passiveParams.longshotCritBonus;
+    }
+
+    // Horizon Piercer: arrows gain up to +65% damage the further they fly
+    if (mech.horizonScaling && proj && proj.kind === 'arrow') {
+      const travel = Math.hypot(enemy.x - proj.startX, enemy.y - proj.startY);
+      dmgMult += Math.min(0.65, (travel / 520) * 0.65);
+    }
+
+    // Pinning Shot: consecutive hits on the same target ramp +15% dmg (up to 5x = +75%)
+    if (mech.pinningShot && req.applySourceModifiers && proj && req.source === 'projectile') {
+      if (world.player.pinTargetId === enemy.id) {
+        world.player.pinStacks = Math.min(5, world.player.pinStacks + 1);
+      } else {
+        world.player.pinTargetId = enemy.id;
+        world.player.pinStacks = 1;
+      }
+      dmgMult += (world.player.pinStacks - 1) * 0.15;
+    }
+
+    // Conditional mutation & item damage multiplier hooks
     if (req.applySourceModifiers) {
       dmgMult *= this.hooks.runGetDamageMult(world, enemy);
     }
@@ -122,13 +150,84 @@ export class DamageSystem {
         passiveBehavior.onProjectileCrit(this.passiveCtxScratch);
         this.dirtyWorldRef = null;
       }
+      if (mech.skirmisherEye) {
+        world.player.skirmisherBuffTimer = 1.8;
+        world.player.momentum = Math.min(1, world.player.momentum + 0.18);
+        world.recomputeStats();
+      }
+      // Eagle Sovereign / Horizon Piercer: crits burst a refracting spirit shard to a nearby enemy
+      if ((mech.eagleSovereign && isFullPassive) || (mech.horizonScaling && isLongshot)) {
+        const shardTarget = world.spatialHash.queryNearest(enemy.x, enemy.y, 260);
+        if (shardTarget && shardTarget.id !== enemy.id) {
+          world.spawnLightningBolt(enemy.x, enemy.y, enemy.z + 20, shardTarget.x, shardTarget.y, shardTarget.z + 20, 0x34d399, 0.14);
+          shardTarget.hp -= Math.max(8, Math.round(req.baseDamage * 0.55));
+        }
+      }
+      // Marked Prey: crits at full Focus drop a bonus sky arrow directly onto target
+      if (mech.markedPrey && isFullPassive && world.player.markedPreyCd <= 0) {
+        world.player.markedPreyCd = 0.65;
+        const sa = world.acquireSkyArrow();
+        if (sa) {
+          sa.x = enemy.x;
+          sa.y = enemy.y;
+          sa.z = 520;
+          sa.vz = -1600;
+          sa.radius = 68;
+          sa.damage = Math.round(world.computedWeaponStats.damage * 1.45);
+          sa.critChance = world.computedWeaponStats.critChance;
+          sa.critMultiplier = world.computedWeaponStats.critMultiplier;
+          sa.isFinal = false;
+          sa.color = 0xa78bfa;
+          sa.delay = 0.04;
+          sa.slowDuration = 0;
+          sa.burnDuration = 0;
+          sa.implodePull = false;
+        }
+      }
+    }
+
+    // Guiding Star: hitting a slowed/burning/marked enemy calls down a bonus sky arrow
+    if (
+      mech.guidingStar &&
+      req.applySourceModifiers &&
+      world.player.guidingStarCd <= 0 &&
+      (enemy.slowTimer > 0 || enemy.burnTimer > 0 || enemy.markedTimer > 0)
+    ) {
+      world.player.guidingStarCd = 0.85;
+      const sa = world.acquireSkyArrow();
+      if (sa) {
+        sa.x = enemy.x;
+        sa.y = enemy.y;
+        sa.z = 500;
+        sa.vz = -1550;
+        sa.radius = 62;
+        sa.damage = Math.round(world.computedWeaponStats.damage * 1.25);
+        sa.critChance = world.computedWeaponStats.critChance;
+        sa.critMultiplier = world.computedWeaponStats.critMultiplier;
+        sa.isFinal = false;
+        sa.color = 0xfbbf24;
+        sa.delay = 0.05;
+        sa.slowDuration = 0;
+        sa.burnDuration = 0;
+        sa.implodePull = false;
+      }
     }
 
     let dmg = req.baseDamage * dmgMult * (isCrit ? critMult : 1);
 
     // Stage 3: Target modifiers (armor)
-    if (req.applyTargetModifiers && !req.isExecute && enemy.eliteModifier === 'armored') {
-      dmg *= 1 - ELITE_MODIFIERS.armored.armorDamageReduction;
+    if (req.applyTargetModifiers && !req.isExecute && enemy.eliteModifier !== 'none') {
+      const elite = ELITE_MODIFIERS[enemy.eliteModifier];
+      dmg *= 1 - elite.armorDamageReduction;
+      // Damage direction points into the target, so frontal hits oppose the shield's heading.
+      if (elite.guard && enemy.modifierTimer > elite.guard.opening &&
+          dirX * Math.cos(enemy.guardAngle) + dirY * Math.sin(enemy.guardAngle) < -0.45) {
+        dmg *= 1 - elite.guard.reduction;
+        if (enemy.hitFlashTimer <= 0) {
+          world.spawnParticleBurst(enemy.x, enemy.y, 27, 7, elite.ringColor, 85, 200, 2, 4, 0.1, 0.23, 90, 'spark', true);
+          world.events.push('enemy_signal', enemy.x, enemy.y, 20, -dirX, -dirY, 0.28, elite.ringColor);
+        }
+      }
     }
 
     const finalDmg = Math.max(1, Math.round(dmg));
@@ -469,13 +568,26 @@ export class DamageSystem {
       const absorbed = Math.min(p.shieldHp, remaining);
       p.shieldHp -= absorbed;
       remaining -= absorbed;
-      world.spawnRingParticle(p.x, p.y, 20, 16, 48, 0x5eead4, 0.22, true);
+      const broken = p.shieldHp === 0;
+      world.spawnRingParticle(p.x, p.y, 20, 16, broken ? 74 : 48, 0x5eead4, 0.22, true);
+      world.spawnParticleBurst(p.x, p.y, 28, broken ? 16 : 5, 0x99f6e4, 75, 210, 2, 4, 0.15, 0.38, 330, 'spark', true);
+      world.events.push(broken ? 'shield_break' : 'shield_block', p.x, p.y, 24, fromX, fromY, absorbed, 0x5eead4);
+      if (remaining === 0) {
+        p.invulnTimer = 0.65;
+        world.addShake(broken ? 6 : 3, fromX, fromY);
+        world.addHitStop(0.032);
+        world.addScreenFlash(0x5eead4, broken ? 0.15 : 0.07);
+        return;
+      }
     }
+    const lostHp = Math.min(p.hp, remaining);
     p.hp = Math.max(0, p.hp - remaining);
 
     if (p.hp <= 0 && this.hooks.runOnFatalDamage(world)) {
       return;
     }
+
+    this.hooks.runOnPlayerHurt(world);
 
     p.invulnTimer = 0.65;
     p.hitFlashTimer = 0.16;
@@ -487,7 +599,7 @@ export class DamageSystem {
     const fl = Math.hypot(fromX, fromY) || 1;
     world.playerDeathDirX = fromX / fl;
     world.playerDeathDirY = fromY / fl;
-    world.events.push('player_hurt', p.x, p.y, 24, fromX, fromY, mitigated, 0xef4444);
-    world.acquireDamageNumber(p.x, p.y, 52, mitigated, false, false, false);
+    world.events.push('player_hurt', p.x, p.y, 24, fromX, fromY, lostHp, 0xef4444);
+    world.acquireDamageNumber(p.x, p.y, 52, lostHp, false, false, false);
   }
 }

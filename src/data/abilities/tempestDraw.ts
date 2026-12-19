@@ -5,11 +5,14 @@ export const tempestDrawBehavior: AbilityBehavior = {
   onCast(ctx) {
     const { world, params, stats } = ctx;
     const p = world.player;
+    const mech = world.skillMechanics;
     const momScale = 1 + p.momentum * 0.45;
     const radius = params.radius * momScale * params.radiusMult;
-    const dmg = Math.round(stats.damage * (2.25 + p.momentum * 1.1) * params.damageMult);
-    const kbSign = ctx.getKnockbackSign();
+    const lowHpBonus = mech.bloodLotus ? 1 + (1 - p.hp / Math.max(1, p.maxHp)) * 0.65 : 1;
+    const dmg = Math.round(stats.damage * (2.25 + p.momentum * 1.1) * params.damageMult * lowHpBonus);
+    const kbSign = mech.stormEye ? -1 : ctx.getKnockbackSign();
     const color = ctx.getAbilityAccentColor(0xf43f5e);
+    p.tempestEchoWindowTimer = 3.5;
 
     p.attackPoseTimer = 0.3;
     p.invulnTimer = Math.max(p.invulnTimer, 0.22);
@@ -78,6 +81,30 @@ export const tempestDrawBehavior: AbilityBehavior = {
       const heal = Math.min(params.healCap, killHeals * params.healPerKill);
       p.hp = Math.min(p.maxHp, p.hp + heal);
       world.acquireDamageNumber(p.x, p.y, 56, heal, false, false, true);
+    }
+
+    // Chain Draw (E <-> SPACE): 3+ kills inside Tempest refunds 25% E CD & restores 1 Gale Step charge!
+    if (mech.chainDraw && killHeals >= 3) {
+      const ab0 = p.abilities[0];
+      const ab1 = p.abilities[1];
+      if (ab0.charges < ab0.maxCharges) {
+        ab0.charges++;
+        ab0.cooldownLeft = ab0.charges < ab0.maxCharges ? ab0.cooldownMax : 0;
+      }
+      if (ab1.charges < ab1.maxCharges) {
+        ab1.cooldownLeft = Math.max(0.1, ab1.cooldownLeft * 0.75);
+      }
+      world.spawnRingParticle(p.x, p.y, 20, 14, 72, 0x38bdf8, 0.28, true);
+    }
+
+    // Judgment Cut Keystone: marks every hit foe and schedules a delayed second execution ring!
+    if (mech.judgmentCut) {
+      p.judgmentTimer = 0.38;
+      p.judgmentX = p.x;
+      p.judgmentY = p.y;
+      p.judgmentRadius = radius * 1.1;
+      p.judgmentDamage = Math.round(dmg * 0.9);
+      world.spawnTelegraph(p.x, p.y, radius * 1.1, 0.38, 0xf43f5e, 'snare_ring');
     }
 
     if (params.tempestDoubleRing) {

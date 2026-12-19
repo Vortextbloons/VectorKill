@@ -1,7 +1,7 @@
 import { BloomFilter } from 'pixi-filters';
 import { Application, Container, Graphics } from 'pixi.js';
 import type { GameRenderHost } from '../engine/Game';
-import { RARITY_COLORS } from '../data/items';
+import { GEM_COLORS, RARITY_COLORS } from '../data/items';
 import { POOL_CHESTS, POOL_ENEMIES, POOL_XP_GEMS, type World } from '../engine/world/World';
 import { DamageTextPool } from './DamageTextPool';
 import { depthKey, ISO_SCALE_X, ISO_SCALE_Y, shadowScaleForHeight, worldToScreen } from './IsoMath';
@@ -428,6 +428,14 @@ export class Renderer implements GameRenderHost {
       });
     }
 
+    for (let i = 0; i < world.activeEnemyProjectileCount; i++) {
+      const ep = world.enemyProjectiles[i]!;
+      const sx = (ep.x - ep.y) * ISO_SCALE_X;
+      const sy = (ep.x + ep.y) * ISO_SCALE_Y;
+      const size = ep.radius * shadowScaleForHeight(ep.z);
+      g.ellipse(sx, sy, size, size * 0.5).fill({ color: 0x05060a, alpha: 0.35 });
+    }
+
     // Airborne gem shadows
     for (let i = 0; i < world.activeGemCount; i++) {
       const gem = world.xpGems[i]!;
@@ -526,16 +534,17 @@ export class Renderer implements GameRenderHost {
       g.zIndex = depthKey(gem.x, gem.y);
 
       const size = 5 + gem.tier * 1.9;
-      const col =
-        gem.tier >= 3
-          ? 0xfbbf24
-          : gem.tier === 2
-            ? 0xc084fc
-            : gem.tier === 1
-              ? 0x34d399
-              : 0x38bdf8;
+      const col = GEM_COLORS[gem.tier]!;
+      if (gem.magnetized) {
+        // Project the last 55 ms of velocity into the gem's local screen space.
+        const tx = (gem.vy - gem.vx) * ISO_SCALE_X * 0.055;
+        const ty = (gem.vz - (gem.vx + gem.vy) * ISO_SCALE_Y) * 0.055;
+        g.moveTo(tx, ty).lineTo(0, 0).stroke({ width: size * 0.85, color: col, alpha: 0.32 });
+        g.moveTo(tx * 0.62, ty * 0.62).lineTo(0, 0).stroke({ width: 1.6, color: 0xffffff, alpha: 0.72 });
+      }
       g.circle(0, 0, size * 1.55).fill({ color: col, alpha: 0.18 });
-      g.poly([0, -size * 1.25, size * 0.9, 0, 0, size * 1.1, -size * 0.9, 0])
+      g.moveTo(0, -size * 1.25).lineTo(size * 0.9, 0).lineTo(0, size * 1.1)
+        .lineTo(-size * 0.9, 0).lineTo(0, -size * 1.25)
         .fill({ color: col })
         .stroke({ width: 1.4, color: 0xf8fafc, alpha: 0.9 });
     }

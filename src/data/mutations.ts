@@ -13,93 +13,75 @@ import type {
   WeaponTag,
 } from './types';
 
+export const MAX_EQUIPPED_MUTATIONS = 4;
+
 const pct = (v: number): string => `${Math.round(v * 1000) / 10}%`;
 
-// Rebalanced tuning constants: mutations shift playstyles with real tradeoffs
-// instead of multiplying free DPS unconditionally.
+/** Soft asymptotic cap: approaches `cap` smoothly as stacks -> infinity. */
+const softCap = (base: number, maxBonus: number, stacks: number, rate = 0.25): number =>
+  base + maxBonus * (1 - Math.exp(-Math.max(0, stacks - 1) * rate));
+
+// Pure upside tuning constants designed for smooth infinite stacking:
+// - Damage / power scales linearly forever so every stack feels rewarding.
+// - Radii, durations, bounce counts, and extra projectiles use soft/hard caps
+//   so high stacks stay visually crisp, performant, and never produce NaN/negative values.
 const ECHO_EVERY_N = 4;
 const ECHO_DELAY = 0.28;
-const ECHO_BASE_DMG = 0.48;
-const ECHO_STACK_DMG = 0.12;
-const ECHO_CD_PENALTY = 1.06;
+const ECHO_BASE_DMG = 0.5;
+const ECHO_STACK_DMG = 0.16;
 
-const VACUUM_AREA = 0.08;
-const VACUUM_SPEED_PENALTY = 0.88;
+const VACUUM_AREA_BONUS = 0.08;
 
-const ORBIT_BASE_DUR = 0.26;
-const ORBIT_STACK_DUR = 0.14;
-const ORBIT_DMG_PENALTY = 0.82;
+const ORBIT_BASE_DUR = 0.25;
+const ORBIT_STACK_DUR_CAP = 0.75;
 
-const SPLIT_CHILD_DMG = 0.42;
-const SPLIT_STACK_DMG = 0.08;
-const SPLIT_AREA_PENALTY = 0.9;
+const SPLIT_CHILD_DMG = 0.45;
+const SPLIT_STACK_DMG = 0.14;
 
-const RAZOR_AREA = 0.24;
-const RAZOR_DMG = 0.2;
-const RAZOR_DUR_PENALTY = 0.78;
-const RAZOR_SPEED_PENALTY = 0.86;
+const RAZOR_AREA_BONUS = 0.14;
+const RAZOR_DMG_BONUS = 0.16;
 
-const FROST_DMG_PENALTY = 0.9;
 const FROST_SLOW_DUR = 2.2;
-const FROST_BASE_RAD = 72;
-const FROST_STACK_RAD = 18;
-const FROST_BASE_DMG = 0.45;
-const FROST_STACK_DMG = 0.15;
+const FROST_BASE_RAD = 76;
+const FROST_BASE_DMG = 0.48;
+const FROST_STACK_DMG = 0.18;
 
 const CROSS_EVERY_N = 3;
-const CROSS_BASE_DMG = 0.46;
-const CROSS_STACK_DMG = 0.12;
-const CROSS_CD_PENALTY = 1.08;
-
-const RICOCHET_SPEED_PENALTY = 0.92;
+const CROSS_BASE_DMG = 0.48;
+const CROSS_STACK_DMG = 0.16;
 
 const PIERCE_PER_STACK = 2;
-const PIERCE_SPEED = 0.14;
-const PIERCE_CD_PENALTY = 1.08;
+const PIERCE_SPEED_BONUS = 0.12;
+const PIERCE_DMG_BONUS = 0.08;
 
 const VOLLEY_EVERY_N = 3;
-const VOLLEY_BASE_DMG = 0.42;
-const VOLLEY_STACK_DMG = 0.08;
-const VOLLEY_CD_PENALTY = 1.12;
+const VOLLEY_BASE_DMG = 0.45;
+const VOLLEY_STACK_DMG = 0.14;
+const VOLLEY_MAX_PAIRS = 4;
 
-const EMBER_BASE_RAD = 62;
-const EMBER_STACK_RAD = 16;
-const EMBER_BASE_DMG = 0.42;
-const EMBER_STACK_DMG = 0.12;
-const EMBER_SPEED_PENALTY = 0.88;
+const EMBER_BASE_RAD = 64;
+const EMBER_BASE_DMG = 0.45;
+const EMBER_STACK_DMG = 0.18;
 
-const SIEGE_DMG = 0.36;
-const SIEGE_KB = 0.55;
-const SIEGE_CD_PENALTY = 1.24;
-const SIEGE_SPEED_PENALTY = 0.8;
+const SIEGE_DMG = 0.24;
+const SIEGE_KB = 0.35;
 
-const BINDING_DMG_PENALTY = 0.86;
 const BINDING_SLOW_DUR = 2.0;
 
-const PRISM_DMG_PENALTY = 0.9;
-const PRISM_BASE_MULT = 0.48;
-const PRISM_STACK_MULT = 0.14;
+const PRISM_BASE_MULT = 0.5;
+const PRISM_STACK_MULT = 0.18;
 
-const TWIN_EVERY_N = 6;
+const TWIN_EVERY_N = 5;
 const TWIN_BASE_DMG = 0.52;
-const TWIN_STACK_DMG = 0.12;
-const TWIN_CD_PENALTY = 1.06;
+const TWIN_STACK_DMG = 0.16;
 
 const RUIN_CRIT_BONUS = 0.18;
-const RUIN_BASE_RAD = 58;
-const RUIN_STACK_RAD = 16;
-const RUIN_BASE_DMG = 0.38;
-const RUIN_STACK_DMG = 0.12;
-const RUIN_CD_PENALTY = 1.05;
+const RUIN_BASE_RAD = 64;
+const RUIN_BASE_DMG = 0.42;
+const RUIN_STACK_DMG = 0.16;
 
-const FRENZY_RATE = 0.16;
-const FRENZY_MOVE = 0.08;
-const FRENZY_DMG_PENALTY = 0.85;
-const FRENZY_HP_PENALTY = 10;
-
-export const EXEC_LOW_BONUS_BASE = 0.4;
+export const EXEC_LOW_BONUS_BASE = 0.35;
 export const EXEC_LOW_BONUS_STACK = 0.18;
-export const EXEC_HIGH_PENALTY = 0.86;
 export const RUIN_MARK_CRIT_BONUS = RUIN_CRIT_BONUS;
 
 export interface MutationHookContext {
@@ -129,6 +111,26 @@ export interface MutationHookContext {
   applySlow: (enemy: Enemy, duration: number) => void;
   markEnemy: (enemy: Enemy, duration: number) => void;
   emitVacuumPulse: (x: number, y: number, z: number, radius: number) => void;
+  triggerLightningStrikes: (count: number, damage: number) => void;
+  triggerShockwave: (
+    x: number,
+    y: number,
+    radius: number,
+    damage: number,
+    color: number,
+    eraseOrbs: boolean,
+    slowDur: number,
+    kbXY: number,
+    kbZ: number,
+  ) => void;
+  triggerAdrenaline: (duration: number) => void;
+  reduceAbilityCooldownRatio: (ratio: number) => void;
+  grantSlipstream: (duration: number) => void;
+  healPlayer: (amount: number) => void;
+  tickSoulHeal: (everyN: number, healAmount: number) => void;
+  tickTimer: (kind: 'phase' | 'still' | 'trail', dt: number, interval: number) => boolean;
+  isOverdrive: boolean;
+  isStandingStill: boolean;
   playerX: number;
   playerY: number;
 }
@@ -137,19 +139,18 @@ export interface MutationDefinition {
   id: string;
   name: string;
   description: string;
-  downside?: string;
   locksOut?: string;
   category?: 'weapon' | 'passive' | 'ability' | 'universal';
   slotBadge?: string;
   characterId?: string;
   weaponId?: WeaponId;
   maxStacks: number;
+  infinite: boolean;
   tags: WeaponTag[];
   accentColor: string;
   incompatibleWith?: string[];
   abilityKnockbackSign?: number;
   abilityAccentColor?: number;
-  /** Optional damage multiplier hook evaluated in DamageSystem based on target HP ratio */
   getDamageMult?: (enemy: Enemy, stacks: number) => number;
   modifyStatsFlat?: (stats: WeaponStats, stacks: number) => void;
   modifyStatsMult?: (stats: WeaponStats, stacks: number) => void;
@@ -160,6 +161,9 @@ export interface MutationDefinition {
   onHit?: (proj: Projectile, enemy: Enemy, ctx: MutationHookContext) => { overrideKnockbackXY?: number; overrideKnockbackZ?: number };
   onKill?: (proj: Projectile | null, enemy: Enemy, ctx: MutationHookContext) => void;
   onExpire?: (proj: Projectile, ctx: MutationHookContext) => void;
+  onAbilityCast?: (slot: 0 | 1, ctx: MutationHookContext) => void;
+  onPlayerHurt?: (ctx: MutationHookContext) => void;
+  onTick?: (dt: number, moveMagnitude: number, ctx: MutationHookContext) => void;
 }
 
 export const MUTATION_REGISTRY = {
@@ -167,15 +171,12 @@ export const MUTATION_REGISTRY = {
   echo_form: {
     id: 'echo_form',
     name: 'Echo Form',
-    description: `Every ${ECHO_EVERY_N}th slash repeats shortly after as a shadow slash for ${pct(ECHO_BASE_DMG)} damage. Higher ranks boost the echo damage.`,
-    downside: `Attacks ${pct(ECHO_CD_PENALTY - 1)} slower.`,
+    description: `Every ${ECHO_EVERY_N}th slash repeats as a shadow slash for ${pct(ECHO_BASE_DMG)} damage. Every rank increases the echo damage by +${pct(ECHO_STACK_DMG)}.`,
     weaponId: 'kinetic_slash',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['slash', 'echo'],
     accentColor: '#fb7185',
-    modifyStatsMult: (stats) => {
-      stats.cooldown *= ECHO_CD_PENALTY;
-    },
     onFire: (proj, ctx) => {
       if (proj.isEcho || proj.isSplitChild || proj.isAbility || proj.swingIndex > 0) return;
       if (ctx.attackCounter % ECHO_EVERY_N !== 0) return;
@@ -187,7 +188,7 @@ export const MUTATION_REGISTRY = {
         z: proj.z,
         angle: proj.baseAngle,
         damageMult,
-        areaMult: 1.02,
+        areaMult: 1.04,
         isEcho: true,
       });
     },
@@ -195,17 +196,17 @@ export const MUTATION_REGISTRY = {
   vacuum_cut: {
     id: 'vacuum_cut',
     name: 'Vacuum Cut',
-    description: `Slashes and Tempest Draw pull enemies inward instead of pushing them back, and grow ${pct(VACUUM_AREA)} wider per rank.`,
-    downside: `Slash waves travel ${pct(1 - VACUUM_SPEED_PENALTY)} slower.`,
+    description: `Slashes and Tempest Draw pull enemies inward instead of pushing them back. Every rank grows slash size and pull power.`,
     weaponId: 'kinetic_slash',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['slash', 'vacuum'],
     accentColor: '#a855f7',
     abilityKnockbackSign: -1,
     abilityAccentColor: 0xa855f7,
     modifyStatsMult: (stats, stacks) => {
-      stats.area *= 1 + stacks * VACUUM_AREA;
-      stats.projectileSpeed *= VACUUM_SPEED_PENALTY;
+      stats.area *= softCap(1, 0.85, stacks + 1, 0.14);
+      stats.damage *= 1 + 0.06 * (stacks - 1);
     },
     onFire: (proj) => {
       proj.vacuumMode = true;
@@ -214,19 +215,20 @@ export const MUTATION_REGISTRY = {
       if (!proj.tags.includes('vacuum')) proj.tags.push('vacuum');
     },
     onHit: (proj, enemy, ctx) => {
-      const pullStrength = -(Math.abs(proj.knockbackXY) * (0.85 + (ctx.stacks - 1) * 0.2));
-      ctx.emitVacuumPulse(enemy.x, enemy.y, enemy.z + 18, 26 + ctx.stacks * 6);
+      const pullScale = Math.min(2.6, 0.9 + (ctx.stacks - 1) * 0.18);
+      const pullStrength = -(Math.abs(proj.knockbackXY) * pullScale);
+      ctx.emitVacuumPulse(enemy.x, enemy.y, enemy.z + 18, Math.min(58, 28 + ctx.stacks * 4));
       return { overrideKnockbackXY: pullStrength };
     },
   },
   orbiting_edge: {
     id: 'orbiting_edge',
     name: 'Orbiting Edge',
-    description: `Slashes spin around you like orbiting blades instead of flying straight. Lasts longer and hits more enemies per rank.`,
-    downside: `Deals ${pct(1 - ORBIT_DMG_PENALTY)} less damage.`,
+    description: `Slashes spin around you like orbiting blades. Every rank adds pierce, spin duration, and slash damage.`,
     locksOut: 'Splitting Wave',
     weaponId: 'kinetic_slash',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['slash', 'orbit'],
     accentColor: '#22d3ee',
     incompatibleWith: ['splitting_wave'],
@@ -234,15 +236,15 @@ export const MUTATION_REGISTRY = {
       stats.pierce += stacks;
     },
     modifyStatsMult: (stats, stacks) => {
-      stats.duration *= 1 + ORBIT_BASE_DUR + (stacks - 1) * ORBIT_STACK_DUR;
-      stats.damage *= ORBIT_DMG_PENALTY;
+      stats.duration *= softCap(1 + ORBIT_BASE_DUR, ORBIT_STACK_DUR_CAP, stacks, 0.22);
+      stats.damage *= 1 + 0.1 * (stacks - 1);
     },
     onFire: (proj, ctx) => {
       if (proj.isAbility) return;
       proj.orbitActive = true;
       proj.orbitAngle = proj.angle;
-      proj.orbitRadius = 56 + proj.swingIndex * 16;
-      proj.orbitSpeed = 7.2 + (ctx.stacks - 1) * 1.0;
+      proj.orbitRadius = 58 + proj.swingIndex * 16;
+      proj.orbitSpeed = Math.min(13.5, 7.2 + (ctx.stacks - 1) * 0.7);
       proj.orbitRadialSpeed = 140;
       if (!proj.tags.includes('orbit')) proj.tags.push('orbit');
     },
@@ -262,17 +264,14 @@ export const MUTATION_REGISTRY = {
   splitting_wave: {
     id: 'splitting_wave',
     name: 'Splitting Wave',
-    description: `Hitting an enemy splits your slash into 2 smaller angled waves for ${pct(SPLIT_CHILD_DMG)} damage. Higher ranks hit harder.`,
-    downside: `Slashes are ${pct(1 - SPLIT_AREA_PENALTY)} smaller per rank.`,
+    description: `Hitting an enemy splits your slash into 2 angled waves for ${pct(SPLIT_CHILD_DMG)} damage. Every rank boosts split damage by +${pct(SPLIT_STACK_DMG)}.`,
     locksOut: 'Orbiting Edge',
     weaponId: 'kinetic_slash',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['slash', 'split'],
     accentColor: '#facc15',
     incompatibleWith: ['orbiting_edge'],
-    modifyStatsMult: (stats, stacks) => {
-      stats.area *= Math.pow(SPLIT_AREA_PENALTY, stacks);
-    },
     onHit: (proj, _enemy, ctx) => {
       if (proj.isSplitChild || proj.hasSplit || proj.isAbility) return {};
       proj.hasSplit = true;
@@ -286,43 +285,39 @@ export const MUTATION_REGISTRY = {
   razor_arc: {
     id: 'razor_arc',
     name: 'Razor Arc',
-    description: `Makes every slash ${pct(RAZOR_AREA)} wider and ${pct(RAZOR_DMG)} stronger per rank for heavier close-range hits.`,
-    downside: `Waves fade ${pct(1 - RAZOR_DUR_PENALTY)} sooner and travel ${pct(1 - RAZOR_SPEED_PENALTY)} slower.`,
+    description: `Makes your slashes wider and stronger. Every rank boosts slash damage by +${pct(RAZOR_DMG_BONUS)} and smoothly grows slash size.`,
     weaponId: 'kinetic_slash',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['slash'],
     accentColor: '#38bdf8',
     modifyStatsMult: (stats, stacks) => {
-      stats.area *= 1 + RAZOR_AREA * stacks;
-      stats.damage *= 1 + RAZOR_DMG * stacks;
-      stats.duration *= RAZOR_DUR_PENALTY;
-      stats.projectileSpeed *= RAZOR_SPEED_PENALTY;
+      stats.area *= softCap(1 + RAZOR_AREA_BONUS, 0.9, stacks, 0.2);
+      stats.damage *= 1 + RAZOR_DMG_BONUS * stacks;
     },
   },
   frost_edge: {
     id: 'frost_edge',
     name: 'Frost Edge',
-    description: `Slashes chill and slow enemies. Chilled enemies shatter into an icy blast when killed. Higher ranks grow the blast and damage.`,
-    downside: `Deals ${pct(1 - FROST_DMG_PENALTY)} less base damage.`,
+    description: `Slashes chill and slow enemies. Slain chilled enemies shatter in an icy blast. Every rank increases shatter damage by +${pct(FROST_STACK_DMG)}.`,
     weaponId: 'kinetic_slash',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['slash'],
     accentColor: '#67e8f9',
-    modifyStatsMult: (stats) => {
-      stats.damage *= FROST_DMG_PENALTY;
-    },
     onFire: (proj) => {
       proj.frostMode = true;
       proj.color = 0x67e8f9;
       proj.coreColor = 0xf0f9ff;
     },
     onHit: (_proj, enemy, ctx) => {
-      ctx.applySlow(enemy, FROST_SLOW_DUR + (ctx.stacks - 1) * 0.4);
+      const slowDur = Math.min(5.5, FROST_SLOW_DUR + (ctx.stacks - 1) * 0.28);
+      ctx.applySlow(enemy, slowDur);
       return {};
     },
     onKill: (proj, enemy, ctx) => {
       if (enemy.slowTimer <= 0 || ctx.killDepth > 1 || ctx.damageSource === 'radial_burst') return;
-      const rad = FROST_BASE_RAD + (ctx.stacks - 1) * FROST_STACK_RAD;
+      const rad = Math.round(softCap(FROST_BASE_RAD, 120, ctx.stacks, 0.22));
       const baseDmg = proj ? proj.damage : ctx.weaponDamage;
       const dmg = Math.max(10, Math.round(baseDmg * (FROST_BASE_DMG + (ctx.stacks - 1) * FROST_STACK_DMG)));
       ctx.spawnFrostBurst(enemy.x, enemy.y, rad, dmg, enemy.id);
@@ -331,15 +326,12 @@ export const MUTATION_REGISTRY = {
   cross_cut: {
     id: 'cross_cut',
     name: 'Cross Cut',
-    description: `Every ${CROSS_EVERY_N}rd slash bursts two sideways blades from the first enemy hit for ${pct(CROSS_BASE_DMG)} damage. Higher ranks hit harder.`,
-    downside: `Attacks ${pct(CROSS_CD_PENALTY - 1)} slower.`,
+    description: `Every ${CROSS_EVERY_N}rd slash bursts two sideways blades from the first enemy hit. Every rank boosts blade damage by +${pct(CROSS_STACK_DMG)}.`,
     weaponId: 'kinetic_slash',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['slash', 'split'],
     accentColor: '#f472b6',
-    modifyStatsMult: (stats) => {
-      stats.cooldown *= CROSS_CD_PENALTY;
-    },
     onHit: (proj, enemy, ctx) => {
       if (proj.isSplitChild || proj.hasSplit || proj.isAbility) return {};
       if (ctx.attackCounter % CROSS_EVERY_N !== 0) return {};
@@ -354,20 +346,20 @@ export const MUTATION_REGISTRY = {
   ricochet_fletching: {
     id: 'ricochet_fletching',
     name: 'Ricochet Fletching',
-    description: `Arrows bounce to nearby enemies after hitting a target. Each rank adds +1 bounce.`,
-    downside: `Arrows fly ${pct(1 - RICOCHET_SPEED_PENALTY)} slower.`,
+    description: `Arrows bounce to nearby enemies after hitting a target. Every rank adds bounces (up to 12) and boosts arrow damage by +10%.`,
     locksOut: 'Piercing Gale',
     weaponId: 'spirit_bow',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['arrow', 'ricochet'],
     accentColor: '#38bdf8',
     incompatibleWith: ['piercing_gale'],
-    modifyStatsMult: (stats) => {
-      stats.projectileSpeed *= RICOCHET_SPEED_PENALTY;
+    modifyStatsMult: (stats, stacks) => {
+      if (stacks > 1) stats.damage *= 1 + 0.1 * (stacks - 1);
     },
     onFire: (proj, ctx) => {
       if (proj.isAbility) return;
-      proj.ricochetLeft = ctx.stacks;
+      proj.ricochetLeft = Math.min(12, ctx.stacks);
       proj.pierceLeft = Math.max(proj.pierceLeft, 1 + proj.ricochetLeft);
       proj.color = 0x38bdf8;
       if (!proj.tags.includes('ricochet')) proj.tags.push('ricochet');
@@ -376,11 +368,11 @@ export const MUTATION_REGISTRY = {
   piercing_gale: {
     id: 'piercing_gale',
     name: 'Piercing Gale',
-    description: `Turns arrows into fast wind lances that pass through +${PIERCE_PER_STACK} extra enemies and fly ${pct(PIERCE_SPEED)} faster per rank.`,
-    downside: `Attacks ${pct(PIERCE_CD_PENALTY - 1)} slower.`,
+    description: `Turns arrows into fast wind lances. Every rank adds +${PIERCE_PER_STACK} pierce, faster flight, and +${pct(PIERCE_DMG_BONUS)} arrow damage.`,
     locksOut: 'Ricochet Fletching',
     weaponId: 'spirit_bow',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['arrow', 'pierce'],
     accentColor: '#67e8f9',
     incompatibleWith: ['ricochet_fletching'],
@@ -388,8 +380,8 @@ export const MUTATION_REGISTRY = {
       stats.pierce += stacks * PIERCE_PER_STACK;
     },
     modifyStatsMult: (stats, stacks) => {
-      stats.projectileSpeed *= 1 + stacks * PIERCE_SPEED;
-      stats.cooldown *= PIERCE_CD_PENALTY;
+      stats.projectileSpeed *= softCap(1 + PIERCE_SPEED_BONUS, 0.75, stacks, 0.25);
+      stats.damage *= 1 + PIERCE_DMG_BONUS * stacks;
     },
     onFire: (proj) => {
       proj.color = 0x67e8f9;
@@ -400,20 +392,18 @@ export const MUTATION_REGISTRY = {
   volley_fan: {
     id: 'volley_fan',
     name: 'Volley Fan',
-    description: `Every ${VOLLEY_EVERY_N}rd shot fires 2 extra angled arrows at ${pct(VOLLEY_BASE_DMG)} damage. Higher ranks add more arrows and damage.`,
-    downside: `Attacks ${pct(VOLLEY_CD_PENALTY - 1)} slower per rank.`,
+    description: `Every ${VOLLEY_EVERY_N}rd shot fires extra angled arrows (up to ${VOLLEY_MAX_PAIRS * 2}). Every rank boosts fan arrow damage by +${pct(VOLLEY_STACK_DMG)}.`,
     weaponId: 'spirit_bow',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['arrow', 'volley'],
     accentColor: '#a3e635',
-    modifyStatsMult: (stats, stacks) => {
-      stats.cooldown *= Math.pow(VOLLEY_CD_PENALTY, stacks);
-    },
     onFire: (proj, ctx) => {
       if (proj.isEcho || proj.isSplitChild || proj.isAbility || proj.swingIndex > 0) return;
       if (ctx.attackCounter % VOLLEY_EVERY_N !== 0) return;
       const dmgMult = VOLLEY_BASE_DMG + (ctx.stacks - 1) * VOLLEY_STACK_DMG;
-      for (let k = 1; k <= ctx.stacks; k++) {
+      const pairs = Math.min(VOLLEY_MAX_PAIRS, ctx.stacks);
+      for (let k = 1; k <= pairs; k++) {
         ctx.spawnVolleyArrow(-0.14 * k, dmgMult);
         ctx.spawnVolleyArrow(0.14 * k, dmgMult);
       }
@@ -422,15 +412,12 @@ export const MUTATION_REGISTRY = {
   ember_tips: {
     id: 'ember_tips',
     name: 'Ember Tips',
-    description: `Arrows explode at the end of their flight for ${pct(EMBER_BASE_DMG)} damage in a small blast. Higher ranks grow the explosion.`,
-    downside: `Arrows fly ${pct(1 - EMBER_SPEED_PENALTY)} slower.`,
+    description: `Arrows explode at the end of their flight. Every rank boosts blast damage by +${pct(EMBER_STACK_DMG)} and smoothly expands the blast.`,
     weaponId: 'spirit_bow',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['arrow', 'ember'],
     accentColor: '#fb923c',
-    modifyStatsMult: (stats) => {
-      stats.projectileSpeed *= EMBER_SPEED_PENALTY;
-    },
     onFire: (proj) => {
       proj.emberMode = true;
       proj.color = 0xf97316;
@@ -439,7 +426,7 @@ export const MUTATION_REGISTRY = {
     },
     onExpire: (proj, ctx) => {
       if (!proj.emberMode) return;
-      const radius = EMBER_BASE_RAD + (ctx.stacks - 1) * EMBER_STACK_RAD;
+      const radius = Math.round(softCap(EMBER_BASE_RAD, 130, ctx.stacks, 0.22));
       const dmg = Math.max(10, Math.round(proj.damage * (EMBER_BASE_DMG + (ctx.stacks - 1) * EMBER_STACK_DMG)));
       ctx.spawnEmberBurst(proj.x, proj.y, radius, dmg);
     },
@@ -447,10 +434,10 @@ export const MUTATION_REGISTRY = {
   siege_arrow: {
     id: 'siege_arrow',
     name: 'Siege Arrow',
-    description: `Fires giant heavy arrows that deal ${pct(SIEGE_DMG)} more damage, pierce +1 extra enemy, and knock enemies back harder per rank.`,
-    downside: `Attacks ${pct(SIEGE_CD_PENALTY - 1)} slower and arrows fly ${pct(1 - SIEGE_SPEED_PENALTY)} slower.`,
+    description: `Fires giant heavy arrows. Every rank adds +${pct(SIEGE_DMG)} damage, +1 pierce, and stronger knockback.`,
     weaponId: 'spirit_bow',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['arrow', 'pierce'],
     accentColor: '#fbbf24',
     modifyStatsFlat: (stats, stacks) => {
@@ -458,26 +445,24 @@ export const MUTATION_REGISTRY = {
     },
     modifyStatsMult: (stats, stacks) => {
       stats.damage *= 1 + SIEGE_DMG * stacks;
-      stats.knockbackXY *= 1 + SIEGE_KB * stacks;
-      stats.cooldown *= SIEGE_CD_PENALTY;
-      stats.projectileSpeed *= SIEGE_SPEED_PENALTY;
+      stats.knockbackXY *= softCap(1 + SIEGE_KB, 1.5, stacks, 0.25);
     },
     onFire: (proj) => {
-      proj.scale *= 1.18;
-      proj.radius *= 1.18;
+      proj.scale = Math.min(2.2, proj.scale * 1.18);
+      proj.radius = Math.min(54, proj.radius * 1.18);
     },
   },
   binding_arrow: {
     id: 'binding_arrow',
     name: 'Binding Arrow',
-    description: `Arrows slow and pin enemies in place for ${BINDING_SLOW_DUR} seconds, making them easy to kite or line up.`,
-    downside: `Deals ${pct(1 - BINDING_DMG_PENALTY)} less base damage.`,
+    description: `Arrows slow and pin enemies in place. Every rank extends slow duration and boosts arrow damage by +8%.`,
     weaponId: 'spirit_bow',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['arrow', 'vacuum'],
     accentColor: '#2dd4bf',
-    modifyStatsMult: (stats) => {
-      stats.damage *= BINDING_DMG_PENALTY;
+    modifyStatsMult: (stats, stacks) => {
+      if (stacks > 1) stats.damage *= 1 + 0.08 * (stacks - 1);
     },
     onFire: (proj) => {
       proj.bindingMode = true;
@@ -485,22 +470,20 @@ export const MUTATION_REGISTRY = {
       proj.coreColor = 0xccfbf1;
     },
     onHit: (proj, enemy, ctx) => {
-      ctx.applySlow(enemy, BINDING_SLOW_DUR + (ctx.stacks - 1) * 0.5);
+      const slowDur = Math.min(5.5, BINDING_SLOW_DUR + (ctx.stacks - 1) * 0.35);
+      ctx.applySlow(enemy, slowDur);
       return { overrideKnockbackXY: proj.knockbackXY * 0.35 };
     },
   },
   prism_split: {
     id: 'prism_split',
     name: 'Refracting Prism',
-    description: `Critical hits bounce a glowing spirit shard at a nearby enemy for ${pct(PRISM_BASE_MULT)} damage. Higher ranks hit harder.`,
-    downside: `Deals ${pct(1 - PRISM_DMG_PENALTY)} less base damage.`,
+    description: `Critical hits bounce a glowing spirit shard to a nearby enemy. Every rank boosts shard damage by +${pct(PRISM_STACK_MULT)}.`,
     weaponId: 'spirit_bow',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['arrow', 'crit', 'split'],
     accentColor: '#e879f9',
-    modifyStatsMult: (stats) => {
-      stats.damage *= PRISM_DMG_PENALTY;
-    },
     onHit: (_proj, enemy, ctx) => {
       if (!ctx.isCrit) return {};
       const dmg = Math.max(8, Math.round(ctx.damageDealt * (PRISM_BASE_MULT + (ctx.stacks - 1) * PRISM_STACK_MULT)));
@@ -512,15 +495,14 @@ export const MUTATION_REGISTRY = {
   // ---- UNIVERSAL (4) ----
   twin_cadence: {
     id: 'twin_cadence',
-    name: 'Twin Cadence',
-    description: `Every ${TWIN_EVERY_N}th attack fires a quick second time for ${pct(TWIN_BASE_DMG)} damage. Higher ranks boost the follow-up hit.`,
-    downside: `Attacks ${pct(TWIN_CD_PENALTY - 1)} slower.`,
-    maxStacks: 3,
-    tags: ['echo'],
+    name: 'Echo Rhythm',
+    description: `Every ${TWIN_EVERY_N}th attack repeats for ${pct(TWIN_BASE_DMG)} damage, knocks back nearby enemies, and trims your ability cooldowns. Every rank boosts damage and cooldown refund.`,
+    slotBadge: 'KIT',
+    category: 'universal',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['echo', 'ability'],
     accentColor: '#e879f9',
-    modifyStatsMult: (stats) => {
-      stats.cooldown *= TWIN_CD_PENALTY;
-    },
     onFire: (proj, ctx) => {
       if (proj.isEcho || proj.isSplitChild || proj.isAbility || proj.swingIndex > 0) return;
       if (ctx.attackCounter % TWIN_EVERY_N !== 0) return;
@@ -532,29 +514,29 @@ export const MUTATION_REGISTRY = {
         z: proj.z,
         angle: proj.baseAngle,
         damageMult,
-        areaMult: 0.94,
+        areaMult: 0.98,
         isEcho: true,
       });
+      const shockDmg = Math.max(12, Math.round(ctx.weaponDamage * (0.6 + (ctx.stacks - 1) * 0.2)));
+      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 105, shockDmg, 0xe879f9, false, 0, 180, 70);
+      ctx.reduceAbilityCooldownRatio(Math.min(0.28, 0.08 + (ctx.stacks - 1) * 0.04));
     },
   },
   mark_of_ruin: {
     id: 'mark_of_ruin',
     name: 'Mark of Ruin',
-    description: `Hits mark enemies so they take +${pct(RUIN_CRIT_BONUS)} extra crit damage and explode when killed. Higher ranks grow the blast.`,
-    downside: `Attacks ${pct(RUIN_CD_PENALTY - 1)} slower.`,
-    maxStacks: 3,
+    description: `Hits mark enemies so they take extra crit damage and explode when killed. Every rank increases explosion damage by +${pct(RUIN_STACK_DMG)}.`,
+    maxStacks: 999,
+    infinite: true,
     tags: ['mark', 'crit'],
     accentColor: '#f43f5e',
-    modifyStatsMult: (stats) => {
-      stats.cooldown *= RUIN_CD_PENALTY;
-    },
     onHit: (_proj, enemy, ctx) => {
-      ctx.markEnemy(enemy, 3.5 + ctx.stacks);
+      ctx.markEnemy(enemy, Math.min(8, 3.5 + ctx.stacks * 0.6));
       return {};
     },
     onKill: (proj, enemy, ctx) => {
       if (enemy.markedTimer <= 0 || ctx.killDepth > 1 || ctx.damageSource === 'radial_burst') return;
-      const rad = RUIN_BASE_RAD + (ctx.stacks - 1) * RUIN_STACK_RAD;
+      const rad = Math.round(softCap(RUIN_BASE_RAD, 125, ctx.stacks, 0.22));
       const baseDmg = proj ? proj.damage : ctx.weaponDamage;
       const dmg = Math.max(10, Math.round(baseDmg * (RUIN_BASE_DMG + (ctx.stacks - 1) * RUIN_STACK_DMG)));
       ctx.spawnEmberBurst(enemy.x, enemy.y, rad, dmg);
@@ -562,34 +544,103 @@ export const MUTATION_REGISTRY = {
   },
   frenzy_tempo: {
     id: 'frenzy_tempo',
-    name: 'Frenzy Tempo',
-    description: `Attack ${pct(FRENZY_RATE)} faster and move ${pct(FRENZY_MOVE)} faster per rank.`,
-    downside: `Deals ${pct(1 - FRENZY_DMG_PENALTY)} less damage and loses ${FRENZY_HP_PENALTY} max HP per rank.`,
-    maxStacks: 3,
-    tags: ['echo'],
+    name: 'Adrenaline Surge',
+    description: `Casting an ability or getting hit triggers a speed, attack rate, and crit surge with a golden blast. Every rank strengthens the surge and blast.`,
+    slotBadge: 'KIT',
+    category: 'universal',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['echo', 'ability'],
     accentColor: '#fb7185',
-    modifyStatsFlat: (stats, stacks) => {
-      stats.maxHpBonus -= FRENZY_HP_PENALTY * stacks;
-    },
     modifyStatsMult: (stats, stacks) => {
-      stats.cooldown /= 1 + FRENZY_RATE * stacks;
-      stats.moveSpeedMult *= 1 + FRENZY_MOVE * stacks;
-      stats.damage *= FRENZY_DMG_PENALTY;
+      stats.cooldown /= 1 + 0.06 * stacks;
+      stats.moveSpeedMult *= 1 + 0.04 * stacks;
+    },
+    onAbilityCast: (_slot, ctx) => {
+      ctx.triggerAdrenaline(Math.min(5.5, 2.2 + (ctx.stacks - 1) * 0.45));
+      const dmg = Math.max(14, Math.round(ctx.weaponDamage * (0.7 + (ctx.stacks - 1) * 0.25)));
+      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 118, dmg, 0xfbbf24, false, 0, 170, 90);
+    },
+    onPlayerHurt: (ctx) => {
+      ctx.triggerAdrenaline(Math.min(6, 2.8 + (ctx.stacks - 1) * 0.5));
+      const dmg = Math.max(18, Math.round(ctx.weaponDamage * (1.1 + (ctx.stacks - 1) * 0.35)));
+      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 145, dmg, 0xfb7185, true, 0, 260, 120);
     },
   },
   executioners_edge: {
     id: 'executioners_edge',
-    name: "Executioner's Pact",
-    description: `Deal +${pct(EXEC_LOW_BONUS_BASE)} bonus damage to low-HP enemies (below 35% health). Higher ranks boost the execute bonus.`,
-    downside: `Deals ${pct(1 - EXEC_HIGH_PENALTY)} less damage to healthy enemies (above 70% HP).`,
-    maxStacks: 3,
-    tags: ['crit'],
+    name: 'Soul Reaper',
+    description: `Deal bonus damage to wounded enemies (<35% HP). Every kill launches a tracking spirit bolt, and every 8th kill restores health.`,
+    slotBadge: 'KILL',
+    category: 'universal',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['crit', 'mark'],
     accentColor: '#ef4444',
     getDamageMult: (enemy, stacks) => {
       const ratio = enemy.hp / Math.max(1, enemy.maxHp);
       if (ratio <= 0.35) return 1 + EXEC_LOW_BONUS_BASE + (stacks - 1) * EXEC_LOW_BONUS_STACK;
-      if (ratio >= 0.7) return EXEC_HIGH_PENALTY;
       return 1;
+    },
+    onKill: (_proj, enemy, ctx) => {
+      if (ctx.killDepth > 1) return;
+      const dmg = Math.max(10, Math.round(ctx.weaponDamage * (0.65 + (ctx.stacks - 1) * 0.22)));
+      ctx.spawnPrismShard(enemy.x, enemy.y, enemy.z + 20, enemy.id, dmg);
+      ctx.tickSoulHeal(8, 3 + (ctx.stacks - 1) * 2);
+    },
+  },
+  phase_shifter: {
+    id: 'phase_shifter',
+    name: 'Phase Pulse',
+    description: `Every few seconds, automatically emits a protective pulse around you that slows enemies and erases incoming enemy projectiles.`,
+    slotBadge: 'AURA',
+    category: 'universal',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['vacuum', 'defense'],
+    accentColor: '#38bdf8',
+    onTick: (dt, _moveMag, ctx) => {
+      const interval = Math.max(2.6, 5.8 - 3.0 * (1 - Math.exp(-(ctx.stacks - 1) * 0.3)));
+      if (!ctx.tickTimer('phase', dt, interval)) return;
+      const rad = Math.round(softCap(148, 92, ctx.stacks, 0.25));
+      const dmg = Math.max(16, Math.round(ctx.weaponDamage * (0.9 + (ctx.stacks - 1) * 0.3)));
+      ctx.triggerShockwave(ctx.playerX, ctx.playerY, rad, dmg, 0x38bdf8, true, 2.2, 200, 60);
+    },
+  },
+  storm_sovereign: {
+    id: 'storm_sovereign',
+    name: 'Storm Sovereign',
+    description: `Casting either ability calls down lightning strikes onto nearby enemies (up to 5 bolts). Every rank increases bolt damage.`,
+    slotBadge: 'ABILITY',
+    category: 'universal',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['lightning', 'ability'],
+    accentColor: '#7dd3fc',
+    onAbilityCast: (_slot, ctx) => {
+      const bolts = Math.min(5, 1 + Math.floor(ctx.stacks * 0.75));
+      const dmg = Math.max(24, Math.round(ctx.weaponDamage * (1.85 + (ctx.stacks - 1) * 0.55)));
+      ctx.triggerLightningStrikes(bolts, dmg);
+    },
+  },
+  titan_frame: {
+    id: 'titan_frame',
+    name: 'Titan Retaliation',
+    description: `Boosts max HP and armor. Taking a hit erupts a massive seismic shockwave that blasts nearby enemies skyward.`,
+    slotBadge: 'DEFENSE',
+    category: 'universal',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['defense', 'launch'],
+    accentColor: '#f59e0b',
+    modifyStatsFlat: (stats, stacks) => {
+      stats.maxHpBonus += 24 * stacks;
+      stats.damageReduction += Math.min(0.28, 0.05 * stacks);
+    },
+    onPlayerHurt: (ctx) => {
+      const rad = Math.round(softCap(175, 95, ctx.stacks, 0.25));
+      const dmg = Math.max(24, Math.round(ctx.weaponDamage * (1.6 + (ctx.stacks - 1) * 0.55)));
+      ctx.triggerShockwave(ctx.playerX, ctx.playerY, rad, dmg, 0xf59e0b, true, 0, 340, 220);
     },
   },
 
@@ -597,94 +648,105 @@ export const MUTATION_REGISTRY = {
   slipstream_surge: {
     id: 'slipstream_surge',
     name: 'Slipstream Surge',
-    description: 'Kills refill Momentum, and full Momentum (Flow State) boosts all damage by 20% per rank.',
-    downside: 'Momentum drains 30% faster when you stop moving.',
+    description: `Kills refill Momentum, full Momentum boosts all damage (+18%/rank), and sprinting in Flow leaves cutting wind bursts behind you.`,
     category: 'passive',
     slotBadge: 'PASSIVE',
     characterId: 'kensei',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['echo'],
     accentColor: '#a78bfa',
     modifyPassive: (params, stacks) => {
-      params.momentumOnKill += 0.08 * stacks;
-      params.overdriveDamageBonus += 0.2 * stacks;
-      params.decayTime *= 0.7;
+      params.momentumOnKill += Math.min(0.4, 0.08 + (stacks - 1) * 0.03);
+      params.overdriveDamageBonus += 0.18 * stacks;
+    },
+    onTick: (dt, moveMag, ctx) => {
+      if (!ctx.isOverdrive || moveMag < 0.25) return;
+      if (!ctx.tickTimer('trail', dt, 0.55)) return;
+      const dmg = Math.max(12, Math.round(ctx.weaponDamage * (0.75 + (ctx.stacks - 1) * 0.24)));
+      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 96, dmg, 0xa78bfa, false, 0, 140, 60);
     },
   },
   blood_tempo: {
     id: 'blood_tempo',
     name: 'Blood Tempo',
-    description: 'Flow State lingers longer after stopping and raises your maximum attack speed by 18% per rank.',
-    downside: 'Lowers max HP by 12 per rank.',
+    description: `Flow State lingers longer after stopping and pushes your attack speed higher every rank.`,
     category: 'passive',
     slotBadge: 'PASSIVE',
     characterId: 'kensei',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['echo'],
     accentColor: '#c084fc',
-    modifyStatsFlat: (stats, stacks) => {
-      stats.maxHpBonus -= 12 * stacks;
-    },
     modifyPassive: (params, stacks) => {
-      params.maxAttackRateBonus += 0.18 * stacks;
-      params.overdriveSustainDuration = Math.max(params.overdriveSustainDuration, 1.8 + stacks * 0.8);
+      params.maxAttackRateBonus += 0.14 * stacks;
+      params.overdriveSustainDuration = Math.max(
+        params.overdriveSustainDuration,
+        Math.min(8, 2.0 + stacks * 0.55),
+      );
     },
   },
   aftershock_dash: {
     id: 'aftershock_dash',
     name: 'Aftershock Dash',
-    description: 'Makes the wind burst at the end of Gale Step much wider and hit 35% harder per rank.',
-    downside: 'Gale Step recharges 16% slower per rank.',
+    description: `Makes the wind burst at the end of Gale Step wider and hit +30% harder every rank.`,
     category: 'ability',
     slotBadge: 'SPACE',
     characterId: 'kensei',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['slash', 'ember'],
     accentColor: '#22d3ee',
     modifyAbility: (id, params, stacks) => {
       if (id === 'gale_step') {
-        params.dashFinishBurstRadius += 44 * stacks;
-        params.dashFinishBurstDamageMult *= 1 + 0.35 * stacks;
-        params.cooldownMult *= Math.pow(1.16, stacks);
+        params.dashFinishBurstRadius += Math.round(140 * (1 - Math.exp(-stacks * 0.3)));
+        params.dashFinishBurstDamageMult *= 1 + 0.3 * stacks;
       }
     },
   },
   phantom_stride: {
     id: 'phantom_stride',
     name: 'Phantom Stride',
-    description: 'Gale Step leaves a delayed slashing wind wave along your dash path and builds extra Momentum.',
-    downside: 'Dash distance is 14% shorter.',
+    description: `Gale Step leaves delayed slashing wind waves behind you and grants a speed surge after dashing. Every rank boosts dash damage.`,
     category: 'ability',
     slotBadge: 'SPACE',
     characterId: 'kensei',
-    maxStacks: 2,
+    maxStacks: 999,
+    infinite: true,
     tags: ['slash', 'echo'],
     accentColor: '#38bdf8',
     modifyAbility: (id, params, stacks) => {
       if (id === 'gale_step') {
         params.dashWakeEcho = true;
-        params.dashMomentumGain += 0.12 * stacks;
-        params.dashDistanceMult *= 0.86;
+        params.dashMomentumGain = Math.min(0.9, params.dashMomentumGain + 0.12 * stacks);
+        params.dashDamageMult *= 1 + 0.2 * stacks;
       }
+    },
+    onAbilityCast: (slot, ctx) => {
+      if (slot !== 0) return;
+      ctx.grantSlipstream(Math.min(3.5, 1.4 + (ctx.stacks - 1) * 0.35));
     },
   },
   twin_tempest: {
     id: 'twin_tempest',
     name: 'Twin Tempest',
-    description: 'Tempest Draw triggers a second delayed shockwave ring shortly after the first.',
-    downside: 'Tempest Draw cooldown is 20% longer.',
+    description: `Tempest Draw unleashes a second shockwave ring and speeds up Gale Step recharge. Every rank boosts Tempest damage by +20%.`,
     category: 'ability',
     slotBadge: 'E',
     characterId: 'kensei',
-    maxStacks: 2,
+    maxStacks: 999,
+    infinite: true,
     tags: ['slash', 'echo'],
     accentColor: '#f43f5e',
     modifyAbility: (id, params, stacks) => {
       if (id === 'tempest_draw') {
         params.tempestDoubleRing = true;
-        params.damageMult *= 1 + 0.15 * (stacks - 1);
-        params.cooldownMult *= 1.2;
+        params.damageMult *= 1 + 0.2 * stacks;
       }
+    },
+    onAbilityCast: (slot, ctx) => {
+      if (slot !== 1) return;
+      ctx.reduceAbilityCooldownRatio(Math.min(0.45, 0.18 + (ctx.stacks - 1) * 0.06));
     },
   },
 
@@ -692,94 +754,104 @@ export const MUTATION_REGISTRY = {
   still_eye: {
     id: 'still_eye',
     name: 'Still Eye',
-    description: 'Standing still steadily builds Focus, and full Focus boosts all damage by 22% per rank.',
-    downside: 'Move speed is 9% slower per rank.',
+    description: `Standing still builds Focus and periodically emits a protective spirit pulse that pushes crowds back and clears projectiles.`,
     category: 'passive',
     slotBadge: 'PASSIVE',
     characterId: 'yumi',
-    maxStacks: 3,
-    tags: ['crit'],
+    maxStacks: 999,
+    infinite: true,
+    tags: ['crit', 'defense'],
     accentColor: '#a78bfa',
-    modifyStatsMult: (stats, stacks) => {
-      stats.moveSpeedMult *= Math.pow(0.91, stacks);
-    },
     modifyPassive: (params, stacks) => {
-      params.standStillFocusRate += 0.24 * stacks;
-      params.overdriveDamageBonus += 0.22 * stacks;
+      params.standStillFocusRate += Math.min(0.9, 0.22 * stacks);
+      params.overdriveDamageBonus += 0.2 * stacks;
+    },
+    onTick: (dt, _moveMag, ctx) => {
+      if (!ctx.isStandingStill) return;
+      if (!ctx.tickTimer('still', dt, Math.max(1.4, 2.6 - (ctx.stacks - 1) * 0.2))) return;
+      const dmg = Math.max(14, Math.round(ctx.weaponDamage * (0.95 + (ctx.stacks - 1) * 0.28)));
+      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 138, dmg, 0xa78bfa, true, 1.6, 260, 80);
     },
   },
   hunters_mark: {
     id: 'hunters_mark',
     name: "Hunter's Sight",
-    description: 'Longshot bonuses trigger much closer and deal +26% extra crit damage per rank.',
-    downside: 'Base arrow damage is 10% lower.',
+    description: `Longshot bonuses trigger closer and boost Focus critical damage by +22% every rank.`,
     category: 'passive',
     slotBadge: 'PASSIVE',
     characterId: 'yumi',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['crit', 'mark'],
     accentColor: '#c084fc',
-    modifyStatsMult: (stats) => {
-      stats.damage *= 0.9;
-    },
     modifyPassive: (params, stacks) => {
-      params.longshotRange = Math.max(110, params.longshotRange - 50 * stacks);
-      params.focusCritMultBonus += 0.26 * stacks;
+      params.longshotRange = Math.max(90, Math.round(params.longshotRange - 110 * (1 - Math.exp(-stacks * 0.45))));
+      params.focusCritMultBonus += 0.22 * stacks;
     },
   },
   triple_dawn: {
     id: 'triple_dawn',
     name: 'Triple Dawn',
-    description: 'Piercing Dawn fires extra angled side lances alongside the main beam.',
-    downside: 'Takes 0.18s longer to charge per rank.',
+    description: `Piercing Dawn fires extra angled side lances (up to 6). Every rank also boosts beam damage by +14%.`,
     category: 'ability',
     slotBadge: 'SPACE',
     characterId: 'yumi',
-    maxStacks: 2,
+    maxStacks: 999,
+    infinite: true,
     tags: ['arrow', 'volley'],
     accentColor: '#2dd4bf',
     modifyAbility: (id, params, stacks) => {
       if (id === 'piercing_dawn') {
-        params.chargeExtraSideArrows += 2 * stacks;
-        params.chargeDuration += 0.18 * stacks;
+        params.chargeExtraSideArrows += Math.min(6, 2 * stacks);
+        params.damageMult *= 1 + 0.14 * stacks;
       }
     },
   },
   rapid_dawn: {
     id: 'rapid_dawn',
     name: 'Quick Dawn',
-    description: 'Charges Piercing Dawn much faster and trims its cooldown for every enemy it defeats.',
-    downside: 'Main beam deals 18% less damage.',
+    description: `Charges Piercing Dawn faster and trims its cooldown for every enemy it defeats. Every rank boosts beam damage by +12%.`,
     category: 'ability',
     slotBadge: 'SPACE',
     characterId: 'yumi',
-    maxStacks: 2,
+    maxStacks: 999,
+    infinite: true,
     tags: ['arrow', 'ability'],
     accentColor: '#34d399',
     modifyAbility: (id, params, stacks) => {
       if (id === 'piercing_dawn') {
-        params.chargeDuration = Math.max(0.35, params.chargeDuration - 0.22 * stacks);
-        params.chargeCdRefundPerKill += 0.35 * stacks;
-        params.damageMult *= 0.82;
+        params.chargeDuration = Math.max(0.28, params.chargeDuration * (0.82 - 0.5 * (1 - Math.exp(-(stacks - 1) * 0.35))));
+        params.chargeCdRefundPerKill += Math.min(1.6, 0.32 * stacks);
+        params.damageMult *= 1 + 0.12 * stacks;
       }
     },
   },
   frostfall_ring: {
     id: 'frostfall_ring',
     name: 'Frostfall Ring',
-    description: 'Starfall Volley arrows chill and slow enemies inside the ring, locking down crowds.',
-    downside: 'Starfall arrows deal 14% less damage.',
+    description: `Starfall Volley arrows chill and slow enemies, and killing slowed enemies shatters them in an icy blast.`,
     category: 'ability',
     slotBadge: 'E',
     characterId: 'yumi',
-    maxStacks: 2,
+    maxStacks: 999,
+    infinite: true,
     tags: ['arrow', 'ember'],
     accentColor: '#67e8f9',
     modifyAbility: (id, params, stacks) => {
       if (id === 'starfall_volley') {
-        params.starfallSlowDuration = Math.max(params.starfallSlowDuration, 2.2 + stacks * 0.9);
-        params.damageMult *= 0.86;
+        params.starfallSlowDuration = Math.max(
+          params.starfallSlowDuration,
+          Math.min(6.0, 2.2 + stacks * 0.55),
+        );
+        params.damageMult *= 1 + 0.18 * stacks;
       }
+    },
+    onKill: (proj, enemy, ctx) => {
+      if (enemy.slowTimer <= 0 || ctx.killDepth > 1 || ctx.damageSource === 'radial_burst') return;
+      const rad = Math.round(softCap(78, 95, ctx.stacks, 0.22));
+      const baseDmg = proj ? proj.damage : ctx.weaponDamage;
+      const dmg = Math.max(12, Math.round(baseDmg * (0.5 + (ctx.stacks - 1) * 0.2)));
+      ctx.spawnFrostBurst(enemy.x, enemy.y, rad, dmg, enemy.id);
     },
   },
 } as const satisfies Record<string, MutationDefinition>;
@@ -928,7 +1000,11 @@ export function isMutationEligible(
   if (def.characterId && characterId && def.characterId !== characterId) return false;
 
   const existing = activeMutations.find((u) => u.id === def.id);
-  if (existing && existing.stacks >= def.maxStacks) return false;
+  // Mutations stack infinitely, so an already-owned mutation is always eligible!
+  if (existing) return true;
+
+  // Hard cap: only 4 distinct mutations allowed per run.
+  if (activeMutations.length >= MAX_EQUIPPED_MUTATIONS) return false;
 
   if (def.incompatibleWith) {
     for (const conflictId of def.incompatibleWith) {
@@ -958,10 +1034,9 @@ export function rollMutationChoices(
     for (const def of pool) {
       const owned = activeMutations.some((u) => u.id === def.id);
       const cat = def.category ?? (def.weaponId ? 'weapon' : 'universal');
-      // Gently encourage diverse slots (Weapon / Passive / Ability) in each choice hand
       const diversityBoost = usedCats.has(cat) ? 0.55 : 1.45;
       const sigBonus = def.weaponId === weaponId || def.characterId === characterId ? 1.3 : 0.95;
-      totalWeight += (owned ? 1.0 : 2.1) * sigBonus * diversityBoost;
+      totalWeight += (owned ? 1.35 : 2.0) * sigBonus * diversityBoost;
     }
     let roll = rng() * totalWeight;
     let idx = pool.length - 1;
@@ -971,7 +1046,7 @@ export function rollMutationChoices(
       const cat = def.category ?? (def.weaponId ? 'weapon' : 'universal');
       const diversityBoost = usedCats.has(cat) ? 0.55 : 1.45;
       const sigBonus = def.weaponId === weaponId || def.characterId === characterId ? 1.3 : 0.95;
-      roll -= (owned ? 1.0 : 2.1) * sigBonus * diversityBoost;
+      roll -= (owned ? 1.35 : 2.0) * sigBonus * diversityBoost;
       if (roll <= 0) {
         idx = i;
         break;
@@ -991,7 +1066,6 @@ export function rollMutationChoices(
       id: def.id,
       name: def.name,
       description: def.description,
-      downside: def.downside,
       locksOut: def.locksOut,
       category: cat,
       slotBadge,
@@ -1001,6 +1075,7 @@ export function rollMutationChoices(
       accentColor: def.accentColor,
       stacks: current,
       maxStacks: def.maxStacks,
+      infinite: def.infinite,
     };
   });
 }

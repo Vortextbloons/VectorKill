@@ -18,7 +18,17 @@ export const galeStepBehavior: AbilityBehavior = {
     p.dashTrailTimer = 0;
     // I-frames cover the full dash window plus a brief grace tail (evade timing!)
     p.invulnTimer = Math.max(p.invulnTimer, params.dashDuration + 0.04);
-    p.momentum = Math.min(1, p.momentum + params.dashMomentumGain);
+    if (world.skillMechanics.coyoteFlow) {
+      p.momentum = 1;
+      p.passiveOverdriveTimer = Math.max(p.passiveOverdriveTimer, world.passiveParams.overdriveSustainDuration);
+    } else {
+      p.momentum = Math.min(1, p.momentum + params.dashMomentumGain);
+    }
+    if (world.skillMechanics.windshield && p.momentum >= 0.99) {
+      p.shieldMax = Math.max(p.shieldMax, 24);
+      p.shieldHp = Math.min(p.shieldMax, p.shieldHp + 18);
+      world.spawnRingParticle(p.x, p.y, 18, 10, 48, 0x5eead4, 0.25, true);
+    }
     world.recomputeStats();
     ctx.clearDashHits();
     world.spawnRingParticle(p.x, p.y, 12, 14, 78, 0x38bdf8, 0.24, true);
@@ -67,6 +77,12 @@ export const galeStepBehavior: AbilityBehavior = {
       if (e.state !== 'alive' || e.spawnDelay > 0) continue;
       if (ctx.hasDashHit(e.id)) continue;
       ctx.recordDashHit(e.id);
+      if (world.skillMechanics.blinkRefund) {
+        const ab0 = world.player.abilities[0];
+        if (ab0.charges < ab0.maxCharges) {
+          ab0.cooldownLeft = Math.max(0.05, ab0.cooldownLeft - ab0.cooldownMax * 0.35);
+        }
+      }
       ctx.applyDamage({
         source: 'ability',
         target: e,
@@ -96,11 +112,12 @@ export const galeStepBehavior: AbilityBehavior = {
   },
   onDashEnd(ctx, x, y) {
     const { world, params, stats } = ctx;
+    const mech = world.skillMechanics;
     if (params.dashFinishBurstRadius > 0 && params.dashFinishBurstDamageMult > 0) {
       const burstR = params.dashFinishBurstRadius;
-      const color = ctx.getAbilityAccentColor(0x22d3ee);
-      const kbSign = ctx.getKnockbackSign();
-      world.spawnRingParticle(x, y, 16, 12, burstR, color, 0.3, true);
+      const color = mech.cyclonePull ? 0xa855f7 : ctx.getAbilityAccentColor(0x22d3ee);
+      const kbSign = mech.cyclonePull ? -1 : ctx.getKnockbackSign();
+      world.spawnRingParticle(x, y, 16, mech.cyclonePull ? burstR : 12, mech.cyclonePull ? 12 : burstR, color, 0.3, true);
       world.spawnRingParticle(x, y, 18, 8, burstR * 0.65, 0xe0f2fe, 0.22, true);
       for (let k = 0; k < 4; k++) {
         world.spawnSlashLine(x, y, 22, k * (Math.PI * 0.5) + 0.35, burstR * 0.55, color, 0.18);
@@ -118,6 +135,14 @@ export const galeStepBehavior: AbilityBehavior = {
         130,
         true,
       );
+    }
+    // Tempest Reset (SPACE <-> E): dashing shortly after Tempest Draw echoes a crimson slash ring on arrival!
+    if (mech.tempestDashEcho && world.player.tempestEchoWindowTimer > 0) {
+      world.player.tempestEchoWindowTimer = 0;
+      const echoR = 148;
+      world.spawnRingParticle(x, y, 20, 14, echoR, 0xf43f5e, 0.32, true);
+      world.events.push('tempest', x, y, 22, 0, 0, 0.85, 0xf43f5e);
+      ctx.dealRadialBurst(x, y, echoR, Math.round(stats.damage * 1.9), 0xf43f5e, -1, 200, 120, true);
     }
   },
 };

@@ -378,11 +378,84 @@ export class WeaponSystem {
     p.attackPoseTimer = world.weapon.animation.attackDuration;
     p.attackPoseAngle = aimAngle;
 
+    const mech = world.skillMechanics;
+    const isMoving = Math.hypot(p.vx, p.vy) > 40;
+    const isStill = p.standStillTimer >= 0.18;
+
+    // Iaido Rhythm (Kensei Weapon Keystone): brief pause charges next slash into a massive crit wave & refunds Gale Step
+    let iaidoActive = false;
+    if (mech.iaidoRhythm && p.standStillTimer >= 0.55) {
+      iaidoActive = true;
+      p.standStillTimer = 0;
+      const ab0 = p.abilities[0];
+      if (ab0.charges < ab0.maxCharges) {
+        ab0.cooldownLeft = Math.max(0.05, ab0.cooldownLeft - 1.0);
+      }
+      world.spawnRingParticle(p.x, p.y, 20, 12, 95, 0x38bdf8, 0.28, true);
+    }
+
+    // Overdraw (Yumi Weapon Mastery): standing still adds +2 pierce & shaves 0.25s off Piercing Dawn CD
+    const overdrawActive = mech.overdraw && isStill;
+    if (overdrawActive) {
+      const ab0 = p.abilities[0];
+      if (ab0.charges < ab0.maxCharges) {
+        ab0.cooldownLeft = Math.max(0.05, ab0.cooldownLeft - 0.25);
+      }
+    }
+
+    // Slipstream Blade (Kensei Weapon Style): moving fires faster, longer crescent lances
+    const slipBoost = mech.slipstreamBlade && isMoving;
+
     const count = stats.projectileCount;
     const spread = stats.spreadAngle;
     for (let i = 0; i < count; i++) {
       const offset = count > 1 ? (i - (count - 1) * 0.5) * spread : 0;
-      this.fireWeaponProjectile(world, p.x, p.y, 26, aimAngle + offset, i, false, false);
+      const proj = this.fireWeaponProjectile(world, p.x, p.y, 26, aimAngle + offset, i, false, false);
+      if (!proj) continue;
+      if (iaidoActive) {
+        proj.damage *= 2.1;
+        proj.critChance = 1;
+        proj.scale *= 1.45;
+        proj.radius *= 1.45;
+        proj.color = 0xfef08a;
+      }
+      if (slipBoost) {
+        proj.speed *= 1.32;
+        proj.vx = Math.cos(proj.angle) * proj.speed;
+        proj.vy = Math.sin(proj.angle) * proj.speed;
+        proj.maxLife *= 1.32;
+        proj.life = proj.maxLife;
+      }
+      if (overdrawActive) {
+        proj.pierceLeft += 2;
+      }
+    }
+
+    // Volley Cadence (Yumi Weapon Style): every 3rd bow shot automatically fans 2 extra angled arrows
+    if (mech.volleyCadence && world.weapon.kind === 'arrow' && p.attackCounter % 3 === 0) {
+      this.spawnVolleyArrow(world, -0.17, 0.65);
+      this.spawnVolleyArrow(world, 0.17, 0.65);
+    }
+
+    // Momentum Sheathe (Kensei Weapon Mastery): every 4th slash spends a sliver of Momentum to fire a mini Tempest wave
+    if (mech.momentumSheathe && world.weapon.kind === 'slash' && p.attackCounter % 4 === 0 && p.momentum >= 0.15) {
+      p.momentum = Math.max(0, p.momentum - 0.12);
+      const r = 135;
+      world.spawnRingParticle(p.x, p.y, 18, 16, r, 0xf43f5e, 0.28, true);
+      const cnt = world.spatialHash.queryRadius(p.x, p.y, r, world.queryScratch);
+      for (let h = 0; h < cnt; h++) {
+        const e = world.queryScratch[h]!;
+        if (e.state !== 'alive' || e.spawnDelay > 0) continue;
+        const dmg = Math.round(stats.damage * 1.15);
+        e.hp -= dmg;
+        e.hitFlashTimer = 0.05;
+        world.acquireDamageNumber(e.x, e.y, e.z + 32, dmg, false, false, false);
+        if (e.hp <= 0) {
+          this.hooks.runOnKill(world, null, e, 'ability', false, dmg, 1);
+          e.state = 'dying';
+          e.deathTimer = 0.55;
+        }
+      }
     }
   }
 }

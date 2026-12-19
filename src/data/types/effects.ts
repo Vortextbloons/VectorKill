@@ -117,5 +117,6 @@ export interface Telegraph {
   timer: number;
   duration: number;
   color: number;
-  kind: 'brute_slam' | 'enemy_spawn' | 'elite_blast' | 'player_slam' | 'brazier_blast' | 'starfall' | 'snare_ring';
+  damage: number;
+  kind: 'brute_slam' | 'enemy_spawn' | 'elite_blast' | 'enemy_hazard' | 'player_slam' | 'brazier_blast' | 'starfall' | 'snare_ring';
 }

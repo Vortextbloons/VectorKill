@@ -3,6 +3,7 @@
   import { RARITY_COLORS } from '../data/items';
   import { formatRunTime, hudStore } from '../state/hudStore.svelte';
   import CharacterPortrait from './CharacterPortrait.svelte';
+  import SkillTreeGraph from './SkillTreeGraph.svelte';
   import UpgradeIcon from './UpgradeIcon.svelte';
 
   const hud = $derived(hudStore.state);
@@ -24,7 +25,7 @@
 </script>
 
 <div class="pointer-events-auto vk-scrim vk-fade-in absolute inset-0 flex items-center justify-center p-4 backdrop-blur-md sm:p-6">
-  <div class="vk-modal-in flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden border border-white/14 bg-[#0a0d14]/96 shadow-[0_24px_80px_rgba(0,0,0,0.88)]">
+  <div class="vk-modal-in flex max-h-[94vh] w-full max-w-[1440px] flex-col overflow-hidden border border-white/14 bg-[#0a0d14]/96 shadow-[0_24px_80px_rgba(0,0,0,0.88)]">
     <!-- Top Header & Sheet / Skill Tree Switcher -->
     <div class="flex flex-wrap items-center justify-between gap-4 border-b border-white/12 px-6 py-4">
       <div class="flex items-center gap-4">
@@ -288,7 +289,7 @@
                   No mutations yet — level up to transform <strong class="text-zinc-200">{hud.weaponName}</strong>.
                 </div>
               {:else}
-                <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
                   {#each hud.activeMutations as m (m.id)}
                     <div
                       class="vk-chamfer-sm flex items-start gap-3 border border-white/10 bg-[#10141f]/90 p-3"
@@ -305,13 +306,10 @@
                         <div class="flex items-center justify-between gap-2">
                           <span class="truncate text-xs font-black text-white">{m.name}</span>
                           <span class="font-mono text-[10px] font-bold tabular-nums" style:color={m.accentColor}>
-                            RK {m.stacks}/{m.maxStacks}
+                            {m.infinite ? `LV ${m.stacks} ∞` : `RK ${m.stacks}/${m.maxStacks}`}
                           </span>
                         </div>
                         <p class="mt-1 text-[11px] leading-snug text-zinc-300">{m.description}</p>
-                        {#if m.downside}
-                          <p class="mt-1 text-[10.5px] font-medium leading-snug text-rose-300">− {m.downside}</p>
-                        {/if}
                       </div>
                     </div>
                   {/each}
@@ -331,7 +329,7 @@
                   No items equipped yet — reach <strong class="text-amber-300">{hud.nextChestKills} KO</strong> or slay an Elite to spawn a World Chest.
                 </div>
               {:else}
-                <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
                   {#each sortedItems as it (it.id)}
                     {@const rLabel = it.rarity ? RARITY_COLORS[it.rarity].label : 'Common'}
                     <div
@@ -368,8 +366,32 @@
             </section>
           {/if}
 
-          <!-- Unlocked Skills Section -->
-          {#if filter === 'all' || filter === 'skills'}
+          <!-- Skills: dedicated filter shows the real graph; All keeps the unlocked summary list -->
+          {#if filter === 'skills'}
+            <section>
+              <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                <span class="text-[10px] font-bold tracking-[0.24em] text-sky-300 uppercase">
+                  {hud.skillTreeName} · {hud.skillBranches.length} Branches
+                </span>
+                <span class="font-mono text-[9px] font-bold tracking-[0.18em] text-amber-300/90 uppercase">
+                  {hud.skillPoints} SP unspent — click a lit node to invest
+                </span>
+              </div>
+              <div class="overflow-hidden border border-white/12 bg-[#06090f]">
+                <SkillTreeGraph
+                  branches={hud.skillBranches}
+                  originX={hud.skillTreeOriginX}
+                  originY={hud.skillTreeOriginY}
+                  originName={hud.skillTreeOriginName}
+                  accentHex={hud.passiveAccentHex}
+                  skillPoints={hud.skillPoints}
+                  interactive={true}
+                />
+              </div>
+            </section>
+          {:else}
+          <!-- Unlocked Skills Section (summary list for the All view) -->
+          {#if filter === 'all'}
             <section>
               <div class="mb-2.5 text-[10px] font-bold tracking-[0.24em] text-sky-300 uppercase">
                 Unlocked Skills ({unlockedSkills.length})
@@ -379,7 +401,7 @@
                   No skills unlocked yet — press <strong class="text-zinc-200">T</strong> when you have Skill Points (every level &amp; elite kills).
                 </div>
               {:else}
-                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
                   {#each unlockedSkills as sk (sk.id)}
                     <div
                       class="vk-chamfer-sm border border-white/12 bg-[#10141f]/90 p-3"
@@ -398,6 +420,7 @@
                 </div>
               {/if}
             </section>
+          {/if}
           {/if}
         </div>
       </div>

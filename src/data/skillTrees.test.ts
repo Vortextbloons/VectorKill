@@ -49,5 +49,30 @@ describe('Character Skill Trees (4 Dedicated Kit Paths)', () => {
     expect(world.player.abilities[0].maxCharges).toBe(5);
     expect(world.player.abilities[0].charges).toBe(5);
     expect(world.passiveParams.maxSpeedBonus).toBeGreaterThan(world.character.passive.maxSpeedBonus);
+    expect(world.skillMechanics.blinkRefund).toBe(true);
+  });
+
+  it('activates cross-kit and keystone mechanics on both Kensei and Yumi', () => {
+    const kWorld = new World();
+    kWorld.reset('kensei');
+    kWorld.player.skillPoints = 10;
+    expect(kWorld.unlockSkill('k_wpn_1')).toBe(true);
+    expect(kWorld.unlockSkill('k_wpn_2a')).toBe(true);
+    expect(kWorld.unlockSkill('k_wpn_3')).toBe(true);
+    expect(kWorld.unlockSkill('k_wpn_key')).toBe(true);
+    expect(kWorld.skillMechanics.riposteParry).toBe(true);
+    expect(kWorld.skillMechanics.momentumSheathe).toBe(true);
+    expect(kWorld.skillMechanics.iaidoRhythm).toBe(true);
+
+    const yWorld = new World();
+    yWorld.reset('yumi');
+    yWorld.player.skillPoints = 10;
+    expect(yWorld.unlockSkill('y_ab1_1')).toBe(true);
+    expect(yWorld.unlockSkill('y_ab1_2a')).toBe(true);
+    expect(yWorld.unlockSkill('y_ab1_3')).toBe(true);
+    expect(yWorld.unlockSkill('y_ab1_key')).toBe(true);
+    expect(yWorld.skillMechanics.railgunBeam).toBe(true);
+    expect(yWorld.skillMechanics.afterimageVault).toBe(true);
+    expect(yWorld.skillMechanics.dawnMoveCharge).toBe(true);
   });
 });

@@ -92,6 +92,8 @@ describe('LootSystem XP curve, gem merging & kill-threshold chests', () => {
     expect(world.player.pendingChests).toEqual([]);
     expect(getChestOpenDuration('legendary')).toBeGreaterThan(getChestOpenDuration('rare'));
     expect(getChestOpenDuration('rare')).toBeGreaterThan(getChestOpenDuration('common'));
+    expect(getChestOpenDuration('common')).toBeLessThan(0.9);
+    expect(getChestOpenDuration('legendary')).toBeLessThan(1.4);
 
     const eventTypes: string[] = [];
     let burst = false;
@@ -108,7 +110,27 @@ describe('LootSystem XP curve, gem merging & kill-threshold chests', () => {
     expect(eventTypes).toContain('chest_open');
   });
 
-  it('keeps chest loot sealed until revealed, flips cards in one by one, then allows picking', () => {
+  it('keeps chained upgrades visible through the final choice and expires them in play time', () => {
+    const game = new Game();
+    const w = game.world;
+    w.player.pendingLevelUps = 2;
+    game.checkPendingModals();
+    game.pickUpgradeByIndex(0);
+    expect(game.buildSnapshot().recentRewards).toHaveLength(0);
+
+    const ids: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      w.levelUpInputGuardTimer = 0;
+      ids.push(w.pendingChoices[0]!.id);
+      game.pickUpgradeByIndex(0);
+    }
+    expect(w.phase).toBe('PLAYING');
+    expect(game.buildSnapshot().recentRewards.map((r) => r.id)).toEqual(ids);
+    w.elapsedSeconds += 3;
+    expect(game.buildSnapshot().recentRewards).toHaveLength(0);
+  });
+
+  it('auto-reveals chest loot after a short sealed beat, flips cards in one by one, then allows picking', () => {
     const game = new Game();
     const world = game.world;
     world.player.pendingChests.push('rare');
@@ -116,25 +138,27 @@ describe('LootSystem XP curve, gem merging & kill-threshold chests', () => {
 
     expect(world.phase).toBe('CHEST');
     expect(world.chestRevealStage).toBe('sealed');
+    expect(world.chestRevealTimer).toBeGreaterThan(0);
     expect(world.chestRevealCount).toBe(0);
     expect(world.pendingChoices.length).toBe(3);
 
-    // Trying to pick a sealed card only breaks the seal — no sight-unseen picks.
-    const firstChoice = world.pendingChoices[0]!;
-    game.pickUpgrade(firstChoice.id);
-    expect(world.chestRevealStage).toBe('revealing');
-    expect(world.activeItems).toEqual([]);
-    expect(world.phase).toBe('CHEST');
-
     const frame = (dt: number) =>
       (game as unknown as { frame(dt: number): void }).frame(dt);
-    frame(0.3);
-    expect(world.chestRevealCount).toBeGreaterThanOrEqual(1);
-    expect(world.chestRevealStage).toBe('revealing');
 
-    for (let i = 0; i < 6; i++) frame(0.3);
+    // No input at all: the sealed beat expires on its own and cards start flipping.
+    for (let i = 0; i < 6; i++) frame(0.1);
+    expect(world.chestRevealStage).toBe('revealing');
+    expect(world.chestRevealCount).toBeGreaterThanOrEqual(1);
+    expect(world.activeItems).toEqual([]);
+
+    // Picking a still face-down card cannot take it sight-unseen — it only finishes the reveal.
+    const firstChoice = world.pendingChoices[0]!;
+    const faceDownChoice = world.pendingChoices[world.chestRevealCount]!;
+    game.pickUpgrade(faceDownChoice.id);
     expect(world.chestRevealStage).toBe('revealed');
     expect(world.chestRevealCount).toBe(3);
+    expect(world.activeItems).toEqual([]);
+    expect(world.phase).toBe('CHEST');
 
     game.pickUpgrade(firstChoice.id);
     expect(world.activeItems.length).toBe(1);

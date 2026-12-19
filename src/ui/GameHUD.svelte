@@ -72,7 +72,7 @@
           </span>
         </div>
         <span class="font-mono text-xs font-bold text-zinc-200 tabular-nums">
-          {hud.hp}<span class="text-zinc-500">/{hud.maxHp}</span>
+          {Math.ceil(hud.hp)}<span class="text-zinc-500">/{hud.maxHp}</span>
         </span>
       </div>
 
@@ -89,6 +89,17 @@
           style:width={`${hpPct}%`}
         ></div>
       </div>
+
+      {#if hud.shieldMax > 0}
+        <div class="mt-1 flex items-center gap-2 text-teal-200">
+          <span class="text-[9px] font-bold tracking-widest uppercase">Ward</span>
+          <div class="h-1 flex-1 bg-teal-950">
+            <div class="h-full bg-teal-300 transition-[width] duration-100"
+              style:width={(100 * hud.shieldHp / hud.shieldMax) + '%'}></div>
+          </div>
+          <span class="font-mono text-[10px] font-bold">{Math.ceil(hud.shieldHp)}/{hud.shieldMax}</span>
+        </div>
+      {/if}
 
       <!-- Character Passive Meter (Momentum / Focus) -->
       <div class="mt-2 flex items-center gap-2">
@@ -138,10 +149,45 @@
           </span>
           <span class="text-zinc-600">/</span>
           <span class="font-mono text-amber-300 tabular-nums">
-            Elite {Math.ceil(hud.nextEliteSeconds)}s
+            {#if hud.boss}Boss encounter{:else}Elite {Math.ceil(hud.nextEliteSeconds)}s{/if}
           </span>
         </div>
+        <div class="mt-1.5 flex items-center justify-center gap-2 whitespace-nowrap border-t border-white/10 pt-1.5 text-[10px] font-bold uppercase tracking-wider">
+          <span class={hud.enemyLevel >= 11 ? 'text-rose-300' : 'text-orange-300'}>{hud.difficultyLabel}</span>
+          <span class="font-mono text-zinc-200 tabular-nums">Enemy LV {hud.enemyLevel}</span>
+        </div>
       </div>
+
+      {#if hud.boss}
+        <div class="vk-chamfer-sm w-52 border px-3 py-2 text-center backdrop-blur-md sm:w-72"
+          style:border-color={hud.boss.color} style:background-color="#090c12e8">
+          <div class="text-xs font-black uppercase tracking-[0.15em] text-white">{hud.boss.name}</div>
+          <div class="mt-1 text-[10px] font-semibold" style:color={hud.boss.color}>
+            {hud.boss.arriving ? 'Arriving' : `Phase ${hud.boss.phase}/${hud.boss.phaseCount} · ${hud.boss.phaseName}`}
+          </div>
+          <div class="relative mt-2 h-1.5 overflow-hidden bg-zinc-800"
+            role="progressbar" aria-label={`${hud.boss.name} health`} aria-valuemin={0}
+            aria-valuemax={100} aria-valuenow={Math.ceil(hud.boss.health * 100)}>
+            <div class="h-full transition-[width] duration-150" style:width={`${hud.boss.health * 100}%`}
+              style:background-color={hud.boss.color}></div>
+            {#each hud.boss.phaseBreaks as threshold (threshold)}
+              <div class="absolute inset-y-0 w-px bg-zinc-950" style:left={`${threshold * 100}%`}></div>
+            {/each}
+          </div>
+        </div>
+      {:else if hud.nextBoss}
+        <div class="vk-chamfer-sm border border-white/10 bg-[#090c12]/85 px-2.5 py-1 text-center text-[10px] text-zinc-300">
+          <div class="font-bold">{hud.nextBoss.name}</div>
+          <div class="font-mono text-zinc-300 tabular-nums">
+            {#if hud.level < hud.nextBoss.requiredLevel && hud.elapsedSeconds < hud.nextBoss.arrivalSeconds}
+              LV {hud.nextBoss.requiredLevel} + {formatRunTime(hud.nextBoss.earliestSeconds)}
+              <span class="text-zinc-400">or {formatRunTime(hud.nextBoss.arrivalSeconds)}</span>
+            {:else}
+              {formatRunTime(hud.nextBoss.arrivalSeconds)}
+            {/if}
+          </div>
+        </div>
+      {/if}
 
       {#if hud.phase === 'CHEST_OPENING'}
         <div class="vk-chamfer-sm flex items-center gap-1.5 border border-amber-300/50 bg-[#0d1017]/85 px-2.5 py-1 text-[10px] font-bold tracking-wider text-amber-200 uppercase backdrop-blur-sm">
@@ -233,12 +279,29 @@
   <!-- Bottom Row: Active Build Strips + 2 Active Ability Slots + Minimap -->
   <div class="mt-auto flex items-end justify-between gap-4 px-4 pb-4 sm:px-6">
     <!-- Left: Active Mutations & Rarity-Tinted Items -->
-    <div class="flex max-w-[36vw] flex-col gap-1.5">
+    <div class="relative flex max-w-[36vw] flex-col gap-1.5">
+      <div class="absolute bottom-full left-0 mb-3 flex flex-col gap-1" aria-live="polite">
+        {#each hud.recentRewards as reward (reward.id + ':' + reward.stacks)}
+          {@const rank = reward.stacks + 1}
+          {@const maxed = !reward.infinite && rank >= reward.maxStacks}
+          <div class="reward vk-chamfer-sm flex w-max max-w-[36vw] items-center gap-3 overflow-hidden border-l-2 bg-[#080e19]/95 px-3 py-2"
+            style:color={reward.accentColor} style:border-color={reward.accentColor}
+            style:animation-play-state={hud.phase === 'PLAYING' ? 'running' : 'paused'}>
+            <UpgradeIcon id={reward.id} size={25} color={reward.accentColor} />
+            <div class="min-w-0">
+              <div class="text-[9px] font-black tracking-[0.16em] uppercase">
+                {reward.isMutation ? 'Mutation' : reward.rarity + ' item'} &middot; {maxed ? 'Maxed' : rank === 1 ? 'New' : 'Stack ' + rank}
+              </div>
+              <div class="truncate text-sm font-black text-white">{reward.name}</div>
+            </div>
+          </div>
+        {/each}
+      </div>
       {#if hud.activeMutations.length > 0}
         <div class="flex flex-wrap gap-1.5">
-          {#each hud.activeMutations as item (item.id)}
+          {#each hud.activeMutations as item (item.id + ':' + item.stacks)}
             <div
-              class="vk-chamfer-sm flex items-center gap-1.5 border border-red-400/25 bg-[#090c12]/82 px-2 py-1 backdrop-blur-md"
+              class="build-chip vk-chamfer-sm flex items-center gap-1.5 border border-red-400/25 bg-[#090c12]/82 px-2 py-1 backdrop-blur-md"
               title={`${item.name} (Mutation ×${item.stacks})`}
             >
               <UpgradeIcon id={item.id} size={16} color={item.accentColor} />
@@ -250,9 +313,9 @@
 
       {#if hud.activeItems.length > 0}
         <div class="flex flex-wrap gap-1.5">
-          {#each hud.activeItems as item (item.id)}
+          {#each hud.activeItems as item (item.id + ':' + item.stacks)}
             <div
-              class="vk-chamfer-sm flex items-center gap-1.5 border bg-[#090c12]/82 px-2 py-1 backdrop-blur-md"
+              class="build-chip vk-chamfer-sm flex items-center gap-1.5 border bg-[#090c12]/82 px-2 py-1 backdrop-blur-md"
               style:border-color={`${item.accentColor}55`}
               title={`${item.name} (${item.rarity} ×${item.stacks})`}
             >
@@ -279,6 +342,11 @@
             : 'opacity-75'}"
           style:border-color={ready ? ab.accentHex : 'rgba(255,255,255,0.12)'}
         >
+          {#key ab.charges}
+            {#if ab.flashing}
+              <span class="charge-glint pointer-events-none absolute inset-0" style:background-color={ab.accentHex}></span>
+            {/if}
+          {/key}
           {#if !ready}
             <div
               class="pointer-events-none absolute inset-x-0 bottom-0 bg-black/65"
@@ -292,7 +360,7 @@
             </span>
             {#if ab.maxCharges > 1}
               <div class="flex items-center gap-1">
-                {#each Array.from({ length: ab.maxCharges }) as _, ci}
+                {#each { length: ab.maxCharges } as _, ci (ci)}
                   <span
                     class="h-2 w-2 rotate-45 border"
                     style:border-color={ab.accentHex}
@@ -323,3 +391,27 @@
     </div>
   </div>
 </div>
+
+<style>
+  @media (prefers-reduced-motion: no-preference) {
+    .reward { animation: reward-in 2.2s ease-out both; }
+    .build-chip { animation: stamp 380ms ease-out; }
+    .charge-glint { animation: sweep 240ms ease-out both; }
+    @keyframes reward-in {
+      0% { opacity: 0; transform: translateX(-18px); }
+      9%, 82% { opacity: 1; transform: translateX(0); }
+      100% { opacity: 0; transform: translateY(-8px); }
+    }
+    @keyframes stamp {
+      0% { transform: scale(1.22); filter: brightness(3); }
+      55% { transform: scale(0.95); }
+    }
+    @keyframes sweep {
+      from { opacity: 0.65; transform: translateX(-85%) skewX(-20deg); }
+      to { opacity: 0; transform: translateX(85%) skewX(-20deg); }
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .charge-glint { opacity: 0.15; }
+  }
+</style>

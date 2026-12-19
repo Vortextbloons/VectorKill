@@ -16,6 +16,7 @@ import type {
   WeaponStats,
 } from '../../data/types';
 import { resetAbilityParamsFromConfig } from './PlayerState';
+import { createDefaultSkillMechanics, type SkillMechanics } from '../../data/types';
 
 export interface ActiveHookEntry<T> {
   def: T;
@@ -33,6 +34,7 @@ export class StatResolver {
   permanentStats: WeaponStats;
   finalStats: WeaponStats;
   passiveParams: PassiveParams;
+  skillMechanics: SkillMechanics = createDefaultSkillMechanics();
 
   // Cached active hook lists (rebuilt only on permanentDirty)
   readonly itemOnMoveHooks: ActiveHookEntry<ItemDefinition>[] = [];
@@ -50,6 +52,9 @@ export class StatResolver {
   readonly mutationOnKillHooks: ActiveHookEntry<MutationDefinition>[] = [];
   readonly mutationOnExpireHooks: ActiveHookEntry<MutationDefinition>[] = [];
   readonly mutationGetDamageMultHooks: ActiveHookEntry<MutationDefinition>[] = [];
+  readonly mutationOnAbilityCastHooks: ActiveHookEntry<MutationDefinition>[] = [];
+  readonly mutationOnPlayerHurtHooks: ActiveHookEntry<MutationDefinition>[] = [];
+  readonly mutationOnTickHooks: ActiveHookEntry<MutationDefinition>[] = [];
 
   abilityKnockbackSign = 1;
   abilityAccentColor: number | null = null;
@@ -136,6 +141,7 @@ export class StatResolver {
     for (let s = 0; s < 2; s++) {
       resetAbilityParamsFromConfig(player.abilities[s]!.params, char.abilities[s]!);
     }
+    this.skillMechanics = createDefaultSkillMechanics();
 
     for (const id in player.skillRanks) {
       const rank = player.skillRanks[id] ?? 0;
@@ -143,6 +149,7 @@ export class StatResolver {
       const node = getSkillNode(id);
       if (!node) continue;
       node.modifyPassive?.(pp, rank);
+      node.modifyMechanics?.(this.skillMechanics, rank);
       if (node.modifyAbility) {
         node.modifyAbility(char.abilities[0].id, player.abilities[0].params, rank);
         node.modifyAbility(char.abilities[1].id, player.abilities[1].params, rank);
@@ -201,6 +208,9 @@ export class StatResolver {
     this.mutationOnKillHooks.length = 0;
     this.mutationOnExpireHooks.length = 0;
     this.mutationGetDamageMultHooks.length = 0;
+    this.mutationOnAbilityCastHooks.length = 0;
+    this.mutationOnPlayerHurtHooks.length = 0;
+    this.mutationOnTickHooks.length = 0;
     this.abilityKnockbackSign = 1;
     this.abilityAccentColor = null;
 
@@ -216,6 +226,9 @@ export class StatResolver {
       if (def.onKill) this.mutationOnKillHooks.push({ def, stacks: up.stacks });
       if (def.onExpire) this.mutationOnExpireHooks.push({ def, stacks: up.stacks });
       if (def.getDamageMult) this.mutationGetDamageMultHooks.push({ def, stacks: up.stacks });
+      if (def.onAbilityCast) this.mutationOnAbilityCastHooks.push({ def, stacks: up.stacks });
+      if (def.onPlayerHurt) this.mutationOnPlayerHurtHooks.push({ def, stacks: up.stacks });
+      if (def.onTick) this.mutationOnTickHooks.push({ def, stacks: up.stacks });
     }
 
     this.permanentDirty = false;
@@ -256,6 +269,17 @@ export class StatResolver {
 
     if (player.wrathBuffTimer > 0) {
       this.finalStats.damage *= 1.4;
+    }
+    if (player.riposteBuffTimer > 0) {
+      this.finalStats.cooldown /= 1.28;
+    }
+    if (player.skirmisherBuffTimer > 0) {
+      this.finalStats.moveSpeedMult *= 1.22;
+    }
+    if (player.adrenalineTimer > 0) {
+      this.finalStats.cooldown /= 1.26;
+      this.finalStats.moveSpeedMult *= 1.18;
+      this.finalStats.critChance += 0.1;
     }
 
     // Passive overdrive damage & crit damage bonuses (Momentum Flow / Keen Sight Focus)

@@ -123,6 +123,30 @@ export class VfxRenderer {
           color: tg.color,
           alpha: 0.16 + progress * 0.32,
         });
+      } else if (tg.kind === 'enemy_hazard') {
+        if (tg.damage > 0) {
+          const pulse = 0.64 + Math.sin(timeSec * 26) * 0.21;
+          g.ellipse(p.sx, p.sy, rx, ry)
+            .fill({ color: tg.color, alpha: 0.08 + progress * 0.16 })
+            .stroke({ width: 2.8, color: tg.color, alpha: pulse + progress * 0.13 });
+          g.ellipse(p.sx, p.sy, rx * progress, ry * progress)
+            .stroke({ width: 1.7, color: 0xffffff, alpha: progress * 0.72 });
+          const cross = 6 + progress * 6;
+          g.moveTo(p.sx - cross, p.sy).lineTo(p.sx + cross, p.sy)
+            .moveTo(p.sx, p.sy - cross * 0.52).lineTo(p.sx, p.sy + cross * 0.52)
+            .stroke({ width: 2, color: tg.color, alpha: pulse });
+        } else {
+          const fade = 1 - progress;
+          const bend = Math.sin(tg.x + tg.y) * 16;
+          g.moveTo(p.sx + bend * 1.8, p.sy - 170)
+            .lineTo(p.sx - 13, p.sy - 115).lineTo(p.sx + 16, p.sy - 72)
+            .lineTo(p.sx - 9, p.sy - 35).lineTo(p.sx, p.sy)
+            .stroke({ width: 9 * fade + 1, color: tg.color, alpha: fade * 0.85, cap: 'round' });
+          g.moveTo(p.sx + bend * 1.8, p.sy - 170)
+            .lineTo(p.sx - 13, p.sy - 115).lineTo(p.sx + 16, p.sy - 72)
+            .lineTo(p.sx - 9, p.sy - 35).lineTo(p.sx, p.sy)
+            .stroke({ width: 2.6, color: 0xffffff, alpha: fade, cap: 'round' });
+        }
       } else if (tg.kind === 'starfall') {
         const pulse = 0.78 + Math.sin(timeSec * 14) * 0.22;
         const fade = Math.max(0.15, 1 - progress * 0.35);
@@ -413,11 +437,15 @@ export class VfxRenderer {
         );
       }
     }
-    // Render Acolyte enemy projectiles (magenta/crimson glowing energy orbs)
+    // Hostile bolts carry a streak opposite their travel direction.
     for (let i = 0; i < world.activeEnemyProjectileCount; i++) {
       const ep = world.enemyProjectiles[i]!;
       if (!ep.active) continue;
       const sp = this.proj(ep.x, ep.y, ep.z);
+      const tailX = (ep.vx - ep.vy) * ISO_SCALE_X * 0.07;
+      const tailY = (ep.vx + ep.vy) * ISO_SCALE_Y * 0.07;
+      g.moveTo(sp.sx - tailX, sp.sy - tailY).lineTo(sp.sx, sp.sy)
+        .stroke({ width: ep.radius * 0.85, color: ep.color, alpha: 0.45, cap: 'round' });
       g.circle(sp.sx, sp.sy, ep.radius * 1.45).fill({ color: ep.color, alpha: 0.36 });
       g.circle(sp.sx, sp.sy, ep.radius * 0.9).fill({ color: ep.color, alpha: 0.92 });
       g.circle(sp.sx, sp.sy, ep.radius * 0.45).fill({ color: 0xffffff, alpha: 0.98 });

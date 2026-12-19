@@ -58,6 +58,7 @@ export class EffectSpawner {
     duration: number,
     color: number,
     kind: Telegraph['kind'],
+    damage = 0,
   ): void {
     const slot = this.pools.acquireTelegraph();
     slot.x = x;
@@ -67,6 +68,7 @@ export class EffectSpawner {
     slot.duration = duration;
     slot.color = color;
     slot.kind = kind;
+    slot.damage = damage;
   }
 
   spawnParticleBurst(

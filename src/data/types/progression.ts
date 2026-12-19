@@ -12,7 +12,7 @@ export type RunPhase =
   | 'PAUSED'
   | 'GAME_OVER';
 
-/** Staged loot reveal after a chest bursts open: contents stay hidden until unsealed & flipped. */
+/** Staged loot reveal after a chest bursts open: sealed for a short beat, then cards flip face-up on their own. */
 export type ChestRevealStage = 'none' | 'sealed' | 'revealing' | 'revealed';
 
 export interface XpGem {

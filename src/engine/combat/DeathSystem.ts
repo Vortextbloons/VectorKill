@@ -88,6 +88,22 @@ export class DeathSystem {
     if (fromPlayer && world.passiveParams.momentumOnKill > 0) {
       world.player.momentum = Math.min(1, world.player.momentum + world.passiveParams.momentumOnKill);
     }
+    // Relentless: every 5th kill while in Flow State heals +4 HP
+    if (
+      fromPlayer &&
+      world.skillMechanics.relentlessFlow &&
+      (world.player.momentum >= 0.99 || world.player.passiveOverdriveTimer > 0)
+    ) {
+      world.player.flowKillCounter++;
+      if (world.player.flowKillCounter >= 5) {
+        world.player.flowKillCounter = 0;
+        const p = world.player;
+        if (p.hp < p.maxHp) {
+          p.hp = Math.min(p.maxHp, p.hp + 4);
+          world.acquireDamageNumber(p.x, p.y, 56, 4, false, false, true);
+        }
+      }
+    }
     // Quick Dawn cooldown refund when charged shot defeats enemies
     if (fromPlayer && proj?.isChargedShot) {
       const ab0 = world.player.abilities[0];
@@ -109,9 +125,14 @@ export class DeathSystem {
 
     const accentColor = arch.appearance.accentColor;
 
-    if (enemy.isElite) {
-      world.eliteKills++;
-      world.player.skillPoints++;
+    if (enemy.isElite || arch.boss) {
+      if (enemy.isElite) world.eliteKills++;
+      world.player.skillPoints += arch.boss ? 2 : 1;
+      if (arch.boss) {
+        world.spawnRingParticle(enemy.x, enemy.y, 9, 28, 260, accentColor, 0.72, true);
+        world.addShake(19, dirX, dirY);
+        world.addHitStop(0.09);
+      }
       world.addHitStop(0.055);
       world.addShake(11.5, dirX, dirY);
       world.addScreenFlash(0xfbbf24, 0.22);
@@ -129,7 +150,8 @@ export class DeathSystem {
 
       if (enemy.eliteModifier === 'explosive') {
         const cfg = ELITE_MODIFIERS.explosive;
-        world.spawnTelegraph(enemy.x, enemy.y, cfg.explosionRadius, 0.72, cfg.ringColor, 'elite_blast');
+        const damage = Math.round(cfg.explosionDamage * enemy.damage / (arch.damage * cfg.damageMult));
+        world.spawnTelegraph(enemy.x, enemy.y, cfg.explosionRadius, 0.72, cfg.ringColor, 'elite_blast', damage);
       }
     } else {
       spawnXpGem(world, enemy.x, enemy.y, enemy.xpValue);

@@ -1,6 +1,6 @@
 import { getCharacterConfig } from '../../data/characters';
 import { DOJO_MAP } from '../../data/maps';
-import { canUnlockSkillNode } from '../../data/skillTrees';
+import { getSkillNode, canUnlockSkillNode } from '../../data/skillTrees';
 import { getWeaponConfig } from '../../data/weapons';
 import type {
   ActiveUpgrade,
@@ -263,6 +263,7 @@ export class World {
   // ---- Stats facade ----
   get computedWeaponStats(): WeaponStats { return this.statResolver.finalStats; }
   get passiveParams(): PassiveParams { return this.statResolver.passiveParams; }
+  get skillMechanics() { return this.statResolver.skillMechanics; }
 
   reset(characterId = 'kensei'): void {
     this.character = getCharacterConfig(characterId);
@@ -358,8 +359,13 @@ export class World {
     this.player.skillRanks[nodeId] = (this.player.skillRanks[nodeId] ?? 0) + 1;
     this.statResolver.markPermanentDirty();
     this.recomputeStats(true);
-    this.events.push('skill_unlock', this.player.x, this.player.y, 28, 0, 0, 1, this.character.accentColor);
-    this.spawnRingParticle(this.player.x, this.player.y, 14, 16, 86, this.character.accentColor, 0.34, true);
+    const node = getSkillNode(nodeId)!;
+    const rank = this.player.skillRanks[nodeId]!;
+    const color = Number.parseInt(node.accentHex.slice(1), 16);
+    const { x, y } = this.player;
+    this.events.push('skill_unlock', x, y, 28, 0, 0, rank, color);
+    this.spawnRingParticle(x, y, 14, 16, 86, color, 0.34, true);
+    this.spawnParticleBurst(x, y, 8, rank === node.maxRank ? 14 : 6, color, 26, 87, 2, 4, 0.25, 0.55, -45, 'ember', true);
     return true;
   }
 
@@ -429,8 +435,9 @@ export class World {
     duration: number,
     color: number,
     kind: Telegraph['kind'],
+    damage = 0,
   ): void {
-    this.effects.spawnTelegraph(x, y, radius, duration, color, kind);
+    this.effects.spawnTelegraph(x, y, radius, duration, color, kind, damage);
   }
   spawnParticleBurst(
     x: number,

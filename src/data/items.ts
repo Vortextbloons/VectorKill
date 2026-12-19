@@ -10,6 +10,8 @@ import type {
   WeaponTag,
 } from './types';
 
+export const GEM_COLORS = [0x38bdf8, 0x34d399, 0xc084fc, 0xfbbf24] as const;
+
 export const RARITY_COLORS: Record<ItemRarity, { hex: string; num: number; label: string }> = {
   common: { hex: '#94a3b8', num: 0x94a3b8, label: 'Common' },
   rare: { hex: '#38bdf8', num: 0x38bdf8, label: 'Rare' },
@@ -520,7 +522,7 @@ export function isItemEligible(def: ItemDefinition, activeItems: ActiveUpgrade[]
 
 /** Seconds the in-world chest-opening cinematic plays before the loot reveal. Rarer chests savor it longer. */
 export function getChestOpenDuration(rarity: ItemRarity): number {
-  return rarity === 'legendary' ? 1.65 : rarity === 'rare' ? 1.3 : 1.05;
+  return rarity === 'legendary' ? 1.25 : rarity === 'rare' ? 0.98 : 0.78;
 }
 
 export function getKillThresholdForChestIndex(index: number): number {

@@ -6,6 +6,11 @@ export type SimEventType =
   | 'death'
   | 'elite_death'
   | 'player_hurt'
+  | 'item_taken'
+  | 'mutation_taken'
+  | 'shield_block'
+  | 'shield_break'
+  | 'shield_ready'
   | 'gem_pickup'
   | 'level_up'
   | 'pillar_hit'
@@ -40,6 +45,10 @@ export type SimEventType =
   | 'lightning'
   | 'phoenix'
   | 'skill_unlock'
+  | 'skill_denied'
+  | 'enemy_signal'
+  | 'enemy_dash'
+  | 'enemy_hazard'
   | 'enemy_shoot';
 
 export interface SimEvent {

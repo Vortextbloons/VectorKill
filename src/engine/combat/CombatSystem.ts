@@ -61,6 +61,47 @@ export class CombatSystem {
         w.spawnRingParticle(x, y, z, radius, 6, 0xc084fc, 0.22, true);
         w.events.push('vacuum_pulse', x, y, z, 0, 0, 1, 0xa855f7);
       },
+      triggerLightningStrikes: (count, damage) => {
+        const w = this.activeWorld!;
+        const found = w.spatialHash.queryRadius(w.player.x, w.player.y, 560, w.queryScratch);
+        let struck = 0;
+        for (let i = 0; i < found && struck < count; i++) {
+          const t = w.queryScratch[i]!;
+          if (t.state !== 'alive' || t.spawnDelay > 0) continue;
+          struck++;
+          w.spawnLightningBolt(t.x, t.y, 380, t.x, t.y, t.z + 18, 0x7dd3fc, 0.22);
+          w.spawnRingParticle(t.x, t.y, 12, 10, 92, 0x7dd3fc, 0.28, true);
+          w.events.push('lightning', t.x, t.y, 20, 0, 0, 1.25, 0x7dd3fc);
+          this.damage.dealRadialBurst(w, t.x, t.y, 92, damage, 0x7dd3fc, -1, 130, 110, true, 'chain_lightning');
+        }
+      },
+      triggerShockwave: (x, y, radius, damage, color, eraseOrbs, slowDur, kbXY, kbZ) => {
+        const w = this.activeWorld!;
+        w.spawnRingParticle(x, y, 16, 12, radius, color, 0.3, true);
+        if (eraseOrbs && w.activeEnemyProjectileCount > 0) {
+          const rSq = radius * radius;
+          let epIdx = 0;
+          while (epIdx < w.activeEnemyProjectileCount) {
+            const ep = w.enemyProjectiles[epIdx]!;
+            const dx = ep.x - x;
+            const dy = ep.y - y;
+            if (dx * dx + dy * dy <= rSq) {
+              w.spawnParticleBurst(ep.x, ep.y, ep.z, 4, color, 50, 150, 1.5, 3, 0.1, 0.2, 40, 'spark', true);
+              w.releaseEnemyProjectile(epIdx);
+              continue;
+            }
+            epIdx++;
+          }
+        }
+        if (slowDur > 0) {
+          const sCnt = w.spatialHash.queryRadius(x, y, radius, w.queryScratch);
+          for (let i = 0; i < sCnt; i++) {
+            const e = w.queryScratch[i]!;
+            if (e.state === 'alive') e.slowTimer = Math.max(e.slowTimer, slowDur);
+          }
+        }
+        this.damage.dealRadialBurst(w, x, y, radius, damage, color, -1, kbXY, kbZ, true, 'radial_burst');
+      },
       triggerChainLightning: (x, y, z, excludeId, damage, bounces) =>
         this.damage.chainLightning(this.activeWorld!, x, y, z, excludeId, damage, bounces),
       applyBleed: (enemy, dps, duration, maxStacks, stackBonus) =>

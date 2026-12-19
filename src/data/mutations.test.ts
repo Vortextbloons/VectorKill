@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   isMutationEligible,
+  MAX_EQUIPPED_MUTATIONS,
   MUTATION_MAP,
   MUTATIONS,
   resolveWeaponStats,
@@ -51,23 +52,49 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     }
   });
 
-  it('applies rebalanced bow tradeoffs and expanded multi-slot mutation pools cleanly', () => {
+  it('caps distinct mutations at 4 per run while allowing infinite stacking on owned ones', () => {
+    const ownedFour = [
+      { id: 'piercing_gale', stacks: 2 },
+      { id: 'volley_fan', stacks: 3 },
+      { id: 'still_eye', stacks: 1 },
+      { id: 'triple_dawn', stacks: 4 },
+    ];
+    expect(MAX_EQUIPPED_MUTATIONS).toBe(4);
+    // New 5th mutation is blocked
+    expect(isMutationEligible(MUTATION_MAP.ember_tips!, ownedFour, 'spirit_bow', 'yumi')).toBe(false);
+    // Already-owned mutations remain infinitely eligible
+    expect(isMutationEligible(MUTATION_MAP.piercing_gale!, ownedFour, 'spirit_bow', 'yumi')).toBe(true);
+    expect(isMutationEligible(MUTATION_MAP.volley_fan!, [{ id: 'volley_fan', stacks: 50 }], 'spirit_bow', 'yumi')).toBe(true);
+
+    const choices = rollMutationChoices(ownedFour, 'spirit_bow', 3, Math.random, 'yumi');
+    expect(choices.length).toBe(3);
+    expect(choices.every((c) => ownedFour.some((o) => o.id === c.id))).toBe(true);
+    expect(choices.every((c) => c.infinite === true)).toBe(true);
+  });
+
+  it('scales cleanly at very high stacks with no downsides or non-finite values', () => {
     const bowStats = resolveWeaponStats(
       bowBase,
-      [{ id: 'piercing_gale', stacks: 1 }],
+      [
+        { id: 'piercing_gale', stacks: 50 },
+        { id: 'siege_arrow', stacks: 50 },
+        { id: 'frenzy_tempo', stacks: 50 },
+      ],
       [],
-      { y_wpn_1: 1, y_wpn_3: 1 },
+      { y_wpn_1: 1, y_wpn_3: 2 },
     );
     expect(bowStats.projectileCount).toBe(bowBase.projectileCount + 1);
-    expect(bowStats.pierce).toBe(bowBase.pierce + 2);
-    // Piercing Gale carries a heavier cooldown tradeoff
-    expect(bowStats.cooldown).toBeGreaterThan(bowBase.cooldown);
-
+    expect(bowStats.damage).toBeGreaterThan(bowBase.damage * 10);
+    expect(bowStats.cooldown).toBeGreaterThanOrEqual(0.08);
+    expect(bowStats.cooldown).toBeLessThan(0.25);
+    expect(Number.isFinite(bowStats.damage)).toBe(true);
+    expect(Number.isFinite(bowStats.projectileSpeed)).toBe(true);
+    expect(MUTATIONS.every((m) => m.infinite === true)).toBe(true);
     expect(MUTATIONS.filter((m) => m.weaponId === 'kinetic_slash').length).toBe(7);
     expect(MUTATIONS.filter((m) => m.weaponId === 'spirit_bow').length).toBe(7);
     expect(MUTATIONS.filter((m) => m.category === 'passive').length).toBe(4);
     expect(MUTATIONS.filter((m) => m.category === 'ability').length).toBe(6);
-    expect(MUTATIONS.filter((m) => !m.weaponId && !m.characterId).length).toBe(4);
+    expect(MUTATIONS.filter((m) => !m.weaponId && !m.characterId).length).toBe(7);
   });
 
   it('reflects Kensei range/lifespan nerfs and Yumi slower single-target baseline', () => {

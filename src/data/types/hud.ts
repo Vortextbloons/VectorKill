@@ -65,6 +65,7 @@ export interface HudAbilityState {
   description: string;
   charges: number;
   maxCharges: number;
+  flashing: boolean;
   cooldownLeft: number;
   cooldownMax: number;
   accentHex: string;
@@ -128,6 +129,9 @@ export interface HudSnapshot {
   passiveShortLabel: string;
   passiveAccentHex: string;
   passiveOverdrive: boolean;
+  recentRewards: readonly HudChoice[];
+  shieldHp: number;
+  shieldMax: number;
   hp: number;
   maxHp: number;
   xp: number;
@@ -162,6 +166,24 @@ export interface HudSnapshot {
   bestKills: number;
   wavePhase: 'lull' | 'burst';
   nextEliteSeconds: number;
+  enemyLevel: number;
+  difficultyLabel: string;
+  boss: {
+    name: string;
+    phase: number;
+    phaseName: string;
+    phaseCount: number;
+    phaseBreaks: number[];
+    health: number;
+    arriving: boolean;
+    color: string;
+  } | null;
+  nextBoss: {
+    name: string;
+    earliestSeconds: number;
+    requiredLevel: number;
+    arrivalSeconds: number;
+  } | null;
   damageDealt: number;
   pillarsBroken: number;
   zoneId: string;

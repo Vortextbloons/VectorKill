@@ -1,3 +1,4 @@
+import { getEnemyArchetype } from '../data/enemies';
 import { getItemDefinition, rollItemChoices } from '../data/items';
 import { getZoneAt } from '../data/maps';
 import { getMutationDefinition, rollMutationChoices } from '../data/mutations';
@@ -5,6 +6,7 @@ import { canUnlockSkillNode, getSkillTreeForCharacter } from '../data/skillTrees
 import type {
   DamageSource,
   Enemy,
+  HudChoice,
   HudMinimapPoint,
   HudSkillBranch,
   HudSnapshot,
@@ -17,13 +19,18 @@ import type { SimEvent } from './Events';
 import { InputManager } from './InputManager';
 import { LootSystem } from './LootSystem';
 import { PhysicsSystem, type PhysicsCallbacks } from './PhysicsSystem';
-import { WaveDirector } from './WaveDirector';
+import { getDifficultyLabel, getEnemyLevel, WaveDirector } from './WaveDirector';
 import { World } from './world/World';
 
 export const FIXED_DT = 1 / 60;
+const NO_REWARDS: readonly HudChoice[] = [];
 const MAX_FRAME_DT = 0.05;
 const HUD_PUSH_INTERVAL = 1 / 15; // 15Hz snapshot push
 const LEVEL_UP_INPUT_GUARD_SEC = 0.25;
+// Chest loot sits sealed for a short beat after the burst, then flips itself face-up card by card.
+const CHEST_SEAL_HOLD_SEC = 0.45;
+const CHEST_REVEAL_FIRST_SEC = 0.14;
+const CHEST_REVEAL_INTERVAL_SEC = 0.17;
 
 export interface GameRenderHost {
   render(world: World, frameDt: number): void;
@@ -47,6 +54,8 @@ export class Game {
   private accumulator = 0;
   private hudTimer = 0;
   private running = false;
+  private recentRewards: readonly HudChoice[] = [];
+  private rewardsUntil = 0;
 
   // Stable bound callbacks (zero per-frame closure allocations)
   private readonly handleAudioEvent = (ev: SimEvent): void => {
@@ -225,16 +234,34 @@ export class Game {
       return;
     }
 
+    if (w.phase === 'CHEST' && w.chestRevealStage === 'sealed') {
+      w.chestRevealTimer -= frameDt;
+      if (w.chestRevealTimer <= 0) {
+        this.startChestReveal();
+      }
+    }
+
     if (w.phase === 'CHEST' && w.chestRevealStage === 'revealing') {
       w.chestRevealTimer -= frameDt;
       if (w.chestRevealTimer <= 0) {
         w.chestRevealCount = Math.min(w.pendingChoices.length, w.chestRevealCount + 1);
-        w.events.push('chest_rattle', w.player.x, w.player.y, 24, 0, 0, 1, 0xfbbf24);
+        w.events.push('chest_card', w.player.x, w.player.y, 24, 0, 0, w.chestRevealCount, 0xfbbf24);
         if (w.chestRevealCount >= w.pendingChoices.length) {
           w.chestRevealStage = 'revealed';
+          w.chestRevealTimer = 0;
+          w.events.push(
+            'chest_reveal',
+            w.player.x,
+            w.player.y,
+            24,
+            0,
+            0,
+            w.activeChestRarity === 'legendary' ? 3 : w.activeChestRarity === 'rare' ? 2 : 1,
+            0xfbbf24,
+          );
           w.levelUpInputGuardTimer = Math.max(w.levelUpInputGuardTimer, 0.12);
         } else {
-          w.chestRevealTimer = 0.24;
+          w.chestRevealTimer = CHEST_REVEAL_INTERVAL_SEC;
         }
         this.pushSnapshot();
       }
@@ -398,7 +425,7 @@ export class Game {
     w.activeChestRarity = rarity;
     w.chestRevealStage = 'sealed';
     w.chestRevealCount = 0;
-    w.chestRevealTimer = 0;
+    w.chestRevealTimer = CHEST_SEAL_HOLD_SEC;
     w.levelUpInputGuardTimer = LEVEL_UP_INPUT_GUARD_SEC;
     this.transitionTo('CHEST', null);
     return true;
@@ -421,25 +448,66 @@ export class Game {
     return true;
   }
 
+  /** Sealed -> revealing: the rising charge sweep, then cards flip on their own (see frame()). */
+  private startChestReveal(): void {
+    const w = this.world;
+    w.chestRevealStage = 'revealing';
+    w.chestRevealCount = 0;
+    w.chestRevealTimer = CHEST_REVEAL_FIRST_SEC;
+    this.audio.unlock();
+    w.events.push('chest_charge', w.player.x, w.player.y, 24, 0, 0, 1, 0xfbbf24);
+    this.pushSnapshot();
+  }
+
+  /** Player skip-ahead only: chest loot now reveals itself, clicking just hurries it along. */
   revealChest(): void {
     const w = this.world;
     if (w.phase !== 'CHEST') return;
     if (w.chestRevealStage === 'sealed') {
-      w.chestRevealStage = 'revealing';
-      w.chestRevealCount = 0;
-      w.chestRevealTimer = 0.2;
-      this.audio.unlock();
-      w.events.push('chest_charge', w.player.x, w.player.y, 24, 0, 0, 1, 0xfbbf24);
-      this.pushSnapshot();
+      this.startChestReveal();
     } else if (w.chestRevealStage === 'revealing') {
       w.chestRevealCount = w.pendingChoices.length;
       w.chestRevealStage = 'revealed';
       w.chestRevealTimer = 0;
+      w.events.push(
+        'chest_reveal',
+        w.player.x,
+        w.player.y,
+        24,
+        0,
+        0,
+        w.activeChestRarity === 'legendary' ? 3 : w.activeChestRarity === 'rare' ? 2 : 1,
+        0xfbbf24,
+      );
       this.pushSnapshot();
     }
   }
 
+  /** True while the skill tree holds a point the player could still spend (never traps a maxed tree). */
+  private hasSpendableSkillPoint(): boolean {
+    const w = this.world;
+    if (w.player.skillPoints <= 0) return false;
+    const tree = getSkillTreeForCharacter(w.character.id);
+    return tree.branches.some((b) =>
+      b.nodes.some((n) => canUnlockSkillNode(w.character.id, n.id, w.player.skillRanks, w.player.skillPoints)),
+    );
+  }
+
+  private mustSpendSkillPoints(): boolean {
+    return this.world.phase === 'SKILL_TREE' && this.hasSpendableSkillPoint();
+  }
+
+  private denySkillTreeExit(): void {
+    const w = this.world;
+    w.events.push('skill_denied', w.player.x, w.player.y, 24, 0, 0, w.player.skillPoints, 0xfbbf24);
+    w.events.drain(this.handleAudioEvent);
+  }
+
   private closeOverlay(): void {
+    if (this.mustSpendSkillPoints()) {
+      this.denySkillTreeExit();
+      return;
+    }
     const next = this.world.returnPhase === 'PAUSED' ? 'PAUSED' : 'PLAYING';
     this.transitionTo(next, null);
   }
@@ -461,6 +529,7 @@ export class Game {
   startGame(characterId = 'kensei'): void {
     this.audio.unlock();
     this.world.reset(characterId);
+    this.recentRewards = [];
     this.combat.reset();
     this.waves.reset();
     this.accumulator = 0;
@@ -508,6 +577,10 @@ export class Game {
     if (phase === 'PLAYING' || phase === 'PAUSED') {
       this.transitionTo('CHARACTER_SHEET', phase);
     } else if (phase === 'SKILL_TREE') {
+      if (this.mustSpendSkillPoints()) {
+        this.denySkillTreeExit();
+        return;
+      }
       this.transitionTo('CHARACTER_SHEET', this.world.returnPhase ?? 'PLAYING');
     } else if (phase === 'CHARACTER_SHEET') {
       this.closeOverlay();
@@ -571,6 +644,21 @@ export class Game {
     } else {
       w.addMutation(id);
     }
+    const { x, y } = w.player;
+    const color = Number.parseInt(choice.accentColor.slice(1), 16);
+    const item = choice.kind === 'item';
+    const tier = choice.rarity === 'legendary' ? 3 : choice.rarity === 'rare' ? 2 : 1;
+    const maxed = !choice.infinite && choice.stacks + 1 >= choice.maxStacks;
+    const power = maxed ? 3 : item ? tier : Math.min(3, choice.stacks + 1);
+    w.events.push(item ? 'item_taken' : 'mutation_taken', x, y, 24, 0, 0, power, color);
+    w.spawnRingParticle(x, y, 4, 12, 65 + power * 15, color, 0.44, true);
+    w.spawnRingParticle(x, y, 28, 44, 6, 0xffffff, 0.2, true);
+    w.spawnParticleBurst(x, y, 16, 8 + power * 4, color, 38, 145, 2, 5, 0.32, 0.67, item ? -55 : 240, item ? 'ember' : 'spark', true);
+    // Keep chained choices visible together once the final modal closes.
+    const previous = w.elapsedSeconds < this.rewardsUntil ? this.recentRewards.slice(-2) : [];
+    this.recentRewards = [...previous, choice];
+    this.rewardsUntil = w.elapsedSeconds + 2.2;
+
     w.pendingChoices = [];
     w.isItemChestOpen = false;
     w.activeChestRarity = null;
@@ -638,10 +726,15 @@ export class Game {
       };
     });
 
+    const boss = this.waves.activeBoss;
+    const bossArchetype = boss ? getEnemyArchetype(boss.archetypeId) : undefined;
+    const phases = bossArchetype?.boss?.phases;
+    const nextBoss = this.waves.nextBoss;
+    const enemyLevel = getEnemyLevel(w.elapsedSeconds, p.level);
     const eliteDots: HudMinimapPoint[] = [];
     for (let i = 0; i < w.activeEnemyCount; i++) {
       const e = w.enemies[i]!;
-      if (e.active && e.isElite && e.state === 'alive') {
+      if (e.active && (e.isElite || e === boss) && e.state === 'alive') {
         eliteDots.push({ x: e.x, y: e.y });
       }
     }
@@ -684,6 +777,9 @@ export class Game {
       xp: Math.floor(p.xp),
       xpToNext: p.xpToNext,
       level: p.level,
+      recentRewards: w.elapsedSeconds < this.rewardsUntil ? this.recentRewards : NO_REWARDS,
+      shieldHp: p.shieldHp,
+      shieldMax: p.shieldMax,
       elapsedSeconds: w.elapsedSeconds,
       kills: w.kills,
       eliteKills: w.eliteKills,
@@ -705,6 +801,7 @@ export class Game {
           name: ab0.name,
           keyLabel: ab0.keyLabel,
           description: ab0.description,
+          flashing: rt0.flashTimer > 0,
           charges: rt0.charges,
           maxCharges: rt0.maxCharges,
           cooldownLeft: rt0.cooldownLeft,
@@ -717,6 +814,7 @@ export class Game {
           name: ab1.name,
           keyLabel: ab1.keyLabel,
           description: ab1.description,
+          flashing: rt1.flashTimer > 0,
           charges: rt1.charges,
           maxCharges: rt1.maxCharges,
           cooldownLeft: rt1.cooldownLeft,
@@ -737,11 +835,11 @@ export class Game {
           id: u.id,
           name: def?.name ?? u.id,
           description: def?.description ?? '',
-          downside: def?.downside,
           locksOut: def?.locksOut,
           slotBadge,
           stacks: u.stacks,
-          maxStacks: def?.maxStacks ?? 3,
+          maxStacks: def?.maxStacks ?? 999,
+          infinite: def?.infinite ?? true,
           tags: def ? [...def.tags] : [],
           isMutation: true,
           accentColor: def?.accentColor ?? '#38bdf8',
@@ -788,6 +886,24 @@ export class Game {
       bestKills: w.bestKills,
       wavePhase: w.wavePhase,
       nextEliteSeconds: w.nextEliteSeconds,
+      enemyLevel,
+      difficultyLabel: getDifficultyLabel(enemyLevel),
+      boss: boss && bossArchetype && phases ? {
+        name: bossArchetype.name,
+        phase: boss.bossPhase + 1,
+        phaseName: phases[boss.bossPhase]!.name,
+        phaseCount: phases.length,
+        phaseBreaks: phases.slice(1).map((phase) => phase.healthThreshold),
+        health: Math.max(0, boss.hp / boss.maxHp),
+        arriving: boss.spawnDelay > 0,
+        color: '#' + bossArchetype.appearance.accentColor.toString(16).padStart(6, '0'),
+      } : null,
+      nextBoss: nextBoss?.boss ? {
+        name: nextBoss.name,
+        earliestSeconds: nextBoss.boss.earliestSeconds,
+        requiredLevel: nextBoss.boss.playerLevel,
+        arrivalSeconds: w.elapsedSeconds + this.waves.getNextBossSeconds(w),
+      } : null,
       damageDealt: Math.round(w.damageDealt),
       pillarsBroken: w.pillarsBroken,
       zoneId: zone.id,
