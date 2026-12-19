@@ -15,8 +15,8 @@
   });
 </script>
 
-<div class="pointer-events-auto vk-scrim absolute inset-0 flex items-center justify-center p-5 backdrop-blur-md">
-  <div class="w-full max-w-5xl">
+<div class="pointer-events-auto vk-scrim vk-fade-in absolute inset-0 flex items-center justify-center p-5 backdrop-blur-md">
+  <div class="vk-modal-in w-full max-w-5xl">
     <!-- Architectural Header -->
     <div class="mb-8 flex items-end justify-between border-b border-white/12 pb-5">
       <div class="flex items-stretch gap-4">
@@ -51,7 +51,8 @@
         <button
           type="button"
           disabled={!inputReady}
-          class="vk-chamfer vk-grid-surface group relative flex min-h-[296px] cursor-pointer flex-col justify-between overflow-hidden border border-white/10 bg-[#0d1017]/95 p-6 text-left transition duration-150 hover:-translate-y-1.5 hover:border-white/30 hover:bg-[#131823] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:cursor-wait disabled:opacity-80"
+          class="vk-chamfer vk-grid-surface vk-card-in group relative flex min-h-[296px] cursor-pointer flex-col justify-between overflow-hidden border border-white/10 bg-[#0d1017]/95 p-6 text-left transition duration-150 hover:-translate-y-1.5 hover:border-white/30 hover:bg-[#131823] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:cursor-wait disabled:opacity-80"
+          style:animation-delay={`${idx * 55}ms`}
           onclick={() => hudStore.pickUpgrade(choice.id)}
         >
           <!-- Razor top accent stripe -->

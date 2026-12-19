@@ -26,6 +26,13 @@ function makeEnemy(id: number, x: number, y: number, radius = 15, state: Enemy['
     state,
     deathTimer: 0,
     deathMaxTime: 0.65,
+    deathKind: 'launch',
+    deathSplitAngle: 0,
+    hitRecoilTimer: 0,
+    hitRecoilDirX: 0,
+    hitRecoilDirY: 0,
+    squash: 0,
+    spawnPopTimer: 0,
     bounced: false,
     spinAngle: 0,
     spinSpeed: 0,
@@ -82,17 +89,19 @@ describe('SpatialHash', () => {
     expect(hash.queryNearest(0, 0, 50)).toBeNull();
   });
 
-  it('handles negative arena boundary coordinates cleanly and clears between rebuilds', () => {
+  it('handles expanded outer arena boundary coordinates cleanly and clears between rebuilds', () => {
     const hash = new SpatialHash();
-    const enemies = [makeEnemy(1, -1180, -1180), makeEnemy(2, 1180, 1180)];
+    const enemies = [makeEnemy(1, -2760, -2760), makeEnemy(2, 2760, 2760)];
     hash.rebuild(enemies, enemies.length);
 
     const out: Enemy[] = new Array(8);
-    expect(hash.queryRadius(-1180, -1180, 20, out)).toBe(1);
+    expect(hash.queryRadius(-2760, -2760, 20, out)).toBe(1);
     expect(out[0]?.id).toBe(1);
+    expect(hash.queryRadius(2760, 2760, 20, out)).toBe(1);
+    expect(out[0]?.id).toBe(2);
 
     // Clearing removes old entries
     hash.rebuild([], 0);
-    expect(hash.queryRadius(-1180, -1180, 200, out)).toBe(0);
+    expect(hash.queryRadius(-2760, -2760, 200, out)).toBe(0);
   });
 });

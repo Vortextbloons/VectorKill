@@ -32,6 +32,21 @@ const initialSnapshot: HudSnapshot = {
   nextEliteSeconds: 90,
   damageDealt: 0,
   pillarsBroken: 0,
+  zoneId: 'courtyard',
+  zoneName: 'Sovereign Courtyard',
+  zoneAccentHex: '#ef4444',
+  wrathBuffSeconds: 0,
+  slipstreamSeconds: 0,
+  mapHalfWidth: 2800,
+  mapHalfHeight: 2800,
+  playerX: 0,
+  playerY: 0,
+  playerFacingAngle: 0,
+  shrineDots: [],
+  eliteDots: [],
+  chestDots: [],
+  brazierDots: [],
+  shrinesActivated: 0,
 };
 
 let snapshot = $state<HudSnapshot>({ ...initialSnapshot });

@@ -168,6 +168,24 @@ export class WaveDirector {
     };
   }
 
+  spawnAmbushRing(world: World, cx: number, cy: number, count: number): void {
+    const minutes = world.elapsedSeconds / 60;
+    const swarmer = getEnemyArchetype('swarmer');
+    const striker = getEnemyArchetype('striker');
+    const pad = 64;
+    const maxX = world.map.halfWidth - pad;
+    const maxY = world.map.halfHeight - pad;
+
+    for (let i = 0; i < count; i++) {
+      const ang = (i / count) * Math.PI * 2 + Math.random() * 0.2;
+      const dist = 300 + (i % 2) * 55;
+      const x = Math.max(-maxX, Math.min(maxX, cx + Math.cos(ang) * dist));
+      const y = Math.max(-maxY, Math.min(maxY, cy + Math.sin(ang) * dist));
+      const pick = minutes >= 0.6 && i % 3 === 0 ? striker : swarmer;
+      this.spawnEnemy(world, pick, x, y, 'none', 0.45);
+    }
+  }
+
   spawnEnemy(
     world: World,
     archetype: EnemyArchetype,
@@ -206,6 +224,13 @@ export class WaveDirector {
     slot.state = 'alive';
     slot.deathTimer = 0;
     slot.deathMaxTime = 0.65;
+    slot.deathKind = 'launch';
+    slot.deathSplitAngle = 0;
+    slot.hitRecoilTimer = 0;
+    slot.hitRecoilDirX = 0;
+    slot.hitRecoilDirY = 0;
+    slot.squash = 0.35;
+    slot.spawnPopTimer = 0.26;
     slot.bounced = false;
     slot.spinAngle = 0;
     slot.spinSpeed = 0;

@@ -50,13 +50,23 @@ export class DamageTextPool {
       const pos = worldToScreen(d.x, d.y, d.z);
 
       const age = 1 - d.life / d.maxLife;
-      // Spring pop curve: overshoots slightly at start then settles
-      const pop = age < 0.16 ? 0.65 + (age / 0.16) * 0.72 : 1 + Math.max(0, 0.37 * (1 - (age - 0.16) * 2.5));
+      // Punchy spring pop curve: rapid overshoot then crisp settle
+      const pop =
+        age < 0.14
+          ? 0.52 + (age / 0.14) * 0.96
+          : age < 0.34
+            ? 1.48 - ((age - 0.14) / 0.2) * 0.48
+            : 1.0;
 
       txt.visible = true;
       txt.text = d.isCrit ? `${d.value}!` : `${d.value}`;
       txt.position.set(pos.sx, pos.sy);
-      txt.scale.set(d.scale * pop * 0.78);
+      txt.scale.set(d.scale * pop * 0.8);
+      txt.rotation = d.isCrit
+        ? Math.sin(age * 16) * 0.08 * Math.max(0, 1 - age * 2) - 0.08
+        : d.isWallSlam
+          ? 0.07
+          : 0;
       txt.alpha = age > 0.6 ? Math.max(0, (1 - age) / 0.4) : 1;
 
       if (d.isCrit) {

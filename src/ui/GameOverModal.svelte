@@ -9,8 +9,8 @@
   );
 </script>
 
-<div class="pointer-events-auto vk-scrim absolute inset-0 flex items-center justify-center p-6 backdrop-blur-md">
-  <div class="w-full max-w-3xl">
+<div class="pointer-events-auto vk-scrim vk-fade-in absolute inset-0 flex items-center justify-center p-6 backdrop-blur-md">
+  <div class="vk-modal-in w-full max-w-3xl">
     <!-- Top Crimson Accent Rule -->
     <div class="h-[3px] w-full bg-gradient-to-r from-red-500 via-red-500/70 to-transparent"></div>
 

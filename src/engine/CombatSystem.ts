@@ -1,8 +1,8 @@
 import { ELITE_MODIFIERS, getEnemyArchetype } from '../data/enemies';
 import { getUpgradeDefinition, type MutationHookContext } from '../data/mutations';
-import type { Enemy, Projectile } from '../data/types';
+import type { BrazierState, Enemy, Projectile, ShrineState } from '../data/types';
 import { spawnXpGem } from './LootSystem';
-import { damagePillar } from './PhysicsSystem';
+import { damageBrazier, damagePillar } from './PhysicsSystem';
 import { MAX_PROJ_HIT_IDS, PROJ_TRAIL_LENGTH, type World } from './World';
 
 export class CombatSystem {
@@ -295,6 +295,22 @@ export class CombatSystem {
         }
       }
 
+      // Check explosive brazier hits
+      for (let bk = 0; bk < world.braziers.length; bk++) {
+        const br = world.braziers[bk]!;
+        if (br.destroyed || br.ignited) continue;
+        const brazierKey = 2000000 + br.id;
+        if (this.hasHitId(proj, brazierKey)) continue;
+        const dx = br.x - proj.x;
+        const dy = br.y - proj.y;
+        const hitR = br.radius + proj.radius * 0.62;
+        if (dx * dx + dy * dy <= hitR * hitR) {
+          this.recordHitId(proj, brazierKey);
+          const dLen = Math.hypot(dx, dy) || 1;
+          damageBrazier(world, br, Math.max(14, proj.damage * 0.8), dx / dLen, dy / dLen);
+        }
+      }
+
       // Spatial hash enemy collision
       const hits = world.spatialHash.queryRadius(proj.x, proj.y, proj.radius * 0.78, world.queryScratch);
       let expired = false;
@@ -347,7 +363,7 @@ export class CombatSystem {
     dmg = Math.max(1, Math.round(dmg));
 
     enemy.hp -= dmg;
-    enemy.hitFlashTimer = 0.04; // ~2 frames pure white override
+    enemy.hitFlashTimer = 0.05; // crisp ~3 frame white override
     enemy.lastHitByPlayer = true;
     world.damageDealt += dmg;
 
@@ -357,6 +373,12 @@ export class CombatSystem {
     const len = Math.hypot(rawDx, rawDy);
     const dirX = len > 0.001 ? rawDx / len : Math.cos(proj.angle);
     const dirY = len > 0.001 ? rawDy / len : Math.sin(proj.angle);
+
+    // Directional stagger recoil & squash impulse
+    enemy.hitRecoilTimer = isCrit ? 0.2 : 0.14;
+    enemy.hitRecoilDirX = dirX;
+    enemy.hitRecoilDirY = dirY;
+    enemy.squash = Math.min(1, enemy.squash + (isCrit ? 0.55 : 0.34));
 
     let kbXY = proj.knockbackXY;
     let kbZ = proj.knockbackZ;
@@ -380,6 +402,29 @@ export class CombatSystem {
     }
 
     world.acquireDamageNumber(enemy.x, enemy.y, enemy.z + 38, dmg, isCrit, false, false);
+    // Razor cross-cut impact line right through the hit point
+    const slashAng = Math.atan2(dirY, dirX) + (Math.random() - 0.5) * 0.65;
+    world.spawnSlashLine(
+      enemy.x,
+      enemy.y,
+      enemy.z + 24,
+      slashAng,
+      isCrit ? 26 : 18,
+      isCrit ? 0xfef08a : proj.coreColor,
+      isCrit ? 0.16 : 0.12,
+    );
+    if (isCrit) {
+      world.spawnSlashLine(
+        enemy.x,
+        enemy.y,
+        enemy.z + 24,
+        slashAng + Math.PI * 0.5,
+        18,
+        0xf97316,
+        0.13,
+      );
+      world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 20, 5, 24, 0xfef08a, 0.14, true);
+    }
     world.spawnParticleBurst(
       enemy.x,
       enemy.y,
@@ -398,8 +443,8 @@ export class CombatSystem {
     );
 
     if (isCrit) {
-      world.addHitStop(0.02);
-      world.addShake(3.2, dirX, dirY);
+      world.addHitStop(0.022);
+      world.addShake(3.6, dirX, dirY);
       world.events.push('crit', enemy.x, enemy.y, enemy.z + 24, dirX, dirY, dmg, 0xfef08a);
     } else {
       world.events.push('hit', enemy.x, enemy.y, enemy.z + 24, dirX, dirY, dmg, proj.color);
@@ -409,11 +454,17 @@ export class CombatSystem {
       const count = (this.swingKills.get(proj.id) ?? 0) + 1;
       this.swingKills.set(proj.id, count);
       if (count >= 4) {
-        world.addHitStop(0.02);
-        world.addShake(4.2, dirX, dirY);
+        world.addHitStop(0.024);
+        world.addShake(4.8, dirX, dirY);
       }
 
-      this.killEnemy(world, enemy, dirX, dirY, true);
+      const preferredKind: Enemy['deathKind'] =
+        enemy.isElite || enemy.archetypeId === 'brute'
+          ? 'shatter'
+          : isCrit || Math.random() < 0.42
+            ? 'bisect'
+            : 'launch';
+      this.killEnemy(world, enemy, dirX, dirY, true, preferredKind);
 
       // Mutation onKill hooks
       for (let u = 0; u < world.activeUpgrades.length; u++) {
@@ -426,27 +477,67 @@ export class CombatSystem {
     }
   }
 
-  killEnemy(world: World, enemy: Enemy, dirX: number, dirY: number, fromPlayer: boolean): void {
+  killEnemy(
+    world: World,
+    enemy: Enemy,
+    dirX: number,
+    dirY: number,
+    fromPlayer: boolean,
+    deathKind?: Enemy['deathKind'],
+  ): void {
     if (enemy.state === 'dying') return;
     enemy.state = 'dying';
     enemy.hp = 0;
-    enemy.deathMaxTime = enemy.isElite ? 0.85 : 0.65;
+
+    const kind: Enemy['deathKind'] =
+      deathKind ??
+      (enemy.isElite || enemy.archetypeId === 'brute' ? 'shatter' : 'launch');
+    enemy.deathKind = kind;
+    enemy.deathSplitAngle = Math.atan2(dirY, dirX);
+    enemy.deathMaxTime = enemy.isElite ? 0.92 : kind === 'bisect' ? 0.78 : kind === 'shatter' ? 0.72 : 0.68;
     enemy.deathTimer = enemy.deathMaxTime;
     enemy.bounced = false;
-    enemy.vz = Math.max(enemy.vz, 180 + Math.random() * 90);
-    enemy.vx += dirX * (enemy.isElite ? 160 : 210);
-    enemy.vy += dirY * (enemy.isElite ? 160 : 210);
-    enemy.spinSpeed = (Math.random() > 0.5 ? 1 : -1) * (10 + Math.random() * 6);
+    enemy.hitFlashTimer = enemy.isElite ? 0.14 : 0.08;
+    enemy.squash = 0.5;
+    enemy.hitRecoilTimer = 0.22;
+    enemy.hitRecoilDirX = dirX;
+    enemy.hitRecoilDirY = dirY;
 
+    const launchBoost = kind === 'bisect' ? 1.18 : kind === 'shatter' ? 0.65 : 1.05;
+    enemy.vz = Math.max(enemy.vz, (195 + Math.random() * 95) * launchBoost);
+    enemy.vx += dirX * (enemy.isElite ? 140 : 225) * launchBoost;
+    enemy.vy += dirY * (enemy.isElite ? 140 : 225) * launchBoost;
+    enemy.spinSpeed =
+      (Math.random() > 0.5 ? 1 : -1) *
+      (kind === 'bisect' ? 9 + Math.random() * 5 : kind === 'shatter' ? 3.5 : 11 + Math.random() * 6);
+
+    const arch = getEnemyArchetype(enemy.archetypeId);
     world.kills++;
+
+    // Immediate crisp ground ink splatter on kill
+    world.spawnDecal(
+      enemy.x,
+      enemy.y,
+      enemy.radius * (enemy.isElite ? 1.25 : 0.95),
+      0x06070c,
+      'ink',
+      enemy.isElite ? 18 : 12,
+      enemy.isElite ? 0.5 : 0.38,
+    );
 
     if (enemy.isElite) {
       world.eliteKills++;
-      world.addHitStop(0.045);
-      world.addShake(10, dirX, dirY);
+      world.addHitStop(0.055);
+      world.addShake(11.5, dirX, dirY);
+      world.addScreenFlash(0xfbbf24, 0.22);
       world.events.push('elite_death', enemy.x, enemy.y, enemy.z + 28, dirX, dirY, 1, 0xfbbf24);
-      world.spawnRingParticle(enemy.x, enemy.y, 12, 16, 130, 0xfbbf24, 0.4, true);
-      world.spawnParticleBurst(enemy.x, enemy.y, 26, 18, 0xfbbf24, 120, 320, 3, 6.5, 0.25, 0.55, 280, 'spark', true);
+      world.spawnRingParticle(enemy.x, enemy.y, 12, 14, 86, 0xfbbf24, 0.36, true);
+      world.spawnRingParticle(enemy.x, enemy.y, 10, 8, 50, 0xfef08a, 0.24, true);
+      world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 28, enemy.deathSplitAngle, 52, 0xfef08a, 0.24);
+      world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 28, enemy.deathSplitAngle + 1.57, 40, 0xfbbf24, 0.2);
+      world.spawnParticleBurst(enemy.x, enemy.y, 26, 20, 0xfbbf24, 130, 350, 3, 7, 0.25, 0.58, 280, 'spark', true);
+      world.spawnParticleBurst(enemy.x, enemy.y, 24, 14, arch.accentColor, 90, 270, 3, 7.5, 0.28, 0.62, 420, 'shard', true);
+      world.spawnParticleBurst(enemy.x, enemy.y, 8, 6, 0x1e293b, 50, 140, 6, 12, 0.3, 0.55, 30, 'dust', false);
 
       // Guaranteed Mutation Chest drop
       spawnXpGem(world, enemy.x, enemy.y, enemy.xpValue, true);
@@ -459,23 +550,47 @@ export class CombatSystem {
     } else {
       spawnXpGem(world, enemy.x, enemy.y, enemy.xpValue, false);
       if (fromPlayer) {
-        world.events.push('death', enemy.x, enemy.y, enemy.z + 18, dirX, dirY, 1, 0xf43f5e);
+        world.events.push('death', enemy.x, enemy.y, enemy.z + 18, dirX, dirY, kind === 'bisect' ? 2 : 1, arch.accentColor);
+      }
+      if (kind === 'bisect') {
+        world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 22, enemy.deathSplitAngle + 0.2, 34, 0xffffff, 0.18);
+        world.spawnParticleBurst(enemy.x, enemy.y, enemy.z + 22, 8, arch.accentColor, 90, 240, 2, 4.5, 0.16, 0.36, 300, 'spark', true);
+      } else if (kind === 'shatter') {
+        world.spawnRingParticle(enemy.x, enemy.y, 8, 8, enemy.radius * 1.25, arch.accentColor, 0.2, true);
+        world.spawnParticleBurst(enemy.x, enemy.y, enemy.z + 24, 12, arch.accentColor, 100, 280, 3, 6.5, 0.22, 0.5, 420, 'shard', true);
+        world.spawnParticleBurst(enemy.x, enemy.y, 8, 4, 0x1e293b, 40, 120, 5, 10, 0.24, 0.44, 30, 'dust', false);
       }
       world.spawnParticleBurst(
         enemy.x,
         enemy.y,
         enemy.z + 20,
         7,
-        getEnemyArchetype(enemy.archetypeId).accentColor,
+        arch.accentColor,
         70,
         210,
         2,
-        4.5,
+        4.8,
         0.16,
-        0.36,
+        0.38,
         360,
         'shard',
         true,
+      );
+      world.spawnParticleBurst(
+        enemy.x,
+        enemy.y,
+        8,
+        3,
+        0x111520,
+        35,
+        95,
+        6,
+        11,
+        0.24,
+        0.44,
+        20,
+        'dust',
+        false,
       );
     }
   }
@@ -530,10 +645,13 @@ export class CombatSystem {
         } else if (e.aiPhase === 'windup' && e.aiTimer <= 0) {
           // Execute ground slam
           e.aiPhase = 'recover';
-          e.aiTimer = 0.45;
+          e.aiTimer = 0.48;
+          e.squash = 0.78;
           world.addShake(7.5, 0, 1);
-          world.spawnRingParticle(e.x, e.y, 6, 16, arch.slamRadius, 0xe11d48, 0.32, true);
-          world.spawnParticleBurst(e.x, e.y, 8, 12, 0xf43f5e, 100, 260, 2.5, 5, 0.2, 0.4, 340, 'spark', true);
+          world.spawnDecal(e.x, e.y, arch.slamRadius * 0.58, 0x0b0712, 'scorch', 10, 0.48);
+          world.spawnRingParticle(e.x, e.y, 6, 16, arch.slamRadius, 0xe11d48, 0.34, true);
+          world.spawnParticleBurst(e.x, e.y, 8, 14, 0xf43f5e, 100, 270, 2.5, 5.2, 0.2, 0.42, 340, 'spark', true);
+          world.spawnParticleBurst(e.x, e.y, 6, 8, 0x262133, 60, 180, 7, 15, 0.28, 0.55, 60, 'dust', false);
           world.events.push('brute_slam', e.x, e.y, 4, 0, 0, 1, 0xe11d48);
           if (dist <= arch.slamRadius + p.radius) {
             this.hurtPlayer(world, e.damage, dx, dy);
@@ -625,10 +743,227 @@ export class CombatSystem {
 
     p.hp = Math.max(0, p.hp - damage);
     p.invulnTimer = 0.65;
-    p.hitFlashTimer = 0.14;
-    world.addShake(11, fromX, fromY);
-    world.addScreenFlash(0xef4444, 0.34);
+    p.hitFlashTimer = 0.16;
+    world.addShake(11.5, fromX, fromY);
+    world.addHitStop(0.032);
+    world.addScreenFlash(0xef4444, 0.38);
+    world.spawnParticleBurst(p.x, p.y, 24, 9, 0xef4444, 90, 240, 2, 4.8, 0.16, 0.36, 260, 'spark', true);
+    world.spawnRingParticle(p.x, p.y, 12, 10, 44, 0xef4444, 0.2, true);
+    const fl = Math.hypot(fromX, fromY) || 1;
+    world.playerDeathDirX = fromX / fl;
+    world.playerDeathDirY = fromY / fl;
     world.events.push('player_hurt', p.x, p.y, 24, fromX, fromY, damage, 0xef4444);
     world.acquireDamageNumber(p.x, p.y, 52, damage, false, false, false);
+  }
+
+  updateMapInteractions(
+    world: World,
+    dt: number,
+    spawnAmbush: (x: number, y: number, count: number) => void,
+  ): void {
+    const p = world.player;
+
+    // 1) Explosive Braziers (ignition fuse + respawn cycle)
+    for (let i = 0; i < world.braziers.length; i++) {
+      const b = world.braziers[i]!;
+      if (b.destroyed) {
+        b.respawnLeft -= dt;
+        if (b.respawnLeft <= 0) {
+          b.destroyed = false;
+          b.ignited = false;
+          b.hp = b.maxHp;
+          b.respawnLeft = 0;
+          world.spawnRingParticle(b.x, b.y, 8, 8, b.radius * 2.1, 0xf97316, 0.35, true);
+        }
+        continue;
+      }
+      if (b.ignited) {
+        b.igniteTimer -= dt;
+        if (b.igniteTimer <= 0) {
+          this.detonateBrazier(world, b);
+        }
+      }
+    }
+
+    // 2) Interactive District Shrines
+    for (let i = 0; i < world.shrines.length; i++) {
+      const s = world.shrines[i]!;
+      s.pulseTimer += dt * 2.4;
+
+      if (s.cooldownLeft > 0) {
+        s.cooldownLeft = Math.max(0, s.cooldownLeft - dt);
+        s.chargeProgress = 0;
+        continue;
+      }
+
+      const dx = p.x - s.x;
+      const dy = p.y - s.y;
+      const inside = dx * dx + dy * dy <= s.radius * s.radius;
+
+      if (inside) {
+        s.chargeProgress = Math.min(1, s.chargeProgress + dt / s.chargeTime);
+        s.tickSoundTimer -= dt;
+        if (s.tickSoundTimer <= 0 && s.chargeProgress < 1) {
+          s.tickSoundTimer = 0.28;
+          world.events.push('shrine_charge', s.x, s.y, 20, 0, 0, s.chargeProgress, s.color);
+          world.spawnRingParticle(s.x, s.y, 8, s.radius * 0.9, s.radius * 0.35, s.color, 0.26, true);
+        }
+        if (s.chargeProgress >= 1) {
+          this.activateShrine(world, s, spawnAmbush);
+        }
+      } else if (s.chargeProgress > 0) {
+        s.chargeProgress = Math.max(0, s.chargeProgress - dt * 0.45);
+      }
+    }
+  }
+
+  private detonateBrazier(world: World, b: BrazierState): void {
+    b.ignited = false;
+    b.destroyed = true;
+    b.respawnLeft = b.respawnTime;
+
+    world.addShake(12.5, 0, 1);
+    world.addHitStop(0.03);
+    world.spawnRingParticle(b.x, b.y, 12, 22, b.blastRadius, 0xf97316, 0.38, true);
+    world.spawnRingParticle(b.x, b.y, 14, 14, b.blastRadius * 0.65, 0xfef08a, 0.24, true);
+    world.spawnParticleBurst(b.x, b.y, 22, 26, 0xf97316, 130, 390, 3, 7.5, 0.24, 0.56, 260, 'spark', true);
+    world.spawnParticleBurst(b.x, b.y, 18, 12, 0xfef08a, 90, 250, 2.5, 5, 0.16, 0.36, 180, 'ember', true);
+    world.spawnDecal(b.x, b.y, b.blastRadius * 0.52, 0x1a0f0a, 'scorch', 18, 0.58);
+    world.events.push('brazier_explode', b.x, b.y, 18, 0, 0, 1, 0xf97316);
+
+    const count = world.spatialHash.queryRadius(b.x, b.y, b.blastRadius, world.queryScratch);
+    for (let i = 0; i < count; i++) {
+      const e = world.queryScratch[i]!;
+      if (e.state !== 'alive') continue;
+      const dmg =
+        e.eliteModifier === 'armored'
+          ? Math.round(b.blastDamage * (1 - ELITE_MODIFIERS.armored.armorDamageReduction))
+          : b.blastDamage;
+      e.hp -= dmg;
+      e.hitFlashTimer = 0.06;
+      e.lastHitByPlayer = true;
+      world.damageDealt += dmg;
+
+      const dx = e.x - b.x;
+      const dy = e.y - b.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const resist = 1 - e.knockbackResist;
+      e.vx += (dx / d) * 380 * resist;
+      e.vy += (dy / d) * 380 * resist;
+      e.vz = Math.max(e.vz, 220 * Math.max(0.5, resist));
+      world.acquireDamageNumber(e.x, e.y, e.z + 40, dmg, true, false);
+      if (e.hp <= 0) {
+        this.killEnemy(world, e, dx / d, dy / d, true);
+      }
+    }
+
+    // Chain-ignite nearby braziers
+    for (let i = 0; i < world.braziers.length; i++) {
+      const other = world.braziers[i]!;
+      if (other.id === b.id || other.destroyed || other.ignited) continue;
+      const dx = other.x - b.x;
+      const dy = other.y - b.y;
+      const r = b.blastRadius * 1.05;
+      if (dx * dx + dy * dy <= r * r) {
+        damageBrazier(world, other, other.maxHp + 1, dx, dy);
+      }
+    }
+  }
+
+  private activateShrine(
+    world: World,
+    s: ShrineState,
+    spawnAmbush: (x: number, y: number, count: number) => void,
+  ): void {
+    const p = world.player;
+    s.chargeProgress = 0;
+    s.cooldownLeft = s.cooldown;
+    world.shrinesActivated++;
+
+    world.addShake(11, 0, -1);
+    world.addScreenFlash(s.color, 0.28);
+    world.spawnRingParticle(s.x, s.y, 16, 20, 320, s.color, 0.55, true);
+    world.spawnParticleBurst(s.x, s.y, 28, 28, s.color, 120, 360, 3, 7, 0.3, 0.72, 220, 'spark', true);
+    world.events.push('shrine_activate', s.x, s.y, 28, 0, 0, 1, s.color);
+
+    if (s.kind === 'wrath') {
+      // Forge Altar: massive ember nova + 10s +40% damage buff
+      p.wrathBuffTimer = Math.max(p.wrathBuffTimer, 10);
+      world.recomputeStats();
+      const novaR = 420;
+      const count = world.spatialHash.queryRadius(s.x, s.y, novaR, world.queryScratch);
+      for (let i = 0; i < count; i++) {
+        const e = world.queryScratch[i]!;
+        if (e.state !== 'alive') continue;
+        const dmg = 95;
+        e.hp -= dmg;
+        e.hitFlashTimer = 0.06;
+        e.lastHitByPlayer = true;
+        world.damageDealt += dmg;
+        const dx = e.x - s.x;
+        const dy = e.y - s.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const resist = 1 - e.knockbackResist;
+        e.vx += (dx / d) * 340 * resist;
+        e.vy += (dy / d) * 340 * resist;
+        e.vz = Math.max(e.vz, 200);
+        world.acquireDamageNumber(e.x, e.y, e.z + 42, dmg, true, false);
+        if (e.hp <= 0) {
+          this.killEnemy(world, e, dx / d, dy / d, true);
+        }
+      }
+      world.spawnRingParticle(s.x, s.y, 12, 28, novaR, 0xfef08a, 0.48, true);
+    } else if (s.kind === 'renewal') {
+      // Jade Spring: +35% max HP heal + calming pushback wave
+      const healAmt = Math.round(p.maxHp * 0.35);
+      p.hp = Math.min(p.maxHp, p.hp + healAmt);
+      world.acquireDamageNumber(p.x, p.y, 58, healAmt, false, false, true);
+      const count = world.spatialHash.queryRadius(s.x, s.y, 360, world.queryScratch);
+      for (let i = 0; i < count; i++) {
+        const e = world.queryScratch[i]!;
+        if (e.state !== 'alive') continue;
+        const dx = e.x - s.x;
+        const dy = e.y - s.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const resist = 1 - e.knockbackResist;
+        e.vx += (dx / d) * 360 * resist;
+        e.vy += (dy / d) * 360 * resist;
+        e.vz = Math.max(e.vz, 130);
+      }
+    } else if (s.kind === 'gale') {
+      // Storm Conduit: vacuum ALL XP gems on the map + lightning blast + speed surge!
+      p.slipstreamTimer = Math.max(p.slipstreamTimer, 4.5);
+      p.momentum = 1;
+      world.recomputeStats();
+      for (let i = 0; i < world.activeGemCount; i++) {
+        const gem = world.xpGems[i]!;
+        if (gem.active && !gem.isChest) {
+          gem.magnetized = true;
+        }
+      }
+      const count = world.spatialHash.queryRadius(s.x, s.y, 360, world.queryScratch);
+      for (let i = 0; i < count; i++) {
+        const e = world.queryScratch[i]!;
+        if (e.state !== 'alive') continue;
+        const dmg = 60;
+        e.hp -= dmg;
+        e.hitFlashTimer = 0.05;
+        e.lastHitByPlayer = true;
+        world.damageDealt += dmg;
+        world.acquireDamageNumber(e.x, e.y, e.z + 36, dmg, true, false);
+        if (e.hp <= 0) {
+          const dx = e.x - s.x;
+          const dy = e.y - s.y;
+          const d = Math.hypot(dx, dy) || 1;
+          this.killEnemy(world, e, dx / d, dy / d, true);
+        }
+      }
+    } else if (s.kind === 'bounty') {
+      // Gilded Reliquary: shower of high-tier XP gems + exciting ambush pack!
+      for (let i = 0; i < 8; i++) {
+        spawnXpGem(world, s.x, s.y, 10, false);
+      }
+      spawnAmbush(s.x, s.y, 10);
+    }
   }
 }

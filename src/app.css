@@ -68,3 +68,76 @@
   background:
     radial-gradient(ellipse at center, rgba(11, 14, 22, 0.62) 0%, rgba(5, 7, 11, 0.9) 100%);
 }
+
+/* Crisp motion & polish keyframes */
+@keyframes vk-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes vk-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes vk-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes vk-pop {
+  0% {
+    transform: scale(1);
+  }
+  38% {
+    transform: scale(1.26);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes vk-pulse-low {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.62;
+  }
+}
+
+.vk-fade-in {
+  animation: vk-fade-in 180ms ease-out both;
+}
+
+.vk-modal-in {
+  animation: vk-modal-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.vk-card-in {
+  animation: vk-card-in 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.vk-pop {
+  animation: vk-pop 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vk-low-hp {
+  animation: vk-pulse-low 900ms ease-in-out infinite;
+}

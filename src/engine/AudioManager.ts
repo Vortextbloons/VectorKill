@@ -14,6 +14,7 @@ export class AudioManager {
   private readonly lastPlayed = new Map<string, number>();
   private gemStreak = 0;
   private lastGemTime = 0;
+  private slashParity = 0;
 
   isMuted(): boolean {
     return this.muted;
@@ -97,7 +98,10 @@ export class AudioManager {
         break;
       case 'death':
       case 'landing_aoe':
-        this.playDeathPop();
+        this.playDeathPop(ev.type === 'death' && ev.magnitude >= 2);
+        break;
+      case 'vacuum_pulse':
+        this.playVacuumPulse();
         break;
       case 'elite_death':
       case 'elite_blast':
@@ -113,6 +117,21 @@ export class AudioManager {
       case 'player_hurt':
         this.playPlayerHurt();
         break;
+      case 'shrine_charge':
+        this.playShrineCharge(ev.magnitude);
+        break;
+      case 'shrine_activate':
+        this.playShrineActivate();
+        break;
+      case 'windstream_boost':
+        this.playWindstreamBoost();
+        break;
+      case 'brazier_explode':
+        this.playBrazierExplode();
+        break;
+      case 'zone_enter':
+        this.playZoneEnter();
+        break;
       default:
         break;
     }
@@ -124,6 +143,9 @@ export class AudioManager {
     const ctx = this.ctx!;
     const out = this.compressor!;
     const t = ctx.currentTime;
+    const parity = this.slashParity;
+    this.slashParity = 1 - parity;
+    const pitchMult = parity === 0 ? 1.0 : 1.14;
 
     if (this.noiseBuffer) {
       const src = ctx.createBufferSource();
@@ -132,8 +154,8 @@ export class AudioManager {
       const filter = ctx.createBiquadFilter();
       filter.type = 'bandpass';
       filter.Q.value = isEcho ? 2.2 : 1.5;
-      filter.frequency.setValueAtTime(isEcho ? 1350 : 1800, t);
-      filter.frequency.exponentialRampToValueAtTime(isEcho ? 310 : 400, t + 0.095);
+      filter.frequency.setValueAtTime((isEcho ? 1350 : 1800) * pitchMult, t);
+      filter.frequency.exponentialRampToValueAtTime((isEcho ? 310 : 400) * pitchMult, t + 0.095);
 
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0.001, t);
@@ -227,8 +249,8 @@ export class AudioManager {
     }
   }
 
-  /** Soft low-mid punch (140Hz -> 50Hz) + brief filtered air pop */
-  playDeathPop(): void {
+  /** Soft low-mid punch (140Hz -> 50Hz) + brief filtered air pop (+ optional bisect blade glint) */
+  playDeathPop(isBisect = false): void {
     if (!this.canPlay('death', 38)) return;
     const ctx = this.ctx!;
     const out = this.compressor!;
@@ -246,6 +268,21 @@ export class AudioManager {
     osc.start(t);
     osc.stop(t + 0.11);
     this.trackVoice(0.11);
+
+    if (isBisect) {
+      const slice = ctx.createOscillator();
+      const sg = ctx.createGain();
+      slice.type = 'triangle';
+      slice.frequency.setValueAtTime(1920 + Math.random() * 260, t);
+      slice.frequency.exponentialRampToValueAtTime(680, t + 0.085);
+      sg.gain.setValueAtTime(0.085, t);
+      sg.gain.exponentialRampToValueAtTime(0.001, t + 0.095);
+      slice.connect(sg);
+      sg.connect(out);
+      slice.start(t);
+      slice.stop(t + 0.1);
+      this.trackVoice(0.1);
+    }
 
     if (this.noiseBuffer) {
       const src = ctx.createBufferSource();
@@ -402,5 +439,222 @@ export class AudioManager {
     sub.start(t);
     sub.stop(t + 0.24);
     this.trackVoice(0.24);
+  }
+
+  /** Rising resonant chime as a district shrine charges */
+  playShrineCharge(progress: number): void {
+    if (!this.canPlay('shrine_charge', 180)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    const base = 320 + Math.min(1, Math.max(0, progress)) * 520;
+    osc.frequency.setValueAtTime(base, t);
+    osc.frequency.exponentialRampToValueAtTime(base * 1.18, t + 0.14);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.11, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    osc.connect(g);
+    g.connect(out);
+    osc.start(t);
+    osc.stop(t + 0.18);
+    this.trackVoice(0.18);
+  }
+
+  /** Deep dojo gong + rising crystalline chord on shrine activation */
+  playShrineActivate(): void {
+    if (!this.canPlay('shrine_activate', 160)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+
+    const gong = ctx.createOscillator();
+    const gg = ctx.createGain();
+    gong.type = 'triangle';
+    gong.frequency.setValueAtTime(140, t);
+    gong.frequency.exponentialRampToValueAtTime(68, t + 0.65);
+    gg.gain.setValueAtTime(0.001, t);
+    gg.gain.linearRampToValueAtTime(0.32, t + 0.015);
+    gg.gain.exponentialRampToValueAtTime(0.001, t + 0.72);
+    gong.connect(gg);
+    gg.connect(out);
+    gong.start(t);
+    gong.stop(t + 0.75);
+    this.trackVoice(0.75);
+
+    const chord = [523.25, 659.25, 783.99, 1046.5];
+    for (let i = 0; i < chord.length; i++) {
+      const start = t + i * 0.045;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(chord[i]!, start);
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(0.1, start + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.5);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(start);
+      osc.stop(start + 0.52);
+      this.trackVoice(0.55);
+    }
+  }
+
+  /** Airy sweeping wind whoosh when triggering a Windstream pad */
+  playWindstreamBoost(): void {
+    if (!this.canPlay('windstream', 140)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+
+    if (this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.value = 2.6;
+      filter.frequency.setValueAtTime(420, t);
+      filter.frequency.exponentialRampToValueAtTime(2100, t + 0.16);
+      filter.frequency.exponentialRampToValueAtTime(680, t + 0.34);
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.24, t + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+
+      src.connect(filter);
+      filter.connect(g);
+      g.connect(out);
+      src.start(t);
+      src.stop(t + 0.36);
+      this.trackVoice(0.36);
+    }
+  }
+
+  /** Heavy fiery detonation for explosive powder braziers */
+  playBrazierExplode(): void {
+    if (!this.canPlay('brazier_explode', 65)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sawtooth';
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(420, t);
+    lp.frequency.exponentialRampToValueAtTime(85, t + 0.3);
+
+    osc.frequency.setValueAtTime(118, t);
+    osc.frequency.exponentialRampToValueAtTime(28, t + 0.32);
+    g.gain.setValueAtTime(0.38, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(out);
+    osc.start(t);
+    osc.stop(t + 0.36);
+    this.trackVoice(0.36);
+
+    if (this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1150, t);
+      filter.frequency.exponentialRampToValueAtTime(260, t + 0.28);
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.3, t);
+      ng.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+      src.connect(filter);
+      filter.connect(ng);
+      ng.connect(out);
+      src.start(t);
+      src.stop(t + 0.32);
+      this.trackVoice(0.32);
+    }
+  }
+
+  /** Subtle airy note when crossing into a new district */
+  playZoneEnter(): void {
+    if (!this.canPlay('zone_enter', 900)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(392, t);
+    osc.frequency.exponentialRampToValueAtTime(523.25, t + 0.14);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.075, t + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+    osc.connect(g);
+    g.connect(out);
+    osc.start(t);
+    osc.stop(t + 0.38);
+    this.trackVoice(0.38);
+  }
+
+  /** Resonant inward air implosion for Vacuum Cut pulses */
+  playVacuumPulse(): void {
+    if (!this.canPlay('vacuum', 90)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(420, t);
+    osc.frequency.exponentialRampToValueAtTime(110, t + 0.16);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.12, t + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+    osc.connect(g);
+    g.connect(out);
+    osc.start(t);
+    osc.stop(t + 0.19);
+    this.trackVoice(0.19);
+  }
+
+  /** Heavy dramatic defeat sting on lethal blow */
+  playPlayerDefeat(): void {
+    if (!this.canPlay('defeat', 300)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+
+    const sub = ctx.createOscillator();
+    const sg = ctx.createGain();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(110, t);
+    sub.frequency.exponentialRampToValueAtTime(28, t + 0.72);
+    sg.gain.setValueAtTime(0.001, t);
+    sg.gain.linearRampToValueAtTime(0.4, t + 0.02);
+    sg.gain.exponentialRampToValueAtTime(0.001, t + 0.78);
+    sub.connect(sg);
+    sg.connect(out);
+    sub.start(t);
+    sub.stop(t + 0.8);
+    this.trackVoice(0.8);
+
+    const bell = ctx.createOscillator();
+    const bg = ctx.createGain();
+    bell.type = 'sine';
+    bell.frequency.setValueAtTime(293.66, t + 0.06);
+    bell.frequency.exponentialRampToValueAtTime(220, t + 0.65);
+    bg.gain.setValueAtTime(0.001, t + 0.06);
+    bg.gain.linearRampToValueAtTime(0.14, t + 0.09);
+    bg.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
+    bell.connect(bg);
+    bg.connect(out);
+    bell.start(t + 0.06);
+    bell.stop(t + 0.72);
+    this.trackVoice(0.72);
   }
 }

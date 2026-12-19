@@ -4,8 +4,28 @@ import type { GameRenderHost } from '../engine/Game';
 import { POOL_ENEMIES, POOL_XP_GEMS, type World } from '../engine/World';
 import { DamageTextPool } from './DamageTextPool';
 import { depthKey, ISO_SCALE_X, ISO_SCALE_Y, shadowScaleForHeight, worldToScreen } from './IsoMath';
-import { VerletHeadband, drawEnemyStickman, drawPlayerStickman } from './StickmanRig';
+import { MapRenderer } from './MapRenderer';
+import {
+  VerletHeadband,
+  drawEnemyStickman,
+  drawPlayerAfterimage,
+  drawPlayerStickman,
+  type PlayerPoseSnapshot,
+} from './StickmanRig';
 import { VfxRenderer } from './VfxRenderer';
+
+const MAX_AFTERIMAGES = 8;
+
+function createPoseSnapshot(): PlayerPoseSnapshot {
+  return {
+    sx: 0, sy: 0,
+    hipX: 0, hipY: 0, neckX: 0, neckY: 0, headX: 0, headY: 0,
+    lKneeX: 0, lKneeY: 0, lFootX: 0, lFootY: 0,
+    rKneeX: 0, rKneeY: 0, rFootX: 0, rFootY: 0,
+    lElbowX: 0, lElbowY: 0, lHandX: 0, lHandY: 0,
+    rElbowX: 0, rElbowY: 0, rHandX: 0, rHandY: 0,
+  };
+}
 
 export class Renderer implements GameRenderHost {
   private readonly app = new Application();
@@ -19,12 +39,23 @@ export class Renderer implements GameRenderHost {
   private readonly flashOverlay = new Graphics();
 
   private readonly shadowG = new Graphics();
+  private readonly afterimageG = new Graphics();
   private readonly playerG = new Graphics();
   private readonly titleFxG = new Graphics();
   private readonly headband = new VerletHeadband();
   private readonly enemyGraphics: Graphics[] = [];
   private readonly gemGraphics: Graphics[] = [];
   private readonly pillarGraphics: Graphics[] = [];
+
+  // Fixed pre-allocated ring buffer for Kensei speed/attack ghost afterimages (zero alloc)
+  private readonly afterimages: PlayerPoseSnapshot[] = Array.from(
+    { length: MAX_AFTERIMAGES },
+    createPoseSnapshot,
+  );
+  private readonly afterimageLife = new Float32Array(MAX_AFTERIMAGES);
+  private readonly afterimageColor = new Uint32Array(MAX_AFTERIMAGES);
+  private afterimageWrite = 0;
+  private afterimageTimer = 0;
 
   // Lightweight fixed array for ambient drifting embers on Title screen (zero alloc)
   private readonly emberX = new Float32Array(28);
@@ -33,6 +64,7 @@ export class Renderer implements GameRenderHost {
   private readonly emberSize = new Float32Array(28);
   private readonly emberPhase = new Float32Array(28);
 
+  private mapRenderer!: MapRenderer;
   private vfx!: VfxRenderer;
   private damageTextPool!: DamageTextPool;
 
@@ -78,8 +110,14 @@ export class Renderer implements GameRenderHost {
     });
     this.vfxLayer.filters = [bloom];
 
-    // Pre-render static isometric dojo floor once
-    this.buildDojoFloor(world);
+    // Build chunked multi-biome compound floor, Torii gates, shrines, braziers & ambient motes
+    this.mapRenderer = new MapRenderer(
+      this.floorLayer,
+      this.entityLayer,
+      this.shadowLayer,
+      this.vfxLayer,
+      world,
+    );
 
     // Single batched shadow Graphics on shadowLayer
     this.shadowLayer.addChild(this.shadowG);
@@ -107,7 +145,9 @@ export class Renderer implements GameRenderHost {
       this.enemyGraphics.push(g);
     }
 
-    // Player stickman rig inside sortable entityLayer
+    // Player stickman rig & ghost afterimage trail inside sortable entityLayer
+    this.afterimageG.blendMode = 'add';
+    this.entityLayer.addChild(this.afterimageG);
     this.entityLayer.addChild(this.playerG);
 
     this.vfx = new VfxRenderer(this.decalLayer, this.vfxLayer);
@@ -126,100 +166,6 @@ export class Renderer implements GameRenderHost {
     this.ready = true;
   }
 
-  private buildDojoFloor(world: World): void {
-    const map = world.map;
-    const pal = map.palette;
-    const hw = map.halfWidth;
-    const hh = map.halfHeight;
-    const step = map.tileSize;
-
-    const g = new Graphics();
-
-    // Base isometric diamond slab + thick architectural skirt underneath
-    const top = worldToScreen(-hw, -hh, 0);
-    const right = worldToScreen(hw, -hh, 0);
-    const bottom = worldToScreen(hw, hh, 0);
-    const left = worldToScreen(-hw, hh, 0);
-    const slabDepth = 46;
-
-    // Extruded stone base lip
-    g.poly([left.sx, left.sy, bottom.sx, bottom.sy, bottom.sx, bottom.sy + slabDepth, left.sx, left.sy + slabDepth])
-      .fill({ color: 0x0d1018 });
-    g.poly([bottom.sx, bottom.sy, right.sx, right.sy, right.sx, right.sy + slabDepth, bottom.sx, bottom.sy + slabDepth])
-      .fill({ color: 0x0a0c13 });
-
-    // Alternating tatami-slate isometric tiles
-    for (let x = -hw; x < hw; x += step) {
-      for (let y = -hh; y < hh; y += step) {
-        const checker = ((Math.floor((x + hw) / step) + Math.floor((y + hh) / step)) & 1) === 0;
-        const p0 = worldToScreen(x, y, 0);
-        const p1 = worldToScreen(x + step, y, 0);
-        const p2 = worldToScreen(x + step, y + step, 0);
-        const p3 = worldToScreen(x, y + step, 0);
-        g.poly([p0.sx, p0.sy, p1.sx, p1.sy, p2.sx, p2.sy, p3.sx, p3.sy])
-          .fill({ color: checker ? pal.floorBase : pal.floorAlt });
-      }
-    }
-
-    // Crisp grid lines
-    for (let v = -hw; v <= hw; v += step) {
-      const major = v === 0 || Math.abs(v) === 600 || Math.abs(v) === hw;
-      const a1 = worldToScreen(v, -hh, 0);
-      const b1 = worldToScreen(v, hh, 0);
-      g.moveTo(a1.sx, a1.sy).lineTo(b1.sx, b1.sy).stroke({
-        width: major ? 2 : 1,
-        color: major ? pal.gridAccent : pal.gridLine,
-        alpha: major ? 0.9 : 0.65,
-      });
-
-      const a2 = worldToScreen(-hw, v, 0);
-      const b2 = worldToScreen(hw, v, 0);
-      g.moveTo(a2.sx, a2.sy).lineTo(b2.sx, b2.sy).stroke({
-        width: major ? 2 : 1,
-        color: major ? pal.gridAccent : pal.gridLine,
-        alpha: major ? 0.9 : 0.65,
-      });
-    }
-
-    // Center dojo sparring ring medallion
-    const center = worldToScreen(0, 0, 0);
-    g.ellipse(center.sx, center.sy, 250 * ISO_SCALE_X, 250 * ISO_SCALE_Y).stroke({
-      width: 3,
-      color: pal.borderGlow,
-      alpha: 0.25,
-    });
-    g.ellipse(center.sx, center.sy, 175 * ISO_SCALE_X, 175 * ISO_SCALE_Y).stroke({
-      width: 1.5,
-      color: pal.gridAccent,
-      alpha: 0.55,
-    });
-
-    // Subtle crimson edge boundary glow
-    g.poly([top.sx, top.sy, right.sx, right.sy, bottom.sx, bottom.sy, left.sx, left.sy]).stroke({
-      width: 10,
-      color: pal.borderGlow,
-      alpha: 0.22,
-      join: 'round',
-    });
-    g.poly([top.sx, top.sy, right.sx, right.sy, bottom.sx, bottom.sy, left.sx, left.sy]).stroke({
-      width: 2.5,
-      color: pal.borderCore,
-      alpha: 0.72,
-      join: 'round',
-    });
-
-    // Subtle corner lantern beacons
-    const corners = [top, right, bottom, left];
-    for (let i = 0; i < corners.length; i++) {
-      const c = corners[i]!;
-      g.circle(c.sx, c.sy - 6, 16).fill({ color: pal.cornerLantern, alpha: 0.16 });
-      g.circle(c.sx, c.sy - 6, 6).fill({ color: pal.cornerLantern, alpha: 0.92 });
-      g.circle(c.sx, c.sy - 6, 2.5).fill({ color: 0xfef3c7, alpha: 1 });
-    }
-
-    this.floorLayer.addChild(g);
-  }
-
   resetCamera(world: World): void {
     const p = worldToScreen(world.player.x, world.player.y, 0);
     this.camZoom = world.phase === 'TITLE' ? 1.32 : 1;
@@ -227,6 +173,8 @@ export class Renderer implements GameRenderHost {
     this.camX = world.phase === 'TITLE' ? p.sx - (viewW * 0.14) / this.camZoom : p.sx;
     this.camY = world.phase === 'TITLE' ? p.sy - 10 : p.sy;
     this.headband.reset(p.sx - 12, p.sy - 44);
+    this.afterimageLife.fill(0);
+    this.afterimageTimer = 0;
   }
 
   render(world: World, frameDt: number): void {
@@ -237,12 +185,13 @@ export class Renderer implements GameRenderHost {
     const target = worldToScreen(p.x, p.y, 0);
 
     const isTitle = world.phase === 'TITLE';
+    const isDefeat = world.player.hp <= 0 || world.phase === 'GAME_OVER';
     const viewW = this.app.screen.width;
     const viewH = this.app.screen.height;
 
-    // Gentle orbital framing & cinematic zoom on Title screen so Kensei sits heroically right-of-center
-    const targetZoom = isTitle ? 1.32 : 1;
-    this.camZoom += (targetZoom - this.camZoom) * (1 - Math.exp(-5 * frameDt));
+    // Gentle orbital framing & cinematic zoom on Title screen and Defeat collapse
+    const targetZoom = isTitle ? 1.32 : isDefeat ? 1.24 : 1;
+    this.camZoom += (targetZoom - this.camZoom) * (1 - Math.exp((isDefeat ? -3.2 : -5) * frameDt));
 
     const goalCamX = isTitle ? target.sx - (viewW * 0.14) / this.camZoom + Math.sin(this.timeSec * 0.35) * 26 : target.sx;
     const goalCamY = isTitle ? target.sy - 10 + Math.cos(this.timeSec * 0.28) * 14 : target.sy;
@@ -270,6 +219,18 @@ export class Renderer implements GameRenderHost {
       viewH * 0.5 - this.camY * this.camZoom + shakeY,
     );
 
+    // 0) Frustum-culled biome floor, animated pools/magma, shrines, braziers, biome motes
+    this.mapRenderer.update(
+      world,
+      this.camX,
+      this.camY,
+      viewW,
+      viewH,
+      this.camZoom,
+      this.timeSec,
+      frameDt,
+    );
+
     // 1) Grounded shadows strictly at z = 0
     this.renderShadows(world);
 
@@ -279,10 +240,76 @@ export class Renderer implements GameRenderHost {
     // 3) XP gems & golden Mutation Chests
     this.renderGems(world);
 
-    // 4) Player stickman rig + Verlet headband
-    this.playerG.position.set(target.sx, target.sy - p.z);
+    // 4) Player stickman rig + Verlet headband + ghost afterimage trail
+    const pScreenX = target.sx;
+    const pScreenY = target.sy - p.z;
+    this.playerG.position.set(pScreenX, pScreenY);
     this.playerG.zIndex = depthKey(p.x, p.y);
-    drawPlayerStickman(this.playerG, p, world.character, this.headband, target.sx, target.sy - p.z, frameDt);
+    const deathProgress =
+      world.player.hp <= 0 && world.playerDeathDuration > 0
+        ? Math.min(1, Math.max(0, 1 - world.playerDeathTimer / world.playerDeathDuration))
+        : 0;
+
+    // Sync Kensei's sword swing pose with Title showcase slash cycle
+    const titleCycle = this.timeSec % 3.2;
+    const titleAtkT = isTitle && titleCycle < 0.24 ? Math.max(0, 1 - titleCycle / 0.24) : 0;
+
+    const wantAfterimage =
+      !isTitle &&
+      deathProgress === 0 &&
+      (p.slipstreamTimer > 0 || p.momentum > 0.52 || p.attackPoseTimer > 0.04);
+    this.afterimageTimer -= frameDt;
+    const capturePose = wantAfterimage && this.afterimageTimer <= 0;
+    const slot = capturePose ? this.afterimages[this.afterimageWrite]! : undefined;
+
+    drawPlayerStickman(
+      this.playerG,
+      p,
+      world.character,
+      this.headband,
+      pScreenX,
+      pScreenY,
+      frameDt,
+      this.timeSec,
+      deathProgress,
+      titleAtkT,
+      -0.32,
+      slot,
+    );
+
+    if (capturePose) {
+      this.afterimageLife[this.afterimageWrite] = p.slipstreamTimer > 0 ? 0.28 : 0.2;
+      this.afterimageColor[this.afterimageWrite] =
+        p.wrathBuffTimer > 0
+          ? 0xf97316
+          : p.slipstreamTimer > 0
+            ? 0x7dd3fc
+            : world.character.accentColor;
+      this.afterimageWrite = (this.afterimageWrite + 1) % MAX_AFTERIMAGES;
+      this.afterimageTimer = p.slipstreamTimer > 0 ? 0.036 : 0.055;
+    }
+
+    // Draw decaying ghost afterimages right behind player
+    this.afterimageG.clear();
+    this.afterimageG.position.set(pScreenX, pScreenY);
+    this.afterimageG.zIndex = depthKey(p.x, p.y) - 0.5;
+    for (let i = 0; i < MAX_AFTERIMAGES; i++) {
+      const life = this.afterimageLife[i]!;
+      if (life <= 0) continue;
+      const nextLife = Math.max(0, life - frameDt);
+      this.afterimageLife[i] = nextLife;
+      if (nextLife > 0.005) {
+        const a = Math.min(1, nextLife / 0.24) * 0.42;
+        drawPlayerAfterimage(
+          this.afterimageG,
+          this.afterimages[i]!,
+          pScreenX,
+          pScreenY,
+          this.afterimageColor[i]!,
+          a,
+        );
+      }
+    }
 
     // 5) Enemy stickmen (pre-allocated pool)
     const activeE = world.activeEnemyCount;
@@ -307,12 +334,21 @@ export class Renderer implements GameRenderHost {
     // 7) Damage numbers
     this.damageTextPool.update(world);
 
-    // 8) Screen flash overlay (player hurt / level up)
+    // 8) Screen flash overlay (player hurt / level up) + subtle low-HP danger pulse
     this.flashOverlay.clear();
     if (world.screenFlashAlpha > 0.01) {
       this.flashOverlay
         .rect(0, 0, viewW, viewH)
         .fill({ color: world.screenFlashColor, alpha: world.screenFlashAlpha });
+    }
+    if (world.phase === 'PLAYING' && p.hp > 0 && p.hp / Math.max(1, p.maxHp) < 0.3) {
+      const danger = 0.22 + (Math.sin(this.timeSec * 6.5) * 0.5 + 0.5) * 0.26;
+      const edge = 36;
+      this.flashOverlay
+        .rect(0, 0, viewW, edge).fill({ color: 0xef4444, alpha: danger * 0.45 })
+        .rect(0, viewH - edge, viewW, edge).fill({ color: 0xef4444, alpha: danger * 0.45 })
+        .rect(0, 0, edge, viewH).fill({ color: 0xef4444, alpha: danger * 0.45 })
+        .rect(viewW - edge, 0, edge, viewH).fill({ color: 0xef4444, alpha: danger * 0.45 });
     }
   }
 
@@ -320,10 +356,26 @@ export class Renderer implements GameRenderHost {
     const g = this.shadowG;
     g.clear();
 
-    // Player shadow
+    // Player shadow + active Shrine/Windstream aura rings
     const pp = worldToScreen(world.player.x, world.player.y, 0);
     const ps = shadowScaleForHeight(world.player.z);
     g.ellipse(pp.sx, pp.sy, 17 * ps, 8.5 * ps).fill({ color: 0x05060a, alpha: 0.48 * ps });
+    if (world.player.wrathBuffTimer > 0) {
+      const pPulse = 0.65 + Math.sin(this.timeSec * 12) * 0.25;
+      g.ellipse(pp.sx, pp.sy, 32 * pPulse, 16 * pPulse).stroke({
+        width: 2.5,
+        color: 0xf97316,
+        alpha: 0.65,
+      });
+    }
+    if (world.player.slipstreamTimer > 0) {
+      const sPulse = 0.8 + Math.sin(this.timeSec * 14) * 0.2;
+      g.ellipse(pp.sx, pp.sy, 27 * sPulse, 13.5 * sPulse).stroke({
+        width: 2,
+        color: 0x38bdf8,
+        alpha: 0.72,
+      });
+    }
 
     // Pillar shadows (angled subtly to match light direction)
     for (let i = 0; i < world.pillars.length; i++) {
@@ -385,23 +437,23 @@ export class Renderer implements GameRenderHost {
 
       // Left face (lit)
       g.poly([-dx, 0, 0, dy, 0, dy - h, -dx, -h]).fill({
-        color: flash ? 0xffffff : pal.pillarSideA,
+        color: flash ? 0xffffff : pil.sideAColor,
       });
       // Right face (shaded)
       g.poly([0, dy, dx, 0, dx, -h, 0, dy - h]).fill({
-        color: flash ? 0xffffff : pal.pillarSideB,
+        color: flash ? 0xffffff : pil.sideBColor,
       });
       // Top bevel cap
       g.poly([0, -dy - h, dx, -h, 0, dy - h, -dx, -h])
-        .fill({ color: flash ? 0xffffff : pal.pillarTop })
+        .fill({ color: flash ? 0xffffff : pil.topColor })
         .stroke({ width: 1.5, color: 0x64748b, alpha: 0.55 });
 
-      // Decorative dojo vermilion band
+      // Decorative district accent band
       if (!flash) {
         g.moveTo(-dx, -h * 0.72)
           .lineTo(0, dy - h * 0.72)
           .lineTo(dx, -h * 0.72)
-          .stroke({ width: 4, color: pal.pillarAccent, alpha: 0.72 });
+          .stroke({ width: 4, color: pil.accentColor, alpha: 0.78 });
       }
 
       // Cracks proportional to damage taken
@@ -536,6 +588,7 @@ export class Renderer implements GameRenderHost {
   destroy(): void {
     this.destroyed = true;
     if (this.ready) {
+      this.mapRenderer.destroy();
       this.vfx.destroy();
       this.damageTextPool.destroy();
       this.app.destroy(true, { children: true });

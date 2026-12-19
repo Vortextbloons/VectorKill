@@ -2,16 +2,25 @@ import { Graphics, type Container } from 'pixi.js';
 import type { World } from '../engine/World';
 import { ISO_SCALE_X, ISO_SCALE_Y, worldToScreen } from './IsoMath';
 
+const SLASH_SEGS = 12;
+const SLASH_VERTS = (SLASH_SEGS + 1) * 2;
+
 export class VfxRenderer {
   private readonly decalG = new Graphics();
   private readonly telegraphG = new Graphics();
+  private readonly dustG = new Graphics();
   private readonly slashG = new Graphics();
   private readonly particleG = new Graphics();
   private readonly tmpScreen = { sx: 0, sy: 0 };
 
+  // Pre-allocated flat vertex buffer for tapered crescent slashes (zero per-frame alloc)
+  private readonly slashPoly = new Float32Array(SLASH_VERTS * 2);
+
   constructor(decalLayer: Container, vfxLayer: Container) {
     decalLayer.addChild(this.decalG);
     decalLayer.addChild(this.telegraphG);
+    // Soft non-additive dust layer sits just below glowing slashes
+    vfxLayer.addChild(this.dustG);
 
     this.slashG.blendMode = 'add';
     this.particleG.blendMode = 'add';
@@ -30,7 +39,7 @@ export class VfxRenderer {
     this.renderDecals(world);
     this.renderTelegraphs(world, timeSec);
     this.renderSlashes(world);
-    this.renderParticles(world);
+    this.renderParticles(world, timeSec);
   }
 
   private renderDecals(world: World): void {
@@ -46,10 +55,9 @@ export class VfxRenderer {
       const ry = dc.radius * ISO_SCALE_Y * 1.1;
 
       if (dc.kind === 'rubble') {
-        g.ellipse(p.sx, p.sy, rx, ry).fill({ color: 0x0f1218, alpha: 0.52 });
-        // Scatter a few angular stone blocks
-        for (let s = 0; s < 5; s++) {
-          const ang = dc.angle + s * 1.28;
+        g.ellipse(p.sx, p.sy, rx, ry).fill({ color: 0x0f1218, alpha: 0.56 });
+        for (let s = 0; s < 6; s++) {
+          const ang = dc.angle + s * 1.05;
           const ox = Math.cos(ang) * rx * (0.28 + (s % 2) * 0.34);
           const oy = Math.sin(ang) * ry * (0.28 + (s % 2) * 0.34);
           const sz = 6 + (s % 3) * 4;
@@ -58,8 +66,30 @@ export class VfxRenderer {
             alpha: 0.9,
           });
         }
-      } else {
+      } else if (dc.kind === 'scorch') {
         g.ellipse(p.sx, p.sy, rx, ry).fill({ color: dc.color, alpha: dc.alpha * fade });
+        // Radial fracture lines from impact epicenter
+        for (let s = 0; s < 6; s++) {
+          const ang = dc.angle + s * 1.047 + (s % 2) * 0.18;
+          const len = 0.65 + (s % 3) * 0.28;
+          g.moveTo(p.sx, p.sy)
+            .lineTo(p.sx + Math.cos(ang) * rx * len, p.sy + Math.sin(ang) * ry * len)
+            .stroke({ width: 2.0, color: 0x05060a, alpha: dc.alpha * fade * 0.95, cap: 'round' });
+        }
+      } else {
+        // Multi-droplet ink splatter decal
+        g.ellipse(p.sx, p.sy, rx * 0.78, ry * 0.78).fill({ color: dc.color, alpha: dc.alpha * fade });
+        for (let s = 0; s < 4; s++) {
+          const ang = dc.angle + s * 1.57 + (s & 1) * 0.45;
+          const dist = 0.68 + (s % 3) * 0.25;
+          const ox = Math.cos(ang) * rx * dist;
+          const oy = Math.sin(ang) * ry * dist;
+          const dr = Math.max(3, dc.radius * (0.16 + (s % 2) * 0.08));
+          g.ellipse(p.sx + ox, p.sy + oy, dr * ISO_SCALE_X * 1.1, dr * ISO_SCALE_Y * 1.1).fill({
+            color: dc.color,
+            alpha: dc.alpha * fade * 0.85,
+          });
+        }
       }
     }
   }
@@ -77,29 +107,74 @@ export class VfxRenderer {
       const ry = tg.radius * ISO_SCALE_Y * 1.16;
 
       if (tg.kind === 'enemy_spawn') {
-        // Shrinking arrival ring so forced-inside spawns feel fair and readable
-        const shrink = 1.1 - progress * 0.75;
+        // Shrinking arrival ring + crisp inner rotating reticle diamond
+        const shrink = 1.18 - progress * 0.8;
         g.ellipse(p.sx, p.sy, rx * shrink, ry * shrink).stroke({
-          width: 2.2,
+          width: 2.3,
           color: tg.color,
-          alpha: 0.25 + progress * 0.65,
+          alpha: 0.28 + progress * 0.68,
         });
-        g.ellipse(p.sx, p.sy, rx * 0.35, ry * 0.35).fill({
+        const ds = rx * 0.26 * (0.7 + progress * 0.35);
+        g.poly([p.sx, p.sy - ds * 0.5, p.sx + ds, p.sy, p.sx, p.sy + ds * 0.5, p.sx - ds, p.sy]).fill({
           color: tg.color,
-          alpha: 0.14 + progress * 0.24,
+          alpha: 0.16 + progress * 0.32,
         });
       } else {
-        // Expanding danger ring (Brute slam / Explosive elite blast)
-        const pulse = 0.75 + Math.sin(timeSec * 22) * 0.25;
+        // Expanding danger ring (Brute slam / Explosive elite blast / Brazier blast)
+        const pulse = 0.72 + Math.sin(timeSec * 24) * 0.28;
         g.ellipse(p.sx, p.sy, rx, ry)
-          .fill({ color: tg.color, alpha: 0.08 + progress * 0.16 })
-          .stroke({ width: 2.4, color: tg.color, alpha: 0.55 + 0.35 * pulse });
+          .fill({ color: tg.color, alpha: 0.08 + progress * 0.18 })
+          .stroke({ width: 2.5, color: tg.color, alpha: 0.58 + 0.36 * pulse });
         g.ellipse(p.sx, p.sy, rx * progress, ry * progress).fill({
           color: tg.color,
-          alpha: 0.2 + progress * 0.22,
+          alpha: 0.22 + progress * 0.24,
         });
       }
     }
+  }
+
+  private renderCrescentPoly(
+    g: Graphics,
+    wx: number,
+    wy: number,
+    wz: number,
+    angle: number,
+    arcWidth: number,
+    outerR: number,
+    thickness: number,
+    color: number,
+    alpha: number,
+  ): void {
+    const halfArc = arcWidth * 0.5;
+    const verts = this.slashPoly;
+
+    // Outer curve forward (index 0..SLASH_SEGS)
+    for (let s = 0; s <= SLASH_SEGS; s++) {
+      const u = s / SLASH_SEGS;
+      const ang = angle - halfArc + u * arcWidth;
+      const pt = worldToScreen(wx + Math.cos(ang) * outerR, wy + Math.sin(ang) * outerR, wz);
+      const idx = s * 2;
+      verts[idx] = pt.sx;
+      verts[idx + 1] = pt.sy;
+    }
+    // Inner curve backward tapering smoothly to razor tips at u=0 and u=1
+    for (let s = SLASH_SEGS; s >= 0; s--) {
+      const u = s / SLASH_SEGS;
+      const taper = Math.sin(u * Math.PI);
+      const innerR = Math.max(4, outerR - thickness * taper * taper);
+      const ang = angle - halfArc + u * arcWidth;
+      const pt = worldToScreen(wx + Math.cos(ang) * innerR, wy + Math.sin(ang) * innerR, wz);
+      const revIdx = (SLASH_SEGS + 1 + (SLASH_SEGS - s)) * 2;
+      verts[revIdx] = pt.sx;
+      verts[revIdx + 1] = pt.sy;
+    }
+
+    // Graphics.poly accepts number[] or array-like; trace path directly to stay zero-alloc
+    g.moveTo(verts[0]!, verts[1]!);
+    for (let i = 1; i < SLASH_VERTS; i++) {
+      g.lineTo(verts[i * 2]!, verts[i * 2 + 1]!);
+    }
+    g.closePath().fill({ color, alpha });
   }
 
   private renderSlashes(world: World): void {
@@ -111,9 +186,10 @@ export class VfxRenderer {
       if (!proj.active) continue;
 
       const lifeRatio = Math.max(0, proj.life / Math.max(0.01, proj.maxLife));
-      const alpha = proj.alpha * Math.min(1, lifeRatio * 1.65);
+      const alpha = proj.alpha * Math.min(1, lifeRatio * 1.75);
+      const sScale = Math.min(2.1, proj.scale);
 
-      // Draw glowing smear trail ribbon connecting previous positions
+      // Glowing ribbon smear trail connecting previous projectile positions
       if (proj.trailCount >= 2) {
         for (let t = 0; t < proj.trailCount - 1; t++) {
           const frac = (t + 1) / proj.trailCount;
@@ -122,60 +198,80 @@ export class VfxRenderer {
           g.moveTo(a.sx, a.sy)
             .lineTo(b.sx, b.sy)
             .stroke({
-              width: 14 * proj.scale * frac * 0.6,
+              width: 12 * sScale * frac * 0.58,
               color: proj.color,
-              alpha: alpha * frac * 0.36,
+              alpha: alpha * frac * 0.34,
               cap: 'round',
             });
         }
       }
 
-      // Draw layered 2.5D crescent wave in isometric space (projected arc points)
-      const segments = 12;
-      const halfArc = proj.arcWidth * 0.5;
-      const arcR = proj.radius;
+      const outerR = proj.radius * 0.82;
+      // 1) Wide soft outer aura crescent
+      this.renderCrescentPoly(
+        g,
+        proj.x,
+        proj.y,
+        proj.z,
+        proj.angle,
+        proj.arcWidth * 1.04,
+        outerR + 4 * sScale,
+        24 * sScale,
+        proj.color,
+        alpha * 0.38,
+      );
 
-      // Outer colored glow arc
-      for (let s = 0; s <= segments; s++) {
-        const u = s / segments;
-        const ang = proj.angle - halfArc + u * proj.arcWidth;
-        const wx = proj.x + Math.cos(ang) * arcR * 0.72;
-        const wy = proj.y + Math.sin(ang) * arcR * 0.72;
-        const pt = worldToScreen(wx, wy, proj.z);
-        if (s === 0) g.moveTo(pt.sx, pt.sy);
-        else g.lineTo(pt.sx, pt.sy);
-      }
-      g.stroke({
-        width: 15 * Math.min(2, proj.scale),
-        color: proj.color,
-        alpha: alpha * 0.65,
-        cap: 'round',
-        join: 'round',
-      });
+      // 2) Crisp saturated primary crescent wave
+      this.renderCrescentPoly(
+        g,
+        proj.x,
+        proj.y,
+        proj.z,
+        proj.angle,
+        proj.arcWidth,
+        outerR,
+        15 * sScale,
+        proj.color,
+        alpha * 0.78,
+      );
 
-      // Mid sharp blade wave
-      for (let s = 0; s <= segments; s++) {
-        const u = s / segments;
-        const ang = proj.angle - halfArc * 0.92 + u * proj.arcWidth * 0.92;
-        const wx = proj.x + Math.cos(ang) * arcR * 0.76;
-        const wy = proj.y + Math.sin(ang) * arcR * 0.76;
-        const pt = worldToScreen(wx, wy, proj.z);
-        if (s === 0) g.moveTo(pt.sx, pt.sy);
-        else g.lineTo(pt.sx, pt.sy);
+      // 3) Razor-sharp white-hot leading edge crescent
+      this.renderCrescentPoly(
+        g,
+        proj.x,
+        proj.y,
+        proj.z,
+        proj.angle,
+        proj.arcWidth * 0.9,
+        outerR + 1.5,
+        6.2 * Math.min(1.6, proj.scale),
+        proj.coreColor,
+        alpha * 0.98,
+      );
+
+      // Vacuum Cut inner vortex accent arc
+      if (proj.vacuumMode) {
+        this.renderCrescentPoly(
+          g,
+          proj.x,
+          proj.y,
+          proj.z,
+          proj.angle + Math.PI * 0.04,
+          proj.arcWidth * 0.65,
+          outerR * 0.62,
+          6 * sScale,
+          0xc084fc,
+          alpha * 0.45,
+        );
       }
-      g.stroke({
-        width: 5.5 * Math.min(1.8, proj.scale),
-        color: proj.coreColor,
-        alpha: alpha * 0.98,
-        cap: 'round',
-        join: 'round',
-      });
     }
   }
 
-  private renderParticles(world: World): void {
+  private renderParticles(world: World, timeSec: number): void {
     const g = this.particleG;
+    const dg = this.dustG;
     g.clear();
+    dg.clear();
 
     for (let i = 0; i < world.activeParticleCount; i++) {
       const pt = world.particles[i]!;
@@ -184,25 +280,79 @@ export class VfxRenderer {
       const size = pt.size + (pt.endSize - pt.size) * t;
       const s = this.proj(pt.x, pt.y, pt.z);
 
-      if (pt.kind === 'ring') {
-        const rx = size * ISO_SCALE_X * 1.15;
-        const ry = size * ISO_SCALE_Y * 1.15;
-        g.ellipse(s.sx, s.sy, Math.max(2, rx), Math.max(1, ry)).stroke({
-          width: Math.max(1.2, 4.5 * (1 - t)),
+      if (pt.kind === 'dust') {
+        // Soft expanding smoke/dust puff on non-additive layer
+        const expand = pt.size + pt.size * 0.9 * Math.pow(t, 0.7);
+        dg.ellipse(s.sx, s.sy, expand, expand * 0.62).fill({
           color: pt.color,
-          alpha: pt.alpha * 0.9,
+          alpha: pt.alpha * 0.38,
         });
-      } else if (pt.kind === 'spark') {
-        const dx = (pt.vx - pt.vy) * 0.025;
-        const dy = (pt.vx + pt.vy) * 0.012 - pt.vz * 0.018;
+      } else if (pt.kind === 'ring') {
+        const rx = size * ISO_SCALE_X;
+        const ry = size * ISO_SCALE_Y;
+        g.ellipse(s.sx, s.sy, Math.max(2, rx), Math.max(1, ry)).stroke({
+          width: Math.max(1.0, 2.8 * (1 - t)),
+          color: pt.color,
+          alpha: pt.alpha * 0.85,
+        });
+        // Subtle inner ripple only for larger AoE shockwaves
+        if (Math.max(pt.size, pt.endSize) >= 70 && t < 0.55) {
+          g.ellipse(s.sx, s.sy, Math.max(1.5, rx * 0.78), Math.max(1, ry * 0.78)).stroke({
+            width: Math.max(0.8, 1.5 * (1 - t)),
+            color: 0xffffff,
+            alpha: pt.alpha * (1 - t / 0.55) * 0.38,
+          });
+        }
+      } else if (pt.kind === 'slashLine') {
+        // Razor tapered cross-cut hit flare
+        const len = size * (0.65 + t * 0.45);
+        const cs = Math.cos(pt.angle);
+        const sn = Math.sin(pt.angle) * 0.55;
+        const thick = Math.max(0.8, (1 - t) * 3.4);
+        const ax = s.sx - cs * len;
+        const ay = s.sy - sn * len;
+        const bx = s.sx + cs * len;
+        const by = s.sy + sn * len;
+        const nx = -sn * thick;
+        const ny = cs * thick * 0.6;
+        g.moveTo(ax, ay)
+          .lineTo(s.sx + nx, s.sy + ny)
+          .lineTo(bx, by)
+          .lineTo(s.sx - nx, s.sy - ny)
+          .closePath()
+          .fill({ color: pt.color, alpha: pt.alpha * 0.85 });
+        g.moveTo(ax * 0.72 + s.sx * 0.28, ay * 0.72 + s.sy * 0.28)
+          .lineTo(bx * 0.72 + s.sx * 0.28, by * 0.72 + s.sy * 0.28)
+          .stroke({ width: Math.max(1, thick * 0.45), color: 0xffffff, alpha: pt.alpha, cap: 'round' });
+      } else if (pt.kind === 'shard') {
+        // Spinning angular vector splinter diamond
+        const r = Math.max(1.6, size);
+        const c = Math.cos(pt.angle);
+        const sn = Math.sin(pt.angle);
+        const l = r * 1.95;
+        const w = r * 0.68;
+        g.moveTo(s.sx + c * l, s.sy + sn * l)
+          .lineTo(s.sx - sn * w, s.sy + c * w)
+          .lineTo(s.sx - c * l, s.sy - sn * l)
+          .lineTo(s.sx + sn * w, s.sy - c * w)
+          .closePath()
+          .fill({ color: pt.color, alpha: pt.alpha * 0.94 });
+      } else if (pt.kind === 'ember') {
+        const flicker = 0.72 + Math.sin(timeSec * 30 + pt.angle * 5) * 0.28;
+        const r = Math.max(1.2, size * 1.25);
+        g.moveTo(s.sx, s.sy - r)
+          .lineTo(s.sx + r * 0.75, s.sy)
+          .lineTo(s.sx, s.sy + r)
+          .lineTo(s.sx - r * 0.75, s.sy)
+          .closePath()
+          .fill({ color: pt.color, alpha: pt.alpha * flicker });
+      } else {
+        // Velocity-stretched glowing spark
+        const dx = (pt.vx - pt.vy) * 0.028;
+        const dy = (pt.vx + pt.vy) * 0.014 - pt.vz * 0.02;
         g.moveTo(s.sx - dx, s.sy - dy)
           .lineTo(s.sx + dx, s.sy + dy)
           .stroke({ width: Math.max(1.2, size), color: pt.color, alpha: pt.alpha, cap: 'round' });
-      } else {
-        g.circle(s.sx, s.sy, Math.max(1, size)).fill({
-          color: pt.color,
-          alpha: pt.alpha * 0.92,
-        });
       }
     }
   }
@@ -210,6 +360,7 @@ export class VfxRenderer {
   destroy(): void {
     this.decalG.destroy();
     this.telegraphG.destroy();
+    this.dustG.destroy();
     this.slashG.destroy();
     this.particleG.destroy();
   }

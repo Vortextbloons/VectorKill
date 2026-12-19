@@ -1,9 +1,10 @@
 import { getCharacterConfig } from '../data/characters';
-import { DOJO_MAP } from '../data/maps';
+import { DOJO_MAP, getZoneAt } from '../data/maps';
 import { resolveWeaponStats } from '../data/mutations';
 import { getWeaponConfig } from '../data/weapons';
 import type {
   ActiveUpgrade,
+  BrazierState,
   CharacterConfig,
   DamageNumber,
   DelayedSlash,
@@ -16,9 +17,11 @@ import type {
   PlayerState,
   Projectile,
   RunPhase,
+  ShrineState,
   Telegraph,
   WeaponConfig,
   WeaponStats,
+  WindstreamState,
   XpGem,
 } from '../data/types';
 import { EventQueue } from './Events';
@@ -63,6 +66,13 @@ function createEnemySlot(index: number): Enemy {
     state: 'alive',
     deathTimer: 0,
     deathMaxTime: 0.65,
+    deathKind: 'launch',
+    deathSplitAngle: 0,
+    hitRecoilTimer: 0,
+    hitRecoilDirX: 0,
+    hitRecoilDirY: 0,
+    squash: 0,
+    spawnPopTimer: 0,
     bounced: false,
     spinAngle: 0,
     spinSpeed: 0,
@@ -272,6 +282,9 @@ export class World {
   activeDelayedSlashCount = 0;
 
   readonly pillars: PillarState[];
+  readonly shrines: ShrineState[];
+  readonly windstreams: WindstreamState[];
+  readonly braziers: BrazierState[];
 
   // Reusable scratch array for SpatialHash queries (zero per-frame alloc)
   readonly queryScratch: Enemy[] = new Array<Enemy>(128);
@@ -283,6 +296,7 @@ export class World {
   eliteKills = 0;
   damageDealt = 0;
   pillarsBroken = 0;
+  shrinesActivated = 0;
   bestTimeSeconds = 0;
   bestKills = 0;
 
@@ -297,6 +311,12 @@ export class World {
   // Screen flash (subtle crimson tint on player hurt, gold on level up)
   screenFlashAlpha = 0;
   screenFlashColor = 0xffffff;
+
+  // Player cinematic death slow-mo sequence (>0 while collapsing before GAME_OVER)
+  playerDeathTimer = 0;
+  playerDeathDuration = 0.9;
+  playerDeathDirX = 1;
+  playerDeathDirY = 0;
 
   nextEntityId = 1;
   nextGemOrder = 1;
@@ -336,6 +356,55 @@ export class World {
       destroyed: false,
       hitFlashTimer: 0,
       shakeTimer: 0,
+      sideAColor: p.sideAColor ?? this.map.palette.pillarSideA,
+      sideBColor: p.sideBColor ?? this.map.palette.pillarSideB,
+      topColor: p.topColor ?? this.map.palette.pillarTop,
+      accentColor: p.accentColor ?? this.map.palette.pillarAccent,
+    }));
+
+    this.shrines = this.map.shrines.map((s) => ({
+      id: s.id,
+      name: s.name,
+      kind: s.kind,
+      x: s.x,
+      y: s.y,
+      radius: s.radius,
+      chargeTime: s.chargeTime,
+      chargeProgress: 0,
+      cooldown: s.cooldown,
+      cooldownLeft: 0,
+      color: s.color,
+      accentHex: s.accentHex,
+      pulseTimer: Math.random() * Math.PI * 2,
+      tickSoundTimer: 0,
+    }));
+
+    this.windstreams = this.map.windstreams.map((ws) => ({
+      id: ws.id,
+      x: ws.x,
+      y: ws.y,
+      radius: ws.radius,
+      boostDuration: ws.boostDuration,
+      cooldown: ws.cooldown,
+      cooldownLeft: 0,
+      color: ws.color,
+    }));
+
+    this.braziers = this.map.braziers.map((b) => ({
+      id: b.id,
+      x: b.x,
+      y: b.y,
+      radius: b.radius,
+      hp: b.maxHp,
+      maxHp: b.maxHp,
+      blastRadius: b.blastRadius,
+      blastDamage: b.blastDamage,
+      respawnTime: b.respawnTime,
+      respawnLeft: 0,
+      destroyed: false,
+      hitFlashTimer: 0,
+      ignited: false,
+      igniteTimer: 0,
     }));
 
     this.computedWeaponStats = { ...this.weapon.stats };
@@ -373,6 +442,9 @@ export class World {
       pendingMutationChests: 0,
       magnetRadius: char.magnetRadius,
       moveSpeed: char.moveSpeed,
+      slipstreamTimer: 0,
+      wrathBuffTimer: 0,
+      currentZoneId: getZoneAt(this.map, 0, 0).id,
     };
   }
 
@@ -414,6 +486,28 @@ export class World {
       p.shakeTimer = 0;
     }
 
+    for (let i = 0; i < this.shrines.length; i++) {
+      const s = this.shrines[i]!;
+      s.chargeProgress = 0;
+      s.cooldownLeft = 0;
+      s.tickSoundTimer = 0;
+    }
+
+    for (let i = 0; i < this.windstreams.length; i++) {
+      this.windstreams[i]!.cooldownLeft = 0;
+    }
+
+    for (let i = 0; i < this.braziers.length; i++) {
+      const cfg = this.map.braziers[i]!;
+      const b = this.braziers[i]!;
+      b.hp = cfg.maxHp;
+      b.destroyed = false;
+      b.respawnLeft = 0;
+      b.hitFlashTimer = 0;
+      b.ignited = false;
+      b.igniteTimer = 0;
+    }
+
     this.spatialHash.clear();
     this.events.clear();
 
@@ -423,12 +517,16 @@ export class World {
     this.eliteKills = 0;
     this.damageDealt = 0;
     this.pillarsBroken = 0;
+    this.shrinesActivated = 0;
     this.wavePhase = 'burst';
     this.nextEliteSeconds = 90;
     this.shakeMag = 0;
     this.shakeDirX = 0;
     this.shakeDirY = 0;
     this.screenFlashAlpha = 0;
+    this.playerDeathTimer = 0;
+    this.playerDeathDirX = 1;
+    this.playerDeathDirY = 0;
     this.nextEntityId = 1;
     this.nextGemOrder = 1;
 
@@ -450,7 +548,12 @@ export class World {
       momAtk,
       momSpd,
     );
-    this.player.moveSpeed = this.character.moveSpeed * this.computedWeaponStats.moveSpeedMult;
+    if (this.player.wrathBuffTimer > 0) {
+      this.computedWeaponStats.damage *= 1.4;
+    }
+    const slipstreamMult = this.player.slipstreamTimer > 0 ? 1.55 : 1;
+    this.player.moveSpeed =
+      this.character.moveSpeed * this.computedWeaponStats.moveSpeedMult * slipstreamMult;
     this.player.magnetRadius = this.computedWeaponStats.magnetRadius;
   }
 
@@ -824,5 +927,36 @@ export class World {
     p.angle = 0;
     p.spin = 0;
     p.additive = additive;
+  }
+
+  spawnSlashLine(
+    x: number,
+    y: number,
+    z: number,
+    angle: number,
+    length: number,
+    color: number,
+    life = 0.16,
+  ): void {
+    const p = this.acquireParticle();
+    if (!p) return;
+    p.x = x;
+    p.y = y;
+    p.z = z;
+    p.vx = 0;
+    p.vy = 0;
+    p.vz = 0;
+    p.gravity = 0;
+    p.life = life;
+    p.maxLife = life;
+    p.size = length;
+    p.endSize = length * 1.45;
+    p.color = color;
+    p.alpha = 1;
+    p.drag = 1;
+    p.kind = 'slashLine';
+    p.angle = angle;
+    p.spin = 0;
+    p.additive = true;
   }
 }

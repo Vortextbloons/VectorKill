@@ -1,5 +1,6 @@
+import { getZoneAt } from '../data/maps';
 import { getUpgradeDefinition, rollUpgradeChoices } from '../data/mutations';
-import type { HudSnapshot } from '../data/types';
+import type { HudMinimapPoint, HudSnapshot } from '../data/types';
 import { AudioManager } from './AudioManager';
 import { CombatSystem } from './CombatSystem';
 import { InputManager } from './InputManager';
@@ -169,6 +170,32 @@ export class Game {
 
   private stepSimulation(dt: number): void {
     const w = this.world;
+
+    // Cinematic slow-motion player defeat sequence before showing Game Over modal
+    if (w.playerDeathTimer > 0) {
+      w.playerDeathTimer -= dt;
+      const slowDt = dt * 0.28;
+      this.physics.updateParticlesAndEffects(w, slowDt);
+      if (w.player.hitFlashTimer > 0) {
+        w.player.hitFlashTimer = Math.max(0, w.player.hitFlashTimer - dt);
+      }
+      for (let i = 0; i < w.activeEnemyCount; i++) {
+        const e = w.enemies[i]!;
+        if (e.state === 'dying') {
+          e.x += e.vx * slowDt;
+          e.y += e.vy * slowDt;
+          e.spinAngle += e.spinSpeed * slowDt;
+        }
+      }
+      if (w.playerDeathTimer <= 0) {
+        w.playerDeathTimer = 0;
+        w.phase = 'GAME_OVER';
+        this.saveBestScores();
+        this.pushSnapshot();
+      }
+      return;
+    }
+
     w.elapsedSeconds += dt;
 
     const move = this.input.getWorldMoveVector();
@@ -189,14 +216,24 @@ export class Game {
     );
 
     this.combat.updateEnemyAttacksAndTelegraphs(w, dt);
+    this.combat.updateMapInteractions(w, dt, (cx, cy, count) =>
+      this.waves.spawnAmbushRing(w, cx, cy, count),
+    );
     this.loot.update(w, dt);
     this.physics.updateParticlesAndEffects(w, dt);
 
-    // Check game over
+    // Trigger cinematic collapse on lethal blow
     if (w.player.hp <= 0) {
-      w.phase = 'GAME_OVER';
-      this.saveBestScores();
-      this.pushSnapshot();
+      w.playerDeathTimer = w.playerDeathDuration;
+      w.hitStopTimer = 0.08;
+      w.addShake(16, w.playerDeathDirX, w.playerDeathDirY);
+      w.addScreenFlash(0xef4444, 0.52);
+      w.spawnRingParticle(w.player.x, w.player.y, 12, 16, 175, 0xef4444, 0.48, true);
+      w.spawnRingParticle(w.player.x, w.player.y, 10, 8, 95, 0xf8fafc, 0.28, true);
+      w.spawnParticleBurst(w.player.x, w.player.y, 26, 22, 0xef4444, 90, 320, 2.5, 6.5, 0.25, 0.65, 220, 'spark', true);
+      w.spawnParticleBurst(w.player.x, w.player.y, 24, 14, 0xf8fafc, 60, 210, 2, 5, 0.25, 0.6, 300, 'shard', true);
+      w.spawnDecal(w.player.x, w.player.y, 44, 0x1e080b, 'ink', 25, 0.55);
+      this.audio.playPlayerDefeat();
       return;
     }
 
@@ -314,6 +351,32 @@ export class Game {
   buildSnapshot(): HudSnapshot {
     const w = this.world;
     const p = w.player;
+    const zone = getZoneAt(w.map, p.x, p.y);
+
+    const eliteDots: HudMinimapPoint[] = [];
+    for (let i = 0; i < w.activeEnemyCount; i++) {
+      const e = w.enemies[i]!;
+      if (e.active && e.isElite && e.state === 'alive') {
+        eliteDots.push({ x: e.x, y: e.y });
+      }
+    }
+
+    const chestDots: HudMinimapPoint[] = [];
+    for (let i = 0; i < w.activeGemCount; i++) {
+      const gem = w.xpGems[i]!;
+      if (gem.active && gem.isChest) {
+        chestDots.push({ x: gem.x, y: gem.y });
+      }
+    }
+
+    const brazierDots: HudMinimapPoint[] = [];
+    for (let i = 0; i < w.braziers.length; i++) {
+      const b = w.braziers[i]!;
+      if (!b.destroyed) {
+        brazierDots.push({ x: b.x, y: b.y });
+      }
+    }
+
     return {
       phase: w.phase,
       characterId: w.character.id,
@@ -347,6 +410,29 @@ export class Game {
       nextEliteSeconds: w.nextEliteSeconds,
       damageDealt: Math.round(w.damageDealt),
       pillarsBroken: w.pillarsBroken,
+      zoneId: zone.id,
+      zoneName: zone.name,
+      zoneAccentHex: zone.accentHex,
+      wrathBuffSeconds: p.wrathBuffTimer,
+      slipstreamSeconds: p.slipstreamTimer,
+      mapHalfWidth: w.map.halfWidth,
+      mapHalfHeight: w.map.halfHeight,
+      playerX: p.x,
+      playerY: p.y,
+      playerFacingAngle: p.facingAngle,
+      shrineDots: w.shrines.map((s) => ({
+        id: s.id,
+        kind: s.kind,
+        x: s.x,
+        y: s.y,
+        ready: s.cooldownLeft <= 0,
+        progress: s.chargeProgress,
+        accentHex: s.accentHex,
+      })),
+      eliteDots,
+      chestDots,
+      brazierDots,
+      shrinesActivated: w.shrinesActivated,
     };
   }
 

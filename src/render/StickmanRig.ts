@@ -2,79 +2,203 @@ import type { Graphics } from 'pixi.js';
 import type { CharacterConfig, Enemy, PlayerState } from '../data/types';
 import { getEnemyArchetype } from '../data/enemies';
 
-const HEADBAND_NODES = 4;
-const HEADBAND_SPACING = 8;
-const HEADBAND_DRAG = 0.88;
+const HEADBAND_NODES = 6;
+const HEADBAND_SPACING = 6.2;
+const HEADBAND_DRAG = 0.87;
+
+// Shared scratch object for zero-allocation two-bone joint solving
+const jointOut = { x: 0, y: 0 };
+
+/**
+ * Analytic 2D two-bone IK solver (writes knee/elbow position into `out`).
+ * `bendSign` (+1 or -1) picks which side of the line A->B the joint bends toward.
+ */
+function solveJoint2D(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  len1: number,
+  len2: number,
+  bendSign: number,
+  out: { x: number; y: number },
+): void {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const rawDist = Math.hypot(dx, dy);
+  const maxDist = len1 + len2 - 0.01;
+  const minDist = Math.abs(len1 - len2) + 0.01;
+  const dist = Math.max(minDist, Math.min(maxDist, rawDist || 0.001));
+
+  // Law of cosines: projection along AB and perpendicular offset
+  const along = (len1 * len1 - len2 * len2 + dist * dist) / (2 * dist);
+  const hSq = len1 * len1 - along * along;
+  const perp = Math.sqrt(hSq > 0 ? hSq : 0) * bendSign;
+
+  const inv = rawDist > 0.001 ? 1 / rawDist : 1;
+  const ux = rawDist > 0.001 ? dx * inv : 1;
+  const uy = rawDist > 0.001 ? dy * inv : 0;
+
+  out.x = ax + ux * along - uy * perp;
+  out.y = ay + uy * along + ux * perp;
+}
 
 export class VerletHeadband {
   private readonly nx = new Float32Array(HEADBAND_NODES);
   private readonly ny = new Float32Array(HEADBAND_NODES);
   private readonly ox = new Float32Array(HEADBAND_NODES);
   private readonly oy = new Float32Array(HEADBAND_NODES);
+  // Secondary shorter split tail for a flowing twin-ribbon silhouette
+  private readonly bx = new Float32Array(HEADBAND_NODES - 1);
+  private readonly by = new Float32Array(HEADBAND_NODES - 1);
+  private readonly box = new Float32Array(HEADBAND_NODES - 1);
+  private readonly boy = new Float32Array(HEADBAND_NODES - 1);
   private initialized = false;
   private windTime = 0;
 
   reset(anchorX: number, anchorY: number): void {
     for (let i = 0; i < HEADBAND_NODES; i++) {
       this.nx[i] = anchorX - i * HEADBAND_SPACING;
-      this.ny[i] = anchorY;
+      this.ny[i] = anchorY + i * 0.6;
       this.ox[i] = this.nx[i]!;
       this.oy[i] = this.ny[i]!;
+    }
+    for (let i = 0; i < HEADBAND_NODES - 1; i++) {
+      this.bx[i] = anchorX - i * (HEADBAND_SPACING * 0.9);
+      this.by[i] = anchorY + 2 + i * 1.4;
+      this.box[i] = this.bx[i]!;
+      this.boy[i] = this.by[i]!;
     }
     this.initialized = true;
   }
 
-  update(anchorX: number, anchorY: number, facingScreenX: number, dt: number): void {
-    if (!this.initialized) {
-      this.reset(anchorX, anchorY);
-    }
+  private stepRibbon(
+    rx: Float32Array,
+    ry: Float32Array,
+    rox: Float32Array,
+    roy: Float32Array,
+    count: number,
+    spacing: number,
+    anchorX: number,
+    anchorY: number,
+    windX: number,
+    windY: number,
+    dt: number,
+  ): void {
+    rx[0] = anchorX;
+    ry[0] = anchorY;
+    rox[0] = anchorX;
+    roy[0] = anchorY;
 
-    this.windTime += dt;
-    const windDir = facingScreenX >= 0 ? -1 : 1;
-    const windX = windDir * (22 + Math.sin(this.windTime * 7.2) * 14);
-    const windY = Math.cos(this.windTime * 9.5) * 10 - 3;
-
-    // Anchor node 0 to head joint
-    this.nx[0] = anchorX;
-    this.ny[0] = anchorY;
-    this.ox[0] = anchorX;
-    this.oy[0] = anchorY;
-
-    // Verlet integration for trailing nodes
-    for (let i = 1; i < HEADBAND_NODES; i++) {
-      const cx = this.nx[i]!;
-      const cy = this.ny[i]!;
-      const vx = (cx - this.ox[i]!) * HEADBAND_DRAG;
-      const vy = (cy - this.oy[i]!) * HEADBAND_DRAG;
-      this.ox[i] = cx;
-      this.oy[i] = cy;
-      this.nx[i] = cx + vx + windX * dt * dt * 16;
-      this.ny[i] = cy + vy + windY * dt * dt * 16;
+    const dtSq16 = dt * dt * 16;
+    for (let i = 1; i < count; i++) {
+      const cx = rx[i]!;
+      const cy = ry[i]!;
+      const vx = (cx - rox[i]!) * HEADBAND_DRAG;
+      const vy = (cy - roy[i]!) * HEADBAND_DRAG;
+      rox[i] = cx;
+      roy[i] = cy;
+      const wave = Math.sin(this.windTime * 11 - i * 0.9) * 14;
+      rx[i] = cx + vx + windX * dtSq16;
+      ry[i] = cy + vy + (windY + wave) * dtSq16;
     }
 
     // Distance constraints (3 relaxation passes)
     for (let iter = 0; iter < 3; iter++) {
-      this.nx[0] = anchorX;
-      this.ny[0] = anchorY;
-      for (let i = 1; i < HEADBAND_NODES; i++) {
-        const px = this.nx[i - 1]!;
-        const py = this.ny[i - 1]!;
-        const cx = this.nx[i]!;
-        const cy = this.ny[i]!;
+      rx[0] = anchorX;
+      ry[0] = anchorY;
+      for (let i = 1; i < count; i++) {
+        const px = rx[i - 1]!;
+        const py = ry[i - 1]!;
+        const cx = rx[i]!;
+        const cy = ry[i]!;
         const dx = cx - px;
         const dy = cy - py;
         const dist = Math.hypot(dx, dy) || 0.001;
-        const diff = (dist - HEADBAND_SPACING) / dist;
+        const diff = (dist - spacing) / dist;
         if (i === 1) {
-          this.nx[i] = cx - dx * diff;
-          this.ny[i] = cy - dy * diff;
+          rx[i] = cx - dx * diff;
+          ry[i] = cy - dy * diff;
         } else {
-          this.nx[i - 1] = px + dx * diff * 0.35;
-          this.ny[i - 1] = py + dy * diff * 0.35;
-          this.nx[i] = cx - dx * diff * 0.65;
-          this.ny[i] = cy - dy * diff * 0.65;
+          rx[i - 1] = px + dx * diff * 0.3;
+          ry[i - 1] = py + dy * diff * 0.3;
+          rx[i] = cx - dx * diff * 0.7;
+          ry[i] = cy - dy * diff * 0.7;
         }
       }
+    }
+  }
+
+  update(
+    anchorX: number,
+    anchorY: number,
+    facingScreenX: number,
+    velScreenX: number,
+    velScreenY: number,
+    dt: number,
+  ): void {
+    if (!this.initialized) {
+      this.reset(anchorX, anchorY);
+    }
+
+    const safeDt = Math.min(0.04, Math.max(0.001, dt));
+    this.windTime += safeDt;
+    const windDir = facingScreenX >= 0 ? -1 : 1;
+    const windX = windDir * (28 + Math.sin(this.windTime * 7.2) * 16) - velScreenX * 0.14;
+    const windY = Math.cos(this.windTime * 9.5) * 10 - 2 - velScreenY * 0.1;
+
+    this.stepRibbon(
+      this.nx,
+      this.ny,
+      this.ox,
+      this.oy,
+      HEADBAND_NODES,
+      HEADBAND_SPACING,
+      anchorX,
+      anchorY,
+      windX,
+      windY,
+      safeDt,
+    );
+    this.stepRibbon(
+      this.bx,
+      this.by,
+      this.box,
+      this.boy,
+      HEADBAND_NODES - 1,
+      HEADBAND_SPACING * 0.88,
+      anchorX,
+      anchorY + 2,
+      windX * 0.86,
+      windY + 14,
+      safeDt,
+    );
+  }
+
+  private drawRibbon(
+    g: Graphics,
+    rx: Float32Array,
+    ry: Float32Array,
+    count: number,
+    headScreenX: number,
+    headScreenY: number,
+    baseColor: number,
+    tipColor: number,
+    baseWidth: number,
+    alpha: number,
+  ): void {
+    for (let i = 0; i < count - 1; i++) {
+      const t = i / (count - 1);
+      const width = baseWidth * (1 - t * 0.68);
+      const col = i >= count - 2 ? tipColor : baseColor;
+      const ax = rx[i]! - headScreenX;
+      const ay = ry[i]! - headScreenY;
+      const bx = rx[i + 1]! - headScreenX;
+      const by = ry[i + 1]! - headScreenY;
+
+      g.moveTo(ax, ay)
+        .lineTo(bx, by)
+        .stroke({ width, color: col, alpha, cap: 'round', join: 'round' });
     }
   }
 
@@ -84,23 +208,89 @@ export class VerletHeadband {
     headScreenY: number,
     baseColor: number,
     tipColor: number,
+    alpha = 0.96,
   ): void {
-    // Draw tapered ribbon relative to anchor so parent container stays at (0,0)
-    // Coordinates stored in screen-space matching player's container space
-    for (let i = 0; i < HEADBAND_NODES - 1; i++) {
-      const t = i / (HEADBAND_NODES - 1);
-      const width = 5.4 * (1 - t * 0.62);
-      const col = i === HEADBAND_NODES - 2 ? tipColor : baseColor;
-      const ax = this.nx[i]! - headScreenX;
-      const ay = this.ny[i]! - headScreenY;
-      const bx = this.nx[i + 1]! - headScreenX;
-      const by = this.ny[i + 1]! - headScreenY;
-
-      g.moveTo(ax, ay)
-        .lineTo(bx, by)
-        .stroke({ width, color: col, alpha: 0.96, cap: 'round', join: 'round' });
-    }
+    this.drawRibbon(
+      g,
+      this.bx,
+      this.by,
+      HEADBAND_NODES - 1,
+      headScreenX,
+      headScreenY,
+      baseColor,
+      tipColor,
+      4.1,
+      alpha * 0.82,
+    );
+    this.drawRibbon(
+      g,
+      this.nx,
+      this.ny,
+      HEADBAND_NODES,
+      headScreenX,
+      headScreenY,
+      baseColor,
+      tipColor,
+      5.5,
+      alpha,
+    );
   }
+}
+
+export interface PlayerPoseSnapshot {
+  sx: number;
+  sy: number;
+  hipX: number;
+  hipY: number;
+  neckX: number;
+  neckY: number;
+  headX: number;
+  headY: number;
+  lKneeX: number;
+  lKneeY: number;
+  lFootX: number;
+  lFootY: number;
+  rKneeX: number;
+  rKneeY: number;
+  rFootX: number;
+  rFootY: number;
+  lElbowX: number;
+  lElbowY: number;
+  lHandX: number;
+  lHandY: number;
+  rElbowX: number;
+  rElbowY: number;
+  rHandX: number;
+  rHandY: number;
+}
+
+export function drawPlayerAfterimage(
+  g: Graphics,
+  pose: PlayerPoseSnapshot,
+  camOffsetX: number,
+  camOffsetY: number,
+  color: number,
+  alpha: number,
+): void {
+  const ox = pose.sx - camOffsetX;
+  const oy = pose.sy - camOffsetY;
+  g.moveTo(ox + pose.hipX, oy + pose.hipY)
+    .lineTo(ox + pose.lKneeX, oy + pose.lKneeY)
+    .lineTo(ox + pose.lFootX, oy + pose.lFootY)
+    .moveTo(ox + pose.hipX, oy + pose.hipY)
+    .lineTo(ox + pose.rKneeX, oy + pose.rKneeY)
+    .lineTo(ox + pose.rFootX, oy + pose.rFootY)
+    .moveTo(ox + pose.hipX, oy + pose.hipY)
+    .lineTo(ox + pose.neckX, oy + pose.neckY)
+    .moveTo(ox + pose.neckX, oy + pose.neckY)
+    .lineTo(ox + pose.lElbowX, oy + pose.lElbowY)
+    .lineTo(ox + pose.lHandX, oy + pose.lHandY)
+    .moveTo(ox + pose.neckX, oy + pose.neckY)
+    .lineTo(ox + pose.rElbowX, oy + pose.rElbowY)
+    .lineTo(ox + pose.rHandX, oy + pose.rHandY)
+    .stroke({ width: 4.4, color, alpha: alpha * 0.72, cap: 'round', join: 'round' });
+
+  g.circle(ox + pose.headX, oy + pose.headY, 7.6).fill({ color, alpha: alpha * 0.65 });
 }
 
 export function drawPlayerStickman(
@@ -111,113 +301,347 @@ export function drawPlayerStickman(
   screenX: number,
   screenY: number,
   dt: number,
+  timeSec: number,
+  deathProgress: number,
+  overrideAttackT = 0,
+  overrideAttackAngle = 0,
+  outPose?: PlayerPoseSnapshot,
 ): void {
   g.clear();
+  g.rotation = 0;
 
   // Compute screen-space horizontal facing direction from iso projection (x - y)
   const fScreenX = player.facingX - player.facingY;
   const fDir = fScreenX >= 0 ? 1 : -1;
 
-  const isMoving = player.speedRatio > 0.08;
+  const isDead = deathProgress > 0;
+  const isMoving = !isDead && player.speedRatio > 0.08;
   const swing = isMoving ? Math.sin(player.stridePhase) * player.speedRatio : 0;
-  const bob = isMoving ? Math.abs(Math.sin(player.stridePhase * 2)) * 3.2 * player.speedRatio : Math.sin(performance.now() * 0.004) * 1.2;
-  const leanX = isMoving ? (player.vx - player.vy) * 0.014 : 0;
+  const bob = isMoving
+    ? Math.abs(Math.sin(player.stridePhase)) * 3.8 * player.speedRatio
+    : Math.sin(timeSec * 3.6) * 1.3;
+  const leanX = isMoving ? (player.vx - player.vy) * 0.02 : 0;
 
-  const hipX = 0;
-  const hipY = -17 - bob;
-  const neckX = leanX;
-  const neckY = -36 - bob;
-  const headX = leanX * 1.25;
-  const headY = -45 - bob;
+  // Attack timing (live or Title showcase override)
+  const liveAtkT = player.attackPoseTimer > 0 ? player.attackPoseTimer / 0.13 : 0;
+  const attackT = isDead ? 0 : Math.max(liveAtkT, overrideAttackT);
+  const attackAng = overrideAttackT > 0 ? overrideAttackAngle : player.attackPoseAngle;
+  const backhand = (player.attackCounter & 1) === 1;
 
-  // 120ms attack twist & arm snap
-  const attackT = player.attackPoseTimer > 0 ? player.attackPoseTimer / 0.13 : 0;
-  const atkDirX = Math.cos(player.attackPoseAngle) - Math.sin(player.attackPoseAngle);
-  const atkDirY = (Math.cos(player.attackPoseAngle) + Math.sin(player.attackPoseAngle)) * 0.5;
+  // Hit-recoil hunch when recently hurt
+  const recoilT = !isDead && player.hitFlashTimer > 0 ? player.hitFlashTimer / 0.16 : 0;
+  const recoilShift = recoilT > 0 ? -fDir * recoilT * 6.5 : 0;
+
+  // Smooth collapse pose when defeated (0 -> kneel -> sprawl on ground)
+  const fall = Math.min(1, deathProgress);
+  const easeFall = fall < 0.35 ? (fall / 0.35) * 0.38 : 0.38 + ((fall - 0.35) / 0.65) * 0.62;
+  const fallDir = -fDir;
+
+  // Subtle squash-and-stretch on attack snap / stride
+  const atkSquash = attackT > 0.4 ? (attackT - 0.4) * 0.25 : 0;
+  const bodyHeightScale = isDead ? 1 - easeFall * 0.72 : 1 - atkSquash;
+
+  const hipX = recoilShift * 0.5 + (isDead ? fallDir * easeFall * 8 : 0);
+  const hipY = isDead ? -17 * (1 - easeFall * 0.8) - 2 : -18 - bob * bodyHeightScale;
+
+  // Dynamic torso twist & lean into attack
+  const atkDirX = Math.cos(attackAng) - Math.sin(attackAng);
+  const atkDirY = (Math.cos(attackAng) + Math.sin(attackAng)) * 0.5;
   const atkLen = Math.hypot(atkDirX, atkDirY) || 1;
   const adx = atkDirX / atkLen;
   const ady = atkDirY / atkLen;
 
-  // Feet
-  const lFootX = -swing * 12 - 3;
-  const lFootY = -Math.max(0, -swing * 5);
-  const rFootX = swing * 12 + 3;
-  const rFootY = -Math.max(0, swing * 5);
+  const atkLeanX = attackT > 0 ? adx * (1 - Math.abs(attackT - 0.5) * 2) * 8 : 0;
+  const neckX = isDead
+    ? hipX + fallDir * easeFall * 22
+    : leanX + recoilShift + atkLeanX;
+  const neckY = isDead
+    ? hipY - 18 * (1 - easeFall * 0.88)
+    : -37 * bodyHeightScale - bob * bodyHeightScale;
+  const headX = isDead
+    ? neckX + fallDir * easeFall * 8
+    : neckX + leanX * 0.25 + recoilShift * 0.3;
+  const headY = isDead
+    ? neckY - 8 * (1 - easeFall * 0.86)
+    : neckY - 9.2;
 
-  // Hands (back hand + katana hand)
-  const lHandX = neckX - fDir * 8 + swing * 11;
-  const lHandY = neckY + 12;
+  // Articulated feet
+  const lFootX = isDead
+    ? -11 * (0.6 + easeFall * 0.5)
+    : isMoving
+      ? -swing * 13.5 - 3.5
+      : -8 * fDir;
+  const lFootY = isDead
+    ? 0
+    : isMoving
+      ? -Math.max(0, -swing * 7)
+      : 0;
+  const rFootX = isDead
+    ? 12 * (0.6 + easeFall * 0.45)
+    : isMoving
+      ? swing * 13.5 + 3.5
+      : 9 * fDir;
+  const rFootY = isDead
+    ? 0
+    : isMoving
+      ? -Math.max(0, swing * 7)
+      : 0;
 
-  const rHandX =
-    attackT > 0
-      ? neckX + adx * (22 + attackT * 6)
-      : neckX + fDir * 12 - swing * 9;
-  const rHandY =
-    attackT > 0
-      ? neckY + ady * 16 + 2
-      : neckY + 10 + Math.cos(player.stridePhase) * 2;
+  // Two-bone knee bends
+  solveJoint2D(hipX, hipY, lFootX, lFootY, 10.5, 10.5, fDir, jointOut);
+  const lKneeX = jointOut.x;
+  const lKneeY = jointOut.y;
 
-  const flash = player.hitFlashTimer > 0;
-  const blinkAlpha = player.invulnTimer > 0 && Math.floor(player.invulnTimer * 18) % 2 === 0 ? 0.55 : 1;
-  const bodyCol = flash ? 0xffffff : char.bodyColor;
-  const outCol = flash ? 0xffffff : char.outlineColor;
+  solveJoint2D(hipX, hipY, rFootX, rFootY, 10.5, 10.5, fDir, jointOut);
+  const rKneeX = jointOut.x;
+  const rKneeY = jointOut.y;
 
-  // Subtle Momentum aura ring at Kensei's feet when ramping speed
-  if (player.momentum > 0.25) {
-    g.ellipse(0, 0, 16 + player.momentum * 10, 8 + player.momentum * 5).stroke({
-      width: 1.8,
-      color: char.accentColor,
-      alpha: 0.2 + player.momentum * 0.4,
-    });
+  // Hands: off-hand counterbalance + katana hand (alternating forehand/backhand sweep!)
+  const sweepProg = 1 - attackT; // 0 = start of swing, 1 = end of follow-through
+  const sweepArc = (backhand ? 1 : -1) * (sweepProg * 1.9 - 0.95);
+  const baseAtkAngle = Math.atan2(ady, adx);
+  const curAtkAngle = baseAtkAngle + sweepArc * 0.65;
+
+  const lHandX = isDead
+    ? neckX - fallDir * 10
+    : attackT > 0
+      ? neckX - adx * 13 + Math.sin(sweepProg * Math.PI) * -fDir * 4
+      : neckX - fDir * 9 + swing * 12;
+  const lHandY = isDead
+    ? neckY + 8 * easeFall + 4
+    : attackT > 0
+      ? neckY + 9
+      : neckY + 11.5 + Math.cos(player.stridePhase) * 2.5;
+
+  const rHandX = isDead
+    ? neckX + fallDir * (14 + easeFall * 6)
+    : attackT > 0
+      ? neckX + Math.cos(curAtkAngle) * 21
+      : neckX + fDir * 12.5 - swing * 8.5;
+  const rHandY = isDead
+    ? neckY + 4 + easeFall * 4
+    : attackT > 0
+      ? neckY + Math.sin(curAtkAngle) * 15 + 1
+      : neckY + 9.5 + Math.cos(player.stridePhase) * 2;
+
+  solveJoint2D(neckX, neckY, lHandX, lHandY, 9.5, 9.5, -fDir, jointOut);
+  const lElbowX = jointOut.x;
+  const lElbowY = jointOut.y;
+
+  solveJoint2D(neckX, neckY, rHandX, rHandY, 10, 10.5, fDir * (backhand ? -1 : 1), jointOut);
+  const rElbowX = jointOut.x;
+  const rElbowY = jointOut.y;
+
+  if (outPose) {
+    outPose.sx = screenX;
+    outPose.sy = screenY;
+    outPose.hipX = hipX;
+    outPose.hipY = hipY;
+    outPose.neckX = neckX;
+    outPose.neckY = neckY;
+    outPose.headX = headX;
+    outPose.headY = headY;
+    outPose.lKneeX = lKneeX;
+    outPose.lKneeY = lKneeY;
+    outPose.lFootX = lFootX;
+    outPose.lFootY = lFootY;
+    outPose.rKneeX = rKneeX;
+    outPose.rKneeY = rKneeY;
+    outPose.rFootX = rFootX;
+    outPose.rFootY = rFootY;
+    outPose.lElbowX = lElbowX;
+    outPose.lElbowY = lElbowY;
+    outPose.lHandX = lHandX;
+    outPose.lHandY = lHandY;
+    outPose.rElbowX = rElbowX;
+    outPose.rElbowY = rElbowY;
+    outPose.rHandX = rHandX;
+    outPose.rHandY = rHandY;
   }
 
-  // Update Verlet headband anchored at back of head
-  const hbAnchorX = screenX + headX - fDir * 5;
-  const hbAnchorY = screenY + headY - 1;
-  headband.update(hbAnchorX, hbAnchorY, fScreenX, dt);
+  const flash = player.hitFlashTimer > 0 && !isDead;
+  const blinkAlpha =
+    !isDead && player.invulnTimer > 0 && Math.floor(player.invulnTimer * 18) % 2 === 0 ? 0.55 : 1;
+  const bodyCol = flash ? 0xffffff : isDead ? 0xd4d4d8 : char.bodyColor;
+  const outCol = flash ? 0xffffff : char.outlineColor;
 
-  // Draw headband behind head if facing right/down
-  headband.draw(g, screenX, screenY, char.headbandColor, char.headbandTipColor);
+  // Diegetic ground aura rings (Momentum gauge + Slipstream / Wrath state)
+  if (!isDead) {
+    if (player.momentum > 0.12) {
+      const m = player.momentum;
+      const pulse = m >= 0.92 ? 0.8 + Math.sin(timeSec * 12) * 0.2 : 1;
+      const rx = 18 + m * 10;
+      const ry = 9 + m * 5;
+      g.ellipse(0, 0, rx, ry).stroke({
+        width: m >= 0.9 ? 2.4 : 1.7,
+        color: player.slipstreamTimer > 0 ? 0x7dd3fc : char.accentColor,
+        alpha: (0.16 + m * 0.42) * pulse,
+      });
+    }
+    if (player.wrathBuffTimer > 0) {
+      const wp = 0.65 + Math.sin(timeSec * 14) * 0.35;
+      g.ellipse(0, 0, 26, 13).stroke({
+        width: 2.2,
+        color: 0xf97316,
+        alpha: 0.55 * wp,
+      });
+    }
+  }
+
+  // Update Verlet twin headband anchored at back of head with velocity coupling
+  const velSX = (player.vx - player.vy) * 0.85;
+  const velSY = (player.vx + player.vy) * 0.42;
+  const hbAnchorX = screenX + headX - (isDead ? fallDir * 4 : fDir * 5);
+  const hbAnchorY = screenY + headY - 1.5;
+  headband.update(hbAnchorX, hbAnchorY, fScreenX, velSX, velSY, dt);
+
+  // Draw headband trailing behind body
+  headband.draw(g, screenX, screenY, char.headbandColor, char.headbandTipColor, blinkAlpha * 0.96);
+
+  // Katana back-scabbard line for crisp samurai silhouette
+  if (!isDead) {
+    const sx0 = neckX - fDir * 4;
+    const sy0 = neckY + 5;
+    const sx1 = hipX - fDir * 14;
+    const sy1 = hipY + 9;
+    g.moveTo(sx0, sy0)
+      .lineTo(sx1, sy1)
+      .stroke({ width: 3.4, color: 0x0f172a, alpha: blinkAlpha * 0.9, cap: 'round' })
+      .moveTo(sx0, sy0)
+      .lineTo(sx1, sy1)
+      .stroke({ width: 1.3, color: char.headbandColor, alpha: blinkAlpha * 0.85, cap: 'round' });
+  }
 
   // Outline pass (thick crisp silhouette)
-  const outW = 7.2;
-  g.moveTo(hipX, hipY).lineTo(lFootX, lFootY)
-    .moveTo(hipX, hipY).lineTo(rFootX, rFootY)
-    .moveTo(hipX, hipY).lineTo(neckX, neckY)
-    .moveTo(neckX, neckY).lineTo(lHandX, lHandY)
-    .moveTo(neckX, neckY).lineTo(rHandX, rHandY)
+  const outW = 7.4;
+  g.moveTo(hipX, hipY)
+    .lineTo(lKneeX, lKneeY)
+    .lineTo(lFootX, lFootY)
+    .moveTo(hipX, hipY)
+    .lineTo(rKneeX, rKneeY)
+    .lineTo(rFootX, rFootY)
+    .moveTo(hipX, hipY)
+    .lineTo(neckX, neckY)
+    .moveTo(neckX, neckY)
+    .lineTo(lElbowX, lElbowY)
+    .lineTo(lHandX, lHandY)
+    .moveTo(neckX, neckY)
+    .lineTo(rElbowX, rElbowY)
+    .lineTo(rHandX, rHandY)
     .stroke({ width: outW, color: outCol, alpha: blinkAlpha, cap: 'round', join: 'round' });
 
   // Inner ivory stickman body pass
-  const bodyW = 4.2;
-  g.moveTo(hipX, hipY).lineTo(lFootX, lFootY)
-    .moveTo(hipX, hipY).lineTo(rFootX, rFootY)
-    .moveTo(hipX, hipY).lineTo(neckX, neckY)
-    .moveTo(neckX, neckY).lineTo(lHandX, lHandY)
-    .moveTo(neckX, neckY).lineTo(rHandX, rHandY)
+  const bodyW = 4.3;
+  g.moveTo(hipX, hipY)
+    .lineTo(lKneeX, lKneeY)
+    .lineTo(lFootX, lFootY)
+    .moveTo(hipX, hipY)
+    .lineTo(rKneeX, rKneeY)
+    .lineTo(rFootX, rFootY)
+    .moveTo(hipX, hipY)
+    .lineTo(neckX, neckY)
+    .moveTo(neckX, neckY)
+    .lineTo(lElbowX, lElbowY)
+    .lineTo(lHandX, lHandY)
+    .moveTo(neckX, neckY)
+    .lineTo(rElbowX, rElbowY)
+    .lineTo(rHandX, rHandY)
     .stroke({ width: bodyW, color: bodyCol, alpha: blinkAlpha, cap: 'round', join: 'round' });
 
+  // Crisp crimson sash waist accent
+  if (!flash) {
+    g.moveTo(hipX - 4.5, hipY + 0.5)
+      .lineTo(hipX + 4.5, hipY + 0.5)
+      .stroke({ width: 3.4, color: char.headbandColor, alpha: blinkAlpha * 0.92, cap: 'round' });
+  }
+
   // Head
-  g.circle(headX, headY, 8.2)
+  g.circle(headX, headY, 8.3)
     .fill({ color: bodyCol, alpha: blinkAlpha })
     .stroke({ width: 2.2, color: outCol, alpha: blinkAlpha });
 
-  // Red headband brow knot
+  // Red headband brow band
   g.moveTo(headX - 7.5, headY - 1.5)
     .lineTo(headX + 7.5, headY - 1.5)
-    .stroke({ width: 3.4, color: flash ? 0xffffff : char.headbandColor, alpha: blinkAlpha, cap: 'round' });
+    .stroke({
+      width: 3.4,
+      color: flash ? 0xffffff : char.headbandColor,
+      alpha: blinkAlpha,
+      cap: 'round',
+    });
 
-  // Katana blade glint held by Kensei's right hand
-  const bladeAngle = attackT > 0 ? Math.atan2(ady, adx) : (fDir > 0 ? -0.35 : Math.PI + 0.35);
-  const bladeLen = attackT > 0 ? 30 : 24;
-  const bx = rHandX + Math.cos(bladeAngle) * bladeLen;
-  const by = rHandY + Math.sin(bladeAngle) * bladeLen;
-  g.moveTo(rHandX, rHandY)
-    .lineTo(bx, by)
-    .stroke({ width: attackT > 0 ? 3.8 : 2.8, color: char.accentColor, alpha: blinkAlpha * 0.9, cap: 'round' })
-    .moveTo(rHandX, rHandY)
-    .lineTo(bx, by)
-    .stroke({ width: 1.5, color: 0xffffff, alpha: blinkAlpha, cap: 'round' });
+  // Subtle glowing focus eye dot
+  if (!flash && !isDead) {
+    g.circle(headX + fDir * 3.2, headY + 1.2, 1.5).fill({
+      color: player.wrathBuffTimer > 0 ? 0xf97316 : char.accentColor,
+      alpha: blinkAlpha * 0.95,
+    });
+  }
+
+  // Katana blade held in right hand — or dropped spinning on ground when defeated!
+  if (isDead) {
+    const dropT = Math.min(1, fall * 1.4);
+    const dropX = fallDir * (22 + dropT * 24);
+    const dropY = -Math.sin(dropT * Math.PI) * 28 - 2;
+    const dropAng = dropT * Math.PI * 2.2 * fallDir + 0.25;
+    const bx = dropX + Math.cos(dropAng) * 26;
+    const by = dropY + Math.sin(dropAng) * 26;
+    g.moveTo(dropX, dropY)
+      .lineTo(bx, by)
+      .stroke({ width: 3.2, color: char.accentColor, alpha: 0.78, cap: 'round' })
+      .moveTo(dropX, dropY)
+      .lineTo(bx, by)
+      .stroke({ width: 1.5, color: 0xffffff, alpha: 0.95, cap: 'round' });
+  } else {
+    const bladeAngle =
+      attackT > 0 ? curAtkAngle : fDir > 0 ? -0.42 + swing * 0.08 : Math.PI + 0.42 - swing * 0.08;
+    const bladeLen = attackT > 0 ? 33 : 26;
+    const bx = rHandX + Math.cos(bladeAngle) * bladeLen;
+    const by = rHandY + Math.sin(bladeAngle) * bladeLen;
+
+    // Blade motion-blur trail crescent during active swing!
+    if (attackT > 0.08) {
+      const trailSpan = (backhand ? -1 : 1) * 1.25 * attackT;
+      const startAng = bladeAngle - trailSpan;
+      const segs = 7;
+      for (let s = 0; s <= segs; s++) {
+        const u = s / segs;
+        const a = startAng + u * trailSpan;
+        const px = rHandX + Math.cos(a) * (bladeLen + 4);
+        const py = rHandY + Math.sin(a) * (bladeLen + 4);
+        if (s === 0) g.moveTo(px, py);
+        else g.lineTo(px, py);
+      }
+      g.stroke({
+        width: 8 * attackT,
+        color: player.wrathBuffTimer > 0 ? 0xf97316 : char.accentColor,
+        alpha: attackT * 0.55,
+        cap: 'round',
+        join: 'round',
+      });
+    }
+
+    // Hilt + tsuba guard
+    const guardX = rHandX + Math.cos(bladeAngle) * 3;
+    const guardY = rHandY + Math.sin(bladeAngle) * 3;
+    const gx = -Math.sin(bladeAngle) * 4.2;
+    const gy = Math.cos(bladeAngle) * 4.2;
+    g.moveTo(guardX - gx, guardY - gy)
+      .lineTo(guardX + gx, guardY + gy)
+      .stroke({ width: 2.2, color: 0xfbbf24, alpha: blinkAlpha, cap: 'round' });
+
+    g.moveTo(guardX, guardY)
+      .lineTo(bx, by)
+      .stroke({
+        width: attackT > 0 ? 4.2 : 3.0,
+        color: player.wrathBuffTimer > 0 ? 0xf97316 : char.accentColor,
+        alpha: blinkAlpha * 0.92,
+        cap: 'round',
+      })
+      .moveTo(guardX, guardY)
+      .lineTo(bx, by)
+      .stroke({ width: 1.5, color: 0xffffff, alpha: blinkAlpha, cap: 'round' });
+  }
 }
 
 export function drawEnemyStickman(g: Graphics, enemy: Enemy, timeSec: number): void {
@@ -226,8 +650,10 @@ export function drawEnemyStickman(g: Graphics, enemy: Enemy, timeSec: number): v
   const flash = enemy.hitFlashTimer > 0;
   const alpha = enemy.alpha;
 
-  // Hide body during initial spawn telegraph (brief 0.4s anticipation)
+  // Hide body during initial spawn telegraph (brief anticipation)
   if (enemy.spawnDelay > 0) {
+    g.scale.set(1, 1);
+    g.rotation = 0;
     return;
   }
 
@@ -237,6 +663,99 @@ export function drawEnemyStickman(g: Graphics, enemy: Enemy, timeSec: number): v
   const fScreenX = enemy.facingX - enemy.facingY;
   const fDir = fScreenX >= 0 ? 1 : -1;
 
+  // Spawn pop-in overshoot (0 -> 1.16 -> 1)
+  let popScaleX = 1;
+  let popScaleY = 1;
+  if (enemy.spawnPopTimer > 0 && enemy.state === 'alive') {
+    const p = 1 - enemy.spawnPopTimer / 0.26;
+    const overshoot = p < 0.65 ? (p / 0.65) * 1.15 : 1.15 - ((p - 0.65) / 0.35) * 0.15;
+    popScaleX = overshoot;
+    popScaleY = overshoot;
+  }
+
+  // Squash & stretch impulse (volume-preserving)
+  const sq = enemy.squash;
+  const scaleX = popScaleX * (1 + sq * 0.34);
+  const scaleY = popScaleY * (1 - sq * 0.28);
+
+  const bodyCol = flash ? 0xffffff : arch.bodyColor;
+  const accentCol = flash ? 0xffffff : arch.accentColor;
+  const outlineCol = flash ? 0xffffff : arch.outlineColor;
+  const baseW = (enemy.archetypeId === 'brute' ? 7.2 : 4.2) * (enemy.isElite ? 1.15 : 1);
+  const headR = (enemy.archetypeId === 'brute' ? 9.5 : 7) * (enemy.isElite ? 1.15 : 1);
+
+  // ---- SPECIAL DEATH: BISECT (Clean split into two independently tumbling halves!) ----
+  if (enemy.state === 'dying' && enemy.deathKind === 'bisect') {
+    g.rotation = 0;
+    g.scale.set(scaleX, scaleY);
+
+    const progress = 1 - Math.max(0, enemy.deathTimer / Math.max(0.01, enemy.deathMaxTime));
+    const sepDist = Math.pow(progress, 0.72) * 34 * hs;
+    const sa = enemy.deathSplitAngle;
+    const px = -Math.sin(sa) * sepDist * 0.85;
+    const py = Math.cos(sa) * sepDist * 0.55;
+
+    // Upper half (torso + head + flailing arms) drifts up/sideways and tumbles
+    const uX = px;
+    const uY = -24 * hs - progress * 22 + py * 0.35;
+    const uAng = enemy.spinAngle * 0.82;
+    const uc = Math.cos(uAng);
+    const us = Math.sin(uAng);
+
+    // Lower half (hips + legs) slides opposite and tumbles slower
+    const lX = -px * 0.85;
+    const lY = -12 * hs + progress * 10 - py * 0.25;
+    const lAng = -enemy.spinAngle * 0.45;
+    const lc = Math.cos(lAng);
+    const ls = Math.sin(lAng);
+
+    // Helper transform inline (zero alloc)
+    const nX = uX + -us * -12 * hs;
+    const nY = uY + uc * -12 * hs;
+    const hX = uX + -us * -21 * hs;
+    const hY = uY + uc * -21 * hs;
+    const armLX = nX + (uc * -14 * ws - us * 6 * hs);
+    const armLY = nY + (us * -14 * ws + uc * 6 * hs);
+    const armRX = nX + (uc * 14 * ws - us * -5 * hs);
+    const armRY = nY + (us * 14 * ws + uc * -5 * hs);
+
+    // Upper half stroke
+    g.moveTo(uX, uY).lineTo(nX, nY)
+      .moveTo(nX, nY).lineTo(armLX, armLY)
+      .moveTo(nX, nY).lineTo(armRX, armRY)
+      .stroke({ width: baseW + 2.2, color: outlineCol, alpha: alpha * 0.85, cap: 'round', join: 'round' })
+      .moveTo(uX, uY).lineTo(nX, nY)
+      .moveTo(nX, nY).lineTo(armLX, armLY)
+      .moveTo(nX, nY).lineTo(armRX, armRY)
+      .stroke({ width: baseW, color: bodyCol, alpha, cap: 'round', join: 'round' });
+
+    g.circle(hX, hY, headR)
+      .fill({ color: bodyCol, alpha })
+      .stroke({ width: 2.1, color: accentCol, alpha });
+
+    // Glowing cut-seam sparks on both severed ends
+    if (progress < 0.65) {
+      const seamAlpha = (1 - progress / 0.65) * alpha;
+      g.circle(uX, uY, 3.6 + (1 - progress) * 2.5).fill({ color: 0xffffff, alpha: seamAlpha });
+      g.circle(lX, lY, 3.2 + (1 - progress) * 2).fill({ color: accentCol, alpha: seamAlpha });
+    }
+
+    // Lower half stroke (hips + splayed legs)
+    const f1X = lX + (lc * -11 * ws - ls * 13 * hs);
+    const f1Y = lY + (ls * -11 * ws + lc * 13 * hs);
+    const f2X = lX + (lc * 11 * ws - ls * 11 * hs);
+    const f2Y = lY + (ls * 11 * ws + lc * 11 * hs);
+    g.moveTo(lX, lY).lineTo(f1X, f1Y)
+      .moveTo(lX, lY).lineTo(f2X, f2Y)
+      .stroke({ width: baseW + 2.2, color: outlineCol, alpha: alpha * 0.85, cap: 'round', join: 'round' })
+      .moveTo(lX, lY).lineTo(f1X, f1Y)
+      .moveTo(lX, lY).lineTo(f2X, f2Y)
+      .stroke({ width: baseW, color: bodyCol, alpha, cap: 'round', join: 'round' });
+    return;
+  }
+
+  g.scale.set(scaleX, scaleY);
+
   // Elite modifier floor aura ring
   if (enemy.isElite && enemy.state === 'alive') {
     const pulse = 0.72 + Math.sin(timeSec * 8) * 0.28;
@@ -244,106 +763,214 @@ export function drawEnemyStickman(g: Graphics, enemy: Enemy, timeSec: number): v
     g.ellipse(0, 0, enemy.radius * 1.15, enemy.radius * 0.58).stroke({
       width: 2.5,
       color: ringCol,
-      alpha: 0.75 * pulse,
+      alpha: 0.78 * pulse,
     });
   }
 
-  const swing = enemy.state === 'alive' && enemy.aiPhase !== 'windup' ? Math.sin(enemy.stridePhase) : 0;
-  const bob = enemy.state === 'alive' ? Math.abs(swing) * 2.5 * hs : 0;
+  // Striker dash ground telegraph line pointing along locked lunge vector
+  if (enemy.state === 'alive' && enemy.archetypeId === 'striker' && enemy.aiPhase === 'windup') {
+    const dsx = enemy.facingX - enemy.facingY;
+    const dsy = (enemy.facingX + enemy.facingY) * 0.5;
+    const dLen = Math.hypot(dsx, dsy) || 1;
+    const tx = (dsx / dLen) * 115;
+    const ty = (dsy / dLen) * 115;
+    g.moveTo(0, 0)
+      .lineTo(tx, ty)
+      .stroke({ width: 3.5, color: 0xf59e0b, alpha: 0.35 + Math.sin(timeSec * 36) * 0.25, cap: 'round' });
+  }
 
-  // Rotation during launch/bounce death
-  if (enemy.state === 'dying') {
-    g.rotation = enemy.spinAngle;
+  const isDying = enemy.state === 'dying';
+  const isShatter = isDying && enemy.deathKind === 'shatter';
+  const deathProgress = isDying
+    ? 1 - Math.max(0, enemy.deathTimer / Math.max(0.01, enemy.deathMaxTime))
+    : 0;
+
+  if (isDying) {
+    g.rotation = isShatter ? enemy.spinAngle * 0.35 : enemy.spinAngle;
   } else {
     g.rotation = 0;
   }
 
-  const hipX = 0;
-  const hipY = (-15 - bob) * hs;
+  const swing = !isDying && enemy.aiPhase !== 'windup' ? Math.sin(enemy.stridePhase) : 0;
+  const bob = !isDying ? Math.abs(swing) * 2.8 * hs : 0;
+
+  // Directional hit stagger recoil bend
+  const recT = enemy.hitRecoilTimer > 0 ? enemy.hitRecoilTimer / 0.2 : 0;
+  const recSX = enemy.hitRecoilDirX - enemy.hitRecoilDirY;
+  const recPush = recT > 0 ? Math.sign(recSX || fDir) * recT * 8.5 : 0;
+
+  // Crouch low on Striker windup & Brute slam recovery
+  const crouch =
+    enemy.archetypeId === 'striker' && enemy.aiPhase === 'windup'
+      ? 9
+      : enemy.archetypeId === 'brute' && enemy.aiPhase === 'recover'
+        ? 8
+        : 0;
+
+  const hipX = recPush * 0.3;
+  const hipY = (-15 - bob + crouch * 0.45) * hs;
   const leanX =
     enemy.aiPhase === 'windup'
-      ? -fDir * 6 * ws
-      : (enemy.vx - enemy.vy) * 0.014;
+      ? -fDir * 7 * ws
+      : enemy.aiPhase === 'action'
+        ? fDir * 11 * ws
+        : isDying
+          ? -fDir * 6
+          : (enemy.vx - enemy.vy) * 0.016 + recPush;
   const neckX = leanX;
-  const neckY = (-32 - bob) * hs;
-  const headX = leanX * 1.2;
-  const headY = (-41 - bob) * hs;
+  const neckY = (-32 - bob + crouch) * hs;
+  const headX = leanX * 1.22 + (isDying ? -fDir * 3 : 0);
+  const headY = (-41 - bob + crouch) * hs;
 
-  const lFootX = (-swing * 10 - 3) * ws;
-  const lFootY = -Math.max(0, -swing * 4.5) * hs;
-  const rFootX = (swing * 10 + 3) * ws;
-  const rFootY = -Math.max(0, swing * 4.5) * hs;
+  // Ragdoll flail limb targets on 'launch' death vs grounded articulated stride
+  const flail = isDying && !isShatter ? Math.sin(deathProgress * 18) * 10 : 0;
+  const lFootX = isDying ? (-14 * ws + flail) : (-swing * 11 - 3.5) * ws;
+  const lFootY = isDying ? (2 + Math.cos(deathProgress * 14) * 5) : -Math.max(0, -swing * 5.5) * hs;
+  const rFootX = isDying ? (14 * ws - flail) : (swing * 11 + 3.5) * ws;
+  const rFootY = isDying ? (-2 - Math.cos(deathProgress * 14) * 5) : -Math.max(0, swing * 5.5) * hs;
 
   const raiseArms = enemy.archetypeId === 'brute' && enemy.aiPhase === 'windup';
-  const lHandX = (neckX - fDir * 9 + (raiseArms ? -5 : swing * 9)) * ws;
-  const lHandY = raiseArms ? headY - 12 : neckY + 11 * hs;
-  const rHandX = (neckX + fDir * 10 + (raiseArms ? 5 : -swing * 9)) * ws;
-  const rHandY = raiseArms ? headY - 12 : neckY + 9 * hs;
+  const lHandX = isDying
+    ? (neckX - 15 * ws - flail * 0.5)
+    : (neckX - fDir * 9.5 + (raiseArms ? -6 : swing * 10)) * ws;
+  const lHandY = isDying
+    ? (neckY - 8 * hs + flail * 0.4)
+    : raiseArms
+      ? headY - 13
+      : neckY + 11 * hs;
+  const rHandX = isDying
+    ? (neckX + 15 * ws + flail * 0.5)
+    : (neckX + fDir * 10.5 + (raiseArms ? 6 : -swing * 10)) * ws;
+  const rHandY = isDying
+    ? (neckY - 9 * hs - flail * 0.4)
+    : raiseArms
+      ? headY - 13
+      : neckY + 9 * hs;
 
-  const bodyCol = flash ? 0xffffff : arch.bodyColor;
-  const accentCol = flash ? 0xffffff : arch.accentColor;
-  const outlineCol = flash ? 0xffffff : arch.outlineColor;
+  // Two-bone knee & elbow IK
+  solveJoint2D(hipX, hipY, lFootX, lFootY, 9.5 * hs, 9.5 * hs, fDir, jointOut);
+  const lKneeX = jointOut.x;
+  const lKneeY = jointOut.y;
+  solveJoint2D(hipX, hipY, rFootX, rFootY, 9.5 * hs, 9.5 * hs, fDir, jointOut);
+  const rKneeX = jointOut.x;
+  const rKneeY = jointOut.y;
 
-  const baseW = (enemy.archetypeId === 'brute' ? 7.2 : 4.2) * (enemy.isElite ? 1.15 : 1);
+  solveJoint2D(neckX, neckY, lHandX, lHandY, 8.5 * hs, 8.5 * ws, -fDir, jointOut);
+  const lElbowX = jointOut.x;
+  const lElbowY = jointOut.y;
+  solveJoint2D(neckX, neckY, rHandX, rHandY, 8.5 * hs, 8.5 * ws, fDir, jointOut);
+  const rElbowX = jointOut.x;
+  const rElbowY = jointOut.y;
 
   // Outer rim stroke so dark enemies pop crisply against dark dojo floor
-  g.moveTo(hipX, hipY).lineTo(lFootX, lFootY)
-    .moveTo(hipX, hipY).lineTo(rFootX, rFootY)
-    .moveTo(hipX, hipY).lineTo(neckX, neckY)
-    .moveTo(neckX, neckY).lineTo(lHandX, lHandY)
-    .moveTo(neckX, neckY).lineTo(rHandX, rHandY)
-    .stroke({ width: baseW + 2.4, color: outlineCol, alpha: alpha * 0.85, cap: 'round', join: 'round' });
+  g.moveTo(hipX, hipY)
+    .lineTo(lKneeX, lKneeY)
+    .lineTo(lFootX, lFootY)
+    .moveTo(hipX, hipY)
+    .lineTo(rKneeX, rKneeY)
+    .lineTo(rFootX, rFootY)
+    .moveTo(hipX, hipY)
+    .lineTo(neckX, neckY)
+    .moveTo(neckX, neckY)
+    .lineTo(lElbowX, lElbowY)
+    .lineTo(lHandX, lHandY)
+    .moveTo(neckX, neckY)
+    .lineTo(rElbowX, rElbowY)
+    .lineTo(rHandX, rHandY)
+    .stroke({
+      width: baseW + 2.4,
+      color: outlineCol,
+      alpha: alpha * 0.85,
+      cap: 'round',
+      join: 'round',
+    });
 
   // Inner dark silhouette
-  g.moveTo(hipX, hipY).lineTo(lFootX, lFootY)
-    .moveTo(hipX, hipY).lineTo(rFootX, rFootY)
-    .moveTo(hipX, hipY).lineTo(neckX, neckY)
-    .moveTo(neckX, neckY).lineTo(lHandX, lHandY)
-    .moveTo(neckX, neckY).lineTo(rHandX, rHandY)
+  g.moveTo(hipX, hipY)
+    .lineTo(lKneeX, lKneeY)
+    .lineTo(lFootX, lFootY)
+    .moveTo(hipX, hipY)
+    .lineTo(rKneeX, rKneeY)
+    .lineTo(rFootX, rFootY)
+    .moveTo(hipX, hipY)
+    .lineTo(neckX, neckY)
+    .moveTo(neckX, neckY)
+    .lineTo(lElbowX, lElbowY)
+    .lineTo(lHandX, lHandY)
+    .moveTo(neckX, neckY)
+    .lineTo(rElbowX, rElbowY)
+    .lineTo(rHandX, rHandY)
     .stroke({ width: baseW, color: bodyCol, alpha, cap: 'round', join: 'round' });
 
   // Brute shoulder bulk bar
   if (enemy.archetypeId === 'brute') {
-    g.moveTo(neckX - 11 * ws, neckY + 2)
-      .lineTo(neckX + 11 * ws, neckY + 2)
-      .stroke({ width: 7.5, color: flash ? 0xffffff : accentCol, alpha: alpha * 0.9, cap: 'round' });
+    g.moveTo(neckX - 11.5 * ws, neckY + 2)
+      .lineTo(neckX + 11.5 * ws, neckY + 2)
+      .stroke({ width: 7.5, color: flash ? 0xffffff : accentCol, alpha: alpha * 0.92, cap: 'round' });
   }
 
   // Head
-  const headR = (enemy.archetypeId === 'brute' ? 9.5 : 7) * (enemy.isElite ? 1.15 : 1);
   g.circle(headX, headY, headR)
     .fill({ color: bodyCol, alpha })
     .stroke({ width: 2.2, color: accentCol, alpha });
 
+  // Shatter death glowing fracture lines across chest & head
+  if (isShatter) {
+    const crackCol = enemy.isElite ? 0xfef08a : accentCol;
+    const spread = deathProgress * 7;
+    g.moveTo(neckX - 7 - spread, neckY - 3)
+      .lineTo(neckX + 2, neckY + 7)
+      .lineTo(neckX + 9 + spread, neckY - 2)
+      .moveTo(headX - 4, headY - headR)
+      .lineTo(headX + 2, headY)
+      .lineTo(headX - 3, headY + headR)
+      .stroke({ width: 2.4, color: crackCol, alpha: Math.min(1, alpha * 1.4), cap: 'round' });
+  }
+
   // Distinct glowing visor/eye accent per archetype
   if (!flash) {
     if (enemy.archetypeId === 'striker') {
-      // Sharp angled crest
       g.moveTo(headX + fDir * 2, headY - headR)
-        .lineTo(headX + fDir * 10, headY - headR - 5)
-        .stroke({ width: 2.4, color: accentCol, alpha, cap: 'round' });
+        .lineTo(headX + fDir * 11, headY - headR - 5.5)
+        .stroke({ width: 2.5, color: accentCol, alpha, cap: 'round' });
+      // Gleaming windup eye flare before dash!
+      if (enemy.aiPhase === 'windup') {
+        const ex = headX + fDir * 3;
+        const ey = headY - 0.5;
+        g.moveTo(ex - 9, ey).lineTo(ex + 9, ey)
+          .moveTo(ex, ey - 6).lineTo(ex, ey + 6)
+          .stroke({ width: 2.0, color: 0xfef08a, alpha: 0.95, cap: 'round' });
+      }
     } else if (enemy.archetypeId === 'brute') {
-      // Twin horns
       g.moveTo(headX - 5, headY - headR * 0.7)
-        .lineTo(headX - 9, headY - headR - 6)
+        .lineTo(headX - 10, headY - headR - 6.5)
         .moveTo(headX + 5, headY - headR * 0.7)
-        .lineTo(headX + 9, headY - headR - 6)
-        .stroke({ width: 2.6, color: accentCol, alpha, cap: 'round' });
+        .lineTo(headX + 10, headY - headR - 6.5)
+        .stroke({ width: 2.7, color: accentCol, alpha, cap: 'round' });
     }
     // Glowing eye dot
     g.circle(headX + fDir * 2.5, headY - 0.5, 2.0).fill({ color: accentCol, alpha });
   }
 
   // Small crisp HP bar above damaged Elites or Brutes
-  if (enemy.state === 'alive' && (enemy.isElite || (enemy.archetypeId === 'brute' && enemy.hp < enemy.maxHp))) {
-    const bw = enemy.isElite ? 42 : 30;
-    const bh = 4;
+  if (
+    enemy.state === 'alive' &&
+    (enemy.isElite || (enemy.archetypeId === 'brute' && enemy.hp < enemy.maxHp))
+  ) {
+    const bw = enemy.isElite ? 44 : 32;
+    const bh = 4.2;
     const ratio = Math.max(0, enemy.hp / enemy.maxHp);
     const by = headY - headR - 14;
-    g.rect(-bw * 0.5, by, bw, bh).fill({ color: 0x090b10, alpha: 0.78 });
+    g.rect(-bw * 0.5, by, bw, bh).fill({ color: 0x090b10, alpha: 0.82 });
     g.rect(-bw * 0.5, by, bw * ratio, bh).fill({
-      color: enemy.eliteModifier === 'armored' ? 0xfbbf24 : enemy.eliteModifier === 'explosive' ? 0xf97316 : 0xf43f5e,
-      alpha: 0.95,
+      color: flash
+        ? 0xffffff
+        : enemy.eliteModifier === 'armored'
+          ? 0xfbbf24
+          : enemy.eliteModifier === 'explosive'
+            ? 0xf97316
+            : 0xf43f5e,
+      alpha: 0.96,
     });
   }
 }

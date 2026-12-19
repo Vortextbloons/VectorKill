@@ -1,9 +1,9 @@
 import type { Enemy } from '../data/types';
 
 export const SPATIAL_CELL_SIZE = 96;
-const GRID_MIN = -1536;
-const GRID_COLS = 32; // 32 * 96 = 3072 -> [-1536, +1536]
-const GRID_ROWS = 32;
+const GRID_MIN = -3072;
+const GRID_COLS = 64; // 64 * 96 = 6144 -> [-3072, +3072], covers full 5600x5600 map
+const GRID_ROWS = 64;
 const CELL_COUNT = GRID_COLS * GRID_ROWS;
 const MAX_ENTITY_RADIUS_PAD = 48;
 

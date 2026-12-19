@@ -106,6 +106,8 @@ export interface EliteModifierConfig {
   ringColor: number;
 }
 
+export type ShrineKind = 'wrath' | 'renewal' | 'gale' | 'bounty';
+
 export interface PillarConfig {
   id: number;
   x: number;
@@ -113,6 +115,87 @@ export interface PillarConfig {
   radius: number;
   height: number;
   maxHp: number;
+  sideAColor?: number;
+  sideBColor?: number;
+  topColor?: number;
+  accentColor?: number;
+}
+
+export interface MapZoneConfig {
+  id: string;
+  name: string;
+  accentHex: string;
+  accentColor: number;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  floorBase: number;
+  floorAlt: number;
+  gridLine: number;
+  gridAccent: number;
+  ambientKind: 'ember' | 'firefly' | 'spark' | 'gold' | 'arcane';
+}
+
+export interface ToriiGateConfig {
+  id: number;
+  x: number;
+  y: number;
+  /** 'x' spans along X axis (blocks north/south road), 'y' spans along Y axis */
+  axis: 'x' | 'y';
+  span: number;
+  height: number;
+  color: number;
+  accentColor: number;
+}
+
+export interface ShrineConfig {
+  id: string;
+  name: string;
+  kind: ShrineKind;
+  x: number;
+  y: number;
+  radius: number;
+  chargeTime: number;
+  cooldown: number;
+  color: number;
+  accentHex: string;
+}
+
+export interface WindstreamConfig {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  boostDuration: number;
+  cooldown: number;
+  color: number;
+}
+
+export interface BrazierConfig {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  maxHp: number;
+  blastRadius: number;
+  blastDamage: number;
+  respawnTime: number;
+}
+
+export interface WaterPoolConfig {
+  x: number;
+  y: number;
+  halfW: number;
+  halfH: number;
+}
+
+export interface MagmaChannelConfig {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  width: number;
 }
 
 export interface MapConfig {
@@ -139,7 +222,14 @@ export interface MapConfig {
     pillarCrack: number;
     rubble: number;
   };
+  zones: MapZoneConfig[];
   pillars: PillarConfig[];
+  toriiGates: ToriiGateConfig[];
+  shrines: ShrineConfig[];
+  windstreams: WindstreamConfig[];
+  braziers: BrazierConfig[];
+  waterPools: WaterPoolConfig[];
+  magmaChannels: MagmaChannelConfig[];
 }
 
 export interface Enemy {
@@ -165,6 +255,13 @@ export interface Enemy {
   state: 'alive' | 'dying';
   deathTimer: number;
   deathMaxTime: number;
+  deathKind: 'launch' | 'bisect' | 'shatter';
+  deathSplitAngle: number;
+  hitRecoilTimer: number;
+  hitRecoilDirX: number;
+  hitRecoilDirY: number;
+  squash: number;
+  spawnPopTimer: number;
   bounced: boolean;
   spinAngle: number;
   spinSpeed: number;
@@ -329,7 +426,7 @@ export interface Telegraph {
   timer: number;
   duration: number;
   color: number;
-  kind: 'brute_slam' | 'enemy_spawn' | 'elite_blast' | 'player_slam';
+  kind: 'brute_slam' | 'enemy_spawn' | 'elite_blast' | 'player_slam' | 'brazier_blast';
 }
 
 export interface PillarState {
@@ -343,6 +440,55 @@ export interface PillarState {
   destroyed: boolean;
   hitFlashTimer: number;
   shakeTimer: number;
+  sideAColor: number;
+  sideBColor: number;
+  topColor: number;
+  accentColor: number;
+}
+
+export interface ShrineState {
+  id: string;
+  name: string;
+  kind: ShrineKind;
+  x: number;
+  y: number;
+  radius: number;
+  chargeTime: number;
+  chargeProgress: number; // 0..1
+  cooldown: number;
+  cooldownLeft: number;
+  color: number;
+  accentHex: string;
+  pulseTimer: number;
+  tickSoundTimer: number;
+}
+
+export interface WindstreamState {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  boostDuration: number;
+  cooldown: number;
+  cooldownLeft: number;
+  color: number;
+}
+
+export interface BrazierState {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  blastRadius: number;
+  blastDamage: number;
+  respawnTime: number;
+  respawnLeft: number;
+  destroyed: boolean;
+  hitFlashTimer: number;
+  ignited: boolean;
+  igniteTimer: number;
 }
 
 export interface PlayerState {
@@ -374,6 +520,9 @@ export interface PlayerState {
   pendingMutationChests: number;
   magnetRadius: number;
   moveSpeed: number;
+  slipstreamTimer: number;
+  wrathBuffTimer: number;
+  currentZoneId: string;
 }
 
 export interface ActiveUpgrade {
@@ -401,6 +550,21 @@ export interface HudActiveMutation {
   accentColor: string;
 }
 
+export interface HudMinimapPoint {
+  x: number;
+  y: number;
+}
+
+export interface HudShrineDot {
+  id: string;
+  kind: ShrineKind;
+  x: number;
+  y: number;
+  ready: boolean;
+  progress: number;
+  accentHex: string;
+}
+
 export interface HudSnapshot {
   phase: RunPhase;
   characterId: string;
@@ -424,4 +588,19 @@ export interface HudSnapshot {
   nextEliteSeconds: number;
   damageDealt: number;
   pillarsBroken: number;
+  zoneId: string;
+  zoneName: string;
+  zoneAccentHex: string;
+  wrathBuffSeconds: number;
+  slipstreamSeconds: number;
+  mapHalfWidth: number;
+  mapHalfHeight: number;
+  playerX: number;
+  playerY: number;
+  playerFacingAngle: number;
+  shrineDots: HudShrineDot[];
+  eliteDots: HudMinimapPoint[];
+  chestDots: HudMinimapPoint[];
+  brazierDots: HudMinimapPoint[];
+  shrinesActivated: number;
 }

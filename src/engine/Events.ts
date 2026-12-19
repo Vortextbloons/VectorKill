@@ -13,7 +13,12 @@ export type SimEventType =
   | 'elite_blast'
   | 'vacuum_pulse'
   | 'landing_aoe'
-  | 'wall_slam';
+  | 'wall_slam'
+  | 'shrine_charge'
+  | 'shrine_activate'
+  | 'windstream_boost'
+  | 'brazier_explode'
+  | 'zone_enter';
 
 export interface SimEvent {
   type: SimEventType;

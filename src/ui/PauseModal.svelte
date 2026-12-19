@@ -5,8 +5,8 @@
   const hud = $derived(hudStore.state);
 </script>
 
-<div class="pointer-events-auto vk-scrim absolute inset-0 flex items-center justify-center p-6 backdrop-blur-md">
-  <div class="w-full max-w-2xl">
+<div class="pointer-events-auto vk-scrim vk-fade-in absolute inset-0 flex items-center justify-center p-6 backdrop-blur-md">
+  <div class="vk-modal-in w-full max-w-2xl">
     <!-- Asymmetric tactical pause layout -->
     <div class="grid grid-cols-1 gap-8 border-t border-b border-white/14 py-9 md:grid-cols-[1.15fr_0.85fr] md:gap-10">
       <!-- Left Column: Title + Run Telemetry + Equipped Loadout -->
