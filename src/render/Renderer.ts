@@ -2,7 +2,7 @@ import { BloomFilter } from 'pixi-filters';
 import { Application, Container, Graphics } from 'pixi.js';
 import type { GameRenderHost } from '../engine/Game';
 import { RARITY_COLORS } from '../data/items';
-import { POOL_CHESTS, POOL_ENEMIES, POOL_XP_GEMS, type World } from '../engine/World';
+import { POOL_CHESTS, POOL_ENEMIES, POOL_XP_GEMS, type World } from '../engine/world/World';
 import { DamageTextPool } from './DamageTextPool';
 import { depthKey, ISO_SCALE_X, ISO_SCALE_Y, shadowScaleForHeight, worldToScreen } from './IsoMath';
 import { MapRenderer } from './MapRenderer';
@@ -201,11 +201,26 @@ export class Renderer implements GameRenderHost {
     const viewH = this.app.screen.height;
 
     // Gentle orbital framing & cinematic zoom on Title screen and Defeat collapse
-    const targetZoom = isTitle ? 1.32 : isDefeat ? 1.24 : 1;
+    // Cinematic push-in toward the bursting chest while its seal cracks open.
+    const openingChest = !isTitle && !isDefeat ? world.getOpeningChest() : null;
+    const targetZoom = isTitle
+      ? 1.32
+      : isDefeat
+        ? 1.24
+        : openingChest
+          ? openingChest.rarity === 'legendary'
+            ? 1.28
+            : 1.18
+          : 1;
     this.camZoom += (targetZoom - this.camZoom) * (1 - Math.exp((isDefeat ? -3.2 : -5) * frameDt));
 
-    const goalCamX = isTitle ? target.sx - (viewW * 0.14) / this.camZoom + Math.sin(this.timeSec * 0.35) * 26 : target.sx;
-    const goalCamY = isTitle ? target.sy - 10 + Math.cos(this.timeSec * 0.28) * 14 : target.sy;
+    let goalCamX = isTitle ? target.sx - (viewW * 0.14) / this.camZoom + Math.sin(this.timeSec * 0.35) * 26 : target.sx;
+    let goalCamY = isTitle ? target.sy - 10 + Math.cos(this.timeSec * 0.28) * 14 : target.sy;
+    if (openingChest) {
+      const cp = worldToScreen(openingChest.x, openingChest.y, openingChest.z);
+      goalCamX = target.sx + (cp.sx - target.sx) * 0.62;
+      goalCamY = target.sy + (cp.sy - target.sy) * 0.62;
+    }
 
     // Smooth camera lerp: 1 - exp(-10 * dt)
     const lerpFactor = 1 - Math.exp(-10 * frameDt);
@@ -540,23 +555,128 @@ export class Renderer implements GameRenderHost {
       g.clear();
 
       const col = RARITY_COLORS[ch.rarity].num;
-      const bob = Math.sin(ch.bobPhase) * 3.5;
+      const isOpening = ch.state === 'opening';
+      const progress = isOpening
+        ? Math.min(1, Math.max(0, ch.openingTimer / Math.max(0.01, ch.openingDuration)))
+        : 0;
+      // Opening beats: 0-.22 rattle, .22-.55 charge, .55-.8 crack, .8-1 lid burst.
+      const charge = Math.max(0, Math.min(1, (progress - 0.22) / 0.33));
+      const crack = Math.max(0, Math.min(1, (progress - 0.55) / 0.25));
+      const burstT = Math.max(0, Math.min(1, (progress - 0.8) / 0.2));
+      const burstEase = 1 - Math.pow(1 - burstT, 3);
+      const overshoot = burstT > 0 ? Math.sin(burstT * Math.PI) * 0.35 : 0;
+      const rattle = isOpening && progress < 0.55 ? Math.sin(this.timeSec * 72 + i * 1.7) * 1.6 * (0.4 + progress) : 0;
+
+      const bob = isOpening ? charge * -4 + burstEase * -6 : Math.sin(ch.bobPhase) * 3.5;
       const cp = worldToScreen(ch.x, ch.y, ch.z + 10 + bob);
-      g.position.set(cp.sx, cp.sy);
+      g.position.set(cp.sx + rattle, cp.sy);
       g.zIndex = depthKey(ch.x, ch.y);
 
-      const pulse = 1 + Math.sin(this.timeSec * 6.5 + i) * 0.16;
-      // Vertical light beacon pillar so chests are unmistakable across the dojo
-      g.rect(-10, -140, 20, 140).fill({ color: col, alpha: ch.rarity === 'legendary' ? 0.18 : 0.12 });
-      g.rect(-3, -150, 6, 150).fill({ color: 0xffffff, alpha: ch.rarity === 'legendary' ? 0.25 : 0.14 });
-      g.ellipse(0, 4, 24 * pulse, 12 * pulse).stroke({ width: 2.2, color: col, alpha: 0.65 });
+      const scale = (ch.rarity === 'legendary' ? 1.22 : ch.rarity === 'rare' ? 1.1 : 1) * (1 + burstEase * 0.08);
+      const beamBoost = 1 + charge * 0.9 + burstEase * 0.9;
+      const beamAlpha = (ch.rarity === 'legendary' ? 0.16 : 0.11) * (1 + charge * 1.1 + burstEase * 1.4);
+      const beamH = 390 * (1 + charge * 0.25 + burstEase * 0.3);
 
-      // Beveled 2.5D isometric chest box
-      g.poly([-14, -4, 0, 4, 0, 14, -14, 6]).fill({ color: 0x1e2433 }).stroke({ width: 1.5, color: col, alpha: 0.9 });
-      g.poly([0, 4, 14, -4, 14, 6, 0, 14]).fill({ color: 0x141926 }).stroke({ width: 1.5, color: col, alpha: 0.9 });
-      g.poly([0, -12, 14, -4, 0, 4, -14, -4]).fill({ color: col, alpha: 0.92 }).stroke({ width: 1.6, color: 0xfefce8, alpha: 0.9 });
-      // Latch clasp
-      g.rect(-3, -1, 6, 7).fill({ color: 0xfefce8, alpha: 0.95 });
+      // Layered sky beam, segmented so it fades with height (visible from across the dojo).
+      const segs = 4;
+      for (let s = 0; s < segs; s++) {
+        const f0 = s / segs;
+        const f1 = (s + 1) / segs;
+        const w0 = (26 - f0 * 18) * scale * beamBoost;
+        const w1 = (26 - f1 * 18) * scale * beamBoost;
+        const y0 = 6 - f0 * beamH;
+        const y1 = 6 - f1 * beamH;
+        g.poly([-w0, y0, w0, y0, w1, y1, -w1, y1]).fill({
+          color: col,
+          alpha: beamAlpha * (1 - f0 * 0.72),
+        });
+      }
+      // White-hot core thread, breathing with the seal.
+      const corePulse = 0.75 + Math.sin(this.timeSec * 7 + ch.bobPhase) * 0.25;
+      g.poly([
+        -3.2 * beamBoost, 4,
+        3.2 * beamBoost, 4,
+        1.2, -beamH,
+        -1.2, -beamH,
+      ]).fill({ color: 0xffffff, alpha: (ch.rarity === 'legendary' ? 0.34 : 0.22) * corePulse * (1 + charge + burstEase) });
+
+      // Ground rings: idle beacon pulses outward; while charging, a contraction ring reels energy in.
+      const pulse = 1 + Math.sin(this.timeSec * 6.5 + i) * 0.16;
+      g.ellipse(0, 4, 24 * scale * pulse, 12 * scale * pulse).stroke({ width: 2.2, color: col, alpha: 0.65 });
+      for (let r = 0; r < 2; r++) {
+        const phase = (this.timeSec * 0.5 + i * 0.31 + r * 0.5) % 1;
+        const rr = (20 + phase * 34) * scale;
+        g.ellipse(0, 4, rr, rr * 0.5).stroke({
+          width: 1.8 * (1 - phase) + 0.4,
+          color: col,
+          alpha: (1 - phase) * 0.5 * (1 - charge * 0.6),
+        });
+      }
+      if (isOpening && charge > 0) {
+        const rr = (54 - charge * 28) * scale;
+        g.ellipse(0, 4, rr, rr * 0.5).stroke({ width: 2.6, color: 0xffffff, alpha: 0.75 * charge });
+      }
+
+      // Orbiting diamond sparks + motes spiralling up the beam.
+      const orbitSpeed = 1.9 + charge * 3.4 + burstEase * 4;
+      for (let k = 0; k < 4; k++) {
+        const ang = this.timeSec * orbitSpeed + k * (Math.PI * 0.5) + ch.bobPhase;
+        const ox = Math.cos(ang) * 27 * scale;
+        const oy = Math.sin(ang) * 13 * scale - 2;
+        g.poly([ox, oy - 3.4, ox + 2.6, oy, ox, oy + 3.4, ox - 2.6, oy]).fill({
+          color: k % 2 === 0 ? col : 0xffffff,
+          alpha: 0.85,
+        });
+      }
+      for (let m = 0; m < 3; m++) {
+        const cyc = (this.timeSec * (0.16 + charge * 0.22) + m / 3 + ch.bobPhase * 0.06) % 1;
+        const my = -8 - cyc * (105 + charge * 45);
+        const mx = Math.sin(this.timeSec * 3.2 + m * 2.1 + ch.bobPhase) * (8 + cyc * 11);
+        g.circle(mx, my, 1.6 + (1 - cyc) * 1.6).fill({
+          color: m === 0 ? 0xffffff : col,
+          alpha: (1 - cyc) * (0.45 + charge * 0.5),
+        });
+      }
+
+      // Beveled 2.5D isometric chest box.
+      g.poly([-14 * scale, -4, 0, 4, 0, 14, -14 * scale, 6]).fill({ color: 0x1e2433 }).stroke({ width: 1.5, color: col, alpha: 0.9 });
+      g.poly([0, 4, 14 * scale, -4, 14 * scale, 6, 0, 14]).fill({ color: 0x141926 }).stroke({ width: 1.5, color: col, alpha: 0.9 });
+
+      // Light leaking through the cracking seam, then blasting out at the burst.
+      const leak = Math.max(crack, burstEase);
+      if (leak > 0.02) {
+        g.ellipse(0, 0 - crack * 3, (12 + burstEase * 8) * scale, (2.5 + crack * 2 + burstEase * 5)).fill({
+          color: 0xffffff,
+          alpha: leak * 0.9,
+        });
+        g.ellipse(0, -2 - crack * 3, (17 + burstEase * 12) * scale, (5 + burstEase * 7)).fill({
+          color: col,
+          alpha: leak * 0.55,
+        });
+      }
+
+      // Lid: lifts, tilts back on its hinge, and pops with an overshoot at the burst.
+      const lidLift = crack * 5 + burstEase * 17 + overshoot * 5;
+      const lidTilt = burstEase * -0.42;
+      const lidCx = -burstEase * 4;
+      const lidCy = -4 - lidLift;
+      const cosT = Math.cos(lidTilt);
+      const sinT = Math.sin(lidTilt);
+      const lx0 = 0, ly0 = -12, lx1 = 14 * scale, ly1 = -4, lx2 = 0, ly2 = 4, lx3 = -14 * scale, ly3 = -4;
+      const rx0 = lidCx + (lx0 - 0) * cosT - (ly0 + 4) * sinT;
+      const ry0 = lidCy + (lx0 - 0) * sinT + (ly0 + 4) * cosT;
+      const rx1 = lidCx + (lx1 - 0) * cosT - (ly1 + 4) * sinT;
+      const ry1 = lidCy + (lx1 - 0) * sinT + (ly1 + 4) * cosT;
+      const rx2 = lidCx + (lx2 - 0) * cosT - (ly2 + 4) * sinT;
+      const ry2 = lidCy + (lx2 - 0) * sinT + (ly2 + 4) * cosT;
+      const rx3 = lidCx + (lx3 - 0) * cosT - (ly3 + 4) * sinT;
+      const ry3 = lidCy + (lx3 - 0) * sinT + (ly3 + 4) * cosT;
+      g.poly([rx0, ry0, rx1, ry1, rx2, ry2, rx3, ry3]).fill({ color: col, alpha: 0.92 }).stroke({ width: 1.6, color: 0xfefce8, alpha: 0.9 });
+
+      // Latch clasp: rattles, then flies off as the lid pops.
+      const latchX = rattle * 0.6 + burstEase * 5;
+      const latchY = -1 + burstEase * 13;
+      g.rect(-3 + latchX, latchY, 6, 7).fill({ color: 0xfefce8, alpha: 0.95 - burstEase * 0.45 });
     }
 
     for (let i = active; i < this.chestGraphics.length; i++) {

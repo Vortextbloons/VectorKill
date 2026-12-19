@@ -143,6 +143,14 @@
         </div>
       </div>
 
+      {#if hud.phase === 'CHEST_OPENING'}
+        <div class="vk-chamfer-sm flex items-center gap-1.5 border border-amber-300/50 bg-[#0d1017]/85 px-2.5 py-1 text-[10px] font-bold tracking-wider text-amber-200 uppercase backdrop-blur-sm">
+          <Gift size={11} class="animate-pulse" />
+          <span>Cracking the seal…</span>
+          <span class="font-mono text-[9px] font-bold text-zinc-400 normal-case">Space to burst it open</span>
+        </div>
+      {/if}
+
       {#if hud.wrathBuffSeconds > 0 || hud.slipstreamSeconds > 0}
         <div class="flex items-center gap-1.5">
           {#if hud.wrathBuffSeconds > 0}

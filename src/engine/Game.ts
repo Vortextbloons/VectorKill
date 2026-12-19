@@ -2,14 +2,23 @@ import { getItemDefinition, rollItemChoices } from '../data/items';
 import { getZoneAt } from '../data/maps';
 import { getMutationDefinition, rollMutationChoices } from '../data/mutations';
 import { canUnlockSkillNode, getSkillTreeForCharacter } from '../data/skillTrees';
-import type { HudMinimapPoint, HudSkillBranch, HudSnapshot, ItemRarity } from '../data/types';
+import type {
+  DamageSource,
+  Enemy,
+  HudMinimapPoint,
+  HudSkillBranch,
+  HudSnapshot,
+  ItemRarity,
+  RunPhase,
+} from '../data/types';
 import { AudioManager } from './AudioManager';
-import { CombatSystem } from './CombatSystem';
+import { CombatSystem } from './combat/CombatSystem';
+import type { SimEvent } from './Events';
 import { InputManager } from './InputManager';
 import { LootSystem } from './LootSystem';
-import { PhysicsSystem } from './PhysicsSystem';
+import { PhysicsSystem, type PhysicsCallbacks } from './PhysicsSystem';
 import { WaveDirector } from './WaveDirector';
-import { World } from './World';
+import { World } from './world/World';
 
 export const FIXED_DT = 1 / 60;
 const MAX_FRAME_DT = 0.05;
@@ -39,8 +48,75 @@ export class Game {
   private hudTimer = 0;
   private running = false;
 
+  // Stable bound callbacks (zero per-frame closure allocations)
+  private readonly handleAudioEvent = (ev: SimEvent): void => {
+    this.audio.handleEvent(ev);
+  };
+  private readonly handleSpawnAmbush = (cx: number, cy: number, count: number): void => {
+    this.waves.spawnAmbushRing(this.world, cx, cy, count);
+  };
+  private readonly handleTickBleed = (enemy: Enemy, dmg: number): void => {
+    this.combat.damage.applyDamage(this.world, {
+      source: 'dot',
+      target: enemy,
+      baseDamage: dmg,
+      dirX: -enemy.facingX,
+      dirY: -enemy.facingY,
+      fromPlayer: true,
+      canCrit: false,
+      applySourceModifiers: false,
+      applyTargetModifiers: false,
+      triggerOnHitHooks: false,
+      triggerOnKillHooks: true,
+      triggerPassiveHit: false,
+      showDamageNumber: true,
+    });
+  };
+  private readonly physicsCallbacks: PhysicsCallbacks;
+  private readonly rafTick = (now: number): void => {
+    if (!this.running) return;
+    const rawDt = (now - this.lastTimestamp) / 1000;
+    this.lastTimestamp = now;
+    const frameDt = Math.max(0, Math.min(MAX_FRAME_DT, rawDt));
+
+    this.frame(frameDt);
+    this.rafId = requestAnimationFrame(this.rafTick);
+  };
+
   constructor(callbacks?: { onSnapshot?: (snap: HudSnapshot) => void }) {
     this.onSnapshot = callbacks?.onSnapshot;
+    this.physicsCallbacks = {
+      onMoveHooks: (dt, moveMagnitude) => {
+        this.combat.updateMoveHooks(this.world, dt, moveMagnitude);
+      },
+      onDashStep: (x, y, dirX, dirY, isFinish) => {
+        this.combat.handleDashHit(this.world, x, y, dirX, dirY, isFinish);
+      },
+      onEnemyDamage: (enemy, baseDamage, dirX, dirY, source: DamageSource, isWallSlam = false) => {
+        this.combat.damage.applyDamage(this.world, {
+          source,
+          target: enemy,
+          baseDamage,
+          dirX,
+          dirY,
+          fromPlayer: true,
+          canCrit: false,
+          applySourceModifiers: false,
+          applyTargetModifiers: true,
+          triggerOnHitHooks: false,
+          triggerOnKillHooks: true,
+          triggerPassiveHit: false,
+          showDamageNumber: true,
+          isWallSlam,
+        });
+      },
+      onLandingAoe: (enemy) => {
+        this.combat.handleLandingAoe(this.world, enemy);
+      },
+      onTickStatuses: (enemy, dt) => {
+        this.combat.statuses.tickEnemyStatuses(this.world, enemy, dt, this.handleTickBleed);
+      },
+    };
     this.input = new InputManager({
       onPauseToggle: () => this.handleEscape(),
       onChoiceKey: (index) => this.pickUpgradeByIndex(index),
@@ -88,6 +164,23 @@ export class Game {
     }
   }
 
+  /**
+   * Centralized phase transition handler with optional remembered return phase.
+   */
+  transitionTo(next: RunPhase, returnPhase?: RunPhase | null): void {
+    const w = this.world;
+    w.phase = next;
+    if (returnPhase !== undefined) {
+      w.returnPhase = returnPhase;
+    } else if (next === 'PLAYING' || next === 'TITLE' || next === 'GAME_OVER') {
+      w.returnPhase = null;
+    }
+    if (next === 'PLAYING') {
+      this.lastTimestamp = typeof performance !== 'undefined' ? performance.now() : 0;
+    }
+    this.pushSnapshot();
+  }
+
   attachRenderer(renderer: GameRenderHost): void {
     this.renderer = renderer;
     renderer.resetCamera(this.world);
@@ -99,16 +192,7 @@ export class Game {
     this.input.attach();
     this.lastTimestamp = performance.now();
     this.pushSnapshot();
-    const tick = (now: number) => {
-      if (!this.running) return;
-      const rawDt = (now - this.lastTimestamp) / 1000;
-      this.lastTimestamp = now;
-      const frameDt = Math.max(0, Math.min(MAX_FRAME_DT, rawDt));
-
-      this.frame(frameDt);
-      this.rafId = requestAnimationFrame(tick);
-    };
-    this.rafId = requestAnimationFrame(tick);
+    this.rafId = requestAnimationFrame(this.rafTick);
   }
 
   destroy(): void {
@@ -124,6 +208,34 @@ export class Game {
 
   private frame(frameDt: number): void {
     const w = this.world;
+
+    if (w.phase === 'CHEST_OPENING') {
+      const burst = this.loot.updateChestOpening(w, frameDt);
+      this.physics.updateParticlesAndEffects(w, frameDt);
+      w.events.drain(this.handleAudioEvent);
+      if (burst) {
+        if (!this.checkPendingModals()) {
+          this.transitionTo('PLAYING', null);
+        }
+      }
+      this.renderer?.render(w, frameDt);
+      return;
+    }
+
+    if (w.phase === 'CHEST' && w.chestRevealStage === 'revealing') {
+      w.chestRevealTimer -= frameDt;
+      if (w.chestRevealTimer <= 0) {
+        w.chestRevealCount = Math.min(w.pendingChoices.length, w.chestRevealCount + 1);
+        w.events.push('chest_rattle', w.player.x, w.player.y, 24, 0, 0, 1, 0xfbbf24);
+        if (w.chestRevealCount >= w.pendingChoices.length) {
+          w.chestRevealStage = 'revealed';
+          w.levelUpInputGuardTimer = Math.max(w.levelUpInputGuardTimer, 0.12);
+        } else {
+          w.chestRevealTimer = 0.24;
+        }
+        this.pushSnapshot();
+      }
+    }
 
     if ((w.phase === 'LEVEL_UP' || w.phase === 'CHEST') && w.levelUpInputGuardTimer > 0) {
       w.levelUpInputGuardTimer = Math.max(0, w.levelUpInputGuardTimer - frameDt);
@@ -148,9 +260,7 @@ export class Game {
         }
       }
 
-      w.events.drain((ev) => {
-        this.audio.handleEvent(ev);
-      });
+      w.events.drain(this.handleAudioEvent);
 
       this.hudTimer += frameDt;
       if (this.hudTimer >= HUD_PUSH_INTERVAL) {
@@ -161,9 +271,7 @@ export class Game {
       w.player.stridePhase = 0;
       w.events.clear();
     } else {
-      w.events.drain((ev) => {
-        this.audio.handleEvent(ev);
-      });
+      w.events.drain(this.handleAudioEvent);
     }
 
     this.renderer?.render(w, frameDt);
@@ -189,9 +297,8 @@ export class Game {
       }
       if (w.playerDeathTimer <= 0) {
         w.playerDeathTimer = 0;
-        w.phase = 'GAME_OVER';
         this.saveBestScores();
-        this.pushSnapshot();
+        this.transitionTo('GAME_OVER');
       }
       return;
     }
@@ -199,11 +306,7 @@ export class Game {
     w.elapsedSeconds += dt;
 
     const move = this.input.getWorldMoveVector();
-    this.physics.updatePlayer(w, move, dt, (dx, dy, dirX, dirY, isFinish) => {
-      if (w.player.dashKind === 'gale_step') {
-        this.combat.handleDashHit(w, dx, dy, dirX, dirY, isFinish);
-      }
-    });
+    this.physics.updatePlayer(w, move, dt, this.physicsCallbacks);
 
     w.spatialHash.rebuild(w.enemies, w.activeEnemyCount);
 
@@ -212,19 +315,17 @@ export class Game {
     this.combat.updateProjectiles(w, dt);
     this.combat.updateSkyArrows(w, dt);
 
-    this.physics.updateEnemies(
-      w,
-      dt,
-      (enemy, dirX, dirY, fromPlayer) => this.combat.killEnemy(w, enemy, dirX, dirY, fromPlayer),
-      (enemy) => this.combat.handleLandingAoe(w, enemy),
-    );
+    this.physics.updateEnemies(w, dt, this.physicsCallbacks);
 
     this.combat.updateEnemyAttacksAndTelegraphs(w, dt);
-    this.combat.updateMapInteractions(w, dt, (cx, cy, count) =>
-      this.waves.spawnAmbushRing(w, cx, cy, count),
-    );
+    this.combat.updateMapInteractions(w, dt, this.handleSpawnAmbush);
     this.loot.update(w, dt);
     this.physics.updateParticlesAndEffects(w, dt);
+
+    if (w.getOpeningChest()) {
+      this.transitionTo('CHEST_OPENING', null);
+      return;
+    }
 
     if (w.player.hp <= 0) {
       w.playerDeathTimer = w.playerDeathDuration;
@@ -243,51 +344,101 @@ export class Game {
     this.checkPendingModals();
   }
 
-  private checkPendingModals(): boolean {
+  /**
+   * Drains pending chests & level-ups until a modal actually opens with choices.
+   * When rewards are exhausted and fallback heals occur, continues processing the
+   * queue and returns false so the caller cleanly resumes PLAYING.
+   */
+  checkPendingModals(): boolean {
     const w = this.world;
-    if (w.player.pendingChests.length > 0) {
-      const rarity = w.player.pendingChests.shift()!;
-      this.openChestModal(rarity);
-      return true;
+    let healed = false;
+
+    while (w.player.pendingChests.length > 0 || w.player.pendingLevelUps > 0) {
+      if (w.player.pendingChests.length > 0) {
+        const rarity = w.player.pendingChests.shift()!;
+        if (this.openChestModal(rarity)) {
+          return true;
+        }
+        healed = true;
+        continue;
+      }
+      if (w.player.pendingLevelUps > 0) {
+        w.player.pendingLevelUps--;
+        if (this.openMutationModal()) {
+          return true;
+        }
+        healed = true;
+      }
     }
-    if (w.player.pendingLevelUps > 0) {
-      w.player.pendingLevelUps--;
-      this.openMutationModal();
-      return true;
+
+    if (healed) {
+      w.pendingChoices = [];
+      w.isItemChestOpen = false;
+      w.activeChestRarity = null;
+      w.chestRevealStage = 'none';
+      w.chestRevealCount = 0;
+      this.transitionTo('PLAYING');
     }
     return false;
   }
 
-  private openChestModal(rarity: ItemRarity): void {
+  private openChestModal(rarity: ItemRarity): boolean {
     const w = this.world;
     const choices = rollItemChoices(w.activeItems, rarity, 3);
     if (choices.length === 0) {
       w.player.hp = Math.min(w.player.maxHp, w.player.hp + 30);
-      this.pushSnapshot();
-      return;
+      w.acquireDamageNumber(w.player.x, w.player.y, 56, 30, false, false, true);
+      return false;
     }
     w.pendingChoices = choices;
     w.isItemChestOpen = true;
     w.activeChestRarity = rarity;
-    w.phase = 'CHEST';
+    w.chestRevealStage = 'sealed';
+    w.chestRevealCount = 0;
+    w.chestRevealTimer = 0;
     w.levelUpInputGuardTimer = LEVEL_UP_INPUT_GUARD_SEC;
-    this.pushSnapshot();
+    this.transitionTo('CHEST', null);
+    return true;
   }
 
-  private openMutationModal(): void {
+  private openMutationModal(): boolean {
     const w = this.world;
     const choices = rollMutationChoices(w.activeMutations, w.weapon.id, 3);
     if (choices.length === 0) {
-      // If every mutation is maxed out, reward a Rare item roll instead
-      this.openChestModal('rare');
-      return;
+      return this.openChestModal('rare');
     }
     w.pendingChoices = choices;
     w.isItemChestOpen = false;
     w.activeChestRarity = null;
-    w.phase = 'LEVEL_UP';
+    w.chestRevealStage = 'none';
+    w.chestRevealCount = 0;
+    w.chestRevealTimer = 0;
     w.levelUpInputGuardTimer = LEVEL_UP_INPUT_GUARD_SEC;
-    this.pushSnapshot();
+    this.transitionTo('LEVEL_UP', null);
+    return true;
+  }
+
+  revealChest(): void {
+    const w = this.world;
+    if (w.phase !== 'CHEST') return;
+    if (w.chestRevealStage === 'sealed') {
+      w.chestRevealStage = 'revealing';
+      w.chestRevealCount = 0;
+      w.chestRevealTimer = 0.2;
+      this.audio.unlock();
+      w.events.push('chest_charge', w.player.x, w.player.y, 24, 0, 0, 1, 0xfbbf24);
+      this.pushSnapshot();
+    } else if (w.chestRevealStage === 'revealing') {
+      w.chestRevealCount = w.pendingChoices.length;
+      w.chestRevealStage = 'revealed';
+      w.chestRevealTimer = 0;
+      this.pushSnapshot();
+    }
+  }
+
+  private closeOverlay(): void {
+    const next = this.world.returnPhase === 'PAUSED' ? 'PAUSED' : 'PLAYING';
+    this.transitionTo(next, null);
   }
 
   private handleEscape(): void {
@@ -296,9 +447,7 @@ export class Game {
       return;
     }
     if (this.world.phase === 'SKILL_TREE' || this.world.phase === 'CHARACTER_SHEET') {
-      this.world.phase = 'PLAYING';
-      this.lastTimestamp = performance.now();
-      this.pushSnapshot();
+      this.closeOverlay();
       return;
     }
     this.togglePause();
@@ -313,9 +462,8 @@ export class Game {
     this.waves.reset();
     this.accumulator = 0;
     this.hudTimer = 0;
-    this.world.phase = 'PLAYING';
     this.renderer?.resetCamera(this.world);
-    this.pushSnapshot();
+    this.transitionTo('PLAYING', null);
   }
 
   restart(): void {
@@ -326,24 +474,21 @@ export class Game {
     this.world.reset(this.world.character.id);
     this.combat.reset();
     this.waves.reset();
-    this.world.phase = 'TITLE';
     this.renderer?.resetCamera(this.world);
-    this.pushSnapshot();
+    this.transitionTo('TITLE', null);
   }
 
   openCharacterSelect(): void {
     this.audio.unlock();
     if (this.world.phase !== 'TITLE') return;
-    this.world.phase = 'CHARACTER_SELECT';
     this.renderer?.resetCamera(this.world);
-    this.pushSnapshot();
+    this.transitionTo('CHARACTER_SELECT', 'TITLE');
   }
 
   closeCharacterSelect(): void {
     if (this.world.phase !== 'CHARACTER_SELECT') return;
-    this.world.phase = 'TITLE';
     this.renderer?.resetCamera(this.world);
-    this.pushSnapshot();
+    this.transitionTo('TITLE', null);
   }
 
   previewCharacter(characterId: string): void {
@@ -351,41 +496,37 @@ export class Game {
     if (this.world.character.id === characterId) return;
     const prevPhase = this.world.phase;
     this.world.reset(characterId);
-    this.world.phase = prevPhase;
     this.renderer?.resetCamera(this.world);
-    this.pushSnapshot();
+    this.transitionTo(prevPhase, this.world.returnPhase);
   }
 
   toggleCharacterSheet(): void {
-    if (this.world.phase === 'PLAYING' || this.world.phase === 'SKILL_TREE' || this.world.phase === 'PAUSED') {
-      this.world.phase = 'CHARACTER_SHEET';
-      this.pushSnapshot();
-    } else if (this.world.phase === 'CHARACTER_SHEET') {
-      this.world.phase = 'PLAYING';
-      this.lastTimestamp = performance.now();
-      this.pushSnapshot();
+    const phase = this.world.phase;
+    if (phase === 'PLAYING' || phase === 'PAUSED') {
+      this.transitionTo('CHARACTER_SHEET', phase);
+    } else if (phase === 'SKILL_TREE') {
+      this.transitionTo('CHARACTER_SHEET', this.world.returnPhase ?? 'PLAYING');
+    } else if (phase === 'CHARACTER_SHEET') {
+      this.closeOverlay();
     }
   }
 
   togglePause(): void {
     if (this.world.phase === 'PLAYING') {
-      this.world.phase = 'PAUSED';
-      this.pushSnapshot();
+      this.transitionTo('PAUSED', null);
     } else if (this.world.phase === 'PAUSED') {
-      this.world.phase = 'PLAYING';
-      this.lastTimestamp = performance.now();
-      this.pushSnapshot();
+      this.transitionTo('PLAYING', null);
     }
   }
 
   toggleSkillTree(): void {
-    if (this.world.phase === 'PLAYING' || this.world.phase === 'CHARACTER_SHEET' || this.world.phase === 'PAUSED') {
-      this.world.phase = 'SKILL_TREE';
-      this.pushSnapshot();
-    } else if (this.world.phase === 'SKILL_TREE') {
-      this.world.phase = 'PLAYING';
-      this.lastTimestamp = performance.now();
-      this.pushSnapshot();
+    const phase = this.world.phase;
+    if (phase === 'PLAYING' || phase === 'PAUSED') {
+      this.transitionTo('SKILL_TREE', phase);
+    } else if (phase === 'CHARACTER_SHEET') {
+      this.transitionTo('SKILL_TREE', this.world.returnPhase ?? 'PLAYING');
+    } else if (phase === 'SKILL_TREE') {
+      this.closeOverlay();
     }
   }
 
@@ -413,6 +554,10 @@ export class Game {
   pickUpgrade(id: string): void {
     const w = this.world;
     if (w.phase !== 'LEVEL_UP' && w.phase !== 'CHEST') return;
+    if (w.phase === 'CHEST' && w.chestRevealStage !== 'revealed') {
+      this.revealChest();
+      return;
+    }
     if (w.levelUpInputGuardTimer > 0) return;
     const choice = w.pendingChoices.find((c) => c.id === id);
     if (!choice) return;
@@ -426,12 +571,12 @@ export class Game {
     w.pendingChoices = [];
     w.isItemChestOpen = false;
     w.activeChestRarity = null;
+    w.chestRevealStage = 'none';
+    w.chestRevealCount = 0;
 
     if (this.checkPendingModals()) return;
 
-    w.phase = 'PLAYING';
-    this.lastTimestamp = performance.now();
-    this.pushSnapshot();
+    this.transitionTo('PLAYING', null);
   }
 
   pickUpgradeByIndex(index: number): void {
@@ -492,6 +637,9 @@ export class Game {
     const ab1 = w.character.abilities[1];
     const rt0 = p.abilities[0];
     const rt1 = p.abilities[1];
+    const cs = w.computedWeaponStats;
+    const rate = 1 / Math.max(0.01, cs.cooldown);
+    const avgCritMult = 1 + cs.critChance * (cs.critMultiplier - 1);
 
     return {
       phase: w.phase,
@@ -544,6 +692,8 @@ export class Game {
       ],
       isItemChest: w.isItemChestOpen,
       activeChestRarity: w.activeChestRarity,
+      chestRevealStage: w.chestRevealStage,
+      chestRevealCount: w.chestRevealCount,
       activeMutations: w.activeMutations.map((u) => {
         const def = getMutationDefinition(u.id);
         return {
@@ -572,31 +722,26 @@ export class Game {
           accentColor: def?.accentColor ?? '#94a3b8',
         };
       }),
-      stats: (() => {
-        const cs = w.computedWeaponStats;
-        const rate = 1 / Math.max(0.01, cs.cooldown);
-        const avgCritMult = 1 + cs.critChance * (cs.critMultiplier - 1);
-        return {
-          damage: Math.round(cs.damage),
-          attackRate: rate,
-          dpsEstimate: Math.round(cs.damage * cs.projectileCount * rate * avgCritMult),
-          critChance: cs.critChance,
-          critMultiplier: cs.critMultiplier,
-          projectileCount: cs.projectileCount,
-          pierce: cs.pierce,
-          area: cs.area,
-          range: Math.round(cs.range),
-          projectileSpeed: Math.round(cs.projectileSpeed),
-          knockbackXY: Math.round(cs.knockbackXY),
-          knockbackZ: Math.round(cs.knockbackZ),
-          moveSpeed: Math.round(p.moveSpeed),
-          magnetRadius: Math.round(p.magnetRadius),
-          damageReduction: cs.damageReduction,
-          abilityCooldownMult: cs.abilityCooldownMult,
-          phoenixCooldown: p.phoenixCooldown,
-          hasPhoenix: w.getItemStacks('phoenix_ember') > 0,
-        };
-      })(),
+      stats: {
+        damage: Math.round(cs.damage),
+        attackRate: rate,
+        dpsEstimate: Math.round(cs.damage * cs.projectileCount * rate * avgCritMult),
+        critChance: cs.critChance,
+        critMultiplier: cs.critMultiplier,
+        projectileCount: cs.projectileCount,
+        pierce: cs.pierce,
+        area: cs.area,
+        range: Math.round(cs.range),
+        projectileSpeed: Math.round(cs.projectileSpeed),
+        knockbackXY: Math.round(cs.knockbackXY),
+        knockbackZ: Math.round(cs.knockbackZ),
+        moveSpeed: Math.round(p.moveSpeed),
+        magnetRadius: Math.round(p.magnetRadius),
+        damageReduction: cs.damageReduction,
+        abilityCooldownMult: cs.abilityCooldownMult,
+        phoenixCooldown: p.phoenixCooldown,
+        hasPhoenix: w.statResolver.hasReviveItem,
+      },
       pendingChoices: w.pendingChoices.map((c) => ({ ...c, tags: [...c.tags] })),
       muted: this.audio.isMuted(),
       bestTimeSeconds: w.bestTimeSeconds,

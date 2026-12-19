@@ -1,0 +1,68 @@
+import { getKillThresholdForChestIndex } from '../../data/items';
+import type { ActiveUpgrade, ChestRevealStage, HudChoice, ItemRarity } from '../../data/types';
+
+export class ProgressionState {
+  activeMutations: ActiveUpgrade[] = [];
+  activeItems: ActiveUpgrade[] = [];
+  pendingChoices: HudChoice[] = [];
+  isItemChestOpen = false;
+  activeChestRarity: ItemRarity | null = null;
+  chestRevealStage: ChestRevealStage = 'none';
+  chestRevealCount = 0;
+  chestRevealTimer = 0;
+  chestThresholdIndex = 0;
+  prevChestKills = 0;
+  nextChestKills = getKillThresholdForChestIndex(0);
+
+  reset(): void {
+    this.activeMutations = [];
+    this.activeItems = [];
+    this.pendingChoices = [];
+    this.isItemChestOpen = false;
+    this.activeChestRarity = null;
+    this.chestRevealStage = 'none';
+    this.chestRevealCount = 0;
+    this.chestRevealTimer = 0;
+    this.chestThresholdIndex = 0;
+    this.prevChestKills = 0;
+    this.nextChestKills = getKillThresholdForChestIndex(0);
+  }
+
+  getMutationStacks(id: string): number {
+    for (let i = 0; i < this.activeMutations.length; i++) {
+      const u = this.activeMutations[i]!;
+      if (u.id === id) return u.stacks;
+    }
+    return 0;
+  }
+
+  getItemStacks(id: string): number {
+    for (let i = 0; i < this.activeItems.length; i++) {
+      const u = this.activeItems[i]!;
+      if (u.id === id) return u.stacks;
+    }
+    return 0;
+  }
+
+  addMutation(id: string): void {
+    for (let i = 0; i < this.activeMutations.length; i++) {
+      const u = this.activeMutations[i]!;
+      if (u.id === id) {
+        u.stacks++;
+        return;
+      }
+    }
+    this.activeMutations.push({ id, stacks: 1 });
+  }
+
+  addItem(id: string): void {
+    for (let i = 0; i < this.activeItems.length; i++) {
+      const u = this.activeItems[i]!;
+      if (u.id === id) {
+        u.stacks++;
+        return;
+      }
+    }
+    this.activeItems.push({ id, stacks: 1 });
+  }
+}

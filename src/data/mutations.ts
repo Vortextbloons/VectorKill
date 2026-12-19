@@ -2,16 +2,58 @@ import { ITEM_MAP } from './items';
 import { getSkillNode } from './skillTrees';
 import type {
   ActiveUpgrade,
+  DamageSource,
   Enemy,
   HudChoice,
   Projectile,
+  WeaponId,
   WeaponStats,
   WeaponTag,
 } from './types';
 
+const pct = (v: number): string => `${Math.round(v * 1000) / 10}%`;
+
+const ECHO_EVERY_N = 3;
+const ECHO_DELAY = 0.25;
+const ECHO_BASE_DMG = 0.7;
+const ECHO_STACK_DMG = 0.18;
+
+const VACUUM_AREA = 0.08;
+const ORBIT_BASE_DUR = 0.45;
+const ORBIT_STACK_DUR = 0.22;
+
+const SPLIT_CHILD_DMG = 0.65;
+const SPLIT_STACK_DMG = 0.1;
+
+const PIERCE_PER_STACK = 4;
+const PIERCE_SPEED = 0.25;
+const PIERCE_DMG = 0.1;
+
+const VOLLEY_EVERY_N = 2;
+const VOLLEY_BASE_DMG = 0.72;
+const VOLLEY_STACK_DMG = 0.12;
+
+const EMBER_BASE_RAD = 84;
+const EMBER_STACK_RAD = 24;
+const EMBER_BASE_DMG = 0.65;
+const EMBER_STACK_DMG = 0.25;
+
+const TWIN_EVERY_N = 5;
+const TWIN_BASE_DMG = 0.75;
+const TWIN_STACK_DMG = 0.15;
+
+const RUIN_CRIT_BONUS = 0.3;
+const RUIN_BASE_RAD = 76;
+const RUIN_STACK_RAD = 20;
+const RUIN_BASE_DMG = 0.5;
+const RUIN_STACK_DMG = 0.2;
+
 export interface MutationHookContext {
   stacks: number;
   attackCounter: number;
+  weaponDamage: number;
+  damageSource: DamageSource;
+  killDepth: number;
   spawnDelayedSlash: (opts: {
     delay: number;
     x: number;
@@ -35,37 +77,38 @@ export interface MutationDefinition {
   id: string;
   name: string;
   description: string;
-  /** If omitted, mutation is universal across all characters & weapons */
-  weaponId?: string;
+  weaponId?: WeaponId;
   maxStacks: number;
   tags: WeaponTag[];
   accentColor: string;
   incompatibleWith?: string[];
+  abilityKnockbackSign?: number;
+  abilityAccentColor?: number;
   modifyStatsFlat?: (stats: WeaponStats, stacks: number) => void;
   modifyStatsMult?: (stats: WeaponStats, stacks: number) => void;
   onFire?: (proj: Projectile, ctx: MutationHookContext) => void;
   onUpdate?: (proj: Projectile, dt: number, ctx: MutationHookContext) => void;
   onHit?: (proj: Projectile, enemy: Enemy, ctx: MutationHookContext) => { overrideKnockbackXY?: number; overrideKnockbackZ?: number };
-  onKill?: (proj: Projectile, enemy: Enemy, ctx: MutationHookContext) => void;
+  onKill?: (proj: Projectile | null, enemy: Enemy, ctx: MutationHookContext) => void;
   onExpire?: (proj: Projectile, ctx: MutationHookContext) => void;
 }
 
-export const MUTATIONS: MutationDefinition[] = [
-  // ---- KENSEI / KINETIC SLASH MUTATIONS ----
-  {
+export const MUTATION_REGISTRY = {
+  // ---- KENSEI / KINETIC SLASH ----
+  echo_form: {
     id: 'echo_form',
     name: 'Echo Form',
-    description: 'Every 3rd slash manifests a delayed shadow-slash 0.25s later for 70% damage.',
+    description: `Every ${ECHO_EVERY_N}rd slash manifests a delayed shadow-slash ${ECHO_DELAY}s later for ${pct(ECHO_BASE_DMG)} damage (+${pct(ECHO_STACK_DMG)}/extra stack).`,
     weaponId: 'kinetic_slash',
     maxStacks: 3,
     tags: ['slash', 'echo'],
     accentColor: '#fb7185',
     onFire: (proj, ctx) => {
       if (proj.isEcho || proj.isSplitChild || proj.isAbility || proj.swingIndex > 0) return;
-      if (ctx.attackCounter % 3 !== 0) return;
-      const damageMult = 0.7 + (ctx.stacks - 1) * 0.18;
+      if (ctx.attackCounter % ECHO_EVERY_N !== 0) return;
+      const damageMult = ECHO_BASE_DMG + (ctx.stacks - 1) * ECHO_STACK_DMG;
       ctx.spawnDelayedSlash({
-        delay: 0.25,
+        delay: ECHO_DELAY,
         x: proj.x,
         y: proj.y,
         z: proj.z,
@@ -76,16 +119,18 @@ export const MUTATIONS: MutationDefinition[] = [
       });
     },
   },
-  {
+  vacuum_cut: {
     id: 'vacuum_cut',
     name: 'Vacuum Cut',
-    description: 'Reverses slash knockback into a violet pull vortex (also affects Tempest Draw).',
+    description: `+${pct(VACUUM_AREA)} area per stack. Reverses slash knockback into a violet pull vortex (also affects Tempest Draw).`,
     weaponId: 'kinetic_slash',
     maxStacks: 3,
     tags: ['slash', 'vacuum'],
     accentColor: '#a855f7',
+    abilityKnockbackSign: -1,
+    abilityAccentColor: 0xa855f7,
     modifyStatsMult: (stats, stacks) => {
-      stats.area *= 1 + stacks * 0.08;
+      stats.area *= 1 + stacks * VACUUM_AREA;
     },
     onFire: (proj) => {
       proj.vacuumMode = true;
@@ -99,17 +144,17 @@ export const MUTATIONS: MutationDefinition[] = [
       return { overrideKnockbackXY: pullStrength };
     },
   },
-  {
+  orbiting_edge: {
     id: 'orbiting_edge',
     name: 'Orbiting Edge',
-    description: 'Slashes spiral rapidly around you instead of flying straight. Excludes Splitting Wave.',
+    description: `Slashes spiral around you (+${pct(ORBIT_BASE_DUR)} duration, +${pct(ORBIT_STACK_DUR)}/extra stack; +2 pierce, +1/extra stack). Excludes Splitting Wave.`,
     weaponId: 'kinetic_slash',
     maxStacks: 3,
     tags: ['slash', 'orbit'],
     accentColor: '#22d3ee',
     incompatibleWith: ['splitting_wave'],
     modifyStatsMult: (stats, stacks) => {
-      stats.duration *= 1.45 + (stacks - 1) * 0.22;
+      stats.duration *= 1 + ORBIT_BASE_DUR + (stacks - 1) * ORBIT_STACK_DUR;
       stats.pierce += stacks + 1;
     },
     onFire: (proj, ctx) => {
@@ -134,10 +179,10 @@ export const MUTATIONS: MutationDefinition[] = [
       proj.angle = proj.orbitAngle + Math.PI * 0.5;
     },
   },
-  {
+  splitting_wave: {
     id: 'splitting_wave',
     name: 'Splitting Wave',
-    description: 'First hit splits the crescent into 2 angled waves. Excludes Orbiting Edge.',
+    description: `First hit splits the crescent into 2 angled waves at ${pct(SPLIT_CHILD_DMG)} damage (+${pct(SPLIT_STACK_DMG)} base damage/extra stack). Excludes Orbiting Edge.`,
     weaponId: 'kinetic_slash',
     maxStacks: 3,
     tags: ['slash', 'split'],
@@ -145,7 +190,7 @@ export const MUTATIONS: MutationDefinition[] = [
     incompatibleWith: ['orbiting_edge'],
     modifyStatsMult: (stats, stacks) => {
       if (stacks > 1) {
-        stats.damage *= 1 + (stacks - 1) * 0.1;
+        stats.damage *= 1 + (stacks - 1) * SPLIT_STACK_DMG;
       }
     },
     onHit: (proj, _enemy, ctx) => {
@@ -158,8 +203,8 @@ export const MUTATIONS: MutationDefinition[] = [
     },
   },
 
-  // ---- YUMI / SPIRIT BOW MUTATIONS ----
-  {
+  // ---- YUMI / SPIRIT BOW ----
+  ricochet_fletching: {
     id: 'ricochet_fletching',
     name: 'Ricochet Fletching',
     description: 'Arrows snap-ricochet to nearby unhit enemies (+2 bounces/stack). Excludes Piercing Gale.',
@@ -176,21 +221,21 @@ export const MUTATIONS: MutationDefinition[] = [
       if (!proj.tags.includes('ricochet')) proj.tags.push('ricochet');
     },
   },
-  {
+  piercing_gale: {
     id: 'piercing_gale',
     name: 'Piercing Gale',
-    description: 'Turns arrows into hyper-fast wind-lances (+4 pierce, +25% speed). Excludes Ricochet.',
+    description: `Turns arrows into wind-lances (+${PIERCE_PER_STACK} pierce, +${pct(PIERCE_SPEED)} speed, +${pct(PIERCE_DMG)} damage per stack). Excludes Ricochet.`,
     weaponId: 'spirit_bow',
     maxStacks: 3,
     tags: ['arrow', 'pierce'],
     accentColor: '#67e8f9',
     incompatibleWith: ['ricochet_fletching'],
     modifyStatsFlat: (stats, stacks) => {
-      stats.pierce += stacks * 4;
+      stats.pierce += stacks * PIERCE_PER_STACK;
     },
     modifyStatsMult: (stats, stacks) => {
-      stats.projectileSpeed *= 1 + stacks * 0.25;
-      stats.damage *= 1 + stacks * 0.1;
+      stats.projectileSpeed *= 1 + stacks * PIERCE_SPEED;
+      stats.damage *= 1 + stacks * PIERCE_DMG;
     },
     onFire: (proj) => {
       proj.color = 0x67e8f9;
@@ -198,28 +243,28 @@ export const MUTATIONS: MutationDefinition[] = [
       if (!proj.tags.includes('pierce')) proj.tags.push('pierce');
     },
   },
-  {
+  volley_fan: {
     id: 'volley_fan',
     name: 'Volley Fan',
-    description: 'Every 2nd bow shot unleashes an extra tight fan of 2 angled arrows (+1 pair/stack).',
+    description: `Every ${VOLLEY_EVERY_N}nd bow shot unleashes an extra fan of 2 angled arrows (+1 pair/extra stack) at ${pct(VOLLEY_BASE_DMG)} damage (+${pct(VOLLEY_STACK_DMG)}/extra stack).`,
     weaponId: 'spirit_bow',
     maxStacks: 3,
     tags: ['arrow', 'volley'],
     accentColor: '#a3e635',
     onFire: (proj, ctx) => {
       if (proj.isEcho || proj.isSplitChild || proj.isAbility || proj.swingIndex > 0) return;
-      if (ctx.attackCounter % 2 !== 0) return;
-      const dmgMult = 0.72 + (ctx.stacks - 1) * 0.12;
+      if (ctx.attackCounter % VOLLEY_EVERY_N !== 0) return;
+      const dmgMult = VOLLEY_BASE_DMG + (ctx.stacks - 1) * VOLLEY_STACK_DMG;
       for (let k = 1; k <= ctx.stacks; k++) {
         ctx.spawnVolleyArrow(-0.14 * k, dmgMult);
         ctx.spawnVolleyArrow(0.14 * k, dmgMult);
       }
     },
   },
-  {
+  ember_tips: {
     id: 'ember_tips',
     name: 'Ember Tips',
-    description: 'Arrows ignite with spirit fire and detonate on expire or final pierce.',
+    description: `Arrows ignite and detonate on expire or final pierce in an ${EMBER_BASE_RAD}px blast for ${pct(EMBER_BASE_DMG)} damage (+${pct(EMBER_STACK_DMG)}/+${EMBER_STACK_RAD}px per extra stack).`,
     weaponId: 'spirit_bow',
     maxStacks: 3,
     tags: ['arrow', 'ember'],
@@ -232,24 +277,24 @@ export const MUTATIONS: MutationDefinition[] = [
     },
     onExpire: (proj, ctx) => {
       if (!proj.emberMode) return;
-      const radius = 84 + (ctx.stacks - 1) * 24;
-      const dmg = Math.max(12, Math.round(proj.damage * (0.65 + (ctx.stacks - 1) * 0.25)));
+      const radius = EMBER_BASE_RAD + (ctx.stacks - 1) * EMBER_STACK_RAD;
+      const dmg = Math.max(12, Math.round(proj.damage * (EMBER_BASE_DMG + (ctx.stacks - 1) * EMBER_STACK_DMG)));
       ctx.spawnEmberBurst(proj.x, proj.y, radius, dmg);
     },
   },
 
-  // ---- UNIVERSAL MUTATIONS (ALL CHARACTERS) ----
-  {
+  // ---- UNIVERSAL ----
+  twin_cadence: {
     id: 'twin_cadence',
     name: 'Twin Cadence',
-    description: 'Every 5th attack immediately double-casts at 75% damage (+15% per stack).',
+    description: `Every ${TWIN_EVERY_N}th attack double-casts at ${pct(TWIN_BASE_DMG)} damage (+${pct(TWIN_STACK_DMG)}/extra stack).`,
     maxStacks: 3,
     tags: ['echo'],
     accentColor: '#e879f9',
     onFire: (proj, ctx) => {
       if (proj.isEcho || proj.isSplitChild || proj.isAbility || proj.swingIndex > 0) return;
-      if (ctx.attackCounter % 5 !== 0) return;
-      const damageMult = 0.75 + (ctx.stacks - 1) * 0.15;
+      if (ctx.attackCounter % TWIN_EVERY_N !== 0) return;
+      const damageMult = TWIN_BASE_DMG + (ctx.stacks - 1) * TWIN_STACK_DMG;
       ctx.spawnDelayedSlash({
         delay: 0.08,
         x: proj.x,
@@ -262,10 +307,10 @@ export const MUTATIONS: MutationDefinition[] = [
       });
     },
   },
-  {
+  mark_of_ruin: {
     id: 'mark_of_ruin',
     name: 'Mark of Ruin',
-    description: 'Hits brand enemies with Ruin (+30% crit damage taken; pops in a blast on death).',
+    description: `Hits brand enemies with Ruin (+${pct(RUIN_CRIT_BONUS)} crit damage taken; pops in a ${RUIN_BASE_RAD}px blast for ${pct(RUIN_BASE_DMG)} damage on death, +${pct(RUIN_STACK_DMG)}/+${RUIN_STACK_RAD}px per extra stack).`,
     maxStacks: 3,
     tags: ['mark', 'crit'],
     accentColor: '#f43f5e',
@@ -274,67 +319,46 @@ export const MUTATIONS: MutationDefinition[] = [
       return {};
     },
     onKill: (proj, enemy, ctx) => {
-      if (enemy.markedTimer <= 0) return;
-      const rad = 76 + (ctx.stacks - 1) * 20;
-      const dmg = Math.max(10, Math.round(proj.damage * (0.5 + (ctx.stacks - 1) * 0.2)));
+      if (enemy.markedTimer <= 0 || ctx.killDepth > 1 || ctx.damageSource === 'radial_burst') return;
+      const rad = RUIN_BASE_RAD + (ctx.stacks - 1) * RUIN_STACK_RAD;
+      const baseDmg = proj ? proj.damage : ctx.weaponDamage;
+      const dmg = Math.max(10, Math.round(baseDmg * (RUIN_BASE_DMG + (ctx.stacks - 1) * RUIN_STACK_DMG)));
       ctx.spawnEmberBurst(enemy.x, enemy.y, rad, dmg);
     },
   },
-];
+} as const satisfies Record<string, MutationDefinition>;
 
-export const MUTATION_MAP: Record<string, MutationDefinition> = Object.fromEntries(
-  MUTATIONS.map((m) => [m.id, m]),
-);
+export const MUTATIONS: MutationDefinition[] = Object.values(MUTATION_REGISTRY);
+
+export const MUTATION_MAP: Record<string, MutationDefinition> = MUTATION_REGISTRY;
 
 export function getMutationDefinition(id: string): MutationDefinition | undefined {
   return MUTATION_MAP[id];
 }
 
-export function resolveWeaponStats(
-  base: WeaponStats,
-  activeMutations: ActiveUpgrade[],
-  activeItems: ActiveUpgrade[] = [],
-  unlockedSkillIds: string[] = [],
-  passiveAttackRateBonus = 0,
-  passiveMoveSpeedBonus = 0,
-  passiveCritBonus = 0,
-): WeaponStats {
-  const stats: WeaponStats = { ...base };
+export function copyWeaponStatsInto(out: WeaponStats, src: WeaponStats): WeaponStats {
+  out.damage = src.damage;
+  out.cooldown = src.cooldown;
+  out.range = src.range;
+  out.projectileSpeed = src.projectileSpeed;
+  out.projectileCount = src.projectileCount;
+  out.spreadAngle = src.spreadAngle;
+  out.area = src.area;
+  out.duration = src.duration;
+  out.pierce = src.pierce;
+  out.knockbackXY = src.knockbackXY;
+  out.knockbackZ = src.knockbackZ;
+  out.critChance = src.critChance;
+  out.critMultiplier = src.critMultiplier;
+  out.magnetRadius = src.magnetRadius;
+  out.moveSpeedMult = src.moveSpeedMult;
+  out.damageReduction = src.damageReduction;
+  out.maxHpBonus = src.maxHpBonus;
+  out.abilityCooldownMult = src.abilityCooldownMult;
+  return out;
+}
 
-  // Deterministic order: flat hooks first (Mutations -> Items -> Skill Tree)
-  for (const entry of activeMutations) {
-    MUTATION_MAP[entry.id]?.modifyStatsFlat?.(stats, entry.stacks);
-  }
-  for (const entry of activeItems) {
-    ITEM_MAP[entry.id]?.modifyStatsFlat?.(stats, entry.stacks);
-  }
-  for (const skillId of unlockedSkillIds) {
-    getSkillNode(skillId)?.modifyStatsFlat?.(stats);
-  }
-
-  // Then multiplier hooks (Mutations -> Items -> Skill Tree)
-  for (const entry of activeMutations) {
-    MUTATION_MAP[entry.id]?.modifyStatsMult?.(stats, entry.stacks);
-  }
-  for (const entry of activeItems) {
-    ITEM_MAP[entry.id]?.modifyStatsMult?.(stats, entry.stacks);
-  }
-  for (const skillId of unlockedSkillIds) {
-    getSkillNode(skillId)?.modifyStatsMult?.(stats);
-  }
-
-  // Apply character passive ramp (Momentum / Focus)
-  if (passiveAttackRateBonus > 0) {
-    stats.cooldown /= 1 + passiveAttackRateBonus;
-  }
-  if (passiveMoveSpeedBonus > 0) {
-    stats.moveSpeedMult *= 1 + passiveMoveSpeedBonus;
-  }
-  if (passiveCritBonus > 0) {
-    stats.critChance += passiveCritBonus;
-  }
-
-  // Safe simulation clamps
+export function clampWeaponStats(stats: WeaponStats): WeaponStats {
   stats.damage = Math.max(1, stats.damage);
   stats.cooldown = Math.max(0.08, Math.min(2.5, stats.cooldown));
   stats.area = Math.max(0.5, Math.min(3.5, stats.area));
@@ -348,8 +372,92 @@ export function resolveWeaponStats(
   stats.magnetRadius = Math.max(60, Math.min(560, stats.magnetRadius));
   stats.damageReduction = Math.max(0, Math.min(0.6, stats.damageReduction));
   stats.abilityCooldownMult = Math.max(0.35, Math.min(1.5, stats.abilityCooldownMult));
-
   return stats;
+}
+
+/**
+ * Resolves permanent run modifiers (Mutations -> Items -> Skill Tree) into `out` without allocating.
+ */
+export function resolvePermanentWeaponStatsInto(
+  out: WeaponStats,
+  base: WeaponStats,
+  activeMutations: readonly ActiveUpgrade[],
+  activeItems: readonly ActiveUpgrade[],
+  unlockedSkillIds: readonly string[],
+): WeaponStats {
+  copyWeaponStatsInto(out, base);
+
+  for (let i = 0; i < activeMutations.length; i++) {
+    const entry = activeMutations[i]!;
+    MUTATION_MAP[entry.id]?.modifyStatsFlat?.(out, entry.stacks);
+  }
+  for (let i = 0; i < activeItems.length; i++) {
+    const entry = activeItems[i]!;
+    ITEM_MAP[entry.id]?.modifyStatsFlat?.(out, entry.stacks);
+  }
+  for (let i = 0; i < unlockedSkillIds.length; i++) {
+    getSkillNode(unlockedSkillIds[i]!)?.modifyStatsFlat?.(out);
+  }
+
+  for (let i = 0; i < activeMutations.length; i++) {
+    const entry = activeMutations[i]!;
+    MUTATION_MAP[entry.id]?.modifyStatsMult?.(out, entry.stacks);
+  }
+  for (let i = 0; i < activeItems.length; i++) {
+    const entry = activeItems[i]!;
+    ITEM_MAP[entry.id]?.modifyStatsMult?.(out, entry.stacks);
+  }
+  for (let i = 0; i < unlockedSkillIds.length; i++) {
+    getSkillNode(unlockedSkillIds[i]!)?.modifyStatsMult?.(out);
+  }
+
+  return out;
+}
+
+/**
+ * Applies dynamic passive bonuses on top of permanent stats into `out` without allocating.
+ */
+export function applyPassiveAndClampInto(
+  out: WeaponStats,
+  permanent: WeaponStats,
+  passiveAttackRateBonus = 0,
+  passiveMoveSpeedBonus = 0,
+  passiveCritBonus = 0,
+): WeaponStats {
+  copyWeaponStatsInto(out, permanent);
+  if (passiveAttackRateBonus > 0) {
+    out.cooldown /= 1 + passiveAttackRateBonus;
+  }
+  if (passiveMoveSpeedBonus > 0) {
+    out.moveSpeedMult *= 1 + passiveMoveSpeedBonus;
+  }
+  if (passiveCritBonus > 0) {
+    out.critChance += passiveCritBonus;
+  }
+  return clampWeaponStats(out);
+}
+
+/**
+ * Full stat resolution helper (kept for tests and one-off lookups).
+ */
+export function resolveWeaponStats(
+  base: WeaponStats,
+  activeMutations: ActiveUpgrade[],
+  activeItems: ActiveUpgrade[] = [],
+  unlockedSkillIds: string[] = [],
+  passiveAttackRateBonus = 0,
+  passiveMoveSpeedBonus = 0,
+  passiveCritBonus = 0,
+): WeaponStats {
+  const out: WeaponStats = { ...base };
+  resolvePermanentWeaponStatsInto(out, base, activeMutations, activeItems, unlockedSkillIds);
+  return applyPassiveAndClampInto(
+    out,
+    out,
+    passiveAttackRateBonus,
+    passiveMoveSpeedBonus,
+    passiveCritBonus,
+  );
 }
 
 export function isMutationEligible(
@@ -387,7 +495,6 @@ export function rollMutationChoices(
     let totalWeight = 0;
     for (const def of pool) {
       const owned = activeMutations.some((u) => u.id === def.id);
-      // Slightly prefer character weapon mutations & unowned transforms
       const sigBonus = def.weaponId === weaponId ? 1.35 : 0.9;
       totalWeight += (owned ? 1.0 : 2.1) * sigBonus;
     }

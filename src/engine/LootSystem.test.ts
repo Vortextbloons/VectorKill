@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import { getChestOpenDuration } from '../data/items';
+import { Game } from './Game';
 import {
   checkKillThresholdChest,
   GEM_MERGE_THRESHOLD,
+  LootSystem,
   mergeExcessGems,
+  spawnChest,
   spawnXpGem,
   xpToNextLevel,
 } from './LootSystem';
-import { World } from './World';
+import { World } from './world/World';
 
 describe('LootSystem XP curve, gem merging & kill-threshold chests', () => {
   it('matches the steeper Mutation XP progression curve', () => {
@@ -66,5 +70,75 @@ describe('LootSystem XP curve, gem merging & kill-threshold chests', () => {
     checkKillThresholdChest(world);
     expect(world.activeChestCount).toBe(3); // crossed 50 and 90!
     expect(world.nextChestKills).toBe(140);
+  });
+
+  it('starts an opening cinematic on touch instead of instantly queuing loot, then bursts', () => {
+    const world = new World();
+    world.reset('kensei');
+    world.player.x = 0;
+    world.player.y = 0;
+    spawnChest(world, 0, 0, 'elite');
+    const chest = world.chests[0]!;
+    chest.rarity = 'legendary';
+    chest.z = 0;
+    chest.vz = 0;
+
+    const loot = new LootSystem();
+    loot.update(world, 1 / 60);
+
+    // The chest stays in the world, mid-cinematic — nothing is revealed yet.
+    expect(world.activeChestCount).toBe(1);
+    expect(chest.state).toBe('opening');
+    expect(world.player.pendingChests).toEqual([]);
+    expect(getChestOpenDuration('legendary')).toBeGreaterThan(getChestOpenDuration('rare'));
+    expect(getChestOpenDuration('rare')).toBeGreaterThan(getChestOpenDuration('common'));
+
+    const eventTypes: string[] = [];
+    let burst = false;
+    for (let i = 0; i < 40 && !burst; i++) {
+      burst = loot.updateChestOpening(world, 0.1);
+      world.events.drain((ev) => eventTypes.push(ev.type));
+    }
+
+    expect(burst).toBe(true);
+    expect(world.player.pendingChests).toEqual(['legendary']);
+    expect(world.activeChestCount).toBe(0);
+    expect(eventTypes).toContain('chest_rattle');
+    expect(eventTypes).toContain('chest_charge');
+    expect(eventTypes).toContain('chest_open');
+  });
+
+  it('keeps chest loot sealed until revealed, flips cards in one by one, then allows picking', () => {
+    const game = new Game();
+    const world = game.world;
+    world.player.pendingChests.push('rare');
+    (game as unknown as { checkPendingModals(): boolean }).checkPendingModals();
+
+    expect(world.phase).toBe('CHEST');
+    expect(world.chestRevealStage).toBe('sealed');
+    expect(world.chestRevealCount).toBe(0);
+    expect(world.pendingChoices.length).toBe(3);
+
+    // Trying to pick a sealed card only breaks the seal — no sight-unseen picks.
+    const firstChoice = world.pendingChoices[0]!;
+    game.pickUpgrade(firstChoice.id);
+    expect(world.chestRevealStage).toBe('revealing');
+    expect(world.activeItems).toEqual([]);
+    expect(world.phase).toBe('CHEST');
+
+    const frame = (dt: number) =>
+      (game as unknown as { frame(dt: number): void }).frame(dt);
+    frame(0.3);
+    expect(world.chestRevealCount).toBeGreaterThanOrEqual(1);
+    expect(world.chestRevealStage).toBe('revealing');
+
+    for (let i = 0; i < 6; i++) frame(0.3);
+    expect(world.chestRevealStage).toBe('revealed');
+    expect(world.chestRevealCount).toBe(3);
+
+    game.pickUpgrade(firstChoice.id);
+    expect(world.activeItems.length).toBe(1);
+    expect(world.phase).toBe('PLAYING');
+    // No game.destroy(): InputManager touches `window`, which node tests don't provide.
   });
 });

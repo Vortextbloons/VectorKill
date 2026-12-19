@@ -6,6 +6,7 @@ export interface GameIntentHandlers {
   closeCharacterSelect: () => void;
   previewCharacter: (characterId: string) => void;
   pickUpgrade: (id: string) => void;
+  revealChest: () => void;
   triggerAbility: (slot: 0 | 1) => void;
   toggleSkillTree: () => void;
   toggleCharacterSheet: () => void;
@@ -67,6 +68,8 @@ const initialSnapshot: HudSnapshot = {
   ],
   isItemChest: false,
   activeChestRarity: null,
+  chestRevealStage: 'none',
+  chestRevealCount: 0,
   activeMutations: [],
   activeItems: [],
   stats: {
@@ -148,6 +151,10 @@ export const hudStore = {
 
   pickUpgrade(id: string): void {
     handlers?.pickUpgrade(id);
+  },
+
+  revealChest(): void {
+    handlers?.revealChest();
   },
 
   triggerAbility(slot: 0 | 1): void {

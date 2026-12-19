@@ -1,6 +1,6 @@
 import { ELITE_MODIFIERS, ENEMY_LIST, getEnemyArchetype } from '../data/enemies';
 import type { EliteModifierId, EnemyArchetype } from '../data/types';
-import type { World } from './World';
+import type { World } from './world/World';
 
 export const LULL_DURATION = 3;
 export const BURST_DURATION = 9;
@@ -27,12 +27,26 @@ export function getWavePhase(elapsedSeconds: number): 'lull' | 'burst' {
   return t < LULL_DURATION ? 'lull' : 'burst';
 }
 
+export function computeSpawnWeight(archetype: EnemyArchetype, minutes: number): number {
+  const sp = archetype.spawn;
+  const ramp =
+    sp.weightRampPerMin > 0
+      ? Math.min(sp.weightRampCap, Math.max(0, minutes - sp.weightRampDelayMin) * sp.weightRampPerMin)
+      : 0;
+  return sp.baseWeight + ramp;
+}
+
 export class WaveDirector {
   credits = 0;
   private spawnTimer = 0;
   private eliteTimer = ELITE_INTERVAL_SECONDS;
   private eliteCountSpawned = 0;
   private initialPackSpawned = false;
+
+  // Reusable spawn buffers (zero per-frame heap allocations)
+  private readonly eligibleBuf: EnemyArchetype[] = [];
+  private readonly affordableBuf: EnemyArchetype[] = [];
+  private readonly weightBuf: number[] = [];
 
   reset(): void {
     this.credits = 2.5;
@@ -43,16 +57,16 @@ export class WaveDirector {
   }
 
   update(world: World, dt: number): void {
-    // Immediate opening pack so combat starts within 1-2 seconds
     if (!this.initialPackSpawned) {
       this.initialPackSpawned = true;
       const p = world.player;
+      const opener = getEnemyArchetype('swarmer');
       for (let i = 0; i < 6; i++) {
         const angle = (i / 6) * Math.PI * 2 + 0.35;
         const dist = 330 + (i % 2) * 55;
         this.spawnEnemy(
           world,
-          getEnemyArchetype('swarmer'),
+          opener,
           p.x + Math.cos(angle) * dist,
           p.y + Math.sin(angle) * dist,
           'none',
@@ -68,7 +82,6 @@ export class WaveDirector {
     const phase = getWavePhase(world.elapsedSeconds);
     world.wavePhase = phase;
 
-    // Elite spawn timer (every 90s)
     this.eliteTimer -= dt;
     world.nextEliteSeconds = Math.max(0, this.eliteTimer);
     if (this.eliteTimer <= 0) {
@@ -87,7 +100,6 @@ export class WaveDirector {
       this.spawnEnemy(world, eliteBase, pos.x, pos.y, modifier, pos.needsTelegraph ? 0.45 : 0.25);
     }
 
-    // Spend credits aggressively during burst window; trickle lightly during lull
     if (phase === 'lull') {
       return;
     }
@@ -101,14 +113,27 @@ export class WaveDirector {
       return;
     }
 
-    const eligible = ENEMY_LIST.filter((a) => minutes >= a.minMinutes);
-    if (eligible.length === 0) return;
+    this.eligibleBuf.length = 0;
+    for (let i = 0; i < ENEMY_LIST.length; i++) {
+      const a = ENEMY_LIST[i]!;
+      if (minutes >= a.spawn.minMinutes) {
+        this.eligibleBuf.push(a);
+      }
+    }
+    if (this.eligibleBuf.length === 0) return;
 
     let spawnedInBeat = 0;
     while (this.credits >= 1 && spawnedInBeat < 6 && world.activeEnemyCount < maxLiving) {
-      const affordable = eligible.filter((a) => a.cost <= this.credits);
-      if (affordable.length === 0) break;
-      const pick = this.pickWeightedArchetype(affordable, minutes);
+      this.affordableBuf.length = 0;
+      for (let i = 0; i < this.eligibleBuf.length; i++) {
+        const a = this.eligibleBuf[i]!;
+        if (a.spawn.cost <= this.credits) {
+          this.affordableBuf.push(a);
+        }
+      }
+      if (this.affordableBuf.length === 0) break;
+
+      const pick = this.pickWeightedArchetype(this.affordableBuf, minutes);
       const pos = this.pickSpawnPosition(world);
       const spawned = this.spawnEnemy(
         world,
@@ -119,26 +144,24 @@ export class WaveDirector {
         pos.needsTelegraph ? 0.4 : 0,
       );
       if (!spawned) break;
-      this.credits -= pick.cost;
+      this.credits -= pick.spawn.cost;
       spawnedInBeat++;
     }
 
-    // Faster cadence as minutes rise
     this.spawnTimer = Math.max(0.22, 0.72 - minutes * 0.06);
   }
 
   private pickWeightedArchetype(candidates: EnemyArchetype[], minutes: number): EnemyArchetype {
     let total = 0;
-    const weights = candidates.map((a) => {
-      if (a.id === 'swarmer') return 5;
-      if (a.id === 'striker') return 2 + Math.min(3, minutes * 0.9);
-      if (a.id === 'acolyte') return 1.5 + Math.min(2.2, Math.max(0, minutes - 0.4) * 0.65);
-      return 0.7 + Math.min(2.2, Math.max(0, minutes - 0.5) * 0.7);
-    });
-    for (let i = 0; i < weights.length; i++) total += weights[i]!;
+    this.weightBuf.length = candidates.length;
+    for (let i = 0; i < candidates.length; i++) {
+      const w = computeSpawnWeight(candidates[i]!, minutes);
+      this.weightBuf[i] = w;
+      total += w;
+    }
     let r = Math.random() * total;
     for (let i = 0; i < candidates.length; i++) {
-      r -= weights[i]!;
+      r -= this.weightBuf[i]!;
       if (r <= 0) return candidates[i]!;
     }
     return candidates[0]!;
@@ -160,12 +183,10 @@ export class WaveDirector {
     const clampedY = Math.max(-maxY, Math.min(maxY, rawY));
 
     const actualDist = Math.hypot(clampedX - p.x, clampedY - p.y);
-    const wasClampedInside = actualDist < 520;
-
     return {
       x: clampedX,
       y: clampedY,
-      needsTelegraph: wasClampedInside,
+      needsTelegraph: actualDist < 520,
     };
   }
 
@@ -214,7 +235,7 @@ export class WaveDirector {
     slot.radius = archetype.radius * (eliteCfg?.scaleMult ?? 1);
     slot.speed = archetype.speed * spdMult * (eliteCfg?.speedMult ?? 1);
     slot.damage = Math.round(archetype.damage * (eliteCfg?.damageMult ?? 1));
-    slot.xpValue = Math.round(archetype.xpValue * (eliteCfg?.xpMult ?? 1));
+    slot.xpValue = Math.round(archetype.loot.xpValue * (eliteCfg?.xpMult ?? 1));
     slot.knockbackResist = Math.min(
       0.85,
       archetype.knockbackResist + (eliteCfg ? 0.25 : 0),
@@ -224,8 +245,8 @@ export class WaveDirector {
     slot.hitFlashTimer = 0;
     slot.state = 'alive';
     slot.deathTimer = 0;
-    slot.deathMaxTime = 0.65;
-    slot.deathKind = 'launch';
+    slot.deathMaxTime = archetype.death.baseDuration;
+    slot.deathKind = archetype.death.preferredKind;
     slot.deathSplitAngle = 0;
     slot.hitRecoilTimer = 0;
     slot.hitRecoilDirX = 0;
@@ -253,7 +274,7 @@ export class WaveDirector {
         y,
         Math.max(26, slot.radius * 1.65),
         telegraphDelay,
-        eliteCfg ? eliteCfg.ringColor : archetype.accentColor,
+        eliteCfg ? eliteCfg.ringColor : archetype.appearance.accentColor,
         'enemy_spawn',
       );
     }

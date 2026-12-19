@@ -1,0 +1,60 @@
+import type { AbilityParams, DamageRequest, Enemy, Projectile, WeaponStats } from '../types';
+import type { World } from '../../engine/world/World';
+
+export interface AbilityProjectileOptions {
+  damage: number;
+  area: number;
+  radius: number;
+  speed: number;
+  life: number;
+  knockbackXY: number;
+  knockbackZ: number;
+  pierce: number;
+  critChance: number;
+  critMultiplier: number;
+  color?: number;
+  coreColor?: number;
+}
+
+export interface AbilityContext {
+  world: World;
+  slot: 0 | 1;
+  params: AbilityParams;
+  stats: WeaponStats;
+  aimAngle: number;
+  nearest: Enemy | null;
+  clearDashHits: () => void;
+  hasDashHit: (enemyId: number) => boolean;
+  recordDashHit: (enemyId: number) => void;
+  fireProjectile: (
+    x: number,
+    y: number,
+    z: number,
+    angle: number,
+    swingIndex: number,
+    isEcho: boolean,
+    isAbility: boolean,
+    override?: AbilityProjectileOptions,
+  ) => Projectile | null;
+  applyDamage: (req: DamageRequest) => { killed: boolean; finalDamage: number; isCrit: boolean };
+  dealRadialBurst: (
+    x: number,
+    y: number,
+    radius: number,
+    damage: number,
+    color: number,
+    excludeId: number,
+    kbXY?: number,
+    kbZ?: number,
+    skipRing?: boolean,
+  ) => void;
+  getKnockbackSign: () => number;
+  getAbilityAccentColor: (defaultColor: number) => number;
+}
+
+export interface AbilityBehavior {
+  id: string;
+  onCast: (ctx: AbilityContext) => void;
+  onDashTick?: (ctx: AbilityContext, x: number, y: number, dirX: number, dirY: number) => void;
+  onDashEnd?: (ctx: AbilityContext, x: number, y: number, dirX: number, dirY: number) => void;
+}

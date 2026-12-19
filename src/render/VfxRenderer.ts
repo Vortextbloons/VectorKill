@@ -1,5 +1,5 @@
 import { Graphics, type Container } from 'pixi.js';
-import type { World } from '../engine/World';
+import type { World } from '../engine/world/World';
 import { ISO_SCALE_X, ISO_SCALE_Y, worldToScreen } from './IsoMath';
 
 const SLASH_SEGS = 12;

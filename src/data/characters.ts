@@ -1,7 +1,45 @@
 import type { CharacterConfig } from './types';
 
-export const CHARACTERS: CharacterConfig[] = [
-  {
+function pct(v: number): string {
+  return `${Math.round(v * 100)}%`;
+}
+
+const kenseiPassive: CharacterConfig['passive'] = {
+  id: 'momentum',
+  name: 'Momentum',
+  shortLabel: 'Mom',
+  description: '',
+  accentHex: '#38bdf8',
+  accentColor: 0x38bdf8,
+  maxSpeedBonus: 0.25,
+  maxAttackRateBonus: 0.4,
+  maxCritBonus: 0.15,
+  buildTime: 2.1,
+  decayTime: 1.5,
+  overdriveAbilityCdRate: 1.35,
+};
+kenseiPassive.description = `Moving ramps speed (+${pct(kenseiPassive.maxSpeedBonus)}) and slash rate (+${pct(kenseiPassive.maxAttackRateBonus)}). Reaching 100% triggers Flow State (+${pct(kenseiPassive.maxCritBonus)} crit, +${pct((kenseiPassive.overdriveAbilityCdRate ?? 1) - 1)} ability recharge).`;
+
+const yumiPassive: CharacterConfig['passive'] = {
+  id: 'keen_sight',
+  name: 'Keen Sight',
+  shortLabel: 'Focus',
+  description: '',
+  accentHex: '#34d399',
+  accentColor: 0x34d399,
+  maxSpeedBonus: 0.12,
+  maxAttackRateBonus: 0.35,
+  maxCritBonus: 0.15,
+  buildTime: 2.5,
+  decayTime: 3.4,
+  longshotRange: 220,
+  longshotDamageBonus: 0.4,
+  longshotCritBonus: 0.12,
+};
+yumiPassive.description = `Crits and longshots (>${yumiPassive.longshotRange}px) build Focus (up to +${pct(yumiPassive.maxSpeedBonus)} speed, +${pct(yumiPassive.maxAttackRateBonus)} fire rate, +${pct(yumiPassive.maxCritBonus)} crit). Longshots deal +${pct(yumiPassive.longshotDamageBonus ?? 0)} damage and +${pct(yumiPassive.longshotCritBonus ?? 0)} crit.`;
+
+export const CHARACTER_MAP = {
+  kensei: {
     id: 'kensei',
     name: 'Kensei',
     title: 'Wind-Blade Ronin',
@@ -17,20 +55,7 @@ export const CHARACTERS: CharacterConfig[] = [
     headbandTipColor: 0xfca5a5,
     accentColor: 0x38bdf8,
     accentHex: '#38bdf8',
-    passive: {
-      id: 'momentum',
-      name: 'Momentum',
-      shortLabel: 'Mom',
-      description:
-        'Moving ramps speed (+25%) and slash rate (+40%). Reaching 100% triggers Flow State (+15% crit, +35% ability recharge).',
-      accentHex: '#38bdf8',
-      accentColor: 0x38bdf8,
-      maxSpeedBonus: 0.25,
-      maxAttackRateBonus: 0.4,
-      maxCritBonus: 0.15,
-      buildTime: 2.1,
-      decayTime: 1.5,
-    },
+    passive: kenseiPassive,
     abilities: [
       {
         id: 'gale_step',
@@ -43,6 +68,11 @@ export const CHARACTERS: CharacterConfig[] = [
         accentHex: '#38bdf8',
         accentColor: 0x38bdf8,
         kind: 'gale_step',
+        params: {
+          dashSpeed: 980,
+          dashDuration: 0.19,
+          dashDamageMult: 1.15,
+        },
       },
       {
         id: 'tempest_draw',
@@ -55,10 +85,14 @@ export const CHARACTERS: CharacterConfig[] = [
         accentHex: '#f43f5e',
         accentColor: 0xf43f5e,
         kind: 'tempest_draw',
+        params: {
+          radius: 195,
+          damageMult: 1,
+        },
       },
     ],
   },
-  {
+  yumi: {
     id: 'yumi',
     name: 'Yumi',
     title: 'Spirit-Bow Warden',
@@ -74,22 +108,7 @@ export const CHARACTERS: CharacterConfig[] = [
     headbandTipColor: 0x6ee7b7,
     accentColor: 0x34d399,
     accentHex: '#34d399',
-    passive: {
-      id: 'keen_sight',
-      name: 'Keen Sight',
-      shortLabel: 'Focus',
-      description:
-        'Crits and long-range shots (>220px) build Focus (+35% fire rate, +15% crit). Longshots deal +40% damage.',
-      accentHex: '#34d399',
-      accentColor: 0x34d399,
-      maxSpeedBonus: 0.12,
-      maxAttackRateBonus: 0.35,
-      maxCritBonus: 0.15,
-      buildTime: 2.5,
-      decayTime: 3.4,
-      longshotRange: 220,
-      longshotDamageBonus: 0.4,
-    },
+    passive: yumiPassive,
     abilities: [
       {
         id: 'vault_backstep',
@@ -102,6 +121,12 @@ export const CHARACTERS: CharacterConfig[] = [
         accentHex: '#34d399',
         accentColor: 0x34d399,
         kind: 'vault_backstep',
+        params: {
+          dashSpeed: 820,
+          dashDuration: 0.2,
+          fanCount: 3,
+          fanSpread: 0.16,
+        },
       },
       {
         id: 'starfall_volley',
@@ -114,11 +139,18 @@ export const CHARACTERS: CharacterConfig[] = [
         accentHex: '#fbbf24',
         accentColor: 0xfbbf24,
         kind: 'starfall_volley',
+        params: {
+          radius: 175,
+          arrowCount: 10,
+          damageMult: 1,
+        },
       },
     ],
   },
-];
+} as const satisfies Record<string, CharacterConfig>;
+
+export const CHARACTERS: CharacterConfig[] = Object.values(CHARACTER_MAP);
 
 export function getCharacterConfig(id: string): CharacterConfig {
-  return CHARACTERS.find((c) => c.id === id) ?? CHARACTERS[0]!;
+  return (CHARACTER_MAP as Record<string, CharacterConfig>)[id] ?? CHARACTER_MAP.kensei;
 }

@@ -1,0 +1,484 @@
+import { getCharacterConfig } from '../../data/characters';
+import { DOJO_MAP } from '../../data/maps';
+import { canUnlockSkillNode } from '../../data/skillTrees';
+import { getWeaponConfig } from '../../data/weapons';
+import type {
+  ActiveUpgrade,
+  BrazierState,
+  CharacterConfig,
+  Chest,
+  ChestRevealStage,
+  ChestSource,
+  DamageNumber,
+  DelayedSlash,
+  Enemy,
+  EnemyProjectile,
+  GroundDecal,
+  HudChoice,
+  ItemRarity,
+  MapConfig,
+  Particle,
+  PassiveParams,
+  PillarState,
+  PlayerState,
+  Projectile,
+  RunPhase,
+  ShrineState,
+  SkyArrow,
+  Telegraph,
+  WeaponConfig,
+  WeaponStats,
+  WindstreamState,
+  XpGem,
+} from '../../data/types';
+import { EventQueue } from '../Events';
+import { SpatialHash } from '../SpatialHash';
+import { EffectSpawner } from './EffectSpawner';
+import {
+  MAX_PROJ_HIT_IDS,
+  POOL_CHESTS,
+  POOL_DAMAGE_NUMBERS,
+  POOL_DECALS,
+  POOL_DELAYED_SLASHES,
+  POOL_ENEMIES,
+  POOL_ENEMY_PROJECTILES,
+  POOL_PARTICLES,
+  POOL_PROJECTILES,
+  POOL_SKY_ARROWS,
+  POOL_TELEGRAPHS,
+  POOL_XP_GEMS,
+  PROJ_TRAIL_LENGTH,
+  xpToNextLevel,
+} from './EntityFactories';
+import { EntityPools } from './EntityPools';
+import { createInitialPlayerState } from './PlayerState';
+import { ProgressionState } from './ProgressionState';
+import { RunState } from './RunState';
+import { StatResolver } from './StatResolver';
+
+export {
+  MAX_PROJ_HIT_IDS,
+  POOL_CHESTS,
+  POOL_DAMAGE_NUMBERS,
+  POOL_DECALS,
+  POOL_DELAYED_SLASHES,
+  POOL_ENEMIES,
+  POOL_ENEMY_PROJECTILES,
+  POOL_PARTICLES,
+  POOL_PROJECTILES,
+  POOL_SKY_ARROWS,
+  POOL_TELEGRAPHS,
+  POOL_XP_GEMS,
+  PROJ_TRAIL_LENGTH,
+  xpToNextLevel,
+};
+
+export class World {
+  readonly map: MapConfig = DOJO_MAP;
+  readonly spatialHash = new SpatialHash();
+  readonly events = new EventQueue();
+
+  readonly pools = new EntityPools();
+  readonly run = new RunState();
+  readonly progression = new ProgressionState();
+  readonly effects: EffectSpawner;
+  readonly statResolver: StatResolver;
+
+  readonly pillars: PillarState[];
+  readonly shrines: ShrineState[];
+  readonly windstreams: WindstreamState[];
+  readonly braziers: BrazierState[];
+
+  character: CharacterConfig = getCharacterConfig('kensei');
+  weapon: WeaponConfig = getWeaponConfig('kinetic_slash');
+  player: PlayerState;
+
+  constructor() {
+    this.effects = new EffectSpawner(this.pools);
+    this.statResolver = new StatResolver(this.weapon.stats, this.character);
+
+    this.pillars = this.map.pillars.map((p) => ({
+      id: p.id,
+      x: p.x,
+      y: p.y,
+      radius: p.radius,
+      height: p.height,
+      hp: p.maxHp,
+      maxHp: p.maxHp,
+      destroyed: false,
+      hitFlashTimer: 0,
+      shakeTimer: 0,
+      sideAColor: p.sideAColor ?? this.map.palette.pillarSideA,
+      sideBColor: p.sideBColor ?? this.map.palette.pillarSideB,
+      topColor: p.topColor ?? this.map.palette.pillarTop,
+      accentColor: p.accentColor ?? this.map.palette.pillarAccent,
+    }));
+
+    this.shrines = this.map.shrines.map((s) => ({
+      id: s.id,
+      name: s.name,
+      kind: s.kind,
+      x: s.x,
+      y: s.y,
+      radius: s.radius,
+      chargeTime: s.chargeTime,
+      chargeProgress: 0,
+      cooldown: s.cooldown,
+      cooldownLeft: 0,
+      color: s.color,
+      accentHex: s.accentHex,
+      pulseTimer: Math.random() * Math.PI * 2,
+      tickSoundTimer: 0,
+    }));
+
+    this.windstreams = this.map.windstreams.map((ws) => ({
+      id: ws.id,
+      x: ws.x,
+      y: ws.y,
+      radius: ws.radius,
+      boostDuration: ws.boostDuration,
+      cooldown: ws.cooldown,
+      cooldownLeft: 0,
+      color: ws.color,
+    }));
+
+    this.braziers = this.map.braziers.map((b) => ({
+      id: b.id,
+      x: b.x,
+      y: b.y,
+      radius: b.radius,
+      hp: b.maxHp,
+      maxHp: b.maxHp,
+      blastRadius: b.blastRadius,
+      blastDamage: b.blastDamage,
+      respawnTime: b.respawnTime,
+      respawnLeft: 0,
+      destroyed: false,
+      hitFlashTimer: 0,
+      ignited: false,
+      igniteTimer: 0,
+    }));
+
+    this.player = createInitialPlayerState(this.character, this.map);
+    this.recomputeStats(true);
+  }
+
+  // ---- Pool facade properties ----
+  get enemies(): Enemy[] { return this.pools.enemies; }
+  get activeEnemyCount(): number { return this.pools.activeEnemyCount; }
+  set activeEnemyCount(v: number) { this.pools.activeEnemyCount = v; }
+  get enemyProjectiles(): EnemyProjectile[] { return this.pools.enemyProjectiles; }
+  get activeEnemyProjectileCount(): number { return this.pools.activeEnemyProjectileCount; }
+  get projectiles(): Projectile[] { return this.pools.projectiles; }
+  get activeProjectileCount(): number { return this.pools.activeProjectileCount; }
+  get xpGems(): XpGem[] { return this.pools.xpGems; }
+  get activeGemCount(): number { return this.pools.activeGemCount; }
+  get chests(): Chest[] { return this.pools.chests; }
+  get activeChestCount(): number { return this.pools.activeChestCount; }
+  get skyArrows(): SkyArrow[] { return this.pools.skyArrows; }
+  get activeSkyArrowCount(): number { return this.pools.activeSkyArrowCount; }
+  get particles(): Particle[] { return this.pools.particles; }
+  get activeParticleCount(): number { return this.pools.activeParticleCount; }
+  get damageNumbers(): DamageNumber[] { return this.pools.damageNumbers; }
+  get activeDamageNumberCount(): number { return this.pools.activeDamageNumberCount; }
+  get decals(): GroundDecal[] { return this.pools.decals; }
+  get activeDecalCount(): number { return this.pools.activeDecalCount; }
+  get telegraphs(): Telegraph[] { return this.pools.telegraphs; }
+  get activeTelegraphCount(): number { return this.pools.activeTelegraphCount; }
+  get delayedSlashes(): DelayedSlash[] { return this.pools.delayedSlashes; }
+  get activeDelayedSlashCount(): number { return this.pools.activeDelayedSlashCount; }
+  get queryScratch(): Enemy[] { return this.pools.queryScratch; }
+  get nextGemOrder(): number { return this.pools.nextGemOrder; }
+  set nextGemOrder(v: number) { this.pools.nextGemOrder = v; }
+
+  // ---- Run state facade properties ----
+  get phase(): RunPhase { return this.run.phase; }
+  set phase(v: RunPhase) { this.run.phase = v; }
+  get returnPhase(): RunPhase | null { return this.run.returnPhase; }
+  set returnPhase(v: RunPhase | null) { this.run.returnPhase = v; }
+  get elapsedSeconds(): number { return this.run.elapsedSeconds; }
+  set elapsedSeconds(v: number) { this.run.elapsedSeconds = v; }
+  get hitStopTimer(): number { return this.run.hitStopTimer; }
+  set hitStopTimer(v: number) { this.run.hitStopTimer = v; }
+  get kills(): number { return this.run.kills; }
+  set kills(v: number) { this.run.kills = v; }
+  get eliteKills(): number { return this.run.eliteKills; }
+  set eliteKills(v: number) { this.run.eliteKills = v; }
+  get damageDealt(): number { return this.run.damageDealt; }
+  set damageDealt(v: number) { this.run.damageDealt = v; }
+  get pillarsBroken(): number { return this.run.pillarsBroken; }
+  set pillarsBroken(v: number) { this.run.pillarsBroken = v; }
+  get shrinesActivated(): number { return this.run.shrinesActivated; }
+  set shrinesActivated(v: number) { this.run.shrinesActivated = v; }
+  get bestTimeSeconds(): number { return this.run.bestTimeSeconds; }
+  set bestTimeSeconds(v: number) { this.run.bestTimeSeconds = v; }
+  get bestKills(): number { return this.run.bestKills; }
+  set bestKills(v: number) { this.run.bestKills = v; }
+  get wavePhase(): 'lull' | 'burst' { return this.run.wavePhase; }
+  set wavePhase(v: 'lull' | 'burst') { this.run.wavePhase = v; }
+  get nextEliteSeconds(): number { return this.run.nextEliteSeconds; }
+  set nextEliteSeconds(v: number) { this.run.nextEliteSeconds = v; }
+  get shakeMag(): number { return this.run.shakeMag; }
+  set shakeMag(v: number) { this.run.shakeMag = v; }
+  get shakeDirX(): number { return this.run.shakeDirX; }
+  set shakeDirX(v: number) { this.run.shakeDirX = v; }
+  get shakeDirY(): number { return this.run.shakeDirY; }
+  set shakeDirY(v: number) { this.run.shakeDirY = v; }
+  get screenFlashAlpha(): number { return this.run.screenFlashAlpha; }
+  set screenFlashAlpha(v: number) { this.run.screenFlashAlpha = v; }
+  get screenFlashColor(): number { return this.run.screenFlashColor; }
+  set screenFlashColor(v: number) { this.run.screenFlashColor = v; }
+  get playerDeathTimer(): number { return this.run.playerDeathTimer; }
+  set playerDeathTimer(v: number) { this.run.playerDeathTimer = v; }
+  get playerDeathDuration(): number { return this.run.playerDeathDuration; }
+  get playerDeathDirX(): number { return this.run.playerDeathDirX; }
+  set playerDeathDirX(v: number) { this.run.playerDeathDirX = v; }
+  get playerDeathDirY(): number { return this.run.playerDeathDirY; }
+  set playerDeathDirY(v: number) { this.run.playerDeathDirY = v; }
+  get levelUpInputGuardTimer(): number { return this.run.levelUpInputGuardTimer; }
+  set levelUpInputGuardTimer(v: number) { this.run.levelUpInputGuardTimer = v; }
+
+  // ---- Progression facade properties ----
+  get activeMutations(): ActiveUpgrade[] { return this.progression.activeMutations; }
+  get activeItems(): ActiveUpgrade[] { return this.progression.activeItems; }
+  get pendingChoices(): HudChoice[] { return this.progression.pendingChoices; }
+  set pendingChoices(v: HudChoice[]) { this.progression.pendingChoices = v; }
+  get isItemChestOpen(): boolean { return this.progression.isItemChestOpen; }
+  set isItemChestOpen(v: boolean) { this.progression.isItemChestOpen = v; }
+  get activeChestRarity(): ItemRarity | null { return this.progression.activeChestRarity; }
+  set activeChestRarity(v: ItemRarity | null) { this.progression.activeChestRarity = v; }
+  get chestRevealStage(): ChestRevealStage { return this.progression.chestRevealStage; }
+  set chestRevealStage(v: ChestRevealStage) { this.progression.chestRevealStage = v; }
+  get chestRevealCount(): number { return this.progression.chestRevealCount; }
+  set chestRevealCount(v: number) { this.progression.chestRevealCount = v; }
+  get chestRevealTimer(): number { return this.progression.chestRevealTimer; }
+  set chestRevealTimer(v: number) { this.progression.chestRevealTimer = v; }
+  get chestThresholdIndex(): number { return this.progression.chestThresholdIndex; }
+  set chestThresholdIndex(v: number) { this.progression.chestThresholdIndex = v; }
+  get prevChestKills(): number { return this.progression.prevChestKills; }
+  set prevChestKills(v: number) { this.progression.prevChestKills = v; }
+  get nextChestKills(): number { return this.progression.nextChestKills; }
+  set nextChestKills(v: number) { this.progression.nextChestKills = v; }
+
+  // ---- Stats facade ----
+  get computedWeaponStats(): WeaponStats { return this.statResolver.finalStats; }
+  get passiveParams(): PassiveParams { return this.statResolver.passiveParams; }
+
+  reset(characterId = 'kensei'): void {
+    this.character = getCharacterConfig(characterId);
+    this.weapon = getWeaponConfig(this.character.weaponId);
+    this.pools.reset();
+    this.run.reset();
+    this.progression.reset();
+
+    for (let i = 0; i < this.pillars.length; i++) {
+      const cfg = this.map.pillars[i]!;
+      const p = this.pillars[i]!;
+      p.hp = cfg.maxHp;
+      p.maxHp = cfg.maxHp;
+      p.destroyed = false;
+      p.hitFlashTimer = 0;
+      p.shakeTimer = 0;
+    }
+
+    for (let i = 0; i < this.shrines.length; i++) {
+      const s = this.shrines[i]!;
+      s.chargeProgress = 0;
+      s.cooldownLeft = 0;
+      s.tickSoundTimer = 0;
+    }
+
+    for (let i = 0; i < this.windstreams.length; i++) {
+      this.windstreams[i]!.cooldownLeft = 0;
+    }
+
+    for (let i = 0; i < this.braziers.length; i++) {
+      const cfg = this.map.braziers[i]!;
+      const b = this.braziers[i]!;
+      b.hp = cfg.maxHp;
+      b.destroyed = false;
+      b.respawnLeft = 0;
+      b.hitFlashTimer = 0;
+      b.ignited = false;
+      b.igniteTimer = 0;
+    }
+
+    this.spatialHash.clear();
+    this.events.clear();
+
+    this.player = createInitialPlayerState(this.character, this.map);
+    this.statResolver.reset(this.weapon.stats, this.character);
+    this.recomputeStats(true);
+  }
+
+  hasSkill(id: string): boolean {
+    return this.player.unlockedSkills.includes(id);
+  }
+
+  getMutationStacks(id: string): number {
+    return this.progression.getMutationStacks(id);
+  }
+
+  getItemStacks(id: string): number {
+    return this.progression.getItemStacks(id);
+  }
+
+  recomputeStats(forcePermanent = false): void {
+    this.statResolver.recompute(
+      this.character,
+      this.weapon,
+      this.player,
+      this.progression.activeMutations,
+      this.progression.activeItems,
+      forcePermanent,
+    );
+  }
+
+  addMutation(id: string): void {
+    this.progression.addMutation(id);
+    this.statResolver.markPermanentDirty();
+    this.recomputeStats(true);
+  }
+
+  addItem(id: string): void {
+    this.progression.addItem(id);
+    this.statResolver.markPermanentDirty();
+    this.recomputeStats(true);
+  }
+
+  unlockSkill(nodeId: string): boolean {
+    if (!canUnlockSkillNode(this.character.id, nodeId, this.player.unlockedSkills, this.player.skillPoints)) {
+      return false;
+    }
+    this.player.skillPoints--;
+    this.player.unlockedSkills.push(nodeId);
+    this.statResolver.markPermanentDirty();
+    this.recomputeStats(true);
+    this.events.push('skill_unlock', this.player.x, this.player.y, 28, 0, 0, 1, this.character.accentColor);
+    this.spawnRingParticle(this.player.x, this.player.y, 14, 16, 86, this.character.accentColor, 0.34, true);
+    return true;
+  }
+
+  addHitStop(duration: number): void {
+    this.run.addHitStop(duration);
+  }
+
+  addShake(magnitude: number, dirX = 0, dirY = 0): void {
+    this.run.addShake(magnitude, dirX, dirY);
+  }
+
+  addScreenFlash(color: number, alpha: number): void {
+    this.run.addScreenFlash(color, alpha);
+  }
+
+  // ---- Pool delegates ----
+  acquireEnemy(): Enemy | null { return this.pools.acquireEnemy(); }
+  releaseEnemy(index: number): void { this.pools.releaseEnemy(index); }
+  acquireEnemyProjectile(): EnemyProjectile | null { return this.pools.acquireEnemyProjectile(); }
+  releaseEnemyProjectile(index: number): void { this.pools.releaseEnemyProjectile(index); }
+  acquireProjectile(): Projectile | null { return this.pools.acquireProjectile(this.weapon.kind); }
+  releaseProjectile(index: number): void { this.pools.releaseProjectile(index); }
+  acquireGem(): XpGem | null { return this.pools.acquireGem(); }
+  releaseGem(index: number): void { this.pools.releaseGem(index); }
+  acquireChest(x: number, y: number, rarity: ItemRarity, source: ChestSource): Chest | null {
+    return this.pools.acquireChest(x, y, rarity, source, this.run.elapsedSeconds);
+  }
+  releaseChest(index: number): void { this.pools.releaseChest(index); }
+  getOpeningChest(): Chest | null { return this.pools.getOpeningChest(); }
+  acquireSkyArrow(): SkyArrow | null { return this.pools.acquireSkyArrow(); }
+  releaseSkyArrow(index: number): void { this.pools.releaseSkyArrow(index); }
+  acquireParticle(): Particle | null { return this.pools.acquireParticle(); }
+  releaseParticle(index: number): void { this.pools.releaseParticle(index); }
+  acquireDelayedSlash(): DelayedSlash | null { return this.pools.acquireDelayedSlash(); }
+  releaseDelayedSlash(index: number): void { this.pools.releaseDelayedSlash(index); }
+  releaseDamageNumber(index: number): void { this.pools.releaseDamageNumber(index); }
+  releaseDecal(index: number): void { this.pools.releaseDecal(index); }
+  releaseTelegraph(index: number): void { this.pools.releaseTelegraph(index); }
+
+  // ---- Effect spawner delegates ----
+  acquireDamageNumber(
+    x: number,
+    y: number,
+    z: number,
+    value: number,
+    isCrit = false,
+    isWallSlam = false,
+    isHeal = false,
+  ): DamageNumber {
+    return this.effects.acquireDamageNumber(x, y, z, value, isCrit, isWallSlam, isHeal);
+  }
+  spawnDecal(
+    x: number,
+    y: number,
+    radius: number,
+    color: number,
+    kind: GroundDecal['kind'],
+    maxLife = 12,
+    alpha = 0.34,
+  ): void {
+    this.effects.spawnDecal(x, y, radius, color, kind, maxLife, alpha);
+  }
+  spawnTelegraph(
+    x: number,
+    y: number,
+    radius: number,
+    duration: number,
+    color: number,
+    kind: Telegraph['kind'],
+  ): void {
+    this.effects.spawnTelegraph(x, y, radius, duration, color, kind);
+  }
+  spawnParticleBurst(
+    x: number,
+    y: number,
+    z: number,
+    count: number,
+    color: number,
+    speedMin: number,
+    speedMax: number,
+    sizeMin: number,
+    sizeMax: number,
+    lifeMin: number,
+    lifeMax: number,
+    gravity = 320,
+    kind: Particle['kind'] = 'spark',
+    additive = true,
+  ): void {
+    this.effects.spawnParticleBurst(x, y, z, count, color, speedMin, speedMax, sizeMin, sizeMax, lifeMin, lifeMax, gravity, kind, additive);
+  }
+  spawnRingParticle(
+    x: number,
+    y: number,
+    z: number,
+    startRadius: number,
+    endRadius: number,
+    color: number,
+    life = 0.28,
+    additive = true,
+  ): void {
+    this.effects.spawnRingParticle(x, y, z, startRadius, endRadius, color, life, additive);
+  }
+  spawnSlashLine(
+    x: number,
+    y: number,
+    z: number,
+    angle: number,
+    length: number,
+    color: number,
+    life = 0.16,
+  ): void {
+    this.effects.spawnSlashLine(x, y, z, angle, length, color, life);
+  }
+  spawnLightningBolt(
+    x1: number,
+    y1: number,
+    z1: number,
+    x2: number,
+    y2: number,
+    z2: number,
+    color = 0x7dd3fc,
+    life = 0.16,
+  ): void {
+    this.effects.spawnLightningBolt(x1, y1, z1, x2, y2, z2, color, life);
+  }
+}

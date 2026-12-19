@@ -94,6 +94,18 @@ export class AudioManager {
       case 'chest_open':
         this.playChestOpen(ev.magnitude);
         break;
+      case 'chest_rattle':
+        this.playChestRattle(ev.magnitude);
+        break;
+      case 'chest_charge':
+        this.playChestCharge(ev.magnitude);
+        break;
+      case 'chest_reveal':
+        this.playChestReveal(ev.magnitude);
+        break;
+      case 'chest_card':
+        this.playChestCardFlip(Math.round(ev.magnitude));
+        break;
       case 'dash':
         this.playDash();
         break;
@@ -238,6 +250,36 @@ export class AudioManager {
     const ctx = this.ctx!;
     const out = this.compressor!;
     const t = ctx.currentTime;
+    // Lid-pop thump + airy burst underneath the sparkle arpeggio.
+    const thump = ctx.createOscillator();
+    const tg = ctx.createGain();
+    thump.type = 'triangle';
+    thump.frequency.setValueAtTime(tier >= 3 ? 210 : 175, t);
+    thump.frequency.exponentialRampToValueAtTime(52, t + 0.22);
+    tg.gain.setValueAtTime(0.3, t);
+    tg.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+    thump.connect(tg);
+    tg.connect(out);
+    thump.start(t);
+    thump.stop(t + 0.28);
+    this.trackVoice(0.3);
+    if (this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(900, t);
+      filter.frequency.exponentialRampToValueAtTime(3200, t + 0.16);
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.16, t);
+      ng.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      src.connect(filter);
+      filter.connect(ng);
+      ng.connect(out);
+      src.start(t);
+      src.stop(t + 0.22);
+      this.trackVoice(0.24);
+    }
     const notes = tier >= 3 ? [523, 659, 784, 1046] : tier === 2 ? [440, 554, 659] : [392, 494, 587];
     notes.forEach((f, i) => {
       const osc = ctx.createOscillator();
@@ -253,6 +295,128 @@ export class AudioManager {
       osc.stop(t + i * 0.05 + 0.36);
       this.trackVoice(0.38);
     });
+  }
+
+  /** Dry latch taps as the seal rattles before it gives. */
+  playChestRattle(tier = 1): void {
+    if (!this.canPlay('chest_rattle', 90)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+    const base = tier >= 3 ? 720 : tier === 2 ? 620 : 520;
+    [0, 0.07].forEach((off, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(base * (i === 0 ? 1 : 0.82), t + off);
+      g.gain.setValueAtTime(0.05, t + off);
+      g.gain.exponentialRampToValueAtTime(0.001, t + off + 0.045);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(t + off);
+      osc.stop(t + off + 0.05);
+      this.trackVoice(0.06);
+    });
+    if (this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'highpass';
+      filter.frequency.value = 2800;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.09, t);
+      ng.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+      src.connect(filter);
+      filter.connect(ng);
+      ng.connect(out);
+      src.start(t);
+      src.stop(t + 0.06);
+      this.trackVoice(0.07);
+    }
+  }
+
+  /** Rising tension sweep while the chest charges up to the crack. */
+  playChestCharge(tier = 1): void {
+    if (!this.canPlay('chest_charge', 200)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+    const start = tier >= 3 ? 340 : tier === 2 ? 300 : 260;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(start, t);
+    osc.frequency.exponentialRampToValueAtTime(start * 2.6, t + 0.42);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(700, t);
+    lp.frequency.exponentialRampToValueAtTime(2600, t + 0.42);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.07, t + 0.1);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.46);
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(out);
+    osc.start(t);
+    osc.stop(t + 0.48);
+    this.trackVoice(0.5);
+  }
+
+  /** Deep seal-break clunk + shimmering downbeat when the player unseals the chest. */
+  playChestReveal(tier = 1): void {
+    if (!this.canPlay('chest_reveal', 200)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+    const sub = ctx.createOscillator();
+    const sg = ctx.createGain();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(tier >= 3 ? 196 : 165, t);
+    sub.frequency.exponentialRampToValueAtTime(58, t + 0.3);
+    sg.gain.setValueAtTime(0.001, t);
+    sg.gain.linearRampToValueAtTime(0.24, t + 0.015);
+    sg.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+    sub.connect(sg);
+    sg.connect(out);
+    sub.start(t);
+    sub.stop(t + 0.36);
+    this.trackVoice(0.38);
+    const notes = tier >= 3 ? [784, 1046] : tier === 2 ? [659, 880] : [587, 784];
+    notes.forEach((f, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t + 0.05 + i * 0.06);
+      g.gain.setValueAtTime(0.001, t + 0.05 + i * 0.06);
+      g.gain.linearRampToValueAtTime(0.1, t + 0.07 + i * 0.06);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.3 + i * 0.06);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(t + 0.05 + i * 0.06);
+      osc.stop(t + 0.32 + i * 0.06);
+      this.trackVoice(0.36);
+    });
+  }
+
+  /** Tiny ascending bell tick as each sealed card flips face-up. */
+  playChestCardFlip(step = 1): void {
+    if (!this.canPlay('chest_card', 80)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+    const freq = 659.25 * PENTATONIC_RATIOS[Math.min(PENTATONIC_RATIOS.length - 1, Math.max(0, step - 1))]!;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.1, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    osc.connect(g);
+    g.connect(out);
+    osc.start(t);
+    osc.stop(t + 0.24);
+    this.trackVoice(0.26);
   }
 
   playStarfall(): void {

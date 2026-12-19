@@ -29,6 +29,7 @@
       closeCharacterSelect: () => game.closeCharacterSelect(),
       previewCharacter: (characterId) => game.previewCharacter(characterId),
       pickUpgrade: (id) => game.pickUpgrade(id),
+      revealChest: () => game.revealChest(),
       triggerAbility: (slot) => game.triggerAbility(slot),
       toggleSkillTree: () => game.toggleSkillTree(),
       toggleCharacterSheet: () => game.toggleCharacterSheet(),

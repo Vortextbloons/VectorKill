@@ -1,7 +1,7 @@
 import { Graphics, type Container } from 'pixi.js';
 import { getZoneAt } from '../data/maps';
 import type { MapConfig, ToriiGateConfig } from '../data/types';
-import type { World } from '../engine/World';
+import type { World } from '../engine/world/World';
 import { depthKey, ISO_SCALE_X, ISO_SCALE_Y, worldToScreen } from './IsoMath';
 
 const CHUNK_COUNT_X = 4;

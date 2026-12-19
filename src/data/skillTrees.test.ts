@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { World } from '../engine/World';
+import { World } from '../engine/world/World';
 import { canUnlockSkillNode, getSkillTreeForCharacter } from './skillTrees';
 
 describe('Character Skill Trees', () => {

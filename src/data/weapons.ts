@@ -1,6 +1,6 @@
 import type { WeaponConfig } from './types';
 
-export const WEAPONS: Record<string, WeaponConfig> = {
+export const WEAPONS = {
   kinetic_slash: {
     id: 'kinetic_slash',
     name: 'Kinetic Slash',
@@ -28,6 +28,18 @@ export const WEAPONS: Record<string, WeaponConfig> = {
       damageReduction: 0,
       maxHpBonus: 0,
       abilityCooldownMult: 1,
+    },
+    projectile: {
+      radius: 48,
+      collisionScale: 0.78,
+      trailInterval: 0.02,
+      arcWidth: 1.65,
+      spawnOffset: 24,
+      echoRadius: 52,
+      mirrorRadius: 48,
+    },
+    animation: {
+      attackDuration: 0.13,
     },
   },
   spirit_bow: {
@@ -58,11 +70,23 @@ export const WEAPONS: Record<string, WeaponConfig> = {
       maxHpBonus: 0,
       abilityCooldownMult: 1,
     },
+    projectile: {
+      radius: 22,
+      collisionScale: 0.92,
+      trailInterval: 0.012,
+      arcWidth: 0.5,
+      spawnOffset: 20,
+      echoRadius: 24,
+      mirrorRadius: 22,
+    },
+    animation: {
+      attackDuration: 0.16,
+    },
   },
-};
+} as const satisfies Record<string, WeaponConfig>;
 
 export function getWeaponConfig(id: string): WeaponConfig {
-  const cfg = WEAPONS[id];
+  const cfg = (WEAPONS as Record<string, WeaponConfig>)[id];
   if (!cfg) {
     throw new Error(`Unknown weapon id: ${id}`);
   }

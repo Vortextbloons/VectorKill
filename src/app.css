@@ -141,3 +141,62 @@
 .vk-low-hp {
   animation: vk-pulse-low 900ms ease-in-out infinite;
 }
+
+/* Card flips face-up as the chest seal breaks, one card at a time */
+@keyframes vk-card-flip {
+  0% {
+    opacity: 0;
+    transform: perspective(700px) rotateY(88deg) scale(0.92);
+  }
+  60% {
+    opacity: 1;
+    transform: perspective(700px) rotateY(-10deg) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(700px) rotateY(0deg) scale(1);
+  }
+}
+
+.vk-card-flip {
+  animation: vk-card-flip 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Sealed chest rattles in the modal, straining against its lock */
+@keyframes vk-sealed-rattle {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  20% {
+    transform: translateY(-2px) rotate(-1.6deg);
+  }
+  45% {
+    transform: translateY(1px) rotate(1.2deg);
+  }
+  70% {
+    transform: translateY(-3px) rotate(-0.8deg);
+  }
+}
+
+.vk-sealed-rattle {
+  animation: vk-sealed-rattle 1.5s ease-in-out infinite;
+}
+
+/* Vertical light-dupe shimmer rising through the sealed header */
+@keyframes vk-seal-glow {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scaleY(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1.08);
+  }
+}
+
+.vk-seal-glow {
+  animation: vk-seal-glow 1.6s ease-in-out infinite;
+  transform-origin: bottom;
+}

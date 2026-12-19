@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DOJO_MAP, getZoneAt } from './maps';
-import { CombatSystem } from '../engine/CombatSystem';
+import { CombatSystem } from '../engine/combat/CombatSystem';
 import { damageBrazier } from '../engine/PhysicsSystem';
-import { World } from '../engine/World';
+import { World } from '../engine/world/World';
 
 describe('Grand Obsidian Compound map & interactions', () => {
   it('resolves all districts and corner sanctums from world coordinates', () => {

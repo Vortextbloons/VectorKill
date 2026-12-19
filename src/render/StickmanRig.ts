@@ -724,8 +724,9 @@ export function drawEnemyStickman(g: Graphics, enemy: Enemy, timeSec: number): v
     return;
   }
 
-  const hs = arch.heightScale * (enemy.isElite ? 1.28 : 1);
-  const ws = arch.widthScale * (enemy.isElite ? 1.24 : 1);
+  const ap = arch.appearance;
+  const hs = ap.heightScale * (enemy.isElite ? 1.28 : 1);
+  const ws = ap.widthScale * (enemy.isElite ? 1.24 : 1);
 
   const fScreenX = enemy.facingX - enemy.facingY;
   const fDir = fScreenX >= 0 ? 1 : -1;
@@ -745,11 +746,11 @@ export function drawEnemyStickman(g: Graphics, enemy: Enemy, timeSec: number): v
   const scaleX = popScaleX * (1 + sq * 0.34);
   const scaleY = popScaleY * (1 - sq * 0.28);
 
-  const bodyCol = flash ? 0xffffff : arch.bodyColor;
-  const accentCol = flash ? 0xffffff : arch.accentColor;
-  const outlineCol = flash ? 0xffffff : arch.outlineColor;
-  const baseW = (enemy.archetypeId === 'brute' ? 7.2 : 4.2) * (enemy.isElite ? 1.15 : 1);
-  const headR = (enemy.archetypeId === 'brute' ? 9.5 : 7) * (enemy.isElite ? 1.15 : 1);
+  const bodyCol = flash ? 0xffffff : ap.bodyColor;
+  const accentCol = flash ? 0xffffff : ap.accentColor;
+  const outlineCol = flash ? 0xffffff : ap.outlineColor;
+  const baseW = ap.strokeWidth * (enemy.isElite ? 1.15 : 1);
+  const headR = ap.headRadius * (enemy.isElite ? 1.15 : 1);
 
   // ---- SPECIAL DEATH: BISECT (Clean split into two independently tumbling halves!) ----
   if (enemy.state === 'dying' && enemy.deathKind === 'bisect') {
@@ -834,8 +835,8 @@ export function drawEnemyStickman(g: Graphics, enemy: Enemy, timeSec: number): v
     });
   }
 
-  // Striker dash ground telegraph line pointing along locked lunge vector
-  if (enemy.state === 'alive' && enemy.archetypeId === 'striker' && enemy.aiPhase === 'windup') {
+  // Dash attack ground telegraph line pointing along locked lunge vector
+  if (enemy.state === 'alive' && arch.attack.kind === 'dash' && enemy.aiPhase === 'windup') {
     const dsx = enemy.facingX - enemy.facingY;
     const dsy = (enemy.facingX + enemy.facingY) * 0.5;
     const dLen = Math.hypot(dsx, dsy) || 1;
@@ -866,11 +867,11 @@ export function drawEnemyStickman(g: Graphics, enemy: Enemy, timeSec: number): v
   const recSX = enemy.hitRecoilDirX - enemy.hitRecoilDirY;
   const recPush = recT > 0 ? Math.sign(recSX || fDir) * recT * 8.5 : 0;
 
-  // Crouch low on Striker windup & Brute slam recovery
+  // Crouch low on dash windup & slam recovery
   const crouch =
-    enemy.archetypeId === 'striker' && enemy.aiPhase === 'windup'
+    arch.attack.kind === 'dash' && enemy.aiPhase === 'windup'
       ? 9
-      : enemy.archetypeId === 'brute' && enemy.aiPhase === 'recover'
+      : arch.attack.kind === 'slam' && enemy.aiPhase === 'recover'
         ? 8
         : 0;
 
@@ -896,7 +897,7 @@ export function drawEnemyStickman(g: Graphics, enemy: Enemy, timeSec: number): v
   const rFootX = isDying ? (14 * ws - flail) : (swing * 11 + 3.5) * ws;
   const rFootY = isDying ? (-2 - Math.cos(deathProgress * 14) * 5) : -Math.max(0, swing * 5.5) * hs;
 
-  const raiseArms = enemy.archetypeId === 'brute' && enemy.aiPhase === 'windup';
+  const raiseArms = arch.attack.kind === 'slam' && enemy.aiPhase === 'windup';
   const lHandX = isDying
     ? (neckX - 15 * ws - flail * 0.5)
     : (neckX - fDir * 9.5 + (raiseArms ? -6 : swing * 10)) * ws;
@@ -969,8 +970,8 @@ export function drawEnemyStickman(g: Graphics, enemy: Enemy, timeSec: number): v
     .lineTo(rHandX, rHandY)
     .stroke({ width: baseW, color: bodyCol, alpha, cap: 'round', join: 'round' });
 
-  // Brute shoulder bulk bar
-  if (enemy.archetypeId === 'brute') {
+  // Heavy shoulder bulk bar driven by appearance profile
+  if (ap.shoulderBar) {
     g.moveTo(neckX - 11.5 * ws, neckY + 2)
       .lineTo(neckX + 11.5 * ws, neckY + 2)
       .stroke({ width: 7.5, color: flash ? 0xffffff : accentCol, alpha: alpha * 0.92, cap: 'round' });
@@ -994,13 +995,12 @@ export function drawEnemyStickman(g: Graphics, enemy: Enemy, timeSec: number): v
       .stroke({ width: 2.4, color: crackCol, alpha: Math.min(1, alpha * 1.4), cap: 'round' });
   }
 
-  // Distinct glowing visor/eye accent per archetype
+  // Distinct head accessory & windup flare driven by appearance profile
   if (!flash) {
-    if (enemy.archetypeId === 'striker') {
+    if (ap.headAccessory === 'horns_side') {
       g.moveTo(headX + fDir * 2, headY - headR)
         .lineTo(headX + fDir * 11, headY - headR - 5.5)
         .stroke({ width: 2.5, color: accentCol, alpha, cap: 'round' });
-      // Gleaming windup eye flare before dash!
       if (enemy.aiPhase === 'windup') {
         const ex = headX + fDir * 3;
         const ey = headY - 0.5;
@@ -1008,14 +1008,13 @@ export function drawEnemyStickman(g: Graphics, enemy: Enemy, timeSec: number): v
           .moveTo(ex, ey - 6).lineTo(ex, ey + 6)
           .stroke({ width: 2.0, color: 0xfef08a, alpha: 0.95, cap: 'round' });
       }
-    } else if (enemy.archetypeId === 'brute') {
+    } else if (ap.headAccessory === 'horns_up') {
       g.moveTo(headX - 5, headY - headR * 0.7)
         .lineTo(headX - 10, headY - headR - 6.5)
         .moveTo(headX + 5, headY - headR * 0.7)
         .lineTo(headX + 10, headY - headR - 6.5)
         .stroke({ width: 2.7, color: accentCol, alpha, cap: 'round' });
-    } else if (enemy.archetypeId === 'acolyte') {
-      // Pointed cultist hood & glowing floating lantern orb + aim line windup
+    } else if (ap.headAccessory === 'hood_orb') {
       g.poly([headX - headR * 1.15, headY, headX, headY - headR * 2.2, headX + headR * 1.15, headY])
         .fill({ color: bodyCol, alpha })
         .stroke({ width: 1.8, color: accentCol, alpha: alpha * 0.95 });
@@ -1029,7 +1028,7 @@ export function drawEnemyStickman(g: Graphics, enemy: Enemy, timeSec: number): v
         const ay = (enemy.aimX + enemy.aimY) * 70;
         g.moveTo(orbX, orbY)
           .lineTo(orbX + ax, orbY + ay)
-          .stroke({ width: 1.5, color: 0xf472b6, alpha: 0.65 });
+          .stroke({ width: 1.5, color: accentCol, alpha: 0.65 });
       }
     }
     // Glowing eye dot
@@ -1047,10 +1046,10 @@ export function drawEnemyStickman(g: Graphics, enemy: Enemy, timeSec: number): v
     g.ellipse(0, 0, 18, 9).stroke({ width: 2, color: 0x2dd4bf, alpha: 0.72 });
   }
 
-  // Small crisp HP bar above damaged Elites or Brutes
+  // Small crisp HP bar above damaged Elites or configured heavy archetypes
   if (
     enemy.state === 'alive' &&
-    (enemy.isElite || (enemy.archetypeId === 'brute' && enemy.hp < enemy.maxHp))
+    (enemy.isElite || (ap.showHpBarWhenDamaged && enemy.hp < enemy.maxHp))
   ) {
     const bw = enemy.isElite ? 44 : 32;
     const bh = 4.2;

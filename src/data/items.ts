@@ -1,6 +1,7 @@
 import type {
   ActiveUpgrade,
   ChestSource,
+  DamageSource,
   Enemy,
   HudChoice,
   ItemRarity,
@@ -15,25 +16,108 @@ export const RARITY_COLORS: Record<ItemRarity, { hex: string; num: number; label
   legendary: { hex: '#fbbf24', num: 0xfbbf24, label: 'Legendary' },
 };
 
+const pct = (v: number): string => `${Math.round(v * 1000) / 10}%`;
+
+// Shared numeric tuning constants used by BOTH implementation and descriptions.
+const WHETSTONE_FLAT_DMG = 2;
+const WHETSTONE_PCT_DMG = 0.18;
+const WHETSTONE_KB = 0.1;
+
+const QUICKSILVER_RATE = 0.13;
+const QUICKSILVER_SPEED = 0.1;
+
+const BROADENED_AREA = 0.15;
+const BROADENED_PIERCE = 1;
+
+const SANDALS_SPEED = 0.08;
+const SANDALS_MAGNET = 30;
+
+const BRACER_HP = 22;
+const BRACER_DR = 0.07;
+
+const LENS_CRIT = 0.07;
+const LENS_CRIT_MULT = 0.16;
+
+const REAPER_CRIT = 0.05;
+const REAPER_BASE_CUT = 0.1;
+const REAPER_STACK_CUT = 0.05;
+const REAPER_MAX_CUT = 0.32;
+const REAPER_ABILITY_RATIO = 0.45;
+
+const CHAIN_BASE_DMG = 0.55;
+const CHAIN_STACK_DMG = 0.15;
+
+const BLEED_BASE_DPS = 0.3;
+const BLEED_STACK_DPS = 0.14;
+const BLEED_DURATION = 4;
+const BLEED_MAX_STACKS = 5;
+const BLEED_PER_STACK_BONUS = 0.35;
+
+const STATIC_SPEED = 0.04;
+const STATIC_BASE_DMG = 1.2;
+const STATIC_STACK_DMG = 0.45;
+const STATIC_BASE_RADIUS = 115;
+const STATIC_STACK_RADIUS = 24;
+
+const SHATTER_BASE_DMG = 0.45;
+const SHATTER_STACK_DMG = 0.2;
+const SHATTER_BASE_RADIUS = 92;
+const SHATTER_STACK_RADIUS = 22;
+
+const VAMP_CRIT = 0.04;
+const VAMP_BASE_HEAL = 6;
+const VAMP_STACK_HEAL = 3;
+
+const SEISMIC_BASE_Z = 175;
+const SEISMIC_STACK_Z = 50;
+const SEISMIC_FLAT_XY = 40;
+const SEISMIC_BASE_AOE_DMG = 0.72;
+const SEISMIC_STACK_AOE_DMG = 0.28;
+const SEISMIC_BASE_RADIUS = 92;
+const SEISMIC_STACK_RADIUS = 22;
+const SEISMIC_ABILITY_LAUNCH_BONUS = 120;
+
+const CHRONO_CD_MULT = 0.88;
+const CHRONO_BASE_ECHO = 0.85;
+const CHRONO_STACK_ECHO = 0.25;
+
+const MIRROR_EVERY_N = 4;
+const MIRROR_BASE_MULT = 0.78;
+const MIRROR_STACK_MULT = 0.22;
+
+const PHOENIX_HP_BONUS = 15;
+const PHOENIX_REVIVE_RATIO = 0.45;
+const PHOENIX_BASE_CD = 90;
+const PHOENIX_STACK_CD_CUT = 18;
+const PHOENIX_MIN_CD = 36;
+const PHOENIX_BLAST_RADIUS = 260;
+const PHOENIX_BLAST_DAMAGE = 110;
+
 export interface ItemHookContext {
   stacks: number;
   attackCounter: number;
   isCrit: boolean;
   damageDealt: number;
+  weaponDamage: number;
+  damageSource: DamageSource;
+  killDepth: number;
   playerX: number;
   playerY: number;
+  playerMaxHp: number;
   reduceWeaponCooldownRatio: (ratio: number) => void;
   reduceAbilityCooldownRatio: (ratio: number) => void;
   triggerChainLightning: (x: number, y: number, z: number, excludeId: number, damage: number, bounces: number) => void;
-  applyBleed: (enemy: Enemy, dps: number, duration: number) => void;
+  applyBleed: (enemy: Enemy, dps: number, duration: number, maxStacks: number, stackBonus: number) => void;
   triggerShatterExplosion: (x: number, y: number, radius: number, damage: number, excludeId: number) => void;
   triggerStaticShock: (x: number, y: number, radius: number, damage: number) => void;
   healPlayer: (amount: number) => void;
+  addStaticCharge: (amount: number) => void;
   consumeStaticCharge: () => boolean;
   incrementCritHeal: (everyN: number) => boolean;
   spawnMirrorAttack: (angleOffset: number, damageMult: number) => void;
   spawnEchoAttack: (damageMult: number) => void;
   emitCritSpark: (x: number, y: number, z: number) => void;
+  tryPhoenixRevive: (cooldown: number, reviveRatio: number, blastRadius: number, blastDamage: number) => boolean;
 }
 
 export interface ItemDefinition {
@@ -45,126 +129,130 @@ export interface ItemDefinition {
   maxStacks: number;
   tags: WeaponTag[];
   accentColor: string;
+  hasRevive?: boolean;
   modifyStatsFlat?: (stats: WeaponStats, stacks: number) => void;
   modifyStatsMult?: (stats: WeaponStats, stacks: number) => void;
+  onMove?: (dt: number, moveMagnitude: number, ctx: ItemHookContext) => void;
   onFire?: (proj: Projectile, ctx: ItemHookContext) => void;
   onHit?: (proj: Projectile, enemy: Enemy, ctx: ItemHookContext) => { overrideKnockbackXY?: number; overrideKnockbackZ?: number };
-  onKill?: (proj: Projectile, enemy: Enemy, ctx: ItemHookContext) => void;
+  onEnemyLaunch?: (enemy: Enemy, baseDamage: number, ctx: ItemHookContext) => number;
+  onKill?: (proj: Projectile | null, enemy: Enemy, ctx: ItemHookContext) => void;
   onAbilityCast?: (slot: 0 | 1, ctx: ItemHookContext) => void;
+  onFatalDamage?: (ctx: ItemHookContext) => boolean;
 }
 
-export const ITEMS: ItemDefinition[] = [
-  // ---- COMMON (6): clean foundational stats ----
-  {
+export const ITEM_REGISTRY = {
+  // ---- COMMON (6) ----
+  weighted_whetstone: {
     id: 'weighted_whetstone',
     name: 'Weighted Whetstone',
-    description: '+2 flat damage, +18% weapon damage, and +10% knockback force.',
+    description: `+${WHETSTONE_FLAT_DMG} flat damage, +${pct(WHETSTONE_PCT_DMG)} weapon damage, and +${pct(WHETSTONE_KB)} knockback force.`,
     rarity: 'common',
     maxStacks: 5,
     tags: ['item'],
     accentColor: '#94a3b8',
     modifyStatsFlat: (stats, stacks) => {
-      stats.damage += stacks * 2;
+      stats.damage += stacks * WHETSTONE_FLAT_DMG;
     },
     modifyStatsMult: (stats, stacks) => {
-      stats.damage *= 1 + stacks * 0.18;
-      stats.knockbackXY *= 1 + stacks * 0.1;
+      stats.damage *= 1 + stacks * WHETSTONE_PCT_DMG;
+      stats.knockbackXY *= 1 + stacks * WHETSTONE_KB;
     },
   },
-  {
+  quicksilver_charm: {
     id: 'quicksilver_charm',
     name: 'Quicksilver Charm',
-    description: '+13% attack rate and +10% projectile speed.',
+    description: `+${pct(QUICKSILVER_RATE)} attack rate and +${pct(QUICKSILVER_SPEED)} projectile speed.`,
     rarity: 'common',
     maxStacks: 5,
     tags: ['item'],
     accentColor: '#94a3b8',
     modifyStatsMult: (stats, stacks) => {
-      stats.cooldown /= 1 + stacks * 0.13;
-      stats.projectileSpeed *= 1 + stacks * 0.1;
+      stats.cooldown /= 1 + stacks * QUICKSILVER_RATE;
+      stats.projectileSpeed *= 1 + stacks * QUICKSILVER_SPEED;
     },
   },
-  {
+  broadened_seal: {
     id: 'broadened_seal',
     name: 'Broadened Seal',
-    description: '+15% attack area and +1 pierce.',
+    description: `+${pct(BROADENED_AREA)} attack area and +${BROADENED_PIERCE} pierce.`,
     rarity: 'common',
     maxStacks: 5,
     tags: ['item'],
     accentColor: '#94a3b8',
     modifyStatsFlat: (stats, stacks) => {
-      stats.pierce += stacks;
+      stats.pierce += stacks * BROADENED_PIERCE;
     },
     modifyStatsMult: (stats, stacks) => {
-      stats.area *= 1 + stacks * 0.15;
+      stats.area *= 1 + stacks * BROADENED_AREA;
     },
   },
-  {
+  wind_sandals: {
     id: 'wind_sandals',
     name: 'Wind-Tread Sandals',
-    description: '+8% move speed and +30px XP magnet radius.',
+    description: `+${pct(SANDALS_SPEED)} move speed and +${SANDALS_MAGNET}px XP magnet radius.`,
     rarity: 'common',
     maxStacks: 5,
     tags: ['item'],
     accentColor: '#94a3b8',
     modifyStatsFlat: (stats, stacks) => {
-      stats.magnetRadius += stacks * 30;
+      stats.magnetRadius += stacks * SANDALS_MAGNET;
     },
     modifyStatsMult: (stats, stacks) => {
-      stats.moveSpeedMult *= 1 + stacks * 0.08;
+      stats.moveSpeedMult *= 1 + stacks * SANDALS_SPEED;
     },
   },
-  {
+  iron_bracer: {
     id: 'iron_bracer',
     name: 'Iron Bracer',
-    description: '+22 max HP and +7% incoming damage reduction.',
+    description: `+${BRACER_HP} max HP and +${pct(BRACER_DR)} incoming damage reduction.`,
     rarity: 'common',
     maxStacks: 4,
     tags: ['item', 'defense'],
     accentColor: '#94a3b8',
     modifyStatsFlat: (stats, stacks) => {
-      stats.maxHpBonus += stacks * 22;
-      stats.damageReduction += stacks * 0.07;
+      stats.maxHpBonus += stacks * BRACER_HP;
+      stats.damageReduction += stacks * BRACER_DR;
     },
   },
-  {
+  cracked_lens: {
     id: 'cracked_lens',
     name: 'Cracked Lens',
-    description: '+7% critical chance and +16% critical damage.',
+    description: `+${pct(LENS_CRIT)} critical chance and +${pct(LENS_CRIT_MULT)} critical damage.`,
     rarity: 'common',
     maxStacks: 5,
     tags: ['item', 'crit'],
     accentColor: '#94a3b8',
     modifyStatsFlat: (stats, stacks) => {
-      stats.critChance += stacks * 0.07;
-      stats.critMultiplier += stacks * 0.16;
+      stats.critChance += stacks * LENS_CRIT;
+      stats.critMultiplier += stacks * LENS_CRIT_MULT;
     },
   },
 
-  // ---- RARE (6): interesting procs & cross-system synergies ----
-  {
+  // ---- RARE (6) ----
+  reapers_bell: {
     id: 'reapers_bell',
     name: "Reaper's Bell",
-    description: 'Kills cut remaining weapon & ability cooldowns by 10% and burst crit sparks.',
-    synergyHint: 'Shines with high fire-rate & Tempest/Starfall resets',
+    description: `+${pct(REAPER_CRIT)} crit chance. Kills cut remaining weapon cooldown by ${pct(REAPER_BASE_CUT)} and ability cooldown by ${pct(REAPER_BASE_CUT * REAPER_ABILITY_RATIO)} (+${pct(REAPER_STACK_CUT)}/+${pct(REAPER_STACK_CUT * REAPER_ABILITY_RATIO)} per extra stack, up to ${pct(REAPER_MAX_CUT)}/${pct(REAPER_MAX_CUT * REAPER_ABILITY_RATIO)}) and burst crit sparks.`,
+    synergyHint: 'Triggers on all player kills; shines with Tempest/Starfall resets',
     rarity: 'rare',
     maxStacks: 3,
     tags: ['item', 'crit', 'ability'],
     accentColor: '#38bdf8',
     modifyStatsFlat: (stats, stacks) => {
-      stats.critChance += 0.05 * stacks;
+      stats.critChance += REAPER_CRIT * stacks;
     },
     onKill: (_proj, enemy, ctx) => {
-      const cut = Math.min(0.32, 0.1 + (ctx.stacks - 1) * 0.05);
+      const cut = Math.min(REAPER_MAX_CUT, REAPER_BASE_CUT + (ctx.stacks - 1) * REAPER_STACK_CUT);
       ctx.reduceWeaponCooldownRatio(cut);
-      ctx.reduceAbilityCooldownRatio(cut * 0.45);
+      ctx.reduceAbilityCooldownRatio(cut * REAPER_ABILITY_RATIO);
       ctx.emitCritSpark(enemy.x, enemy.y, enemy.z + 24);
     },
   },
-  {
+  chain_spark: {
     id: 'chain_spark',
     name: 'Chain Spark',
-    description: 'Critical hits arc lightning to 2 nearby enemies for 55% hit damage.',
+    description: `Critical hits arc lightning to 2 nearby enemies (+1 per extra stack) for ${pct(CHAIN_BASE_DMG)} hit damage (+${pct(CHAIN_STACK_DMG)} per extra stack).`,
     synergyHint: 'Combos with Cracked Lens, Flow State & Keen Sight',
     rarity: 'rare',
     maxStacks: 3,
@@ -173,128 +261,142 @@ export const ITEMS: ItemDefinition[] = [
     onHit: (_proj, enemy, ctx) => {
       if (!ctx.isCrit) return {};
       const bounces = 1 + ctx.stacks;
-      const dmg = Math.max(8, Math.round(ctx.damageDealt * (0.55 + (ctx.stacks - 1) * 0.15)));
+      const dmg = Math.max(8, Math.round(ctx.damageDealt * (CHAIN_BASE_DMG + (ctx.stacks - 1) * CHAIN_STACK_DMG)));
       ctx.triggerChainLightning(enemy.x, enemy.y, enemy.z + 22, enemy.id, dmg, bounces);
       return {};
     },
   },
-  {
+  crimson_needle: {
     id: 'crimson_needle',
     name: 'Crimson Needle',
-    description: 'Hits inflict stacking Bleed dealing 30% weapon damage/sec over 4s.',
+    description: `Hits inflict stacking Bleed (up to ${BLEED_MAX_STACKS} stacks, +${pct(BLEED_PER_STACK_BONUS)}/stack) dealing ${pct(BLEED_BASE_DPS)} weapon damage/sec (+${pct(BLEED_STACK_DPS)}/extra stack) over ${BLEED_DURATION}s.`,
     synergyHint: 'Strong with Orbiting Edge & Volley Fan',
     rarity: 'rare',
     maxStacks: 3,
     tags: ['item', 'bleed'],
     accentColor: '#38bdf8',
     onHit: (proj, enemy, ctx) => {
-      const dps = Math.max(4, proj.damage * (0.3 + (ctx.stacks - 1) * 0.14));
-      ctx.applyBleed(enemy, dps, 4);
+      const dps = Math.max(4, proj.damage * (BLEED_BASE_DPS + (ctx.stacks - 1) * BLEED_STACK_DPS));
+      ctx.applyBleed(enemy, dps, BLEED_DURATION, BLEED_MAX_STACKS, BLEED_PER_STACK_BONUS);
       return {};
     },
   },
-  {
+  static_anklet: {
     id: 'static_anklet',
     name: 'Static Anklet',
-    description: 'Moving charges static energy. Next hit at full charge blasts a lightning ring.',
+    description: `+${pct(STATIC_SPEED)} move speed. Moving charges static energy; next hit at full charge blasts a ${STATIC_BASE_RADIUS}px lightning ring for ${pct(STATIC_BASE_DMG)} weapon damage (+${pct(STATIC_STACK_DMG)}/+${STATIC_STACK_RADIUS}px per extra stack).`,
     synergyHint: 'Pairs rapidly with Gale Step, Vault & Wind-Tread Sandals',
     rarity: 'rare',
     maxStacks: 3,
     tags: ['item', 'lightning'],
     accentColor: '#38bdf8',
     modifyStatsMult: (stats, stacks) => {
-      stats.moveSpeedMult *= 1 + stacks * 0.04;
+      stats.moveSpeedMult *= 1 + stacks * STATIC_SPEED;
+    },
+    onMove: (dt, moveMagnitude, ctx) => {
+      if (moveMagnitude > 0.1) {
+        ctx.addStaticCharge(dt * (0.45 + ctx.stacks * 0.15));
+      }
     },
     onHit: (proj, enemy, ctx) => {
       if (!ctx.consumeStaticCharge()) return {};
-      const dmg = Math.max(18, Math.round(proj.damage * (1.2 + (ctx.stacks - 1) * 0.45)));
-      const rad = 115 + (ctx.stacks - 1) * 24;
+      const dmg = Math.max(18, Math.round(proj.damage * (STATIC_BASE_DMG + (ctx.stacks - 1) * STATIC_STACK_DMG)));
+      const rad = STATIC_BASE_RADIUS + (ctx.stacks - 1) * STATIC_STACK_RADIUS;
       ctx.triggerStaticShock(enemy.x, enemy.y, rad, dmg);
       return {};
     },
   },
-  {
+  shatter_gauntlet: {
     id: 'shatter_gauntlet',
     name: 'Shatter Gauntlet',
-    description: 'Slain enemies erupt in radial shrapnel dealing 45% weapon damage around them.',
+    description: `Slain enemies erupt in a ${SHATTER_BASE_RADIUS}px shrapnel blast dealing ${pct(SHATTER_BASE_DMG)} weapon damage (+${pct(SHATTER_STACK_DMG)}/+${SHATTER_STACK_RADIUS}px per extra stack).`,
     synergyHint: 'Devastating inside Vacuum Cut clumps',
     rarity: 'rare',
     maxStacks: 3,
     tags: ['item', 'ember'],
     accentColor: '#38bdf8',
     onKill: (proj, enemy, ctx) => {
-      const rad = 92 + (ctx.stacks - 1) * 22;
-      const dmg = Math.max(10, Math.round(proj.damage * (0.45 + (ctx.stacks - 1) * 0.2)));
+      // Guard against recursive burst chains
+      if (ctx.killDepth > 1 || ctx.damageSource === 'radial_burst') return;
+      const rad = SHATTER_BASE_RADIUS + (ctx.stacks - 1) * SHATTER_STACK_RADIUS;
+      const baseDmg = proj ? proj.damage : ctx.weaponDamage;
+      const dmg = Math.max(10, Math.round(baseDmg * (SHATTER_BASE_DMG + (ctx.stacks - 1) * SHATTER_STACK_DMG)));
       ctx.triggerShatterExplosion(enemy.x, enemy.y, rad, dmg, enemy.id);
     },
   },
-  {
+  vampiric_knot: {
     id: 'vampiric_knot',
     name: 'Vampiric Knot',
-    description: 'Every 5th critical hit restores +6 HP (+3 per extra stack).',
+    description: `+${pct(VAMP_CRIT)} crit chance. Every 5th critical hit (-1 hit/extra stack, min 3) restores +${VAMP_BASE_HEAL} HP (+${VAMP_STACK_HEAL} per extra stack).`,
     synergyHint: 'Turns high-crit bow builds into sustained bruisers',
     rarity: 'rare',
     maxStacks: 3,
     tags: ['item', 'crit', 'defense'],
     accentColor: '#38bdf8',
     modifyStatsFlat: (stats, stacks) => {
-      stats.critChance += 0.04 * stacks;
+      stats.critChance += VAMP_CRIT * stacks;
     },
     onHit: (_proj, _enemy, ctx) => {
       if (!ctx.isCrit) return {};
       if (ctx.incrementCritHeal(Math.max(3, 6 - ctx.stacks))) {
-        ctx.healPlayer(6 + (ctx.stacks - 1) * 3);
+        ctx.healPlayer(VAMP_BASE_HEAL + (ctx.stacks - 1) * VAMP_STACK_HEAL);
       }
       return {};
     },
   },
 
-  // ---- LEGENDARY (4): build-defining cross-system artifacts ----
-  {
+  // ---- LEGENDARY (4) ----
+  seismic_anvil: {
     id: 'seismic_anvil',
     name: 'Seismic Anvil',
-    description: 'Heavy upward launch (+175 Z). Enemies slam the ground for massive AoE shockwaves.',
+    description: `+${SEISMIC_FLAT_XY} knockback, +${SEISMIC_BASE_Z} Z launch (+${SEISMIC_STACK_Z}/extra stack). Launched enemies slam the ground for ${SEISMIC_BASE_RADIUS}px AoE shockwaves dealing ${pct(SEISMIC_BASE_AOE_DMG)} weapon damage (+${pct(SEISMIC_STACK_AOE_DMG)}/+${SEISMIC_STACK_RADIUS}px per extra stack).`,
     synergyHint: 'Turns Tempest Draw & Crescent waves into chain juggles',
     rarity: 'legendary',
     maxStacks: 3,
     tags: ['item', 'launch'],
     accentColor: '#fbbf24',
     modifyStatsFlat: (stats, stacks) => {
-      stats.knockbackZ += 175 + (stacks - 1) * 50;
-      stats.knockbackXY += 40;
+      stats.knockbackZ += SEISMIC_BASE_Z + (stacks - 1) * SEISMIC_STACK_Z;
+      stats.knockbackXY += SEISMIC_FLAT_XY;
     },
     onFire: (proj) => {
       proj.impactPopMode = true;
       if (!proj.tags.includes('launch')) proj.tags.push('launch');
     },
     onHit: (proj, enemy, ctx) => {
-      const aoeDmg = Math.max(16, proj.damage * (0.72 + (ctx.stacks - 1) * 0.28));
+      const aoeDmg = Math.max(16, proj.damage * (SEISMIC_BASE_AOE_DMG + (ctx.stacks - 1) * SEISMIC_STACK_AOE_DMG));
       enemy.launchAoeDamage = Math.max(enemy.launchAoeDamage, aoeDmg);
-      enemy.launchAoeRadius = Math.max(enemy.launchAoeRadius, 92 + (ctx.stacks - 1) * 22);
+      enemy.launchAoeRadius = Math.max(enemy.launchAoeRadius, SEISMIC_BASE_RADIUS + (ctx.stacks - 1) * SEISMIC_STACK_RADIUS);
       return { overrideKnockbackZ: proj.knockbackZ };
     },
+    onEnemyLaunch: (enemy, baseDamage, ctx) => {
+      const aoeDmg = Math.max(16, baseDamage * (0.85 + (ctx.stacks - 1) * 0.25));
+      enemy.launchAoeDamage = Math.max(enemy.launchAoeDamage, aoeDmg);
+      enemy.launchAoeRadius = Math.max(enemy.launchAoeRadius, 98 + (ctx.stacks - 1) * 18);
+      return ctx.stacks * SEISMIC_ABILITY_LAUNCH_BONUS;
+    },
   },
-  {
+  chrono_hourglass: {
     id: 'chrono_hourglass',
     name: 'Chrono Hourglass',
-    description: 'Casting either active ability resets weapon cooldown and fires a bonus echo volley.',
-    synergyHint: 'Reduces all ability cooldowns by 12% per stack',
+    description: `-${pct(1 - CHRONO_CD_MULT)} ability cooldown per stack. Casting either ability resets weapon cooldown and fires a bonus echo volley at ${pct(CHRONO_BASE_ECHO)} damage (+${pct(CHRONO_STACK_ECHO)}/extra stack).`,
+    synergyHint: 'Multiplies uptime on both weapon and active skills',
     rarity: 'legendary',
     maxStacks: 2,
     tags: ['item', 'ability', 'echo'],
     accentColor: '#fbbf24',
     modifyStatsMult: (stats, stacks) => {
-      stats.abilityCooldownMult *= Math.pow(0.88, stacks);
+      stats.abilityCooldownMult *= Math.pow(CHRONO_CD_MULT, stacks);
     },
     onAbilityCast: (_slot, ctx) => {
       ctx.reduceWeaponCooldownRatio(1);
-      ctx.spawnEchoAttack(0.85 + (ctx.stacks - 1) * 0.25);
+      ctx.spawnEchoAttack(CHRONO_BASE_ECHO + (ctx.stacks - 1) * CHRONO_STACK_ECHO);
     },
   },
-  {
+  twin_mirror: {
     id: 'twin_mirror',
     name: 'Twin Mirror',
-    description: 'Every 4th attack fires a mirrored copy from the opposite angle.',
+    description: `Every ${MIRROR_EVERY_N}th attack fires a mirrored copy from the opposite angle at ${pct(MIRROR_BASE_MULT)} damage (+${pct(MIRROR_STACK_MULT)}/extra stack).`,
     synergyHint: 'Multiplies projectile count & Splitting/Ricochet chaos',
     rarity: 'legendary',
     maxStacks: 2,
@@ -302,29 +404,34 @@ export const ITEMS: ItemDefinition[] = [
     accentColor: '#fbbf24',
     onFire: (proj, ctx) => {
       if (proj.isEcho || proj.isSplitChild || proj.isAbility || proj.swingIndex > 0) return;
-      if (ctx.attackCounter % 4 !== 0) return;
-      const mult = 0.78 + (ctx.stacks - 1) * 0.22;
+      if (ctx.attackCounter % MIRROR_EVERY_N !== 0) return;
+      const mult = MIRROR_BASE_MULT + (ctx.stacks - 1) * MIRROR_STACK_MULT;
       ctx.spawnMirrorAttack(Math.PI, mult);
     },
   },
-  {
+  phoenix_ember: {
     id: 'phoenix_ember',
     name: 'Phoenix Ember',
-    description: 'Lethal damage revives you at 45% HP with a purifying blast (90s recharge).',
-    synergyHint: 'Reduces recharge by 18s per additional stack',
+    description: `+${PHOENIX_HP_BONUS} max HP per stack. Lethal damage revives you at ${pct(PHOENIX_REVIVE_RATIO)} HP with a ${PHOENIX_BLAST_RADIUS}px purifying blast (${PHOENIX_BASE_CD}s recharge, -${PHOENIX_STACK_CD_CUT}s per extra stack, min ${PHOENIX_MIN_CD}s).`,
+    synergyHint: 'Safety net for high-intensity late-game waves',
     rarity: 'legendary',
     maxStacks: 3,
     tags: ['item', 'defense', 'ember'],
     accentColor: '#fbbf24',
+    hasRevive: true,
     modifyStatsFlat: (stats, stacks) => {
-      stats.maxHpBonus += stacks * 15;
+      stats.maxHpBonus += stacks * PHOENIX_HP_BONUS;
+    },
+    onFatalDamage: (ctx) => {
+      const cd = Math.max(PHOENIX_MIN_CD, PHOENIX_BASE_CD - (ctx.stacks - 1) * PHOENIX_STACK_CD_CUT);
+      return ctx.tryPhoenixRevive(cd, PHOENIX_REVIVE_RATIO, PHOENIX_BLAST_RADIUS, PHOENIX_BLAST_DAMAGE);
     },
   },
-];
+} as const satisfies Record<string, ItemDefinition>;
 
-export const ITEM_MAP: Record<string, ItemDefinition> = Object.fromEntries(
-  ITEMS.map((item) => [item.id, item]),
-);
+export const ITEMS: ItemDefinition[] = Object.values(ITEM_REGISTRY);
+
+export const ITEM_MAP: Record<string, ItemDefinition> = ITEM_REGISTRY;
 
 export function getItemDefinition(id: string): ItemDefinition | undefined {
   return ITEM_MAP[id];
@@ -336,10 +443,11 @@ export function isItemEligible(def: ItemDefinition, activeItems: ActiveUpgrade[]
   return true;
 }
 
-/**
- * Escalating kill thresholds that spawn a World Chest.
- * Example sequence: 20, 50, 90, 140, 200, 270, 350, ...
- */
+/** Seconds the in-world chest-opening cinematic plays before the loot reveal. Rarer chests savor it longer. */
+export function getChestOpenDuration(rarity: ItemRarity): number {
+  return rarity === 'legendary' ? 1.65 : rarity === 'rare' ? 1.3 : 1.05;
+}
+
 export function getKillThresholdForChestIndex(index: number): number {
   let total = 0;
   for (let i = 0; i <= index; i++) {
@@ -364,7 +472,6 @@ export function rollChestRarity(
     if (r < 0.72 + timeBoost * 0.5) return 'rare';
     return 'common';
   }
-  // kill_threshold chest
   if (r < 0.1 + timeBoost * 0.85) return 'legendary';
   if (r < 0.45 + timeBoost) return 'rare';
   return 'common';
@@ -380,7 +487,6 @@ export function rollItemChoices(
   const pool = [...eligible];
   const picked: ItemDefinition[] = [];
 
-  // Target rarity distribution based on the chest's tier
   const weightForRarity = (rarity: ItemRarity): number => {
     if (chestRarity === 'legendary') {
       return rarity === 'legendary' ? 5.5 : rarity === 'rare' ? 2.2 : 0.4;
@@ -392,7 +498,6 @@ export function rollItemChoices(
   };
 
   while (picked.length < count && pool.length > 0) {
-    // Guarantee slot 0 matches the chest rarity if an eligible item exists
     if (picked.length === 0) {
       const exactMatches = pool.filter((d) => d.rarity === chestRarity);
       if (exactMatches.length > 0) {

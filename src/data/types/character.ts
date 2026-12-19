@@ -1,0 +1,116 @@
+import type { AbilityConfig, AbilityRuntimeState } from './ability';
+import type { PassiveBehaviorId, WeaponId } from './ids';
+import type { ItemRarity } from './item';
+
+export interface CharacterPassiveConfig {
+  id: PassiveBehaviorId;
+  name: string;
+  shortLabel: string;
+  description: string;
+  accentHex: string;
+  accentColor: number;
+  /** Max additive move speed multiplier at full meter */
+  maxSpeedBonus: number;
+  /** Max additive attack rate multiplier at full meter */
+  maxAttackRateBonus: number;
+  /** Bonus crit chance when passive state is active / maxed */
+  maxCritBonus: number;
+  /** Seconds to ramp from 0 -> 1 */
+  buildTime: number;
+  /** Seconds to decay from 1 -> 0 */
+  decayTime: number;
+  /** Ability cooldown recharge rate multiplier while overdrive is active */
+  overdriveAbilityCdRate?: number;
+  /** Minimum distance (world px) for longshot bonuses */
+  longshotRange?: number;
+  /** Longshot additive damage bonus */
+  longshotDamageBonus?: number;
+  /** Longshot additive crit chance bonus */
+  longshotCritBonus?: number;
+}
+
+export interface PassiveParams {
+  maxSpeedBonus: number;
+  maxAttackRateBonus: number;
+  maxCritBonus: number;
+  buildTime: number;
+  decayTime: number;
+  overdriveSustainDuration: number;
+  overdriveAbilityCdRate: number;
+  longshotRange: number;
+  longshotDamageBonus: number;
+  longshotCritBonus: number;
+}
+
+export interface CharacterConfig {
+  id: string;
+  name: string;
+  title: string;
+  description: string;
+  weaponId: WeaponId;
+  maxHp: number;
+  moveSpeed: number;
+  radius: number;
+  magnetRadius: number;
+  bodyColor: number;
+  outlineColor: number;
+  headbandColor: number;
+  headbandTipColor: number;
+  accentColor: number;
+  accentHex: string;
+  passive: CharacterPassiveConfig;
+  abilities: [AbilityConfig, AbilityConfig];
+}
+
+export interface PlayerState {
+  characterId: string;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  hp: number;
+  maxHp: number;
+  baseMaxHp: number;
+  radius: number;
+  facingX: number;
+  facingY: number;
+  facingAngle: number;
+  stridePhase: number;
+  speedRatio: number;
+  /** Generic passive meter (0..1) */
+  momentum: number;
+  passiveOverdriveTimer: number;
+  /** Active dash burst state driven by ability behavior ID */
+  dashTimer: number;
+  dashDuration: number;
+  dashDirX: number;
+  dashDirY: number;
+  dashSpeed: number;
+  dashTrailTimer: number;
+  dashKind: string;
+  dashSlot: 0 | 1 | -1;
+  invulnTimer: number;
+  hitFlashTimer: number;
+  attackPoseTimer: number;
+  attackPoseAngle: number;
+  weaponCooldownTimer: number;
+  attackCounter: number;
+  xp: number;
+  xpToNext: number;
+  level: number;
+  pendingLevelUps: number;
+  pendingChests: ItemRarity[];
+  skillPoints: number;
+  unlockedSkills: string[];
+  /** Item runtime counters (zero alloc) */
+  staticCharge: number;
+  critHealCounter: number;
+  phoenixCooldown: number;
+  magnetRadius: number;
+  moveSpeed: number;
+  slipstreamTimer: number;
+  wrathBuffTimer: number;
+  currentZoneId: string;
+  abilities: [AbilityRuntimeState, AbilityRuntimeState];
+}

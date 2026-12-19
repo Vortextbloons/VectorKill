@@ -1,8 +1,9 @@
-import { ELITE_MODIFIERS, getEnemyArchetype } from '../data/enemies';
+import { getEnemyArchetype } from '../data/enemies';
 import { getZoneAt } from '../data/maps';
-import type { BrazierState, Enemy, PillarState } from '../data/types';
+import { getPassiveBehavior, type PassiveContext } from '../data/passives';
+import type { BrazierState, DamageSource, Enemy, PillarState } from '../data/types';
 import type { MoveVector } from './InputManager';
-import type { World } from './World';
+import type { World } from './world/World';
 
 export const GRAVITY_Z = 720;
 const BOUNCE_RESTITUTION = 0.45;
@@ -124,18 +125,39 @@ export function damagePillar(
   }
 }
 
+export interface PhysicsCallbacks {
+  onMoveHooks?: (dt: number, moveMagnitude: number) => void;
+  onDashStep?: (x: number, y: number, dirX: number, dirY: number, isFinish: boolean) => void;
+  onEnemyDamage?: (
+    enemy: Enemy,
+    baseDamage: number,
+    dirX: number,
+    dirY: number,
+    source: DamageSource,
+    isWallSlam?: boolean,
+  ) => void;
+  onLandingAoe?: (enemy: Enemy) => void;
+  onTickStatuses?: (enemy: Enemy, dt: number) => void;
+}
+
 export class PhysicsSystem {
+  private readonly passiveCtx: PassiveContext = {
+    player: null!,
+    params: null!,
+    markStatsDirty: () => {},
+  };
+
   updatePlayer(
     world: World,
     move: MoveVector,
     dt: number,
-    onDashHit?: (x: number, y: number, dirX: number, dirY: number, isFinish: boolean) => void,
+    callbacks?: PhysicsCallbacks,
   ): void {
     const p = world.player;
     const c = world.character;
     const passive = c.passive;
+    const passiveBehavior = getPassiveBehavior(passive.id);
 
-    // Update generic passive meter & temporary buffs
     const prevMomentum = p.momentum;
     const prevOverdrive = p.passiveOverdriveTimer;
     const prevWrath = p.wrathBuffTimer;
@@ -148,28 +170,16 @@ export class PhysicsSystem {
       p.passiveOverdriveTimer = Math.max(0, p.passiveOverdriveTimer - dt);
     }
 
-    if (passive.id === 'momentum') {
-      if (move.magnitude > 0.1 || p.dashTimer > 0) {
-        p.momentum = Math.min(1, p.momentum + dt / passive.buildTime);
-        if (p.momentum >= 0.99 && world.hasSkill('k_blade_3')) {
-          p.passiveOverdriveTimer = Math.max(p.passiveOverdriveTimer, 3.0);
-        }
-      } else {
-        p.momentum = Math.max(0, p.momentum - dt / passive.decayTime);
-      }
-    } else if (passive.id === 'keen_sight') {
-      // Focus decays gently between crits/longshots
-      p.momentum = Math.max(0, p.momentum - dt / passive.decayTime);
-    }
+    this.passiveCtx.player = p;
+    this.passiveCtx.params = world.passiveParams;
+    passiveBehavior.onUpdate?.(this.passiveCtx, move.magnitude, dt);
 
-    // Tick Static Anklet movement charge
-    if (world.getItemStacks('static_anklet') > 0 && move.magnitude > 0.1) {
-      p.staticCharge = Math.min(1, p.staticCharge + dt * (0.45 + world.getItemStacks('static_anklet') * 0.15));
-    }
+    // Generic item onMove hooks (e.g. Static Anklet)
+    callbacks?.onMoveHooks?.(dt, move.magnitude);
 
-    // Tick active ability cooldowns (faster during passive overdrive / Flow State!)
+    // Tick active ability cooldowns using passive recharge multiplier
     const isOverdrive = p.momentum >= 0.99 || p.passiveOverdriveTimer > 0;
-    const cdRate = isOverdrive && passive.id === 'momentum' ? 1.35 : 1;
+    const cdRate = passiveBehavior.getAbilityCooldownRate?.(this.passiveCtx) ?? 1;
     for (let s = 0; s < 2; s++) {
       const rt = p.abilities[s]!;
       if (rt.flashTimer > 0) rt.flashTimer = Math.max(0, rt.flashTimer - dt);
@@ -203,24 +213,12 @@ export class PhysicsSystem {
       p.dashTrailTimer -= dt;
       if (p.dashTrailTimer <= 0) {
         p.dashTrailTimer = 0.032;
-        if (p.dashKind === 'gale_step') {
-          onDashHit?.(p.x, p.y, p.dashDirX, p.dashDirY, false);
-          world.spawnSlashLine(
-            p.x,
-            p.y,
-            24,
-            Math.atan2(p.dashDirY, p.dashDirX),
-            36,
-            0x7dd3fc,
-            0.14,
-          );
-        } else {
-          world.spawnParticleBurst(p.x, p.y, 14, 2, 0x34d399, 40, 120, 2, 4, 0.14, 0.28, 60, 'spark', true);
-        }
+        callbacks?.onDashStep?.(p.x, p.y, p.dashDirX, p.dashDirY, false);
       }
       if (p.dashTimer === 0) {
-        onDashHit?.(p.x, p.y, p.dashDirX, p.dashDirY, true);
+        callbacks?.onDashStep?.(p.x, p.y, p.dashDirX, p.dashDirY, true);
         p.dashKind = '';
+        p.dashSlot = -1;
       }
     } else {
       // Crisp accel/decel for responsive feel
@@ -353,8 +351,7 @@ export class PhysicsSystem {
   updateEnemies(
     world: World,
     dt: number,
-    onEnemyKilled: (enemy: Enemy, dirX: number, dirY: number, fromPlayer: boolean) => void,
-    onLandingAoe: (enemy: Enemy) => void,
+    callbacks: PhysicsCallbacks,
   ): void {
     const p = world.player;
     const boundX = world.map.halfWidth - 12;
@@ -427,7 +424,7 @@ export class PhysicsSystem {
             world.spawnDecal(e.x, e.y, e.radius * 1.15, 0x05060a, 'ink', 11, 0.36);
             world.spawnParticleBurst(e.x, e.y, 4, 4, 0x262e40, 40, 110, 5, 10, 0.2, 0.38, 20, 'dust', false);
             if (e.launchAoeDamage > 0) {
-              onLandingAoe(e);
+              callbacks.onLandingAoe?.(e);
               e.launchAoeDamage = 0;
             }
           } else {
@@ -462,39 +459,21 @@ export class PhysicsSystem {
         if (e.z <= 0) {
           e.z = 0;
           if (e.launchAoeDamage > 0 && Math.abs(e.vz) > 120) {
-            onLandingAoe(e);
+            callbacks.onLandingAoe?.(e);
             e.launchAoeDamage = 0;
           }
           e.vz = 0;
         }
       }
 
-      // Status effect ticks (Mark of Ruin, Snare slow, Crimson Needle bleed)
-      if (e.markedTimer > 0) e.markedTimer = Math.max(0, e.markedTimer - dt);
-      if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
-      if (e.bleedTimer > 0 && e.state === 'alive') {
-        e.bleedTimer = Math.max(0, e.bleedTimer - dt);
-        e.bleedTickTimer -= dt;
-        if (e.bleedTickTimer <= 0) {
-          e.bleedTickTimer = 0.5;
-          const bDmg = Math.max(2, Math.round(e.bleedDps * 0.5));
-          e.hp -= bDmg;
-          world.damageDealt += bDmg;
-          world.spawnParticleBurst(e.x, e.y, e.z + 20, 2, 0xef4444, 25, 70, 1.5, 3, 0.14, 0.28, 220, 'spark', false);
-          world.acquireDamageNumber(e.x, e.y, e.z + 34, bDmg, false, false, false);
-          if (e.hp <= 0) {
-            onEnemyKilled(e, -e.facingX, -e.facingY, true);
-            i++;
-            continue;
-          }
-        }
-        if (e.bleedTimer === 0) {
-          e.bleedStacks = 0;
-          e.bleedDps = 0;
-        }
+      // Status effect ticks delegated to StatusEffectSystem/DamageSystem
+      callbacks.onTickStatuses?.(e, dt);
+      if (e.state !== 'alive') {
+        i++;
+        continue;
       }
 
-      // Move toward player (Acolytes maintain range; slowed enemies move 45% slower)
+      // Move toward player according to archetype movement profile
       const toPx = p.x - e.x;
       const toPy = p.y - e.y;
       const distP = Math.hypot(toPx, toPy);
@@ -508,14 +487,15 @@ export class PhysicsSystem {
         const arch = getEnemyArchetype(e.archetypeId);
         let desiredX = dirX * effSpeed;
         let desiredY = dirY * effSpeed;
-        if (arch.preferredRange && distP < arch.preferredRange * 0.78) {
-          // Acolyte backs off smoothly to keep ranged spacing
-          desiredX = -dirX * effSpeed * 0.8;
-          desiredY = -dirY * effSpeed * 0.8;
-        } else if (arch.preferredRange && distP < arch.preferredRange * 1.12) {
-          // Strafe gently around preferred ring
-          desiredX = -dirY * effSpeed * 0.55;
-          desiredY = dirX * effSpeed * 0.55;
+        if (arch.movement.kind === 'skirmish' && arch.movement.preferredRange) {
+          const pref = arch.movement.preferredRange;
+          if (distP < pref * 0.78) {
+            desiredX = -dirX * effSpeed * 0.8;
+            desiredY = -dirY * effSpeed * 0.8;
+          } else if (distP < pref * 1.12) {
+            desiredX = -dirY * effSpeed * 0.55;
+            desiredY = dirX * effSpeed * 0.55;
+          }
         }
         e.vx += (desiredX - e.vx) * blend;
         e.vy += (desiredY - e.vy) * blend;
@@ -608,25 +588,14 @@ export class PhysicsSystem {
             e.lastHitByPlayer
           ) {
             e.wallSlamCooldown = 0.45;
-            const bonusDmg =
-              e.eliteModifier === 'armored'
-                ? Math.round(
-                    WALL_SLAM_BONUS_DAMAGE * (1 - ELITE_MODIFIERS.armored.armorDamageReduction),
-                  )
-                : WALL_SLAM_BONUS_DAMAGE;
-            e.hp -= bonusDmg;
-            e.hitFlashTimer = 0.05;
-            world.damageDealt += bonusDmg;
-            world.acquireDamageNumber(e.x, e.y, e.z + 44, bonusDmg, false, true);
             world.events.push('wall_slam', e.x, e.y, e.z + 24, -nx, -ny, 1, 0xfbbf24);
             world.addShake(4.5, -nx, -ny);
             damagePillar(world, pil, 18, -nx, -ny);
-            // Bounce slightly off pillar
             e.vx += nx * 160;
             e.vy += ny * 160;
 
-            if (e.hp <= 0) {
-              onEnemyKilled(e, -nx, -ny, true);
+            callbacks.onEnemyDamage?.(e, WALL_SLAM_BONUS_DAMAGE, -nx, -ny, 'wall_slam', true);
+            if (e.state !== 'alive') {
               break;
             }
           }

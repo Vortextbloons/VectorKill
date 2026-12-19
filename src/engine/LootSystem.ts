@@ -1,5 +1,5 @@
-import { getKillThresholdForChestIndex, rollChestRarity } from '../data/items';
-import { xpToNextLevel, type World } from './World';
+import { getChestOpenDuration, getKillThresholdForChestIndex, rollChestRarity } from '../data/items';
+import { xpToNextLevel, type World } from './world/World';
 
 export { xpToNextLevel };
 
@@ -163,17 +163,32 @@ export class LootSystem {
       c.x = Math.max(-boundX, Math.min(boundX, c.x + c.vx * dt));
       c.y = Math.max(-boundY, Math.min(boundY, c.y + c.vy * dt));
 
+      // Opening chests are locked to their cinematic; Game ticks them outside the sim step.
+      if (c.state === 'opening') {
+        ci++;
+        continue;
+      }
+
       const dx = p.x - c.x;
       const dy = p.y - c.y;
-      if (dx * dx + dy * dy <= chestPickRSq && c.z < 46) {
+      if (
+        dx * dx + dy * dy <= chestPickRSq &&
+        c.z < 46 &&
+        p.hp > 0 &&
+        !world.getOpeningChest()
+      ) {
+        // Touching a chest starts its opening cinematic instead of instantly revealing loot.
         const col = c.rarity === 'legendary' ? 0xfbbf24 : c.rarity === 'rare' ? 0x38bdf8 : 0x94a3b8;
-        p.pendingChests.push(c.rarity);
-        world.addScreenFlash(col, 0.26);
-        world.spawnRingParticle(p.x, p.y, 14, 18, 108, col, 0.42, true);
-        world.spawnParticleBurst(p.x, p.y, 24, 18, col, 90, 280, 2.5, 5.5, 0.25, 0.55, 160, 'spark', true);
-        world.events.push('chest_open', p.x, p.y, 24, 0, 0, c.rarity === 'legendary' ? 3 : c.rarity === 'rare' ? 2 : 1, col);
-        world.releaseChest(ci);
-        continue;
+        c.state = 'opening';
+        c.openingTimer = 0;
+        c.openingDuration = getChestOpenDuration(c.rarity);
+        c.openStage = 0;
+        c.fxTimer = 0;
+        c.vx = 0;
+        c.vy = 0;
+        c.vz = 0;
+        world.events.push('chest_rattle', c.x, c.y, 24, 0, 0, c.rarity === 'legendary' ? 3 : c.rarity === 'rare' ? 2 : 1, col);
+        world.spawnRingParticle(c.x, c.y, 10, 10, 54, col, 0.3, true);
       }
       ci++;
     }
@@ -248,5 +263,74 @@ export class LootSystem {
 
       i++;
     }
+  }
+
+  /**
+   * Advances the in-world chest opening cinematic (rattle -> charge -> crack -> burst).
+   * Returns true on the burst frame, once the chest is released and its rarity is queued.
+   */
+  updateChestOpening(world: World, dt: number): boolean {
+    const c = world.getOpeningChest();
+    if (!c) return false;
+
+    c.openingTimer += dt;
+    const progress = Math.min(1, c.openingTimer / Math.max(0.01, c.openingDuration));
+    const tier = c.rarity === 'legendary' ? 3 : c.rarity === 'rare' ? 2 : 1;
+    const col = c.rarity === 'legendary' ? 0xfbbf24 : c.rarity === 'rare' ? 0x38bdf8 : 0x94a3b8;
+
+    // Settle any leftover bounce and hurry the bob as energy builds.
+    c.z *= Math.exp(-8 * dt);
+    if (c.z < 0.5) c.z = 0;
+    c.bobPhase += dt * (3.6 + progress * 11);
+
+    // Staged beats: latch rattle, rising charge, lid crack.
+    if (c.openStage === 0 && progress >= 0.22) {
+      c.openStage = 1;
+      world.events.push('chest_rattle', c.x, c.y, 24, 0, 0, tier, col);
+      world.spawnRingParticle(c.x, c.y, 8, 8, 48, col, 0.28, true);
+      world.spawnParticleBurst(c.x, c.y, 20, 6, col, 40, 130, 2, 4, 0.16, 0.34, 120, 'spark', true);
+      world.addShake(2.5, 0, 1);
+    } else if (c.openStage === 1 && progress >= 0.5) {
+      c.openStage = 2;
+      world.events.push('chest_charge', c.x, c.y, 24, 0, 0, tier, col);
+      world.spawnRingParticle(c.x, c.y, 10, 42, 78, col, 0.36, true);
+      world.addShake(4, 0, 1);
+    } else if (c.openStage === 2 && progress >= 0.78) {
+      c.openStage = 3;
+      world.events.push('chest_rattle', c.x, c.y, 24, 0, 0, tier, col);
+      world.spawnParticleBurst(c.x, c.y, 26, 10, col, 70, 200, 2.5, 5, 0.2, 0.42, 160, 'spark', true);
+      world.addScreenFlash(col, 0.14);
+      world.addShake(5, 0, 1);
+    }
+
+    // Light motes spiral up the beam while the seal decides to break.
+    c.fxTimer -= dt;
+    if (c.fxTimer <= 0 && progress < 1) {
+      c.fxTimer = 0.055;
+      world.spawnParticleBurst(c.x, c.y, 14, 1, col, 8, 34, 2, 4, 0.5, 0.9, -70, 'ember', true);
+    }
+
+    if (progress < 1) return false;
+
+    // Burst: flash, shockwave rings, rising sparks — contents stay hidden behind the modal seal.
+    const cx = c.x;
+    const cy = c.y;
+    const rarity = c.rarity;
+    world.player.pendingChests.push(rarity);
+    world.addScreenFlash(col, rarity === 'legendary' ? 0.5 : 0.38);
+    world.addShake(rarity === 'legendary' ? 10 : 6.5, 0, 1);
+    world.spawnRingParticle(cx, cy, 12, 14, 118, col, 0.44, true);
+    world.spawnRingParticle(cx, cy, 10, 6, 62, 0xffffff, 0.3, true);
+    world.spawnParticleBurst(cx, cy, 22, 26, col, 90, 300, 2.5, 5.5, 0.3, 0.62, 170, 'spark', true);
+    world.spawnParticleBurst(cx, cy, 16, 14, 0xffffff, 40, 150, 2, 4, 0.4, 0.8, -50, 'ember', true);
+    world.events.push('chest_open', cx, cy, 24, 0, 0, tier, col);
+
+    for (let i = 0; i < world.activeChestCount; i++) {
+      if (world.chests[i] === c) {
+        world.releaseChest(i);
+        break;
+      }
+    }
+    return true;
   }
 }

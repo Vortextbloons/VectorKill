@@ -117,7 +117,20 @@
         fill={c.rarity === 'legendary' ? '#fbbf24' : c.rarity === 'rare' ? '#38bdf8' : '#cbd5e1'}
         stroke="#fefce8"
         stroke-width="0.9"
+        class={c.opening ? 'animate-pulse' : undefined}
       />
+      {#if c.opening}
+        <circle
+          cx={projX(c.x, c.y)}
+          cy={projY(c.x, c.y)}
+          r="6"
+          fill="none"
+          stroke={c.rarity === 'legendary' ? '#fbbf24' : c.rarity === 'rare' ? '#38bdf8' : '#cbd5e1'}
+          stroke-width="1.2"
+          class="animate-ping"
+          style="transform-origin: center; transform-box: fill-box"
+        />
+      {/if}
     {/each}
 
     <!-- Living Elites -->

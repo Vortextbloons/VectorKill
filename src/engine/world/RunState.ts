@@ -1,0 +1,79 @@
+import type { RunPhase } from '../../data/types';
+
+export class RunState {
+  phase: RunPhase = 'TITLE';
+  returnPhase: RunPhase | null = null;
+  elapsedSeconds = 0;
+  hitStopTimer = 0;
+  kills = 0;
+  eliteKills = 0;
+  damageDealt = 0;
+  pillarsBroken = 0;
+  shrinesActivated = 0;
+  bestTimeSeconds = 0;
+  bestKills = 0;
+  wavePhase: 'lull' | 'burst' = 'burst';
+  nextEliteSeconds = 90;
+
+  shakeMag = 0;
+  shakeDirX = 0;
+  shakeDirY = 0;
+
+  screenFlashAlpha = 0;
+  screenFlashColor = 0xffffff;
+
+  playerDeathTimer = 0;
+  playerDeathDuration = 0.9;
+  playerDeathDirX = 1;
+  playerDeathDirY = 0;
+
+  levelUpInputGuardTimer = 0;
+
+  reset(): void {
+    this.elapsedSeconds = 0;
+    this.hitStopTimer = 0;
+    this.kills = 0;
+    this.eliteKills = 0;
+    this.damageDealt = 0;
+    this.pillarsBroken = 0;
+    this.shrinesActivated = 0;
+    this.wavePhase = 'burst';
+    this.nextEliteSeconds = 90;
+    this.shakeMag = 0;
+    this.shakeDirX = 0;
+    this.shakeDirY = 0;
+    this.screenFlashAlpha = 0;
+    this.playerDeathTimer = 0;
+    this.playerDeathDirX = 1;
+    this.playerDeathDirY = 0;
+    this.levelUpInputGuardTimer = 0;
+    this.returnPhase = null;
+  }
+
+  addHitStop(duration: number): void {
+    if (duration > this.hitStopTimer) {
+      this.hitStopTimer = duration;
+    }
+  }
+
+  addShake(magnitude: number, dirX = 0, dirY = 0): void {
+    const len = Math.hypot(dirX, dirY);
+    if (magnitude >= this.shakeMag * 0.75) {
+      this.shakeMag = Math.min(26, Math.max(this.shakeMag, magnitude));
+      if (len > 0.001) {
+        this.shakeDirX = dirX / len;
+        this.shakeDirY = dirY / len;
+      } else {
+        this.shakeDirX = (Math.random() - 0.5) * 2;
+        this.shakeDirY = (Math.random() - 0.5) * 2;
+      }
+    }
+  }
+
+  addScreenFlash(color: number, alpha: number): void {
+    if (alpha >= this.screenFlashAlpha) {
+      this.screenFlashColor = color;
+      this.screenFlashAlpha = alpha;
+    }
+  }
+}

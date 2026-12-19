@@ -1,6 +1,6 @@
 import { BitmapFont, BitmapText, type Container } from 'pixi.js';
-import type { World } from '../engine/World';
-import { POOL_DAMAGE_NUMBERS } from '../engine/World';
+import type { World } from '../engine/world/World';
+import { POOL_DAMAGE_NUMBERS } from '../engine/world/World';
 import { worldToScreen } from './IsoMath';
 
 const FONT_NAME = 'VectorKillDmgFont';

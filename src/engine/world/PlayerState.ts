@@ -1,0 +1,112 @@
+import { getZoneAt } from '../../data/maps';
+import {
+  createDefaultAbilityParams,
+  type AbilityConfig,
+  type AbilityParams,
+  type CharacterConfig,
+  type MapConfig,
+  type PlayerState,
+} from '../../data/types';
+import { xpToNextLevel } from './EntityFactories';
+
+export function resetAbilityParamsFromConfig(out: AbilityParams, cfg: AbilityConfig): AbilityParams {
+  const def = createDefaultAbilityParams();
+  out.cooldownMult = def.cooldownMult;
+  out.maxChargesBonus = def.maxChargesBonus;
+  out.dashSpeed = cfg.params?.dashSpeed ?? def.dashSpeed;
+  out.dashDuration = cfg.params?.dashDuration ?? def.dashDuration;
+  out.dashDistanceMult = cfg.params?.dashDistanceMult ?? def.dashDistanceMult;
+  out.dashDamageMult = cfg.params?.dashDamageMult ?? def.dashDamageMult;
+  out.dashFinishBurstRadius = cfg.params?.dashFinishBurstRadius ?? def.dashFinishBurstRadius;
+  out.dashFinishBurstDamageMult = cfg.params?.dashFinishBurstDamageMult ?? def.dashFinishBurstDamageMult;
+  out.radius = cfg.params?.radius ?? def.radius;
+  out.radiusMult = cfg.params?.radiusMult ?? def.radiusMult;
+  out.damageMult = cfg.params?.damageMult ?? def.damageMult;
+  out.executeThreshold = cfg.params?.executeThreshold ?? def.executeThreshold;
+  out.healPerKill = cfg.params?.healPerKill ?? def.healPerKill;
+  out.healCap = cfg.params?.healCap ?? def.healCap;
+  out.fanCount = cfg.params?.fanCount ?? def.fanCount;
+  out.fanSpread = cfg.params?.fanSpread ?? def.fanSpread;
+  out.leaveSnare = cfg.params?.leaveSnare ?? def.leaveSnare;
+  out.snareDuration = cfg.params?.snareDuration ?? def.snareDuration;
+  out.snareRadius = cfg.params?.snareRadius ?? def.snareRadius;
+  out.arrowCount = cfg.params?.arrowCount ?? def.arrowCount;
+  out.finalSupernova = cfg.params?.finalSupernova ?? def.finalSupernova;
+  return out;
+}
+
+export function createInitialPlayerState(char: CharacterConfig, map: MapConfig): PlayerState {
+  const ab0 = char.abilities[0];
+  const ab1 = char.abilities[1];
+  const params0 = resetAbilityParamsFromConfig(createDefaultAbilityParams(), ab0);
+  const params1 = resetAbilityParamsFromConfig(createDefaultAbilityParams(), ab1);
+
+  return {
+    characterId: char.id,
+    x: 0,
+    y: 0,
+    z: 0,
+    vx: 0,
+    vy: 0,
+    hp: char.maxHp,
+    maxHp: char.maxHp,
+    baseMaxHp: char.maxHp,
+    radius: char.radius,
+    facingX: 1,
+    facingY: 0,
+    facingAngle: 0,
+    stridePhase: 0,
+    speedRatio: 0,
+    momentum: 0,
+    passiveOverdriveTimer: 0,
+    dashTimer: 0,
+    dashDuration: 0,
+    dashDirX: 1,
+    dashDirY: 0,
+    dashSpeed: 0,
+    dashTrailTimer: 0,
+    dashKind: '',
+    dashSlot: -1,
+    invulnTimer: 0,
+    hitFlashTimer: 0,
+    attackPoseTimer: 0,
+    attackPoseAngle: 0,
+    weaponCooldownTimer: 0.2,
+    attackCounter: 0,
+    xp: 0,
+    xpToNext: xpToNextLevel(1),
+    level: 1,
+    pendingLevelUps: 0,
+    pendingChests: [],
+    skillPoints: 0,
+    unlockedSkills: [],
+    staticCharge: 0,
+    critHealCounter: 0,
+    phoenixCooldown: 0,
+    magnetRadius: char.magnetRadius,
+    moveSpeed: char.moveSpeed,
+    slipstreamTimer: 0,
+    wrathBuffTimer: 0,
+    currentZoneId: getZoneAt(map, 0, 0).id,
+    abilities: [
+      {
+        id: ab0.id,
+        charges: ab0.maxCharges,
+        maxCharges: ab0.maxCharges,
+        cooldownLeft: 0,
+        cooldownMax: ab0.cooldown,
+        flashTimer: 0,
+        params: params0,
+      },
+      {
+        id: ab1.id,
+        charges: ab1.maxCharges,
+        maxCharges: ab1.maxCharges,
+        cooldownLeft: 0,
+        cooldownMax: ab1.cooldown,
+        flashTimer: 0,
+        params: params1,
+      },
+    ],
+  };
+}

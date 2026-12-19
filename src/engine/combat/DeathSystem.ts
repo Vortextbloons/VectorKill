@@ -1,0 +1,151 @@
+import { ELITE_MODIFIERS, getEnemyArchetype } from '../../data/enemies';
+import type { DamageSource, Enemy, EnemyDeathKind, Projectile } from '../../data/types';
+import { checkKillThresholdChest, spawnChest, spawnXpGem } from '../LootSystem';
+import type { World } from '../world/World';
+import type { CombatHooks } from './CombatHooks';
+
+const MAX_KILL_HOOK_DEPTH = 3;
+
+export function normalizeDirection(
+  rawX: number,
+  rawY: number,
+  out: { x: number; y: number },
+): void {
+  const len = Math.hypot(rawX, rawY);
+  if (len > 0.0001 && Number.isFinite(len)) {
+    out.x = rawX / len;
+    out.y = rawY / len;
+  } else {
+    out.x = 1;
+    out.y = 0;
+  }
+}
+
+/**
+ * Centralized death handler:
+ * - Normalizes knockback direction safely (fixes raw delta launch bug)
+ * - Runs mutation & item onKill hooks for ALL player kill sources
+ * - Guards against recursive chain-explosion loops via killDepth
+ */
+export class DeathSystem {
+  private killDepth = 0;
+  private readonly dirScratch = { x: 1, y: 0 };
+
+  constructor(private readonly hooks: CombatHooks) {}
+
+  reset(): void {
+    this.killDepth = 0;
+  }
+
+  killEnemy(
+    world: World,
+    enemy: Enemy,
+    rawDirX: number,
+    rawDirY: number,
+    fromPlayer: boolean,
+    deathKind?: EnemyDeathKind,
+    source: DamageSource = 'projectile',
+    proj: Projectile | null = null,
+    isCrit = false,
+    damageDealt = 0,
+  ): void {
+    if (enemy.state === 'dying') return;
+    enemy.state = 'dying';
+    enemy.hp = 0;
+
+    normalizeDirection(rawDirX, rawDirY, this.dirScratch);
+    const dirX = this.dirScratch.x;
+    const dirY = this.dirScratch.y;
+
+    const arch = getEnemyArchetype(enemy.archetypeId);
+    const kind: EnemyDeathKind =
+      deathKind ?? (enemy.isElite ? 'shatter' : arch.death.preferredKind);
+
+    enemy.deathKind = kind;
+    enemy.deathSplitAngle = Math.atan2(dirY, dirX);
+    enemy.deathMaxTime = enemy.isElite
+      ? 0.92
+      : kind === 'bisect'
+        ? 0.78
+        : arch.death.baseDuration;
+    enemy.deathTimer = enemy.deathMaxTime;
+    enemy.bounced = false;
+    enemy.hitFlashTimer = enemy.isElite ? 0.14 : 0.08;
+    enemy.squash = 0.5;
+    enemy.hitRecoilTimer = 0.22;
+    enemy.hitRecoilDirX = dirX;
+    enemy.hitRecoilDirY = dirY;
+
+    const launchBoost = kind === 'bisect' ? 1.18 : kind === 'shatter' ? 0.65 : 1.05;
+    enemy.vz = Math.max(enemy.vz, (195 + Math.random() * 95) * launchBoost);
+    enemy.vx += dirX * (enemy.isElite ? 140 : 225) * launchBoost;
+    enemy.vy += dirY * (enemy.isElite ? 140 : 225) * launchBoost;
+    enemy.spinSpeed =
+      (Math.random() > 0.5 ? 1 : -1) *
+      (kind === 'bisect' ? 9 + Math.random() * 5 : kind === 'shatter' ? 3.5 : 11 + Math.random() * 6);
+
+    world.kills++;
+    checkKillThresholdChest(world);
+
+    world.spawnDecal(
+      enemy.x,
+      enemy.y,
+      enemy.radius * (enemy.isElite ? 1.25 : 0.95),
+      0x06070c,
+      'ink',
+      enemy.isElite ? 18 : 12,
+      enemy.isElite ? 0.5 : 0.38,
+    );
+
+    const accentColor = arch.appearance.accentColor;
+
+    if (enemy.isElite) {
+      world.eliteKills++;
+      world.player.skillPoints++;
+      world.addHitStop(0.055);
+      world.addShake(11.5, dirX, dirY);
+      world.addScreenFlash(0xfbbf24, 0.22);
+      world.events.push('elite_death', enemy.x, enemy.y, enemy.z + 28, dirX, dirY, 1, 0xfbbf24);
+      world.spawnRingParticle(enemy.x, enemy.y, 12, 14, 86, 0xfbbf24, 0.36, true);
+      world.spawnRingParticle(enemy.x, enemy.y, 10, 8, 50, 0xfef08a, 0.24, true);
+      world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 28, enemy.deathSplitAngle, 52, 0xfef08a, 0.24);
+      world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 28, enemy.deathSplitAngle + 1.57, 40, 0xfbbf24, 0.2);
+      world.spawnParticleBurst(enemy.x, enemy.y, 26, 20, 0xfbbf24, 130, 350, 3, 7, 0.25, 0.58, 280, 'spark', true);
+      world.spawnParticleBurst(enemy.x, enemy.y, 24, 14, accentColor, 90, 270, 3, 7.5, 0.28, 0.62, 420, 'shard', true);
+      world.spawnParticleBurst(enemy.x, enemy.y, 8, 6, 0x1e293b, 50, 140, 6, 12, 0.3, 0.55, 30, 'dust', false);
+
+      spawnXpGem(world, enemy.x, enemy.y, enemy.xpValue);
+      spawnChest(world, enemy.x, enemy.y, 'elite');
+
+      if (enemy.eliteModifier === 'explosive') {
+        const cfg = ELITE_MODIFIERS.explosive;
+        world.spawnTelegraph(enemy.x, enemy.y, cfg.explosionRadius, 0.72, cfg.ringColor, 'elite_blast');
+      }
+    } else {
+      spawnXpGem(world, enemy.x, enemy.y, enemy.xpValue);
+      if (fromPlayer) {
+        world.events.push('death', enemy.x, enemy.y, enemy.z + 18, dirX, dirY, kind === 'bisect' ? 2 : 1, accentColor);
+      }
+      if (kind === 'bisect') {
+        world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 22, enemy.deathSplitAngle + 0.2, 34, 0xffffff, 0.18);
+        world.spawnParticleBurst(enemy.x, enemy.y, enemy.z + 22, 8, accentColor, 90, 240, 2, 4.5, 0.16, 0.36, 300, 'spark', true);
+      } else if (kind === 'shatter') {
+        world.spawnRingParticle(enemy.x, enemy.y, 8, 8, enemy.radius * 1.25, accentColor, 0.2, true);
+        world.spawnParticleBurst(enemy.x, enemy.y, enemy.z + 24, 12, accentColor, 100, 280, 3, 6.5, 0.22, 0.5, 420, 'shard', true);
+        world.spawnParticleBurst(enemy.x, enemy.y, 8, 4, 0x1e293b, 40, 120, 5, 10, 0.24, 0.44, 30, 'dust', false);
+      }
+      world.spawnParticleBurst(enemy.x, enemy.y, enemy.z + 20, 7, accentColor, 70, 210, 2, 4.8, 0.16, 0.38, 360, 'shard', true);
+      world.spawnParticleBurst(enemy.x, enemy.y, 8, 3, 0x111520, 35, 95, 6, 11, 0.24, 0.44, 20, 'dust', false);
+    }
+
+    // Centralized onKill hook dispatch for ALL player kills with recursion guard
+    if (fromPlayer && this.killDepth < MAX_KILL_HOOK_DEPTH) {
+      this.killDepth++;
+      try {
+        this.hooks.runOnKill(world, proj, enemy, source, isCrit, damageDealt, this.killDepth);
+      } finally {
+        this.killDepth--;
+      }
+    }
+  }
+}
