@@ -98,21 +98,30 @@ export function validateRegistries(): ValidationIssue[] {
     }
     const nodes = tree.branches.flatMap((b) => b.nodes);
     const byId = new Map(nodes.map((n) => [n.id, n]));
+    const checkCycle = (id: string, stack: Set<string>): boolean => {
+      if (stack.has(id)) return true;
+      stack.add(id);
+      const node = byId.get(id);
+      if (node) {
+        for (const pid of node.prereqIds) {
+          if (checkCycle(pid, stack)) return true;
+        }
+      }
+      stack.delete(id);
+      return false;
+    };
     for (const n of nodes) {
       allSkillIds.push(n.id);
-      if (n.prereqId && !byId.has(n.prereqId)) {
-        issues.push({ registry: 'skillTrees', id: n.id, message: `Missing prerequisite "${n.prereqId}"` });
+      if (!Number.isInteger(n.maxRank) || n.maxRank < 1) {
+        issues.push({ registry: 'skillTrees', id: n.id, message: `Invalid maxRank: ${n.maxRank}` });
       }
-      // Cycle check following prereqId chain
-      const visited = new Set<string>();
-      let curr: string | undefined = n.id;
-      while (curr) {
-        if (visited.has(curr)) {
-          issues.push({ registry: 'skillTrees', id: n.id, message: `Circular prerequisite detected at "${curr}"` });
-          break;
+      for (const pid of n.prereqIds) {
+        if (!byId.has(pid)) {
+          issues.push({ registry: 'skillTrees', id: n.id, message: `Missing prerequisite "${pid}"` });
         }
-        visited.add(curr);
-        curr = byId.get(curr)?.prereqId;
+      }
+      if (checkCycle(n.id, new Set())) {
+        issues.push({ registry: 'skillTrees', id: n.id, message: `Circular prerequisite detected at "${n.id}"` });
       }
     }
   }

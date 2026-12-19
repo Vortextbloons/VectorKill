@@ -11,24 +11,27 @@ export const tempestDrawBehavior: AbilityBehavior = {
     const kbSign = ctx.getKnockbackSign();
     const color = ctx.getAbilityAccentColor(0xf43f5e);
 
-    p.attackPoseTimer = 0.28;
+    p.attackPoseTimer = 0.3;
     p.invulnTimer = Math.max(p.invulnTimer, 0.22);
-    world.addHitStop(0.036);
-    world.addShake(9.5, 0, -1);
-    world.addScreenFlash(color, 0.2);
-    world.spawnRingParticle(p.x, p.y, 20, 24, radius, color, 0.34, true);
-    world.spawnRingParticle(p.x, p.y, 22, 16, radius * 0.72, 0xfef2f2, 0.24, true);
-    for (let k = 0; k < 6; k++) {
+    world.addHitStop(0.04);
+    world.addShake(10.5, 0, -1);
+    world.addScreenFlash(color, 0.22);
+    world.spawnDecal(p.x, p.y, radius * 0.68, color, 'scorch', 6.5, 0.24);
+    world.spawnRingParticle(p.x, p.y, 18, 28, radius * 1.04, color, 0.38, true);
+    world.spawnRingParticle(p.x, p.y, 24, 18, radius * 0.78, 0xfef2f2, 0.26, true);
+    world.spawnRingParticle(p.x, p.y, 10, radius * 0.9, radius * 0.35, color, 0.28, true);
+    for (let k = 0; k < 10; k++) {
       world.spawnSlashLine(
         p.x,
         p.y,
-        24,
-        (k / 6) * Math.PI * 2 + Math.random() * 0.3,
-        radius * 0.6,
-        color,
-        0.22,
+        22 + (k % 3) * 4,
+        (k / 10) * Math.PI * 2 + Math.random() * 0.18,
+        radius * (0.58 + (k % 2) * 0.18),
+        k % 2 === 0 ? color : 0xffffff,
+        0.24,
       );
     }
+    world.spawnParticleBurst(p.x, p.y, 22, 18, color, 140, 340, 2, 5, 0.16, 0.38, 120, 'spark', true);
     world.events.push('tempest', p.x, p.y, 24, 0, 0, momScale, color);
 
     const count = world.spatialHash.queryRadius(p.x, p.y, radius, world.queryScratch);
@@ -75,6 +78,14 @@ export const tempestDrawBehavior: AbilityBehavior = {
       const heal = Math.min(params.healCap, killHeals * params.healPerKill);
       p.hp = Math.min(p.maxHp, p.hp + heal);
       world.acquireDamageNumber(p.x, p.y, 56, heal, false, false, true);
+    }
+
+    if (params.tempestDoubleRing) {
+      const echoRadius = radius * 1.12;
+      const echoDmg = Math.round(dmg * 0.72);
+      world.spawnRingParticle(p.x, p.y, 20, 20, echoRadius, 0xfef2f2, 0.44, true);
+      world.spawnRingParticle(p.x, p.y, 16, echoRadius * 0.9, 18, color, 0.36, true);
+      ctx.dealRadialBurst(p.x, p.y, echoRadius, echoDmg, color, -1, 240 * kbSign, 110, true);
     }
   },
 };

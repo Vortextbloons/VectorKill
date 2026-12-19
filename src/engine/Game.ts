@@ -92,6 +92,9 @@ export class Game {
       onDashStep: (x, y, dirX, dirY, isFinish) => {
         this.combat.handleDashHit(this.world, x, y, dirX, dirY, isFinish);
       },
+      onChargeStep: (dt, progress, isRelease) => {
+        this.combat.handleChargeStep(this.world, dt, progress, isRelease);
+      },
       onEnemyDamage: (enemy, baseDamage, dirX, dirY, source: DamageSource, isWallSlam = false) => {
         this.combat.damage.applyDamage(this.world, {
           source,
@@ -403,7 +406,7 @@ export class Game {
 
   private openMutationModal(): boolean {
     const w = this.world;
-    const choices = rollMutationChoices(w.activeMutations, w.weapon.id, 3);
+    const choices = rollMutationChoices(w.activeMutations, w.weapon.id, 3, Math.random, w.character.id);
     if (choices.length === 0) {
       return this.openChestModal('rare');
     }
@@ -591,23 +594,49 @@ export class Game {
     const zone = getZoneAt(w.map, p.x, p.y);
     const tree = getSkillTreeForCharacter(w.character.id);
 
-    const skillBranches: HudSkillBranch[] = tree.branches.map((b) => ({
-      id: b.id,
-      name: b.name,
-      accentHex: b.accentHex,
-      nodes: b.nodes.map((n) => ({
-        id: n.id,
-        branchId: n.branchId,
-        tier: n.tier,
-        name: n.name,
-        description: n.description,
-        isKeystone: n.isKeystone,
-        unlocked: p.unlockedSkills.includes(n.id),
-        canUnlock: canUnlockSkillNode(w.character.id, n.id, p.unlockedSkills, p.skillPoints),
-        prereqId: n.prereqId,
-        accentHex: n.accentHex,
-      })),
-    }));
+    let totalSkillPointsInvested = 0;
+    let totalSkillPointsMax = 0;
+    const skillBranches: HudSkillBranch[] = tree.branches.map((b) => {
+      let investedPoints = 0;
+      let maxPoints = 0;
+      const nodes = b.nodes.map((n) => {
+        const rank = p.skillRanks[n.id] ?? 0;
+        investedPoints += rank;
+        maxPoints += n.maxRank;
+        return {
+          id: n.id,
+          branchId: n.branchId,
+          tier: n.tier,
+          name: n.name,
+          description: n.description,
+          shape: n.shape,
+          isKeystone: n.isKeystone,
+          rank,
+          maxRank: n.maxRank,
+          currentEffect: rank > 0 && n.formatRank ? n.formatRank(rank) : '',
+          nextEffect: rank < n.maxRank && n.formatRank ? n.formatRank(rank + 1) : '',
+          unlocked: rank > 0,
+          maxed: rank >= n.maxRank,
+          canUnlock: canUnlockSkillNode(w.character.id, n.id, p.skillRanks, p.skillPoints),
+          prereqIds: n.prereqIds,
+          prereqMode: n.prereqMode,
+          x: n.x,
+          y: n.y,
+          accentHex: n.accentHex,
+        };
+      });
+      totalSkillPointsInvested += investedPoints;
+      totalSkillPointsMax += maxPoints;
+      return {
+        id: b.id,
+        name: b.name,
+        slotLabel: b.slotLabel,
+        accentHex: b.accentHex,
+        investedPoints,
+        maxPoints,
+        nodes,
+      };
+    });
 
     const eliteDots: HudMinimapPoint[] = [];
     for (let i = 0; i < w.activeEnemyCount; i++) {
@@ -663,6 +692,11 @@ export class Game {
       momentum: p.momentum,
       skillPoints: p.skillPoints,
       skillTreeName: tree.name,
+      skillTreeOriginName: tree.originName,
+      skillTreeOriginX: tree.originX,
+      skillTreeOriginY: tree.originY,
+      totalSkillPointsInvested,
+      totalSkillPointsMax,
       skillBranches,
       abilities: [
         {
@@ -696,10 +730,16 @@ export class Game {
       chestRevealCount: w.chestRevealCount,
       activeMutations: w.activeMutations.map((u) => {
         const def = getMutationDefinition(u.id);
+        const cat = def?.category ?? (def?.weaponId ? 'weapon' : 'universal');
+        const slotBadge =
+          def?.slotBadge ?? (cat === 'weapon' ? 'WEAPON' : cat === 'passive' ? 'PASSIVE' : cat === 'ability' ? 'ABILITY' : 'UNIVERSAL');
         return {
           id: u.id,
           name: def?.name ?? u.id,
           description: def?.description ?? '',
+          downside: def?.downside,
+          locksOut: def?.locksOut,
+          slotBadge,
           stacks: u.stacks,
           maxStacks: def?.maxStacks ?? 3,
           tags: def ? [...def.tags] : [],

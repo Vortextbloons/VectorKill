@@ -77,6 +77,9 @@ export function createEnemySlot(index: number): Enemy {
     bleedTickTimer: 0,
     bleedDps: 0,
     bleedStacks: 0,
+    burnTimer: 0,
+    burnTickTimer: 0,
+    burnDps: 0,
     markedTimer: 0,
     slowTimer: 0,
     aiTimer: 0,
@@ -151,6 +154,10 @@ export function createProjectileSlot(index: number): Projectile {
     vacuumMode: false,
     impactPopMode: false,
     emberMode: false,
+    isChargedShot: false,
+    frostMode: false,
+    bindingMode: false,
+    chargeBlastRadius: 0,
     tags: [],
     hitIds: new Int32Array(MAX_PROJ_HIT_IDS),
     hitCount: 0,
@@ -213,6 +220,7 @@ export function createSkyArrowSlot(): SkyArrow {
     isFinal: false,
     color: 0xfbbf24,
     delay: 0,
+    slowDuration: 0,
   };
 }
 

@@ -120,15 +120,19 @@ describe('CombatSystem correctness & architectural regressions', () => {
     const combat = new CombatSystem();
     world.reset('kensei');
     world.phase = 'PLAYING';
-    world.player.skillPoints = 3;
-    expect(world.unlockSkill('k_gale_1')).toBe(true);
-    expect(world.unlockSkill('k_gale_2')).toBe(true);
-    expect(world.unlockSkill('k_gale_3')).toBe(true);
+    world.player.skillPoints = 5;
+    expect(world.unlockSkill('k_ab1_1')).toBe(true);
+    expect(world.unlockSkill('k_ab1_2a')).toBe(true);
+    expect(world.unlockSkill('k_ab1_2b')).toBe(true);
+    expect(world.unlockSkill('k_ab1_3')).toBe(true);
+    expect(world.unlockSkill('k_ab1_key')).toBe(true);
 
     const galeParams = world.player.abilities[0].params;
-    expect(galeParams.dashDistanceMult).toBeCloseTo(1.28, 4);
+    expect(galeParams.dashDistanceMult).toBeCloseTo(1.08, 4);
     expect(galeParams.maxChargesBonus).toBe(1);
-    expect(galeParams.dashFinishBurstRadius).toBe(148);
+    expect(galeParams.dashFinishBurstRadius).toBe(112 + 24);
+    expect(galeParams.cooldownMult).toBeCloseTo(0.88, 4);
+    expect(galeParams.dashWakeEcho).toBe(true);
 
     // Phoenix Ember revives via onFatalDamage hook
     world.addItem('phoenix_ember');
@@ -136,6 +140,128 @@ describe('CombatSystem correctness & architectural regressions', () => {
     combat.hurtPlayer(world, 999, 1, 0);
     expect(world.player.hp).toBe(Math.round(world.player.maxHp * 0.45));
     expect(world.player.phoenixCooldown).toBeGreaterThan(0);
+  });
+
+  it('Yumi Piercing Dawn plants feet for ~1.0s then releases a massive charged piercing shot', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('yumi');
+    world.phase = 'PLAYING';
+    const baseMove = world.player.moveSpeed;
+    expect(baseMove).toBeLessThan(240); // slower than before
+
+    expect(combat.triggerAbility(world, 0)).toBe(true);
+    expect(world.player.chargeTimer).toBeCloseTo(1.0, 2);
+    expect(world.player.chargeKind).toBe('piercing_dawn');
+    expect(world.activeProjectileCount).toBe(0);
+
+    // Simulate release
+    combat.handleChargeStep(world, 0.016, 1, true);
+    expect(world.activeProjectileCount).toBe(1);
+    const shot = world.projectiles[0]!;
+    expect(shot.isChargedShot).toBe(true);
+    expect(shot.pierceLeft).toBeGreaterThanOrEqual(16);
+    expect(shot.damage).toBeGreaterThan(world.computedWeaponStats.damage * 4);
+  });
+
+  it('Executioner Pact boosts damage vs wounded foes and penalizes vs healthy foes', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.addMutation('executioners_edge');
+
+    const healthy = spawnTestEnemy(world, 50, 0, 1000);
+    const wounded = spawnTestEnemy(world, 80, 0, 1000);
+    wounded.hp = 200;
+
+    const rHealthy = combat.damage.applyDamage(world, {
+      source: 'projectile',
+      target: healthy,
+      baseDamage: 100,
+      dirX: 1,
+      dirY: 0,
+      fromPlayer: true,
+      canCrit: false,
+      applySourceModifiers: true,
+      applyTargetModifiers: false,
+      triggerOnHitHooks: false,
+      triggerOnKillHooks: false,
+      triggerPassiveHit: false,
+      showDamageNumber: false,
+    });
+    const rWounded = combat.damage.applyDamage(world, {
+      source: 'projectile',
+      target: wounded,
+      baseDamage: 100,
+      dirX: 1,
+      dirY: 0,
+      fromPlayer: true,
+      canCrit: false,
+      applySourceModifiers: true,
+      applyTargetModifiers: false,
+      triggerOnHitHooks: false,
+      triggerOnKillHooks: false,
+      triggerPassiveHit: false,
+      showDamageNumber: false,
+    });
+
+    expect(rHealthy.finalDamage).toBe(86);
+    expect(rWounded.finalDamage).toBe(140);
+  });
+
+  it('Jade Ward absorbs incoming hits and Hunters Compass boosts damage vs afflicted foes', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('yumi');
+    world.phase = 'PLAYING';
+    world.addItem('jade_ward');
+    expect(world.player.shieldMax).toBe(16);
+    expect(world.player.shieldHp).toBe(16);
+
+    const startHp = world.player.hp;
+    combat.hurtPlayer(world, 10, 1, 0);
+    expect(world.player.hp).toBe(startHp);
+    expect(world.player.shieldHp).toBe(6);
+
+    world.addItem('hunters_compass');
+    const normal = spawnTestEnemy(world, 50, 0, 1000);
+    const burning = spawnTestEnemy(world, 80, 0, 1000);
+    burning.burnTimer = 2.0;
+
+    const rNorm = combat.damage.applyDamage(world, {
+      source: 'projectile',
+      target: normal,
+      baseDamage: 100,
+      dirX: 1,
+      dirY: 0,
+      fromPlayer: true,
+      canCrit: false,
+      applySourceModifiers: true,
+      applyTargetModifiers: false,
+      triggerOnHitHooks: false,
+      triggerOnKillHooks: false,
+      triggerPassiveHit: false,
+      showDamageNumber: false,
+    });
+    const rBurn = combat.damage.applyDamage(world, {
+      source: 'projectile',
+      target: burning,
+      baseDamage: 100,
+      dirX: 1,
+      dirY: 0,
+      fromPlayer: true,
+      canCrit: false,
+      applySourceModifiers: true,
+      applyTargetModifiers: false,
+      triggerOnHitHooks: false,
+      triggerOnKillHooks: false,
+      triggerPassiveHit: false,
+      showDamageNumber: false,
+    });
+
+    expect(rNorm.finalDamage).toBe(100);
+    expect(rBurn.finalDamage).toBe(118);
   });
 
   it('P3.22: remembers PAUSED as returnPhase when opening and closing overlays', () => {

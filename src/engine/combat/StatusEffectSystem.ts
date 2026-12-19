@@ -23,6 +23,12 @@ export class StatusEffectSystem {
     enemy.slowTimer = Math.max(enemy.slowTimer, duration);
   }
 
+  applyBurn(enemy: Enemy, dps: number, duration: number): void {
+    enemy.burnDps = Math.max(enemy.burnDps, dps);
+    enemy.burnTimer = Math.max(enemy.burnTimer, duration);
+    if (enemy.burnTickTimer <= 0) enemy.burnTickTimer = 0.5;
+  }
+
   tickEnemyStatuses(
     world: World,
     enemy: Enemy,
@@ -31,6 +37,35 @@ export class StatusEffectSystem {
   ): void {
     if (enemy.markedTimer > 0) enemy.markedTimer = Math.max(0, enemy.markedTimer - dt);
     if (enemy.slowTimer > 0) enemy.slowTimer = Math.max(0, enemy.slowTimer - dt);
+
+    if (enemy.burnTimer > 0 && enemy.state === 'alive') {
+      enemy.burnTimer = Math.max(0, enemy.burnTimer - dt);
+      enemy.burnTickTimer -= dt;
+      if (enemy.burnTickTimer <= 0) {
+        enemy.burnTickTimer = 0.5;
+        const fDmg = Math.max(2, Math.round(enemy.burnDps * 0.5));
+        world.spawnParticleBurst(
+          enemy.x,
+          enemy.y,
+          enemy.z + 24,
+          2,
+          0xf97316,
+          20,
+          65,
+          1.8,
+          3.5,
+          0.16,
+          0.32,
+          -40,
+          'ember',
+          true,
+        );
+        onBleedTick(enemy, fDmg);
+      }
+      if (enemy.burnTimer === 0) {
+        enemy.burnDps = 0;
+      }
+    }
 
     if (enemy.bleedTimer > 0 && enemy.state === 'alive') {
       enemy.bleedTimer = Math.max(0, enemy.bleedTimer - dt);

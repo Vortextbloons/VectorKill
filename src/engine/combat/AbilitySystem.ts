@@ -42,6 +42,7 @@ export class AbilitySystem {
   triggerAbility(world: World, slot: 0 | 1): boolean {
     if (world.phase !== 'PLAYING' || world.player.hp <= 0) return false;
     const p = world.player;
+    if (p.chargeTimer > 0) return false;
     const cfg = world.character.abilities[slot];
     const rt = p.abilities[slot];
     if (!cfg || !rt || rt.charges <= 0) return false;
@@ -106,6 +107,37 @@ export class AbilitySystem {
         behavior.onDashEnd?.(this.ctx, x, y, dirX, dirY);
       } else {
         behavior.onDashTick?.(this.ctx, x, y, dirX, dirY);
+      }
+    } finally {
+      this.activeWorld = prevWorld;
+    }
+  }
+
+  handleChargeStep(
+    world: World,
+    dt: number,
+    progress: number,
+    isRelease: boolean,
+  ): void {
+    const p = world.player;
+    if (!p.chargeKind) return;
+    const behavior = getAbilityBehavior(p.chargeKind);
+    if (!behavior) return;
+    const slot: 0 | 1 = p.chargeSlot === 1 ? 1 : 0;
+
+    const prevWorld = this.activeWorld;
+    this.activeWorld = world;
+    try {
+      this.ctx.world = world;
+      this.ctx.slot = slot;
+      this.ctx.params = p.abilities[slot].params;
+      this.ctx.stats = world.computedWeaponStats;
+      this.ctx.aimAngle = p.chargeAngle;
+      this.ctx.nearest = null;
+      if (isRelease) {
+        behavior.onChargeRelease?.(this.ctx);
+      } else {
+        behavior.onChargeTick?.(this.ctx, dt, progress);
       }
     } finally {
       this.activeWorld = prevWorld;

@@ -14,6 +14,8 @@ export interface AbilityProjectileOptions {
   critMultiplier: number;
   color?: number;
   coreColor?: number;
+  isChargedShot?: boolean;
+  chargeBlastRadius?: number;
 }
 
 export interface AbilityContext {
@@ -57,4 +59,6 @@ export interface AbilityBehavior {
   onCast: (ctx: AbilityContext) => void;
   onDashTick?: (ctx: AbilityContext, x: number, y: number, dirX: number, dirY: number) => void;
   onDashEnd?: (ctx: AbilityContext, x: number, y: number, dirX: number, dirY: number) => void;
+  onChargeTick?: (ctx: AbilityContext, dt: number, progress: number) => void;
+  onChargeRelease?: (ctx: AbilityContext) => void;
 }

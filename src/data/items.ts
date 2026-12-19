@@ -108,8 +108,14 @@ export interface ItemHookContext {
   reduceAbilityCooldownRatio: (ratio: number) => void;
   triggerChainLightning: (x: number, y: number, z: number, excludeId: number, damage: number, bounces: number) => void;
   applyBleed: (enemy: Enemy, dps: number, duration: number, maxStacks: number, stackBonus: number) => void;
+  applyBurn: (enemy: Enemy, dps: number, duration: number) => void;
   triggerShatterExplosion: (x: number, y: number, radius: number, damage: number, excludeId: number) => void;
   triggerStaticShock: (x: number, y: number, radius: number, damage: number) => void;
+  triggerGravityPull: (x: number, y: number, radius: number, strength: number) => void;
+  callSkyBolt: (damage: number) => void;
+  addShieldMax: (amount: number) => void;
+  incrementAbilityCast: (everyN: number) => boolean;
+  tickRiftTimer: (dt: number, interval: number) => boolean;
   healPlayer: (amount: number) => void;
   addStaticCharge: (amount: number) => void;
   consumeStaticCharge: () => boolean;
@@ -132,6 +138,8 @@ export interface ItemDefinition {
   hasRevive?: boolean;
   modifyStatsFlat?: (stats: WeaponStats, stacks: number) => void;
   modifyStatsMult?: (stats: WeaponStats, stacks: number) => void;
+  getTargetDamageMult?: (enemy: Enemy, stacks: number) => number;
+  shieldPerStack?: number;
   onMove?: (dt: number, moveMagnitude: number, ctx: ItemHookContext) => void;
   onFire?: (proj: Projectile, ctx: ItemHookContext) => void;
   onHit?: (proj: Projectile, enemy: Enemy, ctx: ItemHookContext) => { overrideKnockbackXY?: number; overrideKnockbackZ?: number };
@@ -146,7 +154,7 @@ export const ITEM_REGISTRY = {
   weighted_whetstone: {
     id: 'weighted_whetstone',
     name: 'Weighted Whetstone',
-    description: `+${WHETSTONE_FLAT_DMG} flat damage, +${pct(WHETSTONE_PCT_DMG)} weapon damage, and +${pct(WHETSTONE_KB)} knockback force.`,
+    description: `+${WHETSTONE_FLAT_DMG} damage, +${pct(WHETSTONE_PCT_DMG)} bonus weapon damage, and stronger knockback.`,
     rarity: 'common',
     maxStacks: 5,
     tags: ['item'],
@@ -162,7 +170,7 @@ export const ITEM_REGISTRY = {
   quicksilver_charm: {
     id: 'quicksilver_charm',
     name: 'Quicksilver Charm',
-    description: `+${pct(QUICKSILVER_RATE)} attack rate and +${pct(QUICKSILVER_SPEED)} projectile speed.`,
+    description: `Attack ${pct(QUICKSILVER_RATE)} faster and launch projectiles ${pct(QUICKSILVER_SPEED)} faster.`,
     rarity: 'common',
     maxStacks: 5,
     tags: ['item'],
@@ -175,7 +183,7 @@ export const ITEM_REGISTRY = {
   broadened_seal: {
     id: 'broadened_seal',
     name: 'Broadened Seal',
-    description: `+${pct(BROADENED_AREA)} attack area and +${BROADENED_PIERCE} pierce.`,
+    description: `Makes attacks ${pct(BROADENED_AREA)} larger and lets them pass through +${BROADENED_PIERCE} more enemy.`,
     rarity: 'common',
     maxStacks: 5,
     tags: ['item'],
@@ -190,7 +198,7 @@ export const ITEM_REGISTRY = {
   wind_sandals: {
     id: 'wind_sandals',
     name: 'Wind-Tread Sandals',
-    description: `+${pct(SANDALS_SPEED)} move speed and +${SANDALS_MAGNET}px XP magnet radius.`,
+    description: `Move ${pct(SANDALS_SPEED)} faster and pull XP gems in from further away.`,
     rarity: 'common',
     maxStacks: 5,
     tags: ['item'],
@@ -205,7 +213,7 @@ export const ITEM_REGISTRY = {
   iron_bracer: {
     id: 'iron_bracer',
     name: 'Iron Bracer',
-    description: `+${BRACER_HP} max HP and +${pct(BRACER_DR)} incoming damage reduction.`,
+    description: `+${BRACER_HP} max HP and take ${pct(BRACER_DR)} less damage from hits.`,
     rarity: 'common',
     maxStacks: 4,
     tags: ['item', 'defense'],
@@ -218,7 +226,7 @@ export const ITEM_REGISTRY = {
   cracked_lens: {
     id: 'cracked_lens',
     name: 'Cracked Lens',
-    description: `+${pct(LENS_CRIT)} critical chance and +${pct(LENS_CRIT_MULT)} critical damage.`,
+    description: `+${pct(LENS_CRIT)} critical hit chance and +${pct(LENS_CRIT_MULT)} critical hit damage.`,
     rarity: 'common',
     maxStacks: 5,
     tags: ['item', 'crit'],
@@ -233,8 +241,7 @@ export const ITEM_REGISTRY = {
   reapers_bell: {
     id: 'reapers_bell',
     name: "Reaper's Bell",
-    description: `+${pct(REAPER_CRIT)} crit chance. Kills cut remaining weapon cooldown by ${pct(REAPER_BASE_CUT)} and ability cooldown by ${pct(REAPER_BASE_CUT * REAPER_ABILITY_RATIO)} (+${pct(REAPER_STACK_CUT)}/+${pct(REAPER_STACK_CUT * REAPER_ABILITY_RATIO)} per extra stack, up to ${pct(REAPER_MAX_CUT)}/${pct(REAPER_MAX_CUT * REAPER_ABILITY_RATIO)}) and burst crit sparks.`,
-    synergyHint: 'Triggers on all player kills; shines with Tempest/Starfall resets',
+    description: `+${pct(REAPER_CRIT)} crit chance. Every kill speeds up your next attack and trims your ability cooldowns.`,
     rarity: 'rare',
     maxStacks: 3,
     tags: ['item', 'crit', 'ability'],
@@ -252,8 +259,7 @@ export const ITEM_REGISTRY = {
   chain_spark: {
     id: 'chain_spark',
     name: 'Chain Spark',
-    description: `Critical hits arc lightning to 2 nearby enemies (+1 per extra stack) for ${pct(CHAIN_BASE_DMG)} hit damage (+${pct(CHAIN_STACK_DMG)} per extra stack).`,
-    synergyHint: 'Combos with Cracked Lens, Flow State & Keen Sight',
+    description: `Critical hits zap nearby enemies with chain lightning. Higher ranks add more jumps and stronger arcs.`,
     rarity: 'rare',
     maxStacks: 3,
     tags: ['item', 'lightning', 'crit'],
@@ -269,8 +275,7 @@ export const ITEM_REGISTRY = {
   crimson_needle: {
     id: 'crimson_needle',
     name: 'Crimson Needle',
-    description: `Hits inflict stacking Bleed (up to ${BLEED_MAX_STACKS} stacks, +${pct(BLEED_PER_STACK_BONUS)}/stack) dealing ${pct(BLEED_BASE_DPS)} weapon damage/sec (+${pct(BLEED_STACK_DPS)}/extra stack) over ${BLEED_DURATION}s.`,
-    synergyHint: 'Strong with Orbiting Edge & Volley Fan',
+    description: `Hits make enemies bleed damage over ${BLEED_DURATION} seconds, stacking up to ${BLEED_MAX_STACKS} times.`,
     rarity: 'rare',
     maxStacks: 3,
     tags: ['item', 'bleed'],
@@ -284,8 +289,7 @@ export const ITEM_REGISTRY = {
   static_anklet: {
     id: 'static_anklet',
     name: 'Static Anklet',
-    description: `+${pct(STATIC_SPEED)} move speed. Moving charges static energy; next hit at full charge blasts a ${STATIC_BASE_RADIUS}px lightning ring for ${pct(STATIC_BASE_DMG)} weapon damage (+${pct(STATIC_STACK_DMG)}/+${STATIC_STACK_RADIUS}px per extra stack).`,
-    synergyHint: 'Pairs rapidly with Gale Step, Vault & Wind-Tread Sandals',
+    description: `+${pct(STATIC_SPEED)} move speed. Moving builds a static charge; your next hit unleashes a shockwave lightning ring.`,
     rarity: 'rare',
     maxStacks: 3,
     tags: ['item', 'lightning'],
@@ -309,8 +313,7 @@ export const ITEM_REGISTRY = {
   shatter_gauntlet: {
     id: 'shatter_gauntlet',
     name: 'Shatter Gauntlet',
-    description: `Slain enemies erupt in a ${SHATTER_BASE_RADIUS}px shrapnel blast dealing ${pct(SHATTER_BASE_DMG)} weapon damage (+${pct(SHATTER_STACK_DMG)}/+${SHATTER_STACK_RADIUS}px per extra stack).`,
-    synergyHint: 'Devastating inside Vacuum Cut clumps',
+    description: `Defeated enemies explode into shrapnel, damaging nearby foes. Higher ranks enlarge the blast.`,
     rarity: 'rare',
     maxStacks: 3,
     tags: ['item', 'ember'],
@@ -327,8 +330,7 @@ export const ITEM_REGISTRY = {
   vampiric_knot: {
     id: 'vampiric_knot',
     name: 'Vampiric Knot',
-    description: `+${pct(VAMP_CRIT)} crit chance. Every 5th critical hit (-1 hit/extra stack, min 3) restores +${VAMP_BASE_HEAL} HP (+${VAMP_STACK_HEAL} per extra stack).`,
-    synergyHint: 'Turns high-crit bow builds into sustained bruisers',
+    description: `+${pct(VAMP_CRIT)} crit chance. Every few critical hits restores health. Higher ranks heal more and trigger sooner.`,
     rarity: 'rare',
     maxStacks: 3,
     tags: ['item', 'crit', 'defense'],
@@ -349,8 +351,7 @@ export const ITEM_REGISTRY = {
   seismic_anvil: {
     id: 'seismic_anvil',
     name: 'Seismic Anvil',
-    description: `+${SEISMIC_FLAT_XY} knockback, +${SEISMIC_BASE_Z} Z launch (+${SEISMIC_STACK_Z}/extra stack). Launched enemies slam the ground for ${SEISMIC_BASE_RADIUS}px AoE shockwaves dealing ${pct(SEISMIC_BASE_AOE_DMG)} weapon damage (+${pct(SEISMIC_STACK_AOE_DMG)}/+${SEISMIC_STACK_RADIUS}px per extra stack).`,
-    synergyHint: 'Turns Tempest Draw & Crescent waves into chain juggles',
+    description: `Hits launch enemies high into the air. When they slam back down, they send out an area shockwave.`,
     rarity: 'legendary',
     maxStacks: 3,
     tags: ['item', 'launch'],
@@ -379,8 +380,7 @@ export const ITEM_REGISTRY = {
   chrono_hourglass: {
     id: 'chrono_hourglass',
     name: 'Chrono Hourglass',
-    description: `-${pct(1 - CHRONO_CD_MULT)} ability cooldown per stack. Casting either ability resets weapon cooldown and fires a bonus echo volley at ${pct(CHRONO_BASE_ECHO)} damage (+${pct(CHRONO_STACK_ECHO)}/extra stack).`,
-    synergyHint: 'Multiplies uptime on both weapon and active skills',
+    description: `Shortens ability cooldowns by ${pct(1 - CHRONO_CD_MULT)}. Casting an ability resets your weapon and fires a bonus echo shot.`,
     rarity: 'legendary',
     maxStacks: 2,
     tags: ['item', 'ability', 'echo'],
@@ -396,8 +396,7 @@ export const ITEM_REGISTRY = {
   twin_mirror: {
     id: 'twin_mirror',
     name: 'Twin Mirror',
-    description: `Every ${MIRROR_EVERY_N}th attack fires a mirrored copy from the opposite angle at ${pct(MIRROR_BASE_MULT)} damage (+${pct(MIRROR_STACK_MULT)}/extra stack).`,
-    synergyHint: 'Multiplies projectile count & Splitting/Ricochet chaos',
+    description: `Every ${MIRROR_EVERY_N}th attack fires a mirrored copy behind you for ${pct(MIRROR_BASE_MULT)} damage.`,
     rarity: 'legendary',
     maxStacks: 2,
     tags: ['item', 'echo'],
@@ -412,8 +411,7 @@ export const ITEM_REGISTRY = {
   phoenix_ember: {
     id: 'phoenix_ember',
     name: 'Phoenix Ember',
-    description: `+${PHOENIX_HP_BONUS} max HP per stack. Lethal damage revives you at ${pct(PHOENIX_REVIVE_RATIO)} HP with a ${PHOENIX_BLAST_RADIUS}px purifying blast (${PHOENIX_BASE_CD}s recharge, -${PHOENIX_STACK_CD_CUT}s per extra stack, min ${PHOENIX_MIN_CD}s).`,
-    synergyHint: 'Safety net for high-intensity late-game waves',
+    description: `+${PHOENIX_HP_BONUS} max HP. Once per recharge, a fatal hit revives you at ${pct(PHOENIX_REVIVE_RATIO)} HP and blasts enemies away.`,
     rarity: 'legendary',
     maxStacks: 3,
     tags: ['item', 'defense', 'ember'],
@@ -425,6 +423,83 @@ export const ITEM_REGISTRY = {
     onFatalDamage: (ctx) => {
       const cd = Math.max(PHOENIX_MIN_CD, PHOENIX_BASE_CD - (ctx.stacks - 1) * PHOENIX_STACK_CD_CUT);
       return ctx.tryPhoenixRevive(cd, PHOENIX_REVIVE_RATIO, PHOENIX_BLAST_RADIUS, PHOENIX_BLAST_DAMAGE);
+    },
+  },
+
+  // ---- NEW SUBTLE COMBO ITEMS (5) ----
+  jade_ward: {
+    id: 'jade_ward',
+    name: 'Jade Ward',
+    description: `Grants a regenerating 16 HP barrier per rank. Recharges after 4.5 seconds without taking damage.`,
+    rarity: 'common',
+    maxStacks: 4,
+    tags: ['item', 'defense'],
+    accentColor: '#94a3b8',
+    shieldPerStack: 16,
+  },
+  hunters_compass: {
+    id: 'hunters_compass',
+    name: "Hunter's Compass",
+    description: `Deal 18% more damage per rank to enemies afflicted by slow, bleed, or burn.`,
+    rarity: 'rare',
+    maxStacks: 3,
+    tags: ['item', 'crit'],
+    accentColor: '#38bdf8',
+    getTargetDamageMult: (enemy, stacks) => {
+      if (enemy.slowTimer > 0 || enemy.bleedTimer > 0 || enemy.burnTimer > 0) {
+        return 1 + 0.18 * stacks;
+      }
+      return 1;
+    },
+  },
+  ashen_talisman: {
+    id: 'ashen_talisman',
+    name: 'Ashen Talisman',
+    description: `Hits ignite enemies, burning them for 3.5 seconds. Defeating a burning enemy bursts sparks nearby.`,
+    rarity: 'rare',
+    maxStacks: 3,
+    tags: ['item', 'ember'],
+    accentColor: '#38bdf8',
+    onHit: (proj, enemy, ctx) => {
+      const dps = Math.max(6, proj.damage * (0.28 + (ctx.stacks - 1) * 0.14));
+      ctx.applyBurn(enemy, dps, 3.5);
+      return {};
+    },
+    onKill: (proj, enemy, ctx) => {
+      if (enemy.burnTimer <= 0 || ctx.killDepth > 1 || ctx.damageSource === 'radial_burst') return;
+      const baseDmg = proj ? proj.damage : ctx.weaponDamage;
+      const dmg = Math.max(10, Math.round(baseDmg * (0.38 + (ctx.stacks - 1) * 0.16)));
+      ctx.triggerShatterExplosion(enemy.x, enemy.y, 78 + (ctx.stacks - 1) * 18, dmg, enemy.id);
+    },
+  },
+  storm_coil: {
+    id: 'storm_coil',
+    name: 'Storm Coil',
+    description: `Every 4th ability cast drops a heavy lightning bolt onto a nearby enemy.`,
+    rarity: 'rare',
+    maxStacks: 3,
+    tags: ['item', 'lightning', 'ability'],
+    accentColor: '#38bdf8',
+    onAbilityCast: (_slot, ctx) => {
+      if (ctx.incrementAbilityCast(4)) {
+        const dmg = Math.max(28, Math.round(ctx.weaponDamage * (2.6 + (ctx.stacks - 1) * 0.9)));
+        ctx.callSkyBolt(dmg);
+      }
+    },
+  },
+  rift_pendulum: {
+    id: 'rift_pendulum',
+    name: 'Rift Pendulum',
+    description: `Every 8 seconds, releases a gravity pulse around you that pulls nearby enemies inward.`,
+    rarity: 'legendary',
+    maxStacks: 2,
+    tags: ['item', 'vacuum'],
+    accentColor: '#fbbf24',
+    onMove: (dt, _moveMag, ctx) => {
+      const interval = Math.max(4.5, 8 - (ctx.stacks - 1) * 2.2);
+      if (ctx.tickRiftTimer(dt, interval)) {
+        ctx.triggerGravityPull(ctx.playerX, ctx.playerY, 240 + (ctx.stacks - 1) * 55, 290 + (ctx.stacks - 1) * 80);
+      }
     },
   },
 } as const satisfies Record<string, ItemDefinition>;

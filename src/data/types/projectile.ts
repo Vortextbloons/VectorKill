@@ -44,6 +44,10 @@ export interface Projectile {
   vacuumMode: boolean;
   impactPopMode: boolean;
   emberMode: boolean;
+  isChargedShot: boolean;
+  frostMode: boolean;
+  bindingMode: boolean;
+  chargeBlastRadius: number;
   tags: WeaponTag[];
   /** Fixed-capacity hit tracking (no Set allocation per frame) */
   hitIds: Int32Array;
@@ -105,4 +109,5 @@ export interface SkyArrow {
   isFinal: boolean;
   color: number;
   delay: number;
+  slowDuration: number;
 }

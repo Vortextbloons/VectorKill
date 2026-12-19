@@ -34,7 +34,7 @@ export class WeaponSystem {
     slot.orbitActive = false;
   }
 
-  spawnSplitChild(world: World, parent: Projectile, angleOffset: number): void {
+  spawnSplitChild(world: World, parent: Projectile, angleOffset: number, damageMult = 0.42): void {
     const child = world.acquireProjectile();
     if (!child) return;
     const ang = parent.angle + angleOffset;
@@ -54,20 +54,21 @@ export class WeaponSystem {
     child.collisionScale = parent.collisionScale;
     child.trailInterval = parent.trailInterval;
     child.arcWidth = parent.arcWidth * 0.92;
-    child.damage = parent.damage * 0.65;
+    child.damage = parent.damage * damageMult;
     child.critChance = parent.critChance;
     child.critMultiplier = parent.critMultiplier;
     child.knockbackXY = parent.knockbackXY * 0.7;
     child.knockbackZ = parent.knockbackZ * 0.75;
     child.pierceLeft = Math.max(2, Math.floor(parent.pierceLeft));
-    child.maxLife = parent.maxLife * 0.65;
+    child.maxLife = parent.maxLife * 0.72;
     child.life = child.maxLife;
-    child.color = parent.vacuumMode ? 0xc084fc : 0xfacc15;
+    child.color = parent.vacuumMode ? 0xc084fc : parent.frostMode ? 0x67e8f9 : 0xfacc15;
     child.coreColor = 0xfefce8;
     child.alpha = 0.95;
     child.isSplitChild = true;
     child.hasSplit = true;
     child.vacuumMode = parent.vacuumMode;
+    child.frostMode = parent.frostMode;
     child.impactPopMode = parent.impactPopMode;
     child.swingIndex = parent.swingIndex;
     for (let i = 0; i < parent.tags.length; i++) child.tags.push(parent.tags[i]!);
@@ -76,6 +77,101 @@ export class WeaponSystem {
       child.hitIds[i] = parent.hitIds[i]!;
       child.hitCount++;
     }
+  }
+
+  spawnCrossCut(world: World, parent: Projectile, x: number, y: number, damageMult: number): void {
+    const base = parent.angle;
+    world.spawnSlashLine(x, y, 26, base + Math.PI * 0.5, 48, 0xf472b6, 0.2);
+    world.spawnSlashLine(x, y, 26, base - Math.PI * 0.5, 48, 0xf472b6, 0.2);
+    world.events.push('cross_cut', x, y, 24, Math.cos(base), Math.sin(base), 1, 0xf472b6);
+    for (const offset of [-Math.PI * 0.5, Math.PI * 0.5]) {
+      const child = world.acquireProjectile();
+      if (!child) break;
+      const ang = base + offset;
+      child.kind = parent.kind;
+      child.x = x;
+      child.y = y;
+      child.z = parent.z;
+      child.startX = x;
+      child.startY = y;
+      child.angle = ang;
+      child.baseAngle = ang;
+      child.speed = parent.speed * 1.1;
+      child.vx = Math.cos(ang) * child.speed;
+      child.vy = Math.sin(ang) * child.speed;
+      child.scale = parent.scale * 0.78;
+      child.radius = parent.radius * 0.78;
+      child.collisionScale = parent.collisionScale;
+      child.trailInterval = parent.trailInterval;
+      child.arcWidth = parent.arcWidth * 0.85;
+      child.damage = parent.damage * damageMult;
+      child.critChance = parent.critChance;
+      child.critMultiplier = parent.critMultiplier;
+      child.knockbackXY = parent.knockbackXY * 0.65;
+      child.knockbackZ = parent.knockbackZ * 0.65;
+      child.pierceLeft = Math.max(2, parent.pierceLeft);
+      child.maxLife = parent.maxLife * 0.78;
+      child.life = child.maxLife;
+      child.color = 0xf472b6;
+      child.coreColor = 0xfdf2f8;
+      child.alpha = 0.94;
+      child.isSplitChild = true;
+      child.hasSplit = true;
+      child.frostMode = parent.frostMode;
+      child.vacuumMode = parent.vacuumMode;
+    }
+  }
+
+  spawnPrismShard(world: World, x: number, y: number, z: number, excludeId: number, damage: number): void {
+    const count = world.spatialHash.queryRadius(x, y, 280, world.queryScratch);
+    let target = null;
+    let bestDSq = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < count; i++) {
+      const e = world.queryScratch[i]!;
+      if (e.state !== 'alive' || e.spawnDelay > 0 || e.id === excludeId) continue;
+      const dx = e.x - x;
+      const dy = e.y - y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < bestDSq) {
+        bestDSq = dSq;
+        target = e;
+      }
+    }
+    if (!target) return;
+    const child = world.acquireProjectile();
+    if (!child) return;
+    const ang = Math.atan2(target.y - y, target.x - x);
+    child.kind = 'arrow';
+    child.x = x;
+    child.y = y;
+    child.z = z;
+    child.startX = x;
+    child.startY = y;
+    child.angle = ang;
+    child.baseAngle = ang;
+    child.speed = 1180;
+    child.vx = Math.cos(ang) * child.speed;
+    child.vy = Math.sin(ang) * child.speed;
+    child.scale = 0.85;
+    child.radius = 18;
+    child.collisionScale = 0.95;
+    child.trailInterval = 0.014;
+    child.arcWidth = 0.4;
+    child.damage = damage;
+    child.critChance = 0.1;
+    child.critMultiplier = world.computedWeaponStats.critMultiplier;
+    child.knockbackXY = 90;
+    child.knockbackZ = 20;
+    child.pierceLeft = 1;
+    child.maxLife = 0.36;
+    child.life = 0.36;
+    child.color = 0xe879f9;
+    child.coreColor = 0xffffff;
+    child.alpha = 0.96;
+    child.isSplitChild = true;
+    child.hitIds[0] = excludeId;
+    child.hitCount = 1;
+    world.spawnParticleBurst(x, y, z, 5, 0xe879f9, 50, 160, 1.5, 3, 0.1, 0.2, 40, 'spark', true);
   }
 
   spawnVolleyArrow(world: World, angleOffset: number, damageMult: number): void {
@@ -206,6 +302,8 @@ export class WeaponSystem {
     proj.alpha = isEcho ? 0.85 : 1;
     proj.isEcho = isEcho;
     proj.isAbility = isAbility;
+    proj.isChargedShot = override?.isChargedShot ?? false;
+    proj.chargeBlastRadius = override?.chargeBlastRadius ?? 0;
     proj.swingIndex = swingIndex;
 
     for (let i = 0; i < world.weapon.tags.length; i++) {
@@ -259,6 +357,9 @@ export class WeaponSystem {
       }
       dIdx++;
     }
+
+    // Pause auto-fire while standing still to charge a heavy ability shot
+    if (p.chargeTimer > 0) return;
 
     p.weaponCooldownTimer -= dt;
     if (p.weaponCooldownTimer > 0) return;

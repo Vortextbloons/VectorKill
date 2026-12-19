@@ -6,6 +6,9 @@ export interface HudChoice {
   id: string;
   name: string;
   description: string;
+  locksOut?: string;
+  category?: 'weapon' | 'passive' | 'ability' | 'universal';
+  slotBadge?: string;
   kind: 'mutation' | 'item';
   isMutation: boolean;
   rarity?: ItemRarity;
@@ -14,15 +17,19 @@ export interface HudChoice {
   accentColor: string;
   stacks: number;
   maxStacks: number;
+  infinite?: boolean;
 }
 
 export interface HudActiveUpgrade {
   id: string;
   name: string;
   description: string;
+  locksOut?: string;
+  slotBadge?: string;
   synergyHint?: string;
   stacks: number;
   maxStacks: number;
+  infinite?: boolean;
   tags: string[];
   isMutation: boolean;
   rarity?: ItemRarity;
@@ -66,20 +73,32 @@ export interface HudAbilityState {
 export interface HudSkillNode {
   id: string;
   branchId: string;
-  tier: 0 | 1 | 2;
+  tier: 0 | 1 | 2 | 3;
   name: string;
   description: string;
+  shape: 'origin' | 'minor' | 'major' | 'keystone';
   isKeystone: boolean;
+  rank: number;
+  maxRank: number;
+  currentEffect: string;
+  nextEffect: string;
   unlocked: boolean;
+  maxed: boolean;
   canUnlock: boolean;
-  prereqId?: string;
+  prereqIds: string[];
+  prereqMode: 'any' | 'all';
+  x: number;
+  y: number;
   accentHex: string;
 }
 
 export interface HudSkillBranch {
   id: string;
   name: string;
+  slotLabel: string;
   accentHex: string;
+  investedPoints: number;
+  maxPoints: number;
   nodes: HudSkillNode[];
 }
 
@@ -122,6 +141,11 @@ export interface HudSnapshot {
   momentum: number;
   skillPoints: number;
   skillTreeName: string;
+  skillTreeOriginName: string;
+  skillTreeOriginX: number;
+  skillTreeOriginY: number;
+  totalSkillPointsInvested: number;
+  totalSkillPointsMax: number;
   skillBranches: HudSkillBranch[];
   abilities: [HudAbilityState, HudAbilityState];
   isItemChest: boolean;

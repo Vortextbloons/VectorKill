@@ -140,6 +140,8 @@
                   >
                     {#if choice.kind === 'item' && choice.rarity}
                       {RARITY_COLORS[choice.rarity].label} Item
+                    {:else if choice.slotBadge && choice.slotBadge !== 'UNIVERSAL'}
+                      {choice.slotBadge} Mutation
                     {:else}
                       Mutation
                     {/if}
@@ -177,13 +179,20 @@
                   </div>
                 </div>
 
-                <p class="mt-5 text-[13.5px] leading-relaxed text-zinc-300">
+                <p class="mt-5 text-[13.5px] leading-relaxed text-zinc-200">
                   {choice.description}
                 </p>
 
-                {#if choice.synergyHint}
-                  <p class="mt-2.5 border-l-2 pl-2.5 text-[11px] italic text-zinc-400" style:border-color={`${choice.accentColor}88`}>
-                    {choice.synergyHint}
+                {#if choice.downside}
+                  <div class="mt-3 flex items-start gap-2 rounded-xs border border-rose-500/25 bg-rose-950/35 px-2.5 py-1.5 text-[11.5px] font-medium leading-snug text-rose-300">
+                    <span class="mt-px font-mono font-black text-rose-400">−</span>
+                    <span>{choice.downside}</span>
+                  </div>
+                {/if}
+
+                {#if choice.locksOut}
+                  <p class="mt-2 text-[11px] font-medium text-amber-300/80">
+                    Can't combine with {choice.locksOut}
                   </p>
                 {/if}
               </div>

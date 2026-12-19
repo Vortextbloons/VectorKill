@@ -10,12 +10,19 @@ export interface CombatHookDelegate {
   spawnSplitChild: MutationHookContext['spawnSplitChild'];
   spawnVolleyArrow: MutationHookContext['spawnVolleyArrow'];
   spawnEmberBurst: (x: number, y: number, radius: number, damage: number) => void;
+  spawnFrostBurst: (x: number, y: number, radius: number, damage: number, excludeId: number) => void;
+  spawnCrossCut: (parent: Projectile, x: number, y: number, damageMult: number) => void;
+  spawnPrismShard: (x: number, y: number, z: number, excludeId: number, damage: number) => void;
+  applySlow: (enemy: Enemy, duration: number) => void;
   markEnemy: (enemy: Enemy, duration: number) => void;
   emitVacuumPulse: (x: number, y: number, z: number, radius: number) => void;
   triggerChainLightning: (x: number, y: number, z: number, excludeId: number, damage: number, bounces: number) => void;
   applyBleed: (enemy: Enemy, dps: number, duration: number, maxStacks: number, stackBonus: number) => void;
+  applyBurn: (enemy: Enemy, dps: number, duration: number) => void;
   triggerShatterExplosion: (x: number, y: number, radius: number, damage: number, excludeId: number) => void;
   triggerStaticShock: (x: number, y: number, radius: number, damage: number) => void;
+  triggerGravityPull: (x: number, y: number, radius: number, strength: number) => void;
+  callSkyBolt: (damage: number) => void;
   spawnMirrorAttack: (angleOffset: number, damageMult: number) => void;
   spawnEchoAttack: (damageMult: number) => void;
   tryPhoenixRevive: (cooldown: number, reviveRatio: number, blastRadius: number, blastDamage: number) => boolean;
@@ -39,14 +46,26 @@ export class CombatHooks {
   private readonly cbSpawnDelayedSlash: MutationHookContext['spawnDelayedSlash'] = (opts) => {
     this.delegate.spawnDelayedSlash(opts);
   };
-  private readonly cbSpawnSplitChild: MutationHookContext['spawnSplitChild'] = (parent, angleOffset) => {
-    this.delegate.spawnSplitChild(parent, angleOffset);
+  private readonly cbSpawnSplitChild: MutationHookContext['spawnSplitChild'] = (parent, angleOffset, damageMult) => {
+    this.delegate.spawnSplitChild(parent, angleOffset, damageMult);
   };
   private readonly cbSpawnVolleyArrow: MutationHookContext['spawnVolleyArrow'] = (angleOffset, damageMult) => {
     this.delegate.spawnVolleyArrow(angleOffset, damageMult);
   };
   private readonly cbSpawnEmberBurst = (x: number, y: number, radius: number, damage: number): void => {
     this.delegate.spawnEmberBurst(x, y, radius, damage);
+  };
+  private readonly cbSpawnFrostBurst = (x: number, y: number, radius: number, damage: number, excludeId: number): void => {
+    this.delegate.spawnFrostBurst(x, y, radius, damage, excludeId);
+  };
+  private readonly cbSpawnCrossCut = (parent: Projectile, x: number, y: number, damageMult: number): void => {
+    this.delegate.spawnCrossCut(parent, x, y, damageMult);
+  };
+  private readonly cbSpawnPrismShard = (x: number, y: number, z: number, excludeId: number, damage: number): void => {
+    this.delegate.spawnPrismShard(x, y, z, excludeId, damage);
+  };
+  private readonly cbApplySlow = (enemy: Enemy, duration: number): void => {
+    this.delegate.applySlow(enemy, duration);
   };
   private readonly cbMarkEnemy = (enemy: Enemy, duration: number): void => {
     this.delegate.markEnemy(enemy, duration);
@@ -90,6 +109,36 @@ export class CombatHooks {
     stackBonus: number,
   ): void => {
     this.delegate.applyBleed(enemy, dps, duration, maxStacks, stackBonus);
+  };
+  private readonly cbApplyBurn = (enemy: Enemy, dps: number, duration: number): void => {
+    this.delegate.applyBurn(enemy, dps, duration);
+  };
+  private readonly cbTriggerGravityPull = (x: number, y: number, radius: number, strength: number): void => {
+    this.delegate.triggerGravityPull(x, y, radius, strength);
+  };
+  private readonly cbCallSkyBolt = (damage: number): void => {
+    this.delegate.callSkyBolt(damage);
+  };
+  private readonly cbAddShieldMax = (_amount: number): void => {};
+  private readonly cbIncrementAbilityCast = (everyN: number): boolean => {
+    const w = this.currentWorld;
+    if (!w) return false;
+    w.player.abilityCastCounter++;
+    if (w.player.abilityCastCounter >= everyN) {
+      w.player.abilityCastCounter = 0;
+      return true;
+    }
+    return false;
+  };
+  private readonly cbTickRiftTimer = (dt: number, interval: number): boolean => {
+    const w = this.currentWorld;
+    if (!w) return false;
+    w.player.riftTimer += dt;
+    if (w.player.riftTimer >= interval) {
+      w.player.riftTimer = 0;
+      return true;
+    }
+    return false;
   };
   private readonly cbTriggerShatterExplosion = (
     x: number,
@@ -157,6 +206,8 @@ export class CombatHooks {
     this.mutContexts = Array.from({ length: MAX_HOOK_DEPTH }, () => ({
       stacks: 0,
       attackCounter: 0,
+      isCrit: false,
+      damageDealt: 0,
       weaponDamage: 0,
       damageSource: 'projectile',
       killDepth: 0,
@@ -166,6 +217,10 @@ export class CombatHooks {
       spawnSplitChild: this.cbSpawnSplitChild,
       spawnVolleyArrow: this.cbSpawnVolleyArrow,
       spawnEmberBurst: this.cbSpawnEmberBurst,
+      spawnFrostBurst: this.cbSpawnFrostBurst,
+      spawnCrossCut: this.cbSpawnCrossCut,
+      spawnPrismShard: this.cbSpawnPrismShard,
+      applySlow: this.cbApplySlow,
       markEnemy: this.cbMarkEnemy,
       emitVacuumPulse: this.cbEmitVacuumPulse,
     }));
@@ -185,8 +240,14 @@ export class CombatHooks {
       reduceAbilityCooldownRatio: this.cbReduceAbilityCooldownRatio,
       triggerChainLightning: this.cbTriggerChainLightning,
       applyBleed: this.cbApplyBleed,
+      applyBurn: this.cbApplyBurn,
       triggerShatterExplosion: this.cbTriggerShatterExplosion,
       triggerStaticShock: this.cbTriggerStaticShock,
+      triggerGravityPull: this.cbTriggerGravityPull,
+      callSkyBolt: this.cbCallSkyBolt,
+      addShieldMax: this.cbAddShieldMax,
+      incrementAbilityCast: this.cbIncrementAbilityCast,
+      tickRiftTimer: this.cbTickRiftTimer,
       healPlayer: this.cbHealPlayer,
       addStaticCharge: this.cbAddStaticCharge,
       consumeStaticCharge: this.cbConsumeStaticCharge,
@@ -212,11 +273,15 @@ export class CombatHooks {
     stacks: number,
     damageSource: DamageSource,
     killDepth: number,
+    isCrit = false,
+    damageDealt = 0,
   ): MutationHookContext {
     const idx = Math.min(MAX_HOOK_DEPTH - 1, this.mutDepth++);
     const ctx = this.mutContexts[idx]!;
     ctx.stacks = stacks;
     ctx.attackCounter = world.player.attackCounter;
+    ctx.isCrit = isCrit;
+    ctx.damageDealt = damageDealt;
     ctx.weaponDamage = world.computedWeaponStats.damage;
     ctx.damageSource = damageSource;
     ctx.killDepth = killDepth;
@@ -346,6 +411,22 @@ export class CombatHooks {
     }
   }
 
+  runGetDamageMult(world: World, enemy: Enemy): number {
+    const mutHooks = world.statResolver.mutationGetDamageMultHooks;
+    const itemHooks = world.statResolver.itemGetTargetDamageMultHooks;
+    if (mutHooks.length === 0 && itemHooks.length === 0) return 1;
+    let mult = 1;
+    for (let i = 0; i < mutHooks.length; i++) {
+      const entry = mutHooks[i]!;
+      mult *= entry.def.getDamageMult!(enemy, entry.stacks);
+    }
+    for (let i = 0; i < itemHooks.length; i++) {
+      const entry = itemHooks[i]!;
+      mult *= entry.def.getTargetDamageMult!(enemy, entry.stacks);
+    }
+    return mult;
+  }
+
   runOnHit(
     world: World,
     proj: Projectile,
@@ -362,7 +443,7 @@ export class CombatHooks {
     try {
       for (let i = 0; i < mutHooks.length; i++) {
         const entry = mutHooks[i]!;
-        const ctx = this.acquireMutCtx(world, entry.stacks, 'projectile', 0);
+        const ctx = this.acquireMutCtx(world, entry.stacks, 'projectile', 0, isCrit, damageDealt);
         try {
           const result = entry.def.onHit!(proj, enemy, ctx);
           if (result.overrideKnockbackXY !== undefined) outKb.xy = result.overrideKnockbackXY;

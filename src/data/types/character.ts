@@ -37,6 +37,10 @@ export interface PassiveParams {
   decayTime: number;
   overdriveSustainDuration: number;
   overdriveAbilityCdRate: number;
+  overdriveDamageBonus: number;
+  focusCritMultBonus: number;
+  momentumOnKill: number;
+  standStillFocusRate: number;
   longshotRange: number;
   longshotDamageBonus: number;
   longshotCritBonus: number;
@@ -90,6 +94,13 @@ export interface PlayerState {
   dashTrailTimer: number;
   dashKind: string;
   dashSlot: 0 | 1 | -1;
+  /** Active stand-still charge ability state (e.g. Piercing Dawn) */
+  chargeTimer: number;
+  chargeDuration: number;
+  chargeAngle: number;
+  chargeKind: string;
+  chargeSlot: 0 | 1 | -1;
+  chargeTickTimer: number;
   invulnTimer: number;
   hitFlashTimer: number;
   attackPoseTimer: number;
@@ -102,11 +113,16 @@ export interface PlayerState {
   pendingLevelUps: number;
   pendingChests: ItemRarity[];
   skillPoints: number;
-  unlockedSkills: string[];
+  skillRanks: Record<string, number>;
   /** Item runtime counters (zero alloc) */
   staticCharge: number;
   critHealCounter: number;
   phoenixCooldown: number;
+  shieldHp: number;
+  shieldMax: number;
+  shieldDelayTimer: number;
+  abilityCastCounter: number;
+  riftTimer: number;
   magnetRadius: number;
   moveSpeed: number;
   slipstreamTimer: number;

@@ -246,10 +246,8 @@ export class LootSystem {
           p.level++;
           p.xpToNext = xpToNextLevel(p.level);
           p.pendingLevelUps++;
-          // Award 1 Skill Point every 2 levels (levels 2, 4, 6, 8...)
-          if (p.level % 2 === 0) {
-            p.skillPoints++;
-          }
+          // Award 1 Skill Point every level to fuel the deep multi-rank skill tree
+          p.skillPoints++;
           // Small heal pulse on level up feels rewarding
           p.hp = Math.min(p.maxHp, p.hp + 10);
           world.addScreenFlash(0x38bdf8, 0.2);

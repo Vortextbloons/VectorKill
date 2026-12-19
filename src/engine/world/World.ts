@@ -312,7 +312,11 @@ export class World {
   }
 
   hasSkill(id: string): boolean {
-    return this.player.unlockedSkills.includes(id);
+    return (this.player.skillRanks[id] ?? 0) > 0;
+  }
+
+  getSkillRank(id: string): number {
+    return this.player.skillRanks[id] ?? 0;
   }
 
   getMutationStacks(id: string): number {
@@ -347,11 +351,11 @@ export class World {
   }
 
   unlockSkill(nodeId: string): boolean {
-    if (!canUnlockSkillNode(this.character.id, nodeId, this.player.unlockedSkills, this.player.skillPoints)) {
+    if (!canUnlockSkillNode(this.character.id, nodeId, this.player.skillRanks, this.player.skillPoints)) {
       return false;
     }
     this.player.skillPoints--;
-    this.player.unlockedSkills.push(nodeId);
+    this.player.skillRanks[nodeId] = (this.player.skillRanks[nodeId] ?? 0) + 1;
     this.statResolver.markPermanentDirty();
     this.recomputeStats(true);
     this.events.push('skill_unlock', this.player.x, this.player.y, 28, 0, 0, 1, this.character.accentColor);

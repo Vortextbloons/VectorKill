@@ -1,39 +1,53 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../engine/world/World';
-import { canUnlockSkillNode, getSkillTreeForCharacter } from './skillTrees';
+import { canUnlockSkillNode, getSkillTreeForCharacter, getTotalInvestedPoints } from './skillTrees';
 
-describe('Character Skill Trees', () => {
-  it('defines distinct 3-branch x 3-tier trees for both Kensei and Yumi', () => {
+describe('Character Skill Trees (4 Dedicated Kit Paths)', () => {
+  it('defines 4 distinct kit paths (weapon, passive, space, e) for both Kensei and Yumi', () => {
     const kenseiTree = getSkillTreeForCharacter('kensei');
     const yumiTree = getSkillTreeForCharacter('yumi');
-    expect(kenseiTree.branches.length).toBe(3);
-    expect(yumiTree.branches.length).toBe(3);
-    expect(kenseiTree.branches.every((b) => b.nodes.length === 3)).toBe(true);
-    expect(yumiTree.branches.every((b) => b.nodes.length === 3)).toBe(true);
+    expect(kenseiTree.branches.map((b) => b.slotLabel)).toEqual(['WEAPON', 'PASSIVE', 'SPACE', 'E']);
+    expect(yumiTree.branches.map((b) => b.slotLabel)).toEqual(['WEAPON', 'PASSIVE', 'SPACE', 'E']);
+
+    const kNodes = kenseiTree.branches.flatMap((b) => b.nodes);
+    const yNodes = yumiTree.branches.flatMap((b) => b.nodes);
+    expect(kNodes.length).toBeGreaterThanOrEqual(16);
+    expect(yNodes.length).toBeGreaterThanOrEqual(16);
+    expect(kNodes.reduce((s, n) => s + n.maxRank, 0)).toBeGreaterThanOrEqual(36);
+    expect(yNodes.reduce((s, n) => s + n.maxRank, 0)).toBeGreaterThanOrEqual(36);
   });
 
-  it('enforces prerequisites, skill points, and character isolation', () => {
-    // Cannot unlock tier 1 before tier 0
-    expect(canUnlockSkillNode('kensei', 'k_blade_2', [], 2)).toBe(false);
-    // Cannot unlock Kensei node on Yumi
-    expect(canUnlockSkillNode('yumi', 'k_blade_1', [], 2)).toBe(false);
-    // Cannot unlock without skill points
-    expect(canUnlockSkillNode('kensei', 'k_blade_1', [], 0)).toBe(false);
-    // Can unlock tier 0 then tier 1
-    expect(canUnlockSkillNode('kensei', 'k_blade_1', [], 1)).toBe(true);
-    expect(canUnlockSkillNode('kensei', 'k_blade_2', ['k_blade_1'], 1)).toBe(true);
+  it('enforces prerequisites, multi-rank caps, skill points, and character isolation', () => {
+    expect(canUnlockSkillNode('kensei', 'k_wpn_2a', {}, 2)).toBe(false);
+    expect(canUnlockSkillNode('yumi', 'k_wpn_1', {}, 2)).toBe(false);
+    expect(canUnlockSkillNode('kensei', 'k_wpn_1', {}, 0)).toBe(false);
+
+    // Can rank up starter node up to maxRank (4), then blocked
+    expect(canUnlockSkillNode('kensei', 'k_wpn_1', {}, 1)).toBe(true);
+    expect(canUnlockSkillNode('kensei', 'k_wpn_1', { k_wpn_1: 3 }, 1)).toBe(true);
+    expect(canUnlockSkillNode('kensei', 'k_wpn_1', { k_wpn_1: 4 }, 1)).toBe(false);
+
+    // Passive & Ability path starters are immediately investable
+    expect(canUnlockSkillNode('kensei', 'k_pas_1', {}, 1)).toBe(true);
+    expect(canUnlockSkillNode('kensei', 'k_ab1_1', {}, 1)).toBe(true);
+    expect(canUnlockSkillNode('kensei', 'k_ab2_1', {}, 1)).toBe(true);
   });
 
-  it('updates world weapon stats and ability charges immediately when unlocking nodes', () => {
+  it('updates world weapon stats, passive params, and ability charges across multiple ranks', () => {
     const world = new World();
     world.reset('kensei');
-    world.player.skillPoints = 2;
+    world.player.skillPoints = 4;
 
-    expect(world.player.abilities[0].maxCharges).toBe(1);
-    expect(world.unlockSkill('k_gale_1')).toBe(true);
-    expect(world.unlockSkill('k_gale_2')).toBe(true);
+    expect(world.player.abilities[0].maxCharges).toBe(3);
+    expect(world.unlockSkill('k_ab1_1')).toBe(true);
+    expect(world.unlockSkill('k_ab1_2a')).toBe(true);
+    expect(world.unlockSkill('k_ab1_2a')).toBe(true);
+    expect(world.unlockSkill('k_pas_1')).toBe(true);
+
     expect(world.player.skillPoints).toBe(0);
-    expect(world.player.abilities[0].maxCharges).toBe(2);
-    expect(world.player.abilities[0].charges).toBe(2);
+    expect(getTotalInvestedPoints(world.player.skillRanks)).toBe(4);
+    expect(world.player.abilities[0].maxCharges).toBe(5);
+    expect(world.player.abilities[0].charges).toBe(5);
+    expect(world.passiveParams.maxSpeedBonus).toBeGreaterThan(world.character.passive.maxSpeedBonus);
   });
 });

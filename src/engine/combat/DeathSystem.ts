@@ -85,6 +85,16 @@ export class DeathSystem {
       (kind === 'bisect' ? 9 + Math.random() * 5 : kind === 'shatter' ? 3.5 : 11 + Math.random() * 6);
 
     world.kills++;
+    if (fromPlayer && world.passiveParams.momentumOnKill > 0) {
+      world.player.momentum = Math.min(1, world.player.momentum + world.passiveParams.momentumOnKill);
+    }
+    // Quick Dawn cooldown refund when charged shot defeats enemies
+    if (fromPlayer && proj?.isChargedShot) {
+      const ab0 = world.player.abilities[0];
+      if (ab0.params.chargeCdRefundPerKill > 0 && ab0.charges < ab0.maxCharges) {
+        ab0.cooldownLeft = Math.max(0.05, ab0.cooldownLeft - ab0.params.chargeCdRefundPerKill);
+      }
+    }
     checkKillThresholdChest(world);
 
     world.spawnDecal(

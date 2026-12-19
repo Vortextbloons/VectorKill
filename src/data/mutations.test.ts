@@ -14,7 +14,7 @@ describe('Weapon mutations & decoupled stat resolution', () => {
 
   it('applies flat bonuses before multipliers deterministically across items & skills', () => {
     const activeItems = [{ id: 'weighted_whetstone', stacks: 2 }];
-    const stats = resolveWeaponStats(slashBase, [], activeItems, []);
+    const stats = resolveWeaponStats(slashBase, [], activeItems, {});
     // weighted_whetstone adds +2 * stacks flat damage, then multiplies by (1 + 0.18 * stacks)
     const expected = (slashBase.damage + 4) * (1 + 0.36);
     expect(stats.damage).toBeCloseTo(expected, 5);
@@ -25,7 +25,7 @@ describe('Weapon mutations & decoupled stat resolution', () => {
       { id: 'quicksilver_charm', stacks: 50 },
       { id: 'broadened_seal', stacks: 50 },
     ];
-    const stats = resolveWeaponStats(slashBase, [], extremeItems, [], 1, 1, 0.2);
+    const stats = resolveWeaponStats(slashBase, [], extremeItems, {}, 1, 1, 0.2);
     expect(stats.cooldown).toBe(0.08);
     expect(stats.area).toBe(3.5);
   });
@@ -51,16 +51,29 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     }
   });
 
-  it('applies bow-specific skills and mutations properly without leaking slash traits', () => {
+  it('applies rebalanced bow tradeoffs and expanded multi-slot mutation pools cleanly', () => {
     const bowStats = resolveWeaponStats(
       bowBase,
       [{ id: 'piercing_gale', stacks: 1 }],
       [],
-      ['y_bow_1', 'y_bow_2'],
+      { y_wpn_1: 1, y_wpn_3: 1 },
     );
     expect(bowStats.projectileCount).toBe(bowBase.projectileCount + 1);
-    expect(bowStats.pierce).toBe(bowBase.pierce + 4);
-    expect(MUTATIONS.filter((m) => m.weaponId === 'spirit_bow').length).toBe(4);
-    expect(MUTATIONS.filter((m) => !m.weaponId).length).toBe(2);
+    expect(bowStats.pierce).toBe(bowBase.pierce + 2);
+    // Piercing Gale carries a heavier cooldown tradeoff
+    expect(bowStats.cooldown).toBeGreaterThan(bowBase.cooldown);
+
+    expect(MUTATIONS.filter((m) => m.weaponId === 'kinetic_slash').length).toBe(7);
+    expect(MUTATIONS.filter((m) => m.weaponId === 'spirit_bow').length).toBe(7);
+    expect(MUTATIONS.filter((m) => m.category === 'passive').length).toBe(4);
+    expect(MUTATIONS.filter((m) => m.category === 'ability').length).toBe(6);
+    expect(MUTATIONS.filter((m) => !m.weaponId && !m.characterId).length).toBe(4);
+  });
+
+  it('reflects Kensei range/lifespan nerfs and Yumi slower single-target baseline', () => {
+    expect(slashBase.range).toBeLessThanOrEqual(290);
+    expect(slashBase.duration).toBeLessThanOrEqual(0.32);
+    expect(bowBase.cooldown).toBeGreaterThanOrEqual(0.85);
+    expect(bowBase.pierce).toBe(1);
   });
 });

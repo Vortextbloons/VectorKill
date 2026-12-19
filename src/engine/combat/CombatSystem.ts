@@ -35,12 +35,26 @@ export class CombatSystem {
 
     this.hooks.bindDelegate({
       spawnDelayedSlash: (opts) => this.weapons.spawnDelayedSlash(this.activeWorld!, opts),
-      spawnSplitChild: (parent, angleOffset) =>
-        this.weapons.spawnSplitChild(this.activeWorld!, parent, angleOffset),
+      spawnSplitChild: (parent, angleOffset, damageMult) =>
+        this.weapons.spawnSplitChild(this.activeWorld!, parent, angleOffset, damageMult),
       spawnVolleyArrow: (angleOffset, damageMult) =>
         this.weapons.spawnVolleyArrow(this.activeWorld!, angleOffset, damageMult),
       spawnEmberBurst: (x, y, radius, damage) =>
         this.damage.dealRadialBurst(this.activeWorld!, x, y, radius, damage, 0xf97316, -1, 140, 120),
+      spawnFrostBurst: (x, y, radius, damage, excludeId) => {
+        const w = this.activeWorld!;
+        w.spawnRingParticle(x, y, 16, 10, radius, 0x67e8f9, 0.28, true);
+        w.spawnParticleBurst(x, y, 18, 10, 0xbae6fd, 80, 240, 2, 5, 0.16, 0.34, 180, 'shard', true);
+        w.events.push('frost_shatter', x, y, 18, 0, 0, 1, 0x67e8f9);
+        this.damage.dealRadialBurst(w, x, y, radius, damage, 0x67e8f9, excludeId, 110, 75, true);
+      },
+      spawnCrossCut: (parent, x, y, damageMult) =>
+        this.weapons.spawnCrossCut(this.activeWorld!, parent, x, y, damageMult),
+      spawnPrismShard: (x, y, z, excludeId, damage) =>
+        this.weapons.spawnPrismShard(this.activeWorld!, x, y, z, excludeId, damage),
+      applySlow: (enemy, duration) => {
+        enemy.slowTimer = Math.max(enemy.slowTimer, duration);
+      },
       markEnemy: (enemy, duration) => this.statuses.markEnemy(enemy, duration),
       emitVacuumPulse: (x, y, z, radius) => {
         const w = this.activeWorld!;
@@ -51,6 +65,33 @@ export class CombatSystem {
         this.damage.chainLightning(this.activeWorld!, x, y, z, excludeId, damage, bounces),
       applyBleed: (enemy, dps, duration, maxStacks, stackBonus) =>
         this.statuses.applyBleed(enemy, dps, duration, maxStacks, stackBonus),
+      applyBurn: (enemy, dps, duration) =>
+        this.statuses.applyBurn(enemy, dps, duration),
+      triggerGravityPull: (x, y, radius, strength) => {
+        const w = this.activeWorld!;
+        w.spawnRingParticle(x, y, 16, radius, 18, 0xa855f7, 0.36, true);
+        w.events.push('vacuum_pulse', x, y, 18, 0, 0, 1.3, 0xa855f7);
+        const cnt = w.spatialHash.queryRadius(x, y, radius, w.queryScratch);
+        for (let i = 0; i < cnt; i++) {
+          const e = w.queryScratch[i]!;
+          if (e.state !== 'alive' || e.spawnDelay > 0) continue;
+          const dx = x - e.x;
+          const dy = y - e.y;
+          const d = Math.hypot(dx, dy) || 1;
+          const resist = 1 - e.knockbackResist;
+          e.vx += (dx / d) * strength * resist;
+          e.vy += (dy / d) * strength * resist;
+        }
+      },
+      callSkyBolt: (damage) => {
+        const w = this.activeWorld!;
+        const target = w.spatialHash.queryNearest(w.player.x, w.player.y, 640);
+        if (!target) return;
+        w.spawnLightningBolt(target.x, target.y, 380, target.x, target.y, target.z + 18, 0x38bdf8, 0.24);
+        w.spawnRingParticle(target.x, target.y, 12, 10, 105, 0x38bdf8, 0.3, true);
+        w.events.push('lightning', target.x, target.y, 20, 0, 0, 1.4, 0x38bdf8);
+        this.damage.dealRadialBurst(w, target.x, target.y, 105, damage, 0x38bdf8, -1, 140, 120, true, 'chain_lightning');
+      },
       triggerShatterExplosion: (x, y, radius, damage, excludeId) =>
         this.damage.dealRadialBurst(this.activeWorld!, x, y, radius, damage, 0xfb923c, excludeId, 175, 110),
       triggerStaticShock: (x, y, radius, damage) => {
@@ -113,6 +154,15 @@ export class CombatSystem {
     isFinish: boolean,
   ): void {
     this.withWorld(world, () => this.abilities.handleDashStep(world, x, y, dirX, dirY, isFinish));
+  }
+
+  handleChargeStep(
+    world: World,
+    dt: number,
+    progress: number,
+    isRelease: boolean,
+  ): void {
+    this.withWorld(world, () => this.abilities.handleChargeStep(world, dt, progress, isRelease));
   }
 
   updateEnemyAttacksAndTelegraphs(world: World, dt: number): void {

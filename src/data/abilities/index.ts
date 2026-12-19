@@ -1,15 +1,15 @@
 import { galeStepBehavior } from './galeStep';
+import { piercingDawnBehavior } from './piercingDawn';
 import { starfallVolleyBehavior } from './starfallVolley';
 import { tempestDrawBehavior } from './tempestDraw';
 import type { AbilityBehavior } from './types';
-import { vaultBackstepBehavior } from './vaultBackstep';
 
 export * from './types';
 
 export const ABILITY_BEHAVIORS = {
   gale_step: galeStepBehavior,
   tempest_draw: tempestDrawBehavior,
-  vault_backstep: vaultBackstepBehavior,
+  piercing_dawn: piercingDawnBehavior,
   starfall_volley: starfallVolleyBehavior,
 } as const satisfies Record<string, AbilityBehavior>;
 

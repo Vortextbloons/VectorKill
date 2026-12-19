@@ -40,6 +40,19 @@ export interface AbilityParams {
   snareRadius: number;
   arrowCount: number;
   finalSupernova: boolean;
+  chargeDuration: number;
+  chargeDamageMult: number;
+  chargeArrowSpeed: number;
+  chargeArrowRadius: number;
+  chargePierce: number;
+  chargeArmorBonus: number;
+  chargeExplosionRadius: number;
+  chargeExtraSideArrows: number;
+  chargeCdRefundPerKill: number;
+  dashMomentumGain: number;
+  dashWakeEcho: boolean;
+  tempestDoubleRing: boolean;
+  starfallSlowDuration: number;
 }
 
 export interface AbilityRuntimeState {
@@ -56,8 +69,8 @@ export function createDefaultAbilityParams(): AbilityParams {
   return {
     cooldownMult: 1,
     maxChargesBonus: 0,
-    dashSpeed: 980,
-    dashDuration: 0.19,
+    dashSpeed: 1080,
+    dashDuration: 0.24,
     dashDistanceMult: 1,
     dashDamageMult: 1.15,
     dashFinishBurstRadius: 0,
@@ -75,5 +88,18 @@ export function createDefaultAbilityParams(): AbilityParams {
     snareRadius: 118,
     arrowCount: 10,
     finalSupernova: false,
+    chargeDuration: 1.0,
+    chargeDamageMult: 4.6,
+    chargeArrowSpeed: 1680,
+    chargeArrowRadius: 42,
+    chargePierce: 16,
+    chargeArmorBonus: 0.25,
+    chargeExplosionRadius: 0,
+    chargeExtraSideArrows: 0,
+    chargeCdRefundPerKill: 0,
+    dashMomentumGain: 0.22,
+    dashWakeEcho: false,
+    tempestDoubleRing: false,
+    starfallSlowDuration: 0,
   };
 }

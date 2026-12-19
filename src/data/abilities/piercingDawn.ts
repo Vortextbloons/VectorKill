@@ -1,0 +1,163 @@
+import type { AbilityBehavior } from './types';
+
+export const piercingDawnBehavior: AbilityBehavior = {
+  id: 'piercing_dawn',
+  onCast(ctx) {
+    const { world, params, aimAngle } = ctx;
+    const p = world.player;
+    // Plant feet and begin charging the massive piercing spirit lance
+    p.vx = 0;
+    p.vy = 0;
+    p.speedRatio = 0;
+    p.chargeDuration = Math.max(0.35, params.chargeDuration);
+    p.chargeTimer = p.chargeDuration;
+    p.chargeAngle = aimAngle;
+    p.chargeKind = 'piercing_dawn';
+    p.chargeSlot = ctx.slot;
+    p.chargeTickTimer = 0;
+    p.facingAngle = aimAngle;
+    p.facingX = Math.cos(aimAngle);
+    p.facingY = Math.sin(aimAngle);
+    world.spawnRingParticle(p.x, p.y, 18, 92, 16, 0x34d399, Math.min(0.45, p.chargeDuration * 0.45), true);
+    world.events.push('charge_start', p.x, p.y, 24, p.facingX, p.facingY, p.chargeDuration, 0x34d399);
+  },
+  onChargeTick(ctx, dt, progress) {
+    const { world, stats } = ctx;
+    const p = world.player;
+    // Track nearest enemy gently during the first 82% of the charge, then lock in for crisp firing
+    if (progress < 0.82) {
+      const target = world.spatialHash.queryNearest(p.x, p.y, stats.range * 1.35);
+      if (target) {
+        const desired = Math.atan2(target.y - p.y, target.x - p.x);
+        let diff = desired - p.chargeAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const turnRate = 7.5 * dt;
+        p.chargeAngle += Math.max(-turnRate, Math.min(turnRate, diff));
+        p.facingAngle = p.chargeAngle;
+        p.facingX = Math.cos(p.chargeAngle);
+        p.facingY = Math.sin(p.chargeAngle);
+      }
+    }
+
+    p.chargeTickTimer -= dt;
+    if (p.chargeTickTimer <= 0) {
+      p.chargeTickTimer = 0.14;
+      const col = progress > 0.78 ? 0xfef08a : 0x34d399;
+      world.spawnRingParticle(p.x, p.y, 22, 68 - progress * 24, 14, col, 0.2, true);
+      world.spawnParticleBurst(
+        p.x + p.facingX * 18,
+        p.y + p.facingY * 18,
+        24,
+        3,
+        col,
+        30,
+        90,
+        1.5,
+        3.2,
+        0.1,
+        0.2,
+        -40,
+        'spark',
+        true,
+      );
+      world.events.push('charge_tick', p.x, p.y, 24, p.facingX, p.facingY, progress, col);
+    }
+  },
+  onChargeRelease(ctx) {
+    const { world, params, stats } = ctx;
+    const p = world.player;
+    const ang = p.chargeAngle;
+    const dirX = Math.cos(ang);
+    const dirY = Math.sin(ang);
+    const dmg = stats.damage * params.chargeDamageMult * params.damageMult;
+
+    p.facingAngle = ang;
+    p.facingX = dirX;
+    p.facingY = dirY;
+    p.attackPoseTimer = 0.32;
+    p.attackPoseAngle = ang;
+    // Slight recoil impulse backward feels weighty and cinematic
+    p.vx = -dirX * 190;
+    p.vy = -dirY * 190;
+
+    ctx.fireProjectile(p.x, p.y, 26, ang, 0, false, true, {
+      damage: dmg,
+      area: Math.max(stats.area, 1.85),
+      radius: params.chargeArrowRadius * Math.max(1, stats.area * 0.9),
+      speed: params.chargeArrowSpeed,
+      life: 0.72,
+      knockbackXY: stats.knockbackXY * 2.4,
+      knockbackZ: Math.max(stats.knockbackZ, 185),
+      pierce: params.chargePierce,
+      critChance: Math.min(0.95, stats.critChance + 0.28),
+      critMultiplier: stats.critMultiplier + 0.35,
+      color: 0x34d399,
+      coreColor: 0xfef9c3,
+      isChargedShot: true,
+      chargeBlastRadius: params.chargeExplosionRadius,
+    });
+
+    // Optional twin/quad side lances unlocked by Triple Dawn / Dawnbreaker
+    const pairs = Math.floor(params.chargeExtraSideArrows / 2);
+    for (let k = 1; k <= pairs; k++) {
+      for (const sign of [-1, 1]) {
+        ctx.fireProjectile(p.x, p.y, 26, ang + sign * 0.16 * k, k, false, true, {
+          damage: dmg * 0.62,
+          area: Math.max(stats.area * 0.9, 1.4),
+          radius: params.chargeArrowRadius * 0.72,
+          speed: params.chargeArrowSpeed * 0.96,
+          life: 0.66,
+          knockbackXY: stats.knockbackXY * 1.6,
+          knockbackZ: Math.max(stats.knockbackZ, 120),
+          pierce: Math.max(4, Math.floor(params.chargePierce * 0.6)),
+          critChance: Math.min(0.95, stats.critChance + 0.2),
+          critMultiplier: stats.critMultiplier + 0.2,
+          color: 0x2dd4bf,
+          coreColor: 0xecfdf5,
+          isChargedShot: true,
+          chargeBlastRadius: params.chargeExplosionRadius * 0.6,
+        });
+      }
+    }
+
+    world.addHitStop(0.05);
+    world.addShake(11.5, -dirX, -dirY);
+    world.addScreenFlash(0x6ee7b7, 0.22);
+    world.spawnRingParticle(p.x + dirX * 26, p.y + dirY * 26, 26, 10, 96, 0xfef08a, 0.32, true);
+    world.spawnRingParticle(p.x + dirX * 12, p.y + dirY * 12, 26, 8, 62, 0x34d399, 0.26, true);
+    world.spawnParticleBurst(
+      p.x + dirX * 24,
+      p.y + dirY * 24,
+      26,
+      20,
+      0x6ee7b7,
+      140,
+      420,
+      2.2,
+      5.5,
+      0.16,
+      0.38,
+      80,
+      'spark',
+      true,
+    );
+    world.spawnParticleBurst(
+      p.x + dirX * 20,
+      p.y + dirY * 20,
+      26,
+      10,
+      0xfef08a,
+      100,
+      280,
+      2,
+      4.5,
+      0.14,
+      0.32,
+      40,
+      'ember',
+      true,
+    );
+    world.events.push('charged_shot', p.x, p.y, 26, dirX, dirY, 1.4, 0x34d399);
+  },
+};

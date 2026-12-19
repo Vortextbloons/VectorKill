@@ -309,6 +309,9 @@
                           </span>
                         </div>
                         <p class="mt-1 text-[11px] leading-snug text-zinc-300">{m.description}</p>
+                        {#if m.downside}
+                          <p class="mt-1 text-[10.5px] font-medium leading-snug text-rose-300">− {m.downside}</p>
+                        {/if}
                       </div>
                     </div>
                   {/each}
@@ -373,7 +376,7 @@
               </div>
               {#if unlockedSkills.length === 0}
                 <div class="border border-dashed border-white/12 bg-black/25 px-4 py-4 text-xs text-zinc-400">
-                  No skills unlocked yet — press <strong class="text-zinc-200">T</strong> when you have Skill Points (every 2 levels &amp; elite kills).
+                  No skills unlocked yet — press <strong class="text-zinc-200">T</strong> when you have Skill Points (every level &amp; elite kills).
                 </div>
               {:else}
                 <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -386,10 +389,10 @@
                       <div class="flex items-center justify-between gap-2">
                         <span class="text-xs font-black text-white">{sk.name}</span>
                         <span class="font-mono text-[9px] font-bold uppercase" style:color={sk.accentHex}>
-                          {sk.isKeystone ? 'Keystone' : sk.branchName}
+                          {sk.maxRank > 1 ? `R${sk.rank}/${sk.maxRank}` : sk.isKeystone ? 'Keystone' : sk.branchName}
                         </span>
                       </div>
-                      <p class="mt-1 text-[11px] leading-snug text-zinc-300">{sk.description}</p>
+                      <p class="mt-1 text-[11px] leading-snug text-zinc-300">{sk.currentEffect || sk.description}</p>
                     </div>
                   {/each}
                 </div>

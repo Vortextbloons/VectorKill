@@ -1,4 +1,5 @@
 import { ELITE_MODIFIERS } from '../../data/enemies';
+import { RUIN_MARK_CRIT_BONUS } from '../../data/mutations';
 import { getPassiveBehavior, type PassiveContext, type PassiveHitModifier } from '../../data/passives';
 import type { DamageRequest, DamageResult, DamageSource, Enemy, EnemyDeathKind, Projectile } from '../../data/types';
 import type { World } from '../world/World';
@@ -100,11 +101,16 @@ export class DamageSystem {
       }
     }
 
+    // Conditional mutation damage multiplier hook (e.g. Executioner's Pact)
+    if (req.applySourceModifiers) {
+      dmgMult *= this.hooks.runGetDamageMult(world, enemy);
+    }
+
     // Stage 2: Crit calculation
     const isCrit = req.canCrit && Math.random() < (req.critChance ?? 0) + bonusCrit;
     let critMult = req.critMultiplier ?? world.computedWeaponStats.critMultiplier;
     if (req.applyTargetModifiers && enemy.markedTimer > 0) {
-      critMult += 0.3;
+      critMult += RUIN_MARK_CRIT_BONUS;
     }
 
     if (isCrit && req.triggerPassiveHit) {
@@ -449,8 +455,23 @@ export class DamageSystem {
     const p = world.player;
     if (p.invulnTimer > 0 || world.phase !== 'PLAYING') return;
 
-    const mitigated = Math.max(1, Math.round(damage * (1 - world.computedWeaponStats.damageReduction)));
-    p.hp = Math.max(0, p.hp - mitigated);
+    const chargeArmor =
+      p.chargeTimer > 0 && (p.chargeSlot === 0 || p.chargeSlot === 1)
+        ? p.abilities[p.chargeSlot].params.chargeArmorBonus
+        : 0;
+    const totalDr = Math.min(0.75, world.computedWeaponStats.damageReduction + chargeArmor);
+    const mitigated = Math.max(1, Math.round(damage * (1 - totalDr)));
+
+    // Jade Ward barrier absorbs incoming damage before health and resets recharge delay
+    p.shieldDelayTimer = 4.5;
+    let remaining = mitigated;
+    if (p.shieldHp > 0) {
+      const absorbed = Math.min(p.shieldHp, remaining);
+      p.shieldHp -= absorbed;
+      remaining -= absorbed;
+      world.spawnRingParticle(p.x, p.y, 20, 16, 48, 0x5eead4, 0.22, true);
+    }
+    p.hp = Math.max(0, p.hp - remaining);
 
     if (p.hp <= 0 && this.hooks.runOnFatalDamage(world)) {
       return;

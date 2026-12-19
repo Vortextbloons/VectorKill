@@ -133,6 +133,22 @@ export class ProjectileSystem {
           proj,
         );
 
+        if (proj.isChargedShot && proj.chargeBlastRadius > 0) {
+          this.damage.dealRadialBurst(
+            world,
+            enemy.x,
+            enemy.y,
+            proj.chargeBlastRadius,
+            Math.round(proj.damage * 0.42),
+            0x6ee7b7,
+            enemy.id,
+            190,
+            110,
+            false,
+            'ability',
+          );
+        }
+
         if (proj.ricochetLeft > 0) {
           const bounced = this.tryRicochet(world, proj, enemy.x, enemy.y);
           if (bounced) {
@@ -242,6 +258,15 @@ export class ProjectileSystem {
           sa.isFinal,
           'ability',
         );
+        if (sa.slowDuration > 0) {
+          const hitCnt = world.spatialHash.queryRadius(sa.x, sa.y, sa.radius, world.queryScratch);
+          for (let h = 0; h < hitCnt; h++) {
+            const e = world.queryScratch[h]!;
+            if (e.state === 'alive') {
+              e.slowTimer = Math.max(e.slowTimer, sa.slowDuration);
+            }
+          }
+        }
         world.releaseSkyArrow(i);
         continue;
       }

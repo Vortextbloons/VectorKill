@@ -467,6 +467,22 @@ export function drawPlayerStickman(
 
   // Diegetic ground aura rings (Momentum gauge + Slipstream / Wrath state)
   if (!isDead) {
+    if (player.chargeTimer > 0 && player.chargeDuration > 0) {
+      const cp = Math.min(1, 1 - player.chargeTimer / player.chargeDuration);
+      const col = cp > 0.78 ? 0xfef08a : char.accentColor;
+      const pulse = 0.8 + Math.sin(timeSec * 22) * 0.2;
+      const shrinkR = 54 - cp * 28;
+      g.ellipse(0, 0, shrinkR, shrinkR * 0.5).stroke({
+        width: 2.2 + cp * 1.4,
+        color: col,
+        alpha: (0.42 + cp * 0.5) * pulse,
+      });
+      g.ellipse(0, 0, 22, 11).stroke({
+        width: 1.8,
+        color: 0xffffff,
+        alpha: cp * 0.65,
+      });
+    }
     if (player.momentum > 0.12) {
       const m = player.momentum;
       const pulse = m >= 0.92 ? 0.8 + Math.sin(timeSec * 12) * 0.2 : 1;
@@ -484,6 +500,23 @@ export function drawPlayerStickman(
         width: 2.2,
         color: 0xf97316,
         alpha: 0.55 * wp,
+      });
+    }
+    if (player.shieldHp > 0) {
+      const sr = 24;
+      const sa = 0.3 + Math.min(0.45, (player.shieldHp / Math.max(1, player.shieldMax)) * 0.45);
+      g.ellipse(0, -18, sr, sr * 1.1).stroke({
+        width: 1.8,
+        color: 0x5eead4,
+        alpha: sa * (0.85 + Math.sin(timeSec * 6) * 0.15),
+      });
+    }
+    if (player.staticCharge >= 1) {
+      const sp = 0.72 + Math.sin(timeSec * 24) * 0.28;
+      g.ellipse(0, 0, 22, 11).stroke({
+        width: 2.0,
+        color: 0x7dd3fc,
+        alpha: 0.78 * sp,
       });
     }
   }
@@ -623,8 +656,14 @@ export function drawPlayerStickman(
     const midX = bowX + nx * 6.5;
     const midY = bowY + ny * 6.5;
 
-    // Drawn string pulls back slightly on shot cycle
-    const pull = attackT > 0 ? 11 * Math.sin(attackT * Math.PI) : 3.5;
+    // Drawn string pulls back deeply during Piercing Dawn charge or standard shot cycle
+    const isCharging = player.chargeTimer > 0 && player.chargeDuration > 0;
+    const chargeP = isCharging ? Math.min(1, 1 - player.chargeTimer / player.chargeDuration) : 0;
+    const pull = isCharging
+      ? 4.5 + chargeP * 13.5
+      : attackT > 0
+        ? 11 * Math.sin(attackT * Math.PI)
+        : 3.5;
     const stringMidX = (tipTopX + tipBotX) * 0.5 - nx * pull;
     const stringMidY = (tipTopY + tipBotY) * 0.5 - ny * pull;
 
@@ -632,7 +671,11 @@ export function drawPlayerStickman(
     g.moveTo(tipTopX, tipTopY)
       .lineTo(stringMidX, stringMidY)
       .lineTo(tipBotX, tipBotY)
-      .stroke({ width: 1.6, color: 0xecfdf5, alpha: blinkAlpha * 0.92 });
+      .stroke({
+        width: isCharging ? 1.8 + chargeP * 1.2 : 1.6,
+        color: isCharging && chargeP > 0.75 ? 0xfef08a : 0xecfdf5,
+        alpha: blinkAlpha * 0.94,
+      });
 
     // Recurve spirit bow limbs
     g.moveTo(tipTopX, tipTopY)
@@ -643,22 +686,35 @@ export function drawPlayerStickman(
       .quadraticCurveTo(midX + px * 8, midY + py * 8, midX, midY)
       .quadraticCurveTo(midX - px * 8, midY - py * 8, tipBotX, tipBotY)
       .stroke({
-        width: 2.6,
-        color: player.wrathBuffTimer > 0 ? 0xf97316 : char.accentColor,
+        width: isCharging ? 2.8 + chargeP * 1.4 : 2.6,
+        color: isCharging && chargeP > 0.72 ? 0xfef08a : player.wrathBuffTimer > 0 ? 0xf97316 : char.accentColor,
         alpha: blinkAlpha,
         cap: 'round',
       });
 
-    // Nocked glowing spirit arrow
-    const arrowTipX = midX + nx * (14 + pull * 0.25);
-    const arrowTipY = midY + ny * (14 + pull * 0.25);
+    // Nocked glowing spirit arrow (+ swelling energy orb while charging!)
+    const arrowTipX = midX + nx * (14 + pull * 0.32);
+    const arrowTipY = midY + ny * (14 + pull * 0.32);
     g.moveTo(stringMidX, stringMidY)
       .lineTo(arrowTipX, arrowTipY)
-      .stroke({ width: 2.1, color: 0xecfdf5, alpha: blinkAlpha * 0.95, cap: 'round' });
-    g.circle(arrowTipX, arrowTipY, 2.5).fill({
-      color: player.momentum > 0.9 ? 0xfef08a : char.accentColor,
-      alpha: blinkAlpha,
-    });
+      .stroke({
+        width: isCharging ? 2.4 + chargeP * 2.4 : 2.1,
+        color: isCharging && chargeP > 0.72 ? 0xfef08a : 0xecfdf5,
+        alpha: blinkAlpha * 0.96,
+        cap: 'round',
+      });
+    if (isCharging) {
+      const orbR = 3.5 + chargeP * 7.5 + Math.sin(timeSec * 28) * 1.2;
+      const orbCol = chargeP > 0.75 ? 0xfef08a : char.accentColor;
+      g.circle(arrowTipX, arrowTipY, orbR * 1.6).fill({ color: orbCol, alpha: 0.25 + chargeP * 0.2 });
+      g.circle(arrowTipX, arrowTipY, orbR).fill({ color: orbCol, alpha: 0.85 });
+      g.circle(arrowTipX, arrowTipY, orbR * 0.48).fill({ color: 0xffffff, alpha: 0.98 });
+    } else {
+      g.circle(arrowTipX, arrowTipY, 2.5).fill({
+        color: player.momentum > 0.9 ? 0xfef08a : char.accentColor,
+        alpha: blinkAlpha,
+      });
+    }
   } else {
     const bladeAngle =
       attackT > 0 ? curAtkAngle : fDir > 0 ? -0.42 + swing * 0.08 : Math.PI + 0.42 - swing * 0.08;

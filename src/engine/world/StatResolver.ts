@@ -42,12 +42,14 @@ export class StatResolver {
   readonly itemOnKillHooks: ActiveHookEntry<ItemDefinition>[] = [];
   readonly itemOnAbilityCastHooks: ActiveHookEntry<ItemDefinition>[] = [];
   readonly itemOnFatalDamageHooks: ActiveHookEntry<ItemDefinition>[] = [];
+  readonly itemGetTargetDamageMultHooks: ActiveHookEntry<ItemDefinition>[] = [];
 
   readonly mutationOnFireHooks: ActiveHookEntry<MutationDefinition>[] = [];
   readonly mutationOnUpdateHooks: ActiveHookEntry<MutationDefinition>[] = [];
   readonly mutationOnHitHooks: ActiveHookEntry<MutationDefinition>[] = [];
   readonly mutationOnKillHooks: ActiveHookEntry<MutationDefinition>[] = [];
   readonly mutationOnExpireHooks: ActiveHookEntry<MutationDefinition>[] = [];
+  readonly mutationGetDamageMultHooks: ActiveHookEntry<MutationDefinition>[] = [];
 
   abilityKnockbackSign = 1;
   abilityAccentColor: number | null = null;
@@ -76,6 +78,10 @@ export class StatResolver {
       decayTime: p.decayTime,
       overdriveSustainDuration: 0,
       overdriveAbilityCdRate: p.overdriveAbilityCdRate ?? 1,
+      overdriveDamageBonus: 0,
+      focusCritMultBonus: 0,
+      momentumOnKill: 0,
+      standStillFocusRate: 0,
       longshotRange: p.longshotRange ?? 0,
       longshotDamageBonus: p.longshotDamageBonus ?? 0,
       longshotCritBonus: p.longshotCritBonus ?? 0,
@@ -105,7 +111,7 @@ export class StatResolver {
       weapon.stats,
       activeMutations,
       activeItems,
-      player.unlockedSkills,
+      player.skillRanks,
     );
 
     // Reset & resolve passive params via SkillNode.modifyPassive
@@ -118,6 +124,10 @@ export class StatResolver {
     pp.decayTime = base.decayTime;
     pp.overdriveSustainDuration = 0;
     pp.overdriveAbilityCdRate = base.overdriveAbilityCdRate ?? 1;
+    pp.overdriveDamageBonus = 0;
+    pp.focusCritMultBonus = 0;
+    pp.momentumOnKill = 0;
+    pp.standStillFocusRate = 0;
     pp.longshotRange = base.longshotRange ?? 0;
     pp.longshotDamageBonus = base.longshotDamageBonus ?? 0;
     pp.longshotCritBonus = base.longshotCritBonus ?? 0;
@@ -127,13 +137,27 @@ export class StatResolver {
       resetAbilityParamsFromConfig(player.abilities[s]!.params, char.abilities[s]!);
     }
 
-    for (let i = 0; i < player.unlockedSkills.length; i++) {
-      const node = getSkillNode(player.unlockedSkills[i]!);
+    for (const id in player.skillRanks) {
+      const rank = player.skillRanks[id] ?? 0;
+      if (rank <= 0) continue;
+      const node = getSkillNode(id);
       if (!node) continue;
-      node.modifyPassive?.(pp);
+      node.modifyPassive?.(pp, rank);
       if (node.modifyAbility) {
-        node.modifyAbility(char.abilities[0].id, player.abilities[0].params);
-        node.modifyAbility(char.abilities[1].id, player.abilities[1].params);
+        node.modifyAbility(char.abilities[0].id, player.abilities[0].params, rank);
+        node.modifyAbility(char.abilities[1].id, player.abilities[1].params, rank);
+      }
+    }
+
+    // Apply Passive & Ability mutations right alongside Skill Nodes
+    for (let i = 0; i < activeMutations.length; i++) {
+      const up = activeMutations[i]!;
+      const def = getMutationDefinition(up.id);
+      if (!def) continue;
+      def.modifyPassive?.(pp, up.stacks);
+      if (def.modifyAbility) {
+        def.modifyAbility(char.abilities[0].id, player.abilities[0].params, up.stacks);
+        def.modifyAbility(char.abilities[1].id, player.abilities[1].params, up.stacks);
       }
     }
 
@@ -145,13 +169,16 @@ export class StatResolver {
     this.itemOnKillHooks.length = 0;
     this.itemOnAbilityCastHooks.length = 0;
     this.itemOnFatalDamageHooks.length = 0;
+    this.itemGetTargetDamageMultHooks.length = 0;
     this.hasReviveItem = false;
+    let totalShieldMax = 0;
 
     for (let i = 0; i < activeItems.length; i++) {
       const up = activeItems[i]!;
       const def = getItemDefinition(up.id);
       if (!def) continue;
       if (def.hasRevive) this.hasReviveItem = true;
+      if (def.shieldPerStack) totalShieldMax += def.shieldPerStack * up.stacks;
       if (def.onMove) this.itemOnMoveHooks.push({ def, stacks: up.stacks });
       if (def.onFire) this.itemOnFireHooks.push({ def, stacks: up.stacks });
       if (def.onHit) this.itemOnHitHooks.push({ def, stacks: up.stacks });
@@ -159,7 +186,13 @@ export class StatResolver {
       if (def.onKill) this.itemOnKillHooks.push({ def, stacks: up.stacks });
       if (def.onAbilityCast) this.itemOnAbilityCastHooks.push({ def, stacks: up.stacks });
       if (def.onFatalDamage) this.itemOnFatalDamageHooks.push({ def, stacks: up.stacks });
+      if (def.getTargetDamageMult) this.itemGetTargetDamageMultHooks.push({ def, stacks: up.stacks });
     }
+    if (totalShieldMax > player.shieldMax) {
+      player.shieldHp += totalShieldMax - player.shieldMax;
+    }
+    player.shieldMax = totalShieldMax;
+    player.shieldHp = Math.min(player.shieldHp, player.shieldMax);
 
     // Rebuild cached mutation hook arrays
     this.mutationOnFireHooks.length = 0;
@@ -167,6 +200,7 @@ export class StatResolver {
     this.mutationOnHitHooks.length = 0;
     this.mutationOnKillHooks.length = 0;
     this.mutationOnExpireHooks.length = 0;
+    this.mutationGetDamageMultHooks.length = 0;
     this.abilityKnockbackSign = 1;
     this.abilityAccentColor = null;
 
@@ -181,6 +215,7 @@ export class StatResolver {
       if (def.onHit) this.mutationOnHitHooks.push({ def, stacks: up.stacks });
       if (def.onKill) this.mutationOnKillHooks.push({ def, stacks: up.stacks });
       if (def.onExpire) this.mutationOnExpireHooks.push({ def, stacks: up.stacks });
+      if (def.getDamageMult) this.mutationGetDamageMultHooks.push({ def, stacks: up.stacks });
     }
 
     this.permanentDirty = false;
@@ -221,6 +256,17 @@ export class StatResolver {
 
     if (player.wrathBuffTimer > 0) {
       this.finalStats.damage *= 1.4;
+    }
+
+    // Passive overdrive damage & crit damage bonuses (Momentum Flow / Keen Sight Focus)
+    const isOverdrive = player.momentum >= 0.99 || player.passiveOverdriveTimer > 0;
+    if (isOverdrive) {
+      if (this.passiveParams.overdriveDamageBonus > 0) {
+        this.finalStats.damage *= 1 + this.passiveParams.overdriveDamageBonus;
+      }
+      if (this.passiveParams.focusCritMultBonus > 0) {
+        this.finalStats.critMultiplier += this.passiveParams.focusCritMultBonus;
+      }
     }
 
     const slipstreamMult = player.slipstreamTimer > 0 ? 1.55 : 1;

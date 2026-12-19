@@ -1,14 +1,14 @@
-export type EliteModifierId = 'none' | 'armored' | 'explosive';
+export type EliteModifierId = 'none' | 'armored' | 'explosive' | 'warded' | 'stormbound';
 
 export type EnemyDeathKind = 'launch' | 'bisect' | 'shatter';
 
 export interface EnemyMovementBehavior {
-  kind: 'chase' | 'skirmish';
+  kind: 'chase' | 'skirmish' | 'flank';
   preferredRange?: number;
 }
 
 export interface EnemyAttackBehavior {
-  kind: 'none' | 'dash' | 'slam' | 'ranged';
+  kind: 'none' | 'dash' | 'slam' | 'ranged' | 'hazard';
   cooldown?: number;
   windup?: number;
   duration?: number;
@@ -20,6 +20,11 @@ export interface EnemyAttackBehavior {
   projectileSpeed?: number;
   projectileDamage?: number;
   projectileColor?: number;
+  projectileCount?: number;
+  spread?: number;
+  hazardCount?: number;
+  hazardSpacing?: number;
+  hazardStagger?: number;
 }
 
 export interface EnemyAppearanceProfile {
@@ -30,7 +35,7 @@ export interface EnemyAppearanceProfile {
   widthScale: number;
   strokeWidth: number;
   headRadius: number;
-  headAccessory: 'none' | 'horns_side' | 'horns_up' | 'hood_orb';
+  headAccessory: 'none' | 'horns_side' | 'horns_up' | 'hood_orb' | 'visor' | 'halo';
   shoulderBar?: boolean;
   showHpBarWhenDamaged?: boolean;
 }
@@ -67,6 +72,20 @@ export interface EnemyArchetype {
   spawn: EnemySpawnProfile;
   death: EnemyDeathProfile;
   loot: EnemyLootProfile;
+  boss?: BossEncounter;
+}
+
+export interface BossEncounter {
+  earliestSeconds: number;
+  playerLevel: number;
+  fallbackSeconds: number;
+  phases: readonly BossPhase[];
+}
+
+export interface BossPhase {
+  name: string;
+  healthThreshold: number;
+  attacks: readonly EnemyAttackBehavior[];
 }
 
 export interface EliteModifierConfig {
@@ -81,6 +100,8 @@ export interface EliteModifierConfig {
   explosionRadius: number;
   explosionDamage: number;
   ringColor: number;
+  frontalGuard?: number;
+  storm?: { cooldown: number; windup: number; radius: number; damage: number };
 }
 
 export interface Enemy {
@@ -127,6 +148,10 @@ export interface Enemy {
   bleedTickTimer: number;
   bleedDps: number;
   bleedStacks: number;
+  /** Burn DoT state */
+  burnTimer: number;
+  burnTickTimer: number;
+  burnDps: number;
   /** Ruin Mark state */
   markedTimer: number;
   /** Slow state */
@@ -134,6 +159,9 @@ export interface Enemy {
   /** AI state timers */
   aiTimer: number;
   aiPhase: 'chase' | 'windup' | 'action' | 'recover';
+  attackIndex: number;
+  bossPhase: number;
+  modifierTimer: number;
   aimX: number;
   aimY: number;
   spawnDelay: number;

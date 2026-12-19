@@ -172,9 +172,141 @@ export const ENEMY_ARCHETYPES = {
       xpValue: 9,
     },
   },
+  lancer: {
+    id: 'lancer',
+    name: 'Flank Lancer',
+    maxHp: 56,
+    speed: 173,
+    radius: 17,
+    damage: 15,
+    knockbackResist: 0.18,
+    movement: { kind: 'flank', preferredRange: 205 },
+    attack: {
+      kind: 'dash', cooldown: 2.65, windup: 0.62, duration: 0.39,
+      speedMult: 3.65, triggerRange: 245, minTriggerRange: 65,
+    },
+    appearance: {
+      bodyColor: 0x102629, accentColor: 0x2dd4bf, outlineColor: 0x99f6e4,
+      heightScale: 1.22, widthScale: 0.86, strokeWidth: 4.4, headRadius: 7, headAccessory: 'visor',
+    },
+    spawn: {
+      cost: 3.5, minMinutes: 0.9, baseWeight: 1.2,
+      weightRampPerMin: 0.55, weightRampDelayMin: 1, weightRampCap: 2.2,
+    },
+    death: { preferredKind: 'bisect', baseDuration: 0.7 },
+    loot: { xpValue: 5 },
+  },
+  fanweaver: {
+    id: 'fanweaver',
+    name: 'Fanweaver',
+    maxHp: 52,
+    speed: 116,
+    radius: 18,
+    damage: 10,
+    knockbackResist: 0.2,
+    movement: { kind: 'skirmish', preferredRange: 340 },
+    attack: {
+      kind: 'ranged', cooldown: 3.55, windup: 0.88, triggerRange: 490,
+      projectileSpeed: 300, projectileDamage: 9, projectileCount: 3, spread: 0.32,
+    },
+    appearance: {
+      bodyColor: 0x17213a, accentColor: 0x818cf8, outlineColor: 0xc7d2fe,
+      heightScale: 1.18, widthScale: 1.12, strokeWidth: 4.8, headRadius: 7.5, headAccessory: 'halo',
+    },
+    spawn: {
+      cost: 5, minMinutes: 1.35, baseWeight: 0.95,
+      weightRampPerMin: 0.5, weightRampDelayMin: 1.5, weightRampCap: 1.65,
+    },
+    death: { preferredKind: 'shatter', baseDuration: 0.74 },
+    loot: { xpValue: 7 },
+  },
 } as const satisfies Record<string, EnemyArchetype>;
 
 export const ENEMY_LIST: EnemyArchetype[] = Object.values(ENEMY_ARCHETYPES);
+
+export const BOSS_LIST: readonly EnemyArchetype[] = [
+  {
+    ...ENEMY_ARCHETYPES.brute,
+    id: 'iron_magistrate',
+    name: 'Iron Magistrate',
+    maxHp: 650,
+    speed: 138,
+    radius: 36,
+    damage: 23,
+    knockbackResist: 0.88,
+    appearance: {
+      bodyColor: 0x2e1913, accentColor: 0xfb923c, outlineColor: 0xfed7aa,
+      heightScale: 1.85, widthScale: 1.62, strokeWidth: 8, headRadius: 11,
+      headAccessory: 'visor', shoulderBar: true, showHpBarWhenDamaged: true,
+    },
+    loot: { xpValue: 75 },
+    boss: {
+      earliestSeconds: 150, playerLevel: 6, fallbackSeconds: 195,
+      phases: [
+        { name: 'Judgment', healthThreshold: 1, attacks: [
+          { kind: 'slam', radius: 163, windup: 0.98, cooldown: 1.25, recover: 0.72 },
+          { kind: 'dash', windup: 0.8, cooldown: 1.3, recover: 0.55, duration: 0.48, speedMult: 4.3, triggerRange: 350 },
+        ] },
+        { name: 'Fault Line', healthThreshold: 0.65, attacks: [
+          { kind: 'hazard', radius: 70, windup: 1.02, cooldown: 1.35, triggerRange: 520,
+            hazardCount: 5, hazardSpacing: 99, hazardStagger: 0.13 },
+          { kind: 'dash', windup: 0.68, cooldown: 0.95, recover: 0.4, duration: 0.48, speedMult: 4.65, triggerRange: 385 },
+          { kind: 'slam', radius: 185, windup: 0.88, cooldown: 1.1, recover: 0.65 },
+        ] },
+        { name: 'Break the Ground', healthThreshold: 0.30, attacks: [
+          { kind: 'hazard', radius: 78, windup: 0.9, cooldown: 0.65, triggerRange: 580,
+            hazardCount: 5, hazardSpacing: 108, hazardStagger: 0.1 },
+          { kind: 'dash', windup: 0.6, cooldown: 0.68, recover: 0.34, duration: 0.5, speedMult: 4.8, triggerRange: 420 },
+          { kind: 'slam', radius: 213, windup: 0.83, cooldown: 0.85, recover: 0.54 },
+        ] },
+      ],
+    },
+  },
+  {
+    ...ENEMY_ARCHETYPES.fanweaver,
+    id: 'storm_regent',
+    name: 'Storm Regent',
+    maxHp: 790,
+    speed: 147,
+    radius: 32,
+    damage: 22,
+    knockbackResist: 0.82,
+    movement: { kind: 'skirmish', preferredRange: 290 },
+    appearance: {
+      bodyColor: 0x16152d, accentColor: 0xa78bfa, outlineColor: 0xe9d5ff,
+      heightScale: 1.76, widthScale: 1.4, strokeWidth: 7, headRadius: 10,
+      headAccessory: 'halo', shoulderBar: true, showHpBarWhenDamaged: true,
+    },
+    loot: { xpValue: 130 },
+    boss: {
+      earliestSeconds: 330, playerLevel: 10, fallbackSeconds: 390,
+      phases: [
+        { name: 'Gathering Storm', healthThreshold: 1, attacks: [
+          { kind: 'ranged', windup: 0.92, cooldown: 1.35, projectileSpeed: 325,
+            projectileDamage: 12, projectileCount: 5, spread: 0.27 },
+          { kind: 'hazard', radius: 94, windup: 0.98, cooldown: 1.4, triggerRange: 540 },
+        ] },
+        { name: 'Thunderhead', healthThreshold: 0.65, attacks: [
+          { kind: 'ranged', windup: 0.86, cooldown: 1.25, projectileSpeed: 284,
+            projectileDamage: 13, projectileCount: 12, spread: Math.PI * 2 / 12 },
+          { kind: 'hazard', radius: 83, windup: 0.96, cooldown: 0.88, triggerRange: 540,
+            hazardCount: 3, hazardSpacing: 117, hazardStagger: 0.28 },
+        ] },
+        { name: 'Eye of the Storm', healthThreshold: 0.28, attacks: [
+          { kind: 'hazard', radius: 85, windup: 0.85, cooldown: 0.66, triggerRange: 600,
+            hazardCount: 5, hazardSpacing: 106, hazardStagger: 0.18 },
+          { kind: 'ranged', windup: 0.78, cooldown: 0.82, projectileSpeed: 315,
+            projectileDamage: 14, projectileCount: 16, spread: Math.PI * 2 / 16 },
+          { kind: 'ranged', windup: 0.68, cooldown: 0.76, projectileSpeed: 390,
+            projectileDamage: 14, projectileCount: 7, spread: 0.21 },
+        ] },
+      ],
+    },
+  },
+];
+
+const ARCHETYPE_LOOKUP: Record<string, EnemyArchetype> = { ...ENEMY_ARCHETYPES };
+for (const boss of BOSS_LIST) ARCHETYPE_LOOKUP[boss.id] = boss;
 
 export const ELITE_MODIFIERS: Record<Exclude<EliteModifierId, 'none'>, EliteModifierConfig> = {
   armored: {
@@ -203,8 +335,34 @@ export const ELITE_MODIFIERS: Record<Exclude<EliteModifierId, 'none'>, EliteModi
     explosionDamage: 26,
     ringColor: 0xf97316,
   },
+  warded: {
+    id: 'warded', name: 'Warded',
+    hpMult: 1.85, speedMult: 1, scaleMult: 1.23, damageMult: 1.22, xpMult: 4,
+    armorDamageReduction: 0, frontalGuard: 0.62, explosionRadius: 0, explosionDamage: 0,
+    ringColor: 0x5eead4,
+  },
+  stormbound: {
+    id: 'stormbound', name: 'Stormbound',
+    hpMult: 2.25, speedMult: 1.06, scaleMult: 1.22, damageMult: 1.2, xpMult: 4,
+    armorDamageReduction: 0, explosionRadius: 0, explosionDamage: 0, ringColor: 0xa78bfa,
+    storm: { cooldown: 4.25, windup: 0.91, radius: 82, damage: 16 },
+  },
 };
 
+export const ELITE_ROTATION = [
+  { modifier: 'warded', archetypes: ['swarmer', 'lancer'] },
+  { modifier: 'explosive', archetypes: ['striker', 'brute'] },
+  { modifier: 'stormbound', archetypes: ['acolyte', 'fanweaver'] },
+  { modifier: 'armored', archetypes: ['striker', 'brute'] },
+] as const;
+
 export function getEnemyArchetype(id: string): EnemyArchetype {
-  return (ENEMY_ARCHETYPES as Record<string, EnemyArchetype>)[id] ?? ENEMY_ARCHETYPES.swarmer;
+  return ARCHETYPE_LOOKUP[id] ?? ENEMY_ARCHETYPES.swarmer;
+}
+
+export function getEnemyAttack(
+  archetype: EnemyArchetype, phase: number, attackIndex: number,
+) {
+  const attacks = archetype.boss?.phases[phase]?.attacks;
+  return attacks?.[attackIndex % attacks.length] ?? archetype.attack;
 }

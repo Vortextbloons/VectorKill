@@ -124,15 +124,49 @@ export class VfxRenderer {
           alpha: 0.16 + progress * 0.32,
         });
       } else if (tg.kind === 'starfall') {
-        const pulse = 0.72 + Math.sin(timeSec * 16) * 0.28;
+        const pulse = 0.78 + Math.sin(timeSec * 14) * 0.22;
+        const fade = Math.max(0.15, 1 - progress * 0.35);
+        // Outer sacred emerald ring + counter-rotating amber dashed arcs
         g.ellipse(p.sx, p.sy, rx, ry)
-          .fill({ color: tg.color, alpha: 0.08 + (1 - progress) * 0.14 })
-          .stroke({ width: 2.4, color: tg.color, alpha: 0.65 * pulse });
-        g.ellipse(p.sx, p.sy, rx * 0.32, ry * 0.32).stroke({
-          width: 1.5,
-          color: 0xffffff,
-          alpha: 0.5 * (1 - progress),
+          .fill({ color: 0x10b981, alpha: 0.08 * fade + (1 - progress) * 0.08 })
+          .stroke({ width: 3.0, color: 0x34d399, alpha: 0.78 * pulse * fade });
+        g.ellipse(p.sx, p.sy, rx * 0.84, ry * 0.84).stroke({
+          width: 1.6,
+          color: 0xfbbf24,
+          alpha: 0.65 * pulse * fade,
         });
+        g.ellipse(p.sx, p.sy, rx * 0.44, ry * 0.44).stroke({
+          width: 1.8,
+          color: 0xfef08a,
+          alpha: 0.52 * fade,
+        });
+
+        // 8 rotating inward-pointing arrow-ring glyphs around the perimeter
+        const rot = timeSec * 1.15;
+        for (let k = 0; k < 8; k++) {
+          const ang = rot + (k / 8) * Math.PI * 2;
+          const ox = Math.cos(ang) * rx * 0.9;
+          const oy = Math.sin(ang) * ry * 0.9;
+          const ix = Math.cos(ang) * rx * 0.68;
+          const iy = Math.sin(ang) * ry * 0.68;
+          const sideX = -Math.sin(ang) * 5;
+          const sideY = Math.cos(ang) * 3;
+          g.moveTo(p.sx + ox, p.sy + oy)
+            .lineTo(p.sx + ix, p.sy + iy)
+            .stroke({ width: 2.0, color: k % 2 === 0 ? 0xfbbf24 : 0x6ee7b7, alpha: 0.8 * fade, cap: 'round' });
+          g.moveTo(p.sx + ix + sideX + Math.cos(ang) * 4, p.sy + iy + sideY + Math.sin(ang) * 2)
+            .lineTo(p.sx + ix, p.sy + iy)
+            .lineTo(p.sx + ix - sideX + Math.cos(ang) * 4, p.sy + iy - sideY + Math.sin(ang) * 2)
+            .stroke({ width: 1.6, color: 0xfef08a, alpha: 0.82 * fade, cap: 'round' });
+        }
+
+        // Center star sigil
+        const star = 14 + Math.sin(timeSec * 18) * 3;
+        g.moveTo(p.sx - star, p.sy)
+          .lineTo(p.sx + star, p.sy)
+          .moveTo(p.sx, p.sy - star * 0.55)
+          .lineTo(p.sx, p.sy + star * 0.55)
+          .stroke({ width: 2.0, color: 0xfef08a, alpha: 0.8 * fade, cap: 'round' });
       } else if (tg.kind === 'snare_ring') {
         const pulse = 0.78 + Math.sin(timeSec * 9) * 0.22;
         g.ellipse(p.sx, p.sy, rx, ry).stroke({
@@ -151,6 +185,40 @@ export class VfxRenderer {
           alpha: 0.22 + progress * 0.24,
         });
       }
+    }
+
+    // Live Piercing Dawn aiming lance telegraph while player is charging
+    const p = world.player;
+    if (p.chargeTimer > 0 && p.chargeDuration > 0) {
+      const progress = Math.min(1, 1 - p.chargeTimer / p.chargeDuration);
+      const col = progress > 0.76 ? 0xfef08a : 0x34d399;
+      const start = this.proj(p.x + Math.cos(p.chargeAngle) * 26, p.y + Math.sin(p.chargeAngle) * 26, 22);
+      const endPt = worldToScreen(
+        p.x + Math.cos(p.chargeAngle) * 620,
+        p.y + Math.sin(p.chargeAngle) * 620,
+        22,
+      );
+      const spread = (1 - progress) * 28;
+      const nx = -(endPt.sy - start.sy);
+      const ny = endPt.sx - start.sx;
+      const nLen = Math.hypot(nx, ny) || 1;
+      const ox = (nx / nLen) * spread;
+      const oy = (ny / nLen) * spread;
+
+      // Converging guide rails that snap together at 100% charge
+      g.moveTo(start.sx, start.sy)
+        .lineTo(endPt.sx + ox, endPt.sy + oy)
+        .moveTo(start.sx, start.sy)
+        .lineTo(endPt.sx - ox, endPt.sy - oy)
+        .stroke({ width: 1.8, color: col, alpha: 0.32 + progress * 0.45, cap: 'round' });
+
+      // Wide glowing beam lane intensifying right before release
+      g.moveTo(start.sx, start.sy)
+        .lineTo(endPt.sx, endPt.sy)
+        .stroke({ width: 6 + progress * 22, color: col, alpha: 0.08 + progress * 0.16, cap: 'round' })
+        .moveTo(start.sx, start.sy)
+        .lineTo(endPt.sx, endPt.sy)
+        .stroke({ width: 2 + progress * 4, color: 0xffffff, alpha: 0.25 + progress * 0.65, cap: 'round' });
     }
   }
 
@@ -228,6 +296,40 @@ export class VfxRenderer {
       }
 
       if (proj.kind === 'arrow') {
+        if (proj.isChargedShot) {
+          // Massive Piercing Dawn spirit lance with wide luminous aura & diamond arrowhead
+          const headX = proj.x + Math.cos(proj.angle) * 34;
+          const headY = proj.y + Math.sin(proj.angle) * 34;
+          const tailX = proj.x - Math.cos(proj.angle) * 68;
+          const tailY = proj.y - Math.sin(proj.angle) * 68;
+          const tip = worldToScreen(headX, headY, proj.z);
+          const tail = worldToScreen(tailX, tailY, proj.z);
+          const dx = tip.sx - tail.sx;
+          const dy = tip.sy - tail.sy;
+          const len = Math.hypot(dx, dy) || 1;
+          const px = (-dy / len) * 12;
+          const py = (dx / len) * 12;
+          g.moveTo(tail.sx, tail.sy)
+            .lineTo(tip.sx, tip.sy)
+            .stroke({ width: 26, color: proj.color, alpha: alpha * 0.28, cap: 'round' })
+            .moveTo(tail.sx, tail.sy)
+            .lineTo(tip.sx, tip.sy)
+            .stroke({ width: 12, color: 0x6ee7b7, alpha: alpha * 0.65, cap: 'round' })
+            .moveTo(tail.sx, tail.sy)
+            .lineTo(tip.sx, tip.sy)
+            .stroke({ width: 4.5, color: 0xffffff, alpha: alpha * 0.99, cap: 'round' });
+          g.poly([
+            tip.sx + (dx / len) * 14,
+            tip.sy + (dy / len) * 14,
+            tip.sx + px,
+            tip.sy + py,
+            tip.sx - (dx / len) * 8,
+            tip.sy - (dy / len) * 8,
+            tip.sx - px,
+            tip.sy - py,
+          ]).fill({ color: 0xfef9c3, alpha: alpha * 0.95 });
+          continue;
+        }
         // Sleek glowing spirit arrow with tapered tip & twin fletching streaks
         const tip = worldToScreen(
           proj.x + Math.cos(proj.angle) * 20 * sScale,
@@ -321,18 +423,47 @@ export class VfxRenderer {
       g.circle(sp.sx, sp.sy, ep.radius * 0.45).fill({ color: 0xffffff, alpha: 0.98 });
     }
 
-    // Render Starfall Volley vertical plunging spirit arrows
+    // Render Starfall Volley vertical plunging spirit arrows with sky shafts & feathered tips
     for (let i = 0; i < world.activeSkyArrowCount; i++) {
       const sa = world.skyArrows[i]!;
-      if (!sa.active || sa.delay > 0) continue;
+      if (!sa.active) continue;
+      if (sa.delay > 0) {
+        // Subtle vertical warning beam shaft right before the arrow drops
+        if (sa.delay < 0.42) {
+          const beamAlpha = (1 - sa.delay / 0.42) * (sa.isFinal ? 0.38 : 0.22);
+          const ground = worldToScreen(sa.x, sa.y, 0);
+          const sky = worldToScreen(sa.x, sa.y, 320);
+          g.moveTo(ground.sx, ground.sy)
+            .lineTo(sky.sx, sky.sy)
+            .stroke({ width: sa.isFinal ? 22 : 6, color: sa.color, alpha: beamAlpha, cap: 'round' });
+        }
+        continue;
+      }
       const head = worldToScreen(sa.x, sa.y, sa.z);
-      const tail = worldToScreen(sa.x, sa.y, sa.z + (sa.isFinal ? 130 : 72));
+      const tailLen = sa.isFinal ? 165 : 88;
+      const tail = worldToScreen(sa.x, sa.y, sa.z + tailLen);
+      const wings = sa.isFinal ? 15 : 7;
       g.moveTo(tail.sx, tail.sy)
         .lineTo(head.sx, head.sy)
-        .stroke({ width: sa.isFinal ? 9 : 4.5, color: sa.color, alpha: 0.55, cap: 'round' })
+        .stroke({ width: sa.isFinal ? 16 : 7, color: sa.color, alpha: 0.42, cap: 'round' })
         .moveTo(tail.sx, tail.sy)
         .lineTo(head.sx, head.sy)
-        .stroke({ width: sa.isFinal ? 3.5 : 2, color: 0xffffff, alpha: 0.98, cap: 'round' });
+        .stroke({ width: sa.isFinal ? 5.5 : 2.5, color: 0xffffff, alpha: 0.98, cap: 'round' });
+      // Arrowhead diamond + feathered fletching wings
+      g.poly([
+        head.sx,
+        head.sy + wings * 0.9,
+        head.sx + wings * 0.72,
+        head.sy - wings * 0.6,
+        head.sx,
+        head.sy - wings * 0.15,
+        head.sx - wings * 0.72,
+        head.sy - wings * 0.6,
+      ]).fill({ color: 0xffffff, alpha: 0.95 });
+      g.moveTo(tail.sx - wings, tail.sy - 6)
+        .lineTo(tail.sx, tail.sy + 4)
+        .lineTo(tail.sx + wings, tail.sy - 6)
+        .stroke({ width: sa.isFinal ? 3.2 : 1.8, color: sa.color, alpha: 0.85, cap: 'round' });
     }
   }
 

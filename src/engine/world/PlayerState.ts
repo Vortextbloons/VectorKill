@@ -32,6 +32,19 @@ export function resetAbilityParamsFromConfig(out: AbilityParams, cfg: AbilityCon
   out.snareRadius = cfg.params?.snareRadius ?? def.snareRadius;
   out.arrowCount = cfg.params?.arrowCount ?? def.arrowCount;
   out.finalSupernova = cfg.params?.finalSupernova ?? def.finalSupernova;
+  out.chargeDuration = cfg.params?.chargeDuration ?? def.chargeDuration;
+  out.chargeDamageMult = cfg.params?.chargeDamageMult ?? def.chargeDamageMult;
+  out.chargeArrowSpeed = cfg.params?.chargeArrowSpeed ?? def.chargeArrowSpeed;
+  out.chargeArrowRadius = cfg.params?.chargeArrowRadius ?? def.chargeArrowRadius;
+  out.chargePierce = cfg.params?.chargePierce ?? def.chargePierce;
+  out.chargeArmorBonus = cfg.params?.chargeArmorBonus ?? def.chargeArmorBonus;
+  out.chargeExplosionRadius = cfg.params?.chargeExplosionRadius ?? def.chargeExplosionRadius;
+  out.chargeExtraSideArrows = cfg.params?.chargeExtraSideArrows ?? def.chargeExtraSideArrows;
+  out.chargeCdRefundPerKill = cfg.params?.chargeCdRefundPerKill ?? def.chargeCdRefundPerKill;
+  out.dashMomentumGain = cfg.params?.dashMomentumGain ?? def.dashMomentumGain;
+  out.dashWakeEcho = cfg.params?.dashWakeEcho ?? def.dashWakeEcho;
+  out.tempestDoubleRing = cfg.params?.tempestDoubleRing ?? def.tempestDoubleRing;
+  out.starfallSlowDuration = cfg.params?.starfallSlowDuration ?? def.starfallSlowDuration;
   return out;
 }
 
@@ -67,6 +80,12 @@ export function createInitialPlayerState(char: CharacterConfig, map: MapConfig):
     dashTrailTimer: 0,
     dashKind: '',
     dashSlot: -1,
+    chargeTimer: 0,
+    chargeDuration: 0,
+    chargeAngle: 0,
+    chargeKind: '',
+    chargeSlot: -1,
+    chargeTickTimer: 0,
     invulnTimer: 0,
     hitFlashTimer: 0,
     attackPoseTimer: 0,
@@ -79,10 +98,15 @@ export function createInitialPlayerState(char: CharacterConfig, map: MapConfig):
     pendingLevelUps: 0,
     pendingChests: [],
     skillPoints: 0,
-    unlockedSkills: [],
+    skillRanks: {},
     staticCharge: 0,
     critHealCounter: 0,
     phoenixCooldown: 0,
+    shieldHp: 0,
+    shieldMax: 0,
+    shieldDelayTimer: 0,
+    abilityCastCounter: 0,
+    riftTimer: 0,
     magnetRadius: char.magnetRadius,
     moveSpeed: char.moveSpeed,
     slipstreamTimer: 0,

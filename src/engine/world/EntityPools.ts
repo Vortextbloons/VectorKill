@@ -141,6 +141,9 @@ export class EntityPools {
     slot.bleedTickTimer = 0;
     slot.bleedDps = 0;
     slot.bleedStacks = 0;
+    slot.burnTimer = 0;
+    slot.burnTickTimer = 0;
+    slot.burnDps = 0;
     slot.markedTimer = 0;
     slot.slowTimer = 0;
     slot.aimX = 1;
@@ -182,6 +185,10 @@ export class EntityPools {
     slot.vacuumMode = false;
     slot.impactPopMode = false;
     slot.emberMode = false;
+    slot.isChargedShot = false;
+    slot.frostMode = false;
+    slot.bindingMode = false;
+    slot.chargeBlastRadius = 0;
     return slot;
   }
 

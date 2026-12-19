@@ -109,12 +109,38 @@ export class AudioManager {
       case 'dash':
         this.playDash();
         break;
+      case 'gale_burst':
+        this.playGaleBurst();
+        break;
+      case 'charge_start':
+        this.playChargeStart();
+        break;
+      case 'charge_tick':
+        this.playChargeTick(ev.magnitude);
+        break;
+      case 'charged_shot':
+        this.playChargedShot();
+        break;
       case 'tempest':
+        this.playTempestDraw();
+        break;
       case 'phoenix':
         this.playHeavySlam();
         break;
       case 'starfall':
         this.playStarfall();
+        break;
+      case 'frost_shatter':
+        this.playFrostShatter();
+        break;
+      case 'cross_cut':
+        this.playCrossCut();
+        break;
+      case 'ability_ready':
+        this.playAbilityReady(ev.magnitude);
+        break;
+      case 'flow_state':
+        this.playFlowState();
         break;
       case 'lightning':
         this.playLightning();
@@ -980,6 +1006,266 @@ export class AudioManager {
     osc.start(t);
     osc.stop(t + 0.19);
     this.trackVoice(0.19);
+  }
+
+  /** Crisp wind-ring AoE pop at the end of Kensei's Gale Step */
+  playGaleBurst(): void {
+    if (!this.canPlay('gale_burst', 65)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(520, t);
+    osc.frequency.exponentialRampToValueAtTime(140, t + 0.18);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.22, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    osc.connect(g);
+    g.connect(out);
+    osc.start(t);
+    osc.stop(t + 0.21);
+    this.trackVoice(0.21);
+
+    if (this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.value = 1.8;
+      filter.frequency.setValueAtTime(2200, t);
+      filter.frequency.exponentialRampToValueAtTime(480, t + 0.18);
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.22, t);
+      ng.gain.exponentialRampToValueAtTime(0.001, t + 0.19);
+      src.connect(filter);
+      filter.connect(ng);
+      ng.connect(out);
+      src.start(t);
+      src.stop(t + 0.2);
+      this.trackVoice(0.2);
+    }
+  }
+
+  /** Metallic iaijutsu unsheathe chime + sub thunder slice for Tempest Draw */
+  playTempestDraw(): void {
+    if (!this.canPlay('tempest', 100)) return;
+    this.playHeavySlam();
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+    const freqs = [1567.98, 2093, 2637.02];
+    for (let i = 0; i < freqs.length; i++) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = i === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freqs[i]!, t + i * 0.018);
+      osc.frequency.exponentialRampToValueAtTime(freqs[i]! * 0.78, t + 0.28 + i * 0.04);
+      g.gain.setValueAtTime(0.001, t + i * 0.018);
+      g.gain.linearRampToValueAtTime(0.085, t + i * 0.018 + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.34 + i * 0.04);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(t + i * 0.018);
+      osc.stop(t + 0.38 + i * 0.04);
+      this.trackVoice(0.42);
+    }
+  }
+
+  /** Taut bowstring tension draw when Yumi plants her feet for Piercing Dawn */
+  playChargeStart(): void {
+    if (!this.canPlay('charge_start', 120)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sawtooth';
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(320, t);
+    lp.frequency.exponentialRampToValueAtTime(1600, t + 0.65);
+    osc.frequency.setValueAtTime(160, t);
+    osc.frequency.exponentialRampToValueAtTime(520, t + 0.72);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.11, t + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.75);
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(out);
+    osc.start(t);
+    osc.stop(t + 0.78);
+    this.trackVoice(0.78);
+  }
+
+  /** Escalating harmonic ping during Piercing Dawn charge */
+  playChargeTick(progress: number): void {
+    if (!this.canPlay('charge_tick', 95)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+    const freq = 420 + Math.max(0, Math.min(1, progress)) * 780;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+    osc.frequency.exponentialRampToValueAtTime(freq * 1.12, t + 0.09);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.08 + progress * 0.05, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+    osc.connect(g);
+    g.connect(out);
+    osc.start(t);
+    osc.stop(t + 0.12);
+    this.trackVoice(0.12);
+  }
+
+  /** Massive thunder-bow release SFX for Piercing Dawn */
+  playChargedShot(): void {
+    if (!this.canPlay('charged_shot', 120)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+
+    const sub = ctx.createOscillator();
+    const sg = ctx.createGain();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(220, t);
+    sub.frequency.exponentialRampToValueAtTime(38, t + 0.36);
+    sg.gain.setValueAtTime(0.42, t);
+    sg.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+    sub.connect(sg);
+    sg.connect(out);
+    sub.start(t);
+    sub.stop(t + 0.42);
+    this.trackVoice(0.42);
+
+    const beam = ctx.createOscillator();
+    const bg = ctx.createGain();
+    beam.type = 'sawtooth';
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.6;
+    bp.frequency.setValueAtTime(1800, t);
+    bp.frequency.exponentialRampToValueAtTime(420, t + 0.28);
+    beam.frequency.setValueAtTime(980, t);
+    beam.frequency.exponentialRampToValueAtTime(180, t + 0.3);
+    bg.gain.setValueAtTime(0.22, t);
+    bg.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+    beam.connect(bp);
+    bp.connect(bg);
+    bg.connect(out);
+    beam.start(t);
+    beam.stop(t + 0.34);
+    this.trackVoice(0.34);
+
+    if (this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(1200, t);
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.24, t);
+      ng.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      src.connect(hp);
+      hp.connect(ng);
+      ng.connect(out);
+      src.start(t);
+      src.stop(t + 0.18);
+      this.trackVoice(0.18);
+    }
+  }
+
+  /** Crystalline ice shatter pop for Frost Edge */
+  playFrostShatter(): void {
+    if (!this.canPlay('frost_shatter', 60)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+    const notes = [1760, 2349.32, 3135.96];
+    for (let i = 0; i < notes.length; i++) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(notes[i]! * (0.94 + Math.random() * 0.12), t + i * 0.014);
+      g.gain.setValueAtTime(0.075, t + i * 0.014);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.15 + i * 0.02);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(t + i * 0.014);
+      osc.stop(t + 0.18 + i * 0.02);
+      this.trackVoice(0.2);
+    }
+  }
+
+  /** Crisp twin-blade metallic snip for Cross Cut */
+  playCrossCut(): void {
+    if (!this.canPlay('cross_cut', 55)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+    for (const f of [1320, 1760]) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(480, t + 0.09);
+      g.gain.setValueAtTime(0.09, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(t);
+      osc.stop(t + 0.11);
+      this.trackVoice(0.11);
+    }
+  }
+
+  /** Subtle crisp ready-ping when an ability charge refreshes */
+  playAbilityReady(slotNum = 1): void {
+    if (!this.canPlay('ability_ready_' + Math.round(slotNum), 260)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+    const base = slotNum >= 2 ? 784 : 659.25;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(base, t);
+    osc.frequency.setValueAtTime(base * 1.25, t + 0.045);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.075, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+    osc.connect(g);
+    g.connect(out);
+    osc.start(t);
+    osc.stop(t + 0.2);
+    this.trackVoice(0.2);
+  }
+
+  /** Rising resonant shimmer when entering Flow State / Keen Sight overdrive */
+  playFlowState(): void {
+    if (!this.canPlay('flow_state', 800)) return;
+    const ctx = this.ctx!;
+    const out = this.compressor!;
+    const t = ctx.currentTime;
+    const chord = [523.25, 659.25, 987.77];
+    for (let i = 0; i < chord.length; i++) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(chord[i]!, t + i * 0.03);
+      g.gain.setValueAtTime(0.001, t + i * 0.03);
+      g.gain.linearRampToValueAtTime(0.08, t + i * 0.03 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.36 + i * 0.04);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(t + i * 0.03);
+      osc.stop(t + 0.42 + i * 0.04);
+      this.trackVoice(0.45);
+    }
   }
 
   /** Heavy dramatic defeat sting on lethal blow */

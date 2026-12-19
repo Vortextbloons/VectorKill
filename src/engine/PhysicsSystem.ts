@@ -128,6 +128,7 @@ export function damagePillar(
 export interface PhysicsCallbacks {
   onMoveHooks?: (dt: number, moveMagnitude: number) => void;
   onDashStep?: (x: number, y: number, dirX: number, dirY: number, isFinish: boolean) => void;
+  onChargeStep?: (dt: number, progress: number, isRelease: boolean) => void;
   onEnemyDamage?: (
     enemy: Enemy,
     baseDamage: number,
@@ -166,10 +167,16 @@ export class PhysicsSystem {
     if (p.wrathBuffTimer > 0) p.wrathBuffTimer = Math.max(0, p.wrathBuffTimer - dt);
     if (p.slipstreamTimer > 0) p.slipstreamTimer = Math.max(0, p.slipstreamTimer - dt);
     if (p.phoenixCooldown > 0) p.phoenixCooldown = Math.max(0, p.phoenixCooldown - dt);
+    if (p.shieldDelayTimer > 0) {
+      p.shieldDelayTimer = Math.max(0, p.shieldDelayTimer - dt);
+    } else if (p.shieldMax > 0 && p.shieldHp < p.shieldMax) {
+      p.shieldHp = Math.min(p.shieldMax, p.shieldHp + p.shieldMax * 0.45 * dt);
+    }
     if (p.passiveOverdriveTimer > 0) {
       p.passiveOverdriveTimer = Math.max(0, p.passiveOverdriveTimer - dt);
     }
 
+    const prevOverdriveActive = p.momentum >= 0.99 || p.passiveOverdriveTimer > 0;
     this.passiveCtx.player = p;
     this.passiveCtx.params = world.passiveParams;
     passiveBehavior.onUpdate?.(this.passiveCtx, move.magnitude, dt);
@@ -179,6 +186,10 @@ export class PhysicsSystem {
 
     // Tick active ability cooldowns using passive recharge multiplier
     const isOverdrive = p.momentum >= 0.99 || p.passiveOverdriveTimer > 0;
+    if (isOverdrive && !prevOverdriveActive) {
+      world.events.push('flow_state', p.x, p.y, 26, 0, 0, 1, c.passive.accentColor);
+      world.spawnRingParticle(p.x, p.y, 12, 16, 78, c.passive.accentColor, 0.34, true);
+    }
     const cdRate = passiveBehavior.getAbilityCooldownRate?.(this.passiveCtx) ?? 1;
     for (let s = 0; s < 2; s++) {
       const rt = p.abilities[s]!;
@@ -188,6 +199,8 @@ export class PhysicsSystem {
         if (rt.cooldownLeft <= 0) {
           rt.charges++;
           rt.cooldownLeft = rt.charges < rt.maxCharges ? rt.cooldownMax : 0;
+          rt.flashTimer = 0.25;
+          world.events.push('ability_ready', p.x, p.y, 28, 0, 0, s + 1, c.abilities[s]!.accentColor);
         }
       } else {
         rt.cooldownLeft = 0;
@@ -202,8 +215,21 @@ export class PhysicsSystem {
       world.recomputeStats();
     }
 
-    // Active dash overrides standard movement for a crisp, invincible burst
-    if (p.dashTimer > 0) {
+    // Active standing charge ability plants the player completely until release
+    if (p.chargeTimer > 0) {
+      p.chargeTimer = Math.max(0, p.chargeTimer - dt);
+      p.vx = 0;
+      p.vy = 0;
+      p.speedRatio = 0;
+      const progress = 1 - p.chargeTimer / Math.max(0.01, p.chargeDuration);
+      if (p.chargeTimer === 0) {
+        callbacks?.onChargeStep?.(dt, 1, true);
+        p.chargeKind = '';
+        p.chargeSlot = -1;
+      } else {
+        callbacks?.onChargeStep?.(dt, progress, false);
+      }
+    } else if (p.dashTimer > 0) {
       p.dashTimer = Math.max(0, p.dashTimer - dt);
       p.vx = p.dashDirX * p.dashSpeed;
       p.vy = p.dashDirY * p.dashSpeed;

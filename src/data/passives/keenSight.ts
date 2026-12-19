@@ -2,9 +2,17 @@ import type { PassiveBehavior } from './types';
 
 export const keenSightPassive: PassiveBehavior = {
   id: 'keen_sight',
-  onUpdate(ctx, _moveMagnitude, dt) {
+  onUpdate(ctx, moveMagnitude, dt) {
     const p = ctx.player;
-    p.momentum = Math.max(0, p.momentum - dt / Math.max(0.05, ctx.params.decayTime));
+    const params = ctx.params;
+    if (params.standStillFocusRate > 0 && moveMagnitude < 0.08 && p.dashTimer <= 0) {
+      p.momentum = Math.min(1, p.momentum + params.standStillFocusRate * dt);
+      if (p.momentum >= 0.99 && params.overdriveSustainDuration > 0) {
+        p.passiveOverdriveTimer = Math.max(p.passiveOverdriveTimer, params.overdriveSustainDuration);
+      }
+    } else {
+      p.momentum = Math.max(0, p.momentum - dt / Math.max(0.05, params.decayTime));
+    }
   },
   getAbilityCooldownRate() {
     return 1;
