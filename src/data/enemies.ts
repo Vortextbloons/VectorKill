@@ -1,0 +1,101 @@
+import type { EliteModifierConfig, EliteModifierId, EnemyArchetype } from './types';
+
+export const ENEMY_ARCHETYPES: Record<string, EnemyArchetype> = {
+  swarmer: {
+    id: 'swarmer',
+    name: 'Swarmer',
+    cost: 1,
+    minMinutes: 0,
+    maxHp: 22,
+    speed: 152,
+    radius: 15,
+    damage: 8,
+    xpValue: 2,
+    knockbackResist: 0,
+    bodyColor: 0x1e1b24,
+    accentColor: 0xf43f5e,
+    outlineColor: 0xfda4af,
+    heightScale: 0.88,
+    widthScale: 0.88,
+  },
+  striker: {
+    id: 'striker',
+    name: 'Striker',
+    cost: 2.5,
+    minMinutes: 0.35,
+    maxHp: 46,
+    speed: 170,
+    radius: 18,
+    damage: 13,
+    xpValue: 4,
+    knockbackResist: 0.2,
+    bodyColor: 0x241c17,
+    accentColor: 0xf59e0b,
+    outlineColor: 0xfcd34d,
+    heightScale: 1.08,
+    widthScale: 0.94,
+    dashSpeedMult: 2.75,
+    dashCooldown: 2.9,
+    dashWindup: 0.42,
+    dashDuration: 0.28,
+  },
+  brute: {
+    id: 'brute',
+    name: 'Brute',
+    cost: 6,
+    minMinutes: 0.85,
+    maxHp: 145,
+    speed: 96,
+    radius: 28,
+    damage: 22,
+    xpValue: 9,
+    knockbackResist: 0.58,
+    bodyColor: 0x1e162e,
+    accentColor: 0xc026d3,
+    outlineColor: 0xe879f9,
+    heightScale: 1.38,
+    widthScale: 1.42,
+    slamRadius: 128,
+    slamCooldown: 3.4,
+    slamWindup: 0.92,
+  },
+};
+
+export const ENEMY_LIST: EnemyArchetype[] = [
+  ENEMY_ARCHETYPES.swarmer!,
+  ENEMY_ARCHETYPES.striker!,
+  ENEMY_ARCHETYPES.brute!,
+];
+
+export const ELITE_MODIFIERS: Record<Exclude<EliteModifierId, 'none'>, EliteModifierConfig> = {
+  armored: {
+    id: 'armored',
+    name: 'Armored',
+    hpMult: 3.2,
+    speedMult: 0.95,
+    scaleMult: 1.32,
+    damageMult: 1.35,
+    xpMult: 4,
+    armorDamageReduction: 0.35,
+    explosionRadius: 0,
+    explosionDamage: 0,
+    ringColor: 0xfbbf24,
+  },
+  explosive: {
+    id: 'explosive',
+    name: 'Explosive',
+    hpMult: 2.6,
+    speedMult: 1.08,
+    scaleMult: 1.28,
+    damageMult: 1.3,
+    xpMult: 4,
+    armorDamageReduction: 0,
+    explosionRadius: 155,
+    explosionDamage: 26,
+    ringColor: 0xf97316,
+  },
+};
+
+export function getEnemyArchetype(id: string): EnemyArchetype {
+  return ENEMY_ARCHETYPES[id] ?? ENEMY_ARCHETYPES.swarmer!;
+}

@@ -1,0 +1,445 @@
+import { BloomFilter } from 'pixi-filters';
+import { Application, Container, Graphics } from 'pixi.js';
+import type { GameRenderHost } from '../engine/Game';
+import { POOL_ENEMIES, POOL_XP_GEMS, type World } from '../engine/World';
+import { DamageTextPool } from './DamageTextPool';
+import { depthKey, ISO_SCALE_X, ISO_SCALE_Y, shadowScaleForHeight, worldToScreen } from './IsoMath';
+import { VerletHeadband, drawEnemyStickman, drawPlayerStickman } from './StickmanRig';
+import { VfxRenderer } from './VfxRenderer';
+
+export class Renderer implements GameRenderHost {
+  private readonly app = new Application();
+  private readonly worldRoot = new Container();
+  private readonly floorLayer = new Container();
+  private readonly decalLayer = new Container();
+  private readonly shadowLayer = new Container();
+  private readonly entityLayer = new Container();
+  private readonly vfxLayer = new Container();
+  private readonly damageTextLayer = new Container();
+  private readonly flashOverlay = new Graphics();
+
+  private readonly shadowG = new Graphics();
+  private readonly playerG = new Graphics();
+  private readonly headband = new VerletHeadband();
+  private readonly enemyGraphics: Graphics[] = [];
+  private readonly gemGraphics: Graphics[] = [];
+  private readonly pillarGraphics: Graphics[] = [];
+
+  private vfx!: VfxRenderer;
+  private damageTextPool!: DamageTextPool;
+
+  private camX = 0;
+  private camY = 0;
+  private timeSec = 0;
+  private ready = false;
+  private destroyed = false;
+
+  async init(canvas: HTMLCanvasElement, world: World): Promise<void> {
+    await this.app.init({
+      canvas,
+      background: world.map.palette.voidBg,
+      antialias: true,
+      autoDensity: true,
+      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      resizeTo: canvas.parentElement ?? window,
+    });
+
+    if (this.destroyed) {
+      this.app.destroy(true, { children: true });
+      return;
+    }
+
+    // Build exact layer stack
+    this.entityLayer.sortableChildren = true;
+    this.worldRoot.addChild(this.floorLayer);
+    this.worldRoot.addChild(this.decalLayer);
+    this.worldRoot.addChild(this.shadowLayer);
+    this.worldRoot.addChild(this.entityLayer);
+    this.worldRoot.addChild(this.vfxLayer);
+    this.worldRoot.addChild(this.damageTextLayer);
+
+    this.app.stage.addChild(this.worldRoot);
+    this.app.stage.addChild(this.flashOverlay);
+
+    // Subtle BloomFilter on vfxLayer only so slashes & sparks glow without blurring floor/stickmen
+    const bloom = new BloomFilter({
+      strength: 2.3,
+      quality: 3,
+      kernelSize: 5,
+    });
+    this.vfxLayer.filters = [bloom];
+
+    // Pre-render static isometric dojo floor once
+    this.buildDojoFloor(world);
+
+    // Single batched shadow Graphics on shadowLayer
+    this.shadowLayer.addChild(this.shadowG);
+
+    // Pre-allocate pillar Graphics inside sortable entityLayer
+    for (let i = 0; i < world.pillars.length; i++) {
+      const g = new Graphics();
+      this.entityLayer.addChild(g);
+      this.pillarGraphics.push(g);
+    }
+
+    // Pre-allocate gem Graphics pool inside sortable entityLayer
+    for (let i = 0; i < POOL_XP_GEMS; i++) {
+      const g = new Graphics();
+      g.visible = false;
+      this.entityLayer.addChild(g);
+      this.gemGraphics.push(g);
+    }
+
+    // Pre-allocate enemy Graphics pool inside sortable entityLayer
+    for (let i = 0; i < POOL_ENEMIES; i++) {
+      const g = new Graphics();
+      g.visible = false;
+      this.entityLayer.addChild(g);
+      this.enemyGraphics.push(g);
+    }
+
+    // Player stickman rig inside sortable entityLayer
+    this.entityLayer.addChild(this.playerG);
+
+    this.vfx = new VfxRenderer(this.decalLayer, this.vfxLayer);
+    this.damageTextPool = new DamageTextPool(this.damageTextLayer);
+
+    this.resetCamera(world);
+    this.ready = true;
+  }
+
+  private buildDojoFloor(world: World): void {
+    const map = world.map;
+    const pal = map.palette;
+    const hw = map.halfWidth;
+    const hh = map.halfHeight;
+    const step = map.tileSize;
+
+    const g = new Graphics();
+
+    // Base isometric diamond slab + thick architectural skirt underneath
+    const top = worldToScreen(-hw, -hh, 0);
+    const right = worldToScreen(hw, -hh, 0);
+    const bottom = worldToScreen(hw, hh, 0);
+    const left = worldToScreen(-hw, hh, 0);
+    const slabDepth = 46;
+
+    // Extruded stone base lip
+    g.poly([left.sx, left.sy, bottom.sx, bottom.sy, bottom.sx, bottom.sy + slabDepth, left.sx, left.sy + slabDepth])
+      .fill({ color: 0x0d1018 });
+    g.poly([bottom.sx, bottom.sy, right.sx, right.sy, right.sx, right.sy + slabDepth, bottom.sx, bottom.sy + slabDepth])
+      .fill({ color: 0x0a0c13 });
+
+    // Alternating tatami-slate isometric tiles
+    for (let x = -hw; x < hw; x += step) {
+      for (let y = -hh; y < hh; y += step) {
+        const checker = ((Math.floor((x + hw) / step) + Math.floor((y + hh) / step)) & 1) === 0;
+        const p0 = worldToScreen(x, y, 0);
+        const p1 = worldToScreen(x + step, y, 0);
+        const p2 = worldToScreen(x + step, y + step, 0);
+        const p3 = worldToScreen(x, y + step, 0);
+        g.poly([p0.sx, p0.sy, p1.sx, p1.sy, p2.sx, p2.sy, p3.sx, p3.sy])
+          .fill({ color: checker ? pal.floorBase : pal.floorAlt });
+      }
+    }
+
+    // Crisp grid lines
+    for (let v = -hw; v <= hw; v += step) {
+      const major = v === 0 || Math.abs(v) === 600 || Math.abs(v) === hw;
+      const a1 = worldToScreen(v, -hh, 0);
+      const b1 = worldToScreen(v, hh, 0);
+      g.moveTo(a1.sx, a1.sy).lineTo(b1.sx, b1.sy).stroke({
+        width: major ? 2 : 1,
+        color: major ? pal.gridAccent : pal.gridLine,
+        alpha: major ? 0.9 : 0.65,
+      });
+
+      const a2 = worldToScreen(-hw, v, 0);
+      const b2 = worldToScreen(hw, v, 0);
+      g.moveTo(a2.sx, a2.sy).lineTo(b2.sx, b2.sy).stroke({
+        width: major ? 2 : 1,
+        color: major ? pal.gridAccent : pal.gridLine,
+        alpha: major ? 0.9 : 0.65,
+      });
+    }
+
+    // Center dojo sparring ring medallion
+    const center = worldToScreen(0, 0, 0);
+    g.ellipse(center.sx, center.sy, 250 * ISO_SCALE_X, 250 * ISO_SCALE_Y).stroke({
+      width: 3,
+      color: pal.borderGlow,
+      alpha: 0.25,
+    });
+    g.ellipse(center.sx, center.sy, 175 * ISO_SCALE_X, 175 * ISO_SCALE_Y).stroke({
+      width: 1.5,
+      color: pal.gridAccent,
+      alpha: 0.55,
+    });
+
+    // Subtle crimson edge boundary glow
+    g.poly([top.sx, top.sy, right.sx, right.sy, bottom.sx, bottom.sy, left.sx, left.sy]).stroke({
+      width: 10,
+      color: pal.borderGlow,
+      alpha: 0.22,
+      join: 'round',
+    });
+    g.poly([top.sx, top.sy, right.sx, right.sy, bottom.sx, bottom.sy, left.sx, left.sy]).stroke({
+      width: 2.5,
+      color: pal.borderCore,
+      alpha: 0.72,
+      join: 'round',
+    });
+
+    // Subtle corner lantern beacons
+    const corners = [top, right, bottom, left];
+    for (let i = 0; i < corners.length; i++) {
+      const c = corners[i]!;
+      g.circle(c.sx, c.sy - 6, 16).fill({ color: pal.cornerLantern, alpha: 0.16 });
+      g.circle(c.sx, c.sy - 6, 6).fill({ color: pal.cornerLantern, alpha: 0.92 });
+      g.circle(c.sx, c.sy - 6, 2.5).fill({ color: 0xfef3c7, alpha: 1 });
+    }
+
+    this.floorLayer.addChild(g);
+  }
+
+  resetCamera(world: World): void {
+    const p = worldToScreen(world.player.x, world.player.y, 0);
+    this.camX = p.sx;
+    this.camY = p.sy;
+    this.headband.reset(p.sx - 12, p.sy - 44);
+  }
+
+  render(world: World, frameDt: number): void {
+    if (!this.ready || this.destroyed) return;
+    this.timeSec += frameDt;
+
+    const p = world.player;
+    const target = worldToScreen(p.x, p.y, 0);
+
+    // Smooth camera lerp: 1 - exp(-10 * dt)
+    const lerpFactor = 1 - Math.exp(-10 * frameDt);
+    this.camX += (target.sx - this.camX) * lerpFactor;
+    this.camY += (target.sy - this.camY) * lerpFactor;
+
+    // Directional decaying camera shake
+    let shakeX = 0;
+    let shakeY = 0;
+    if (world.shakeMag > 0.1) {
+      const jitter = (Math.random() - 0.5) * 0.7;
+      const sxDir = world.shakeDirX - world.shakeDirY;
+      const syDir = (world.shakeDirX + world.shakeDirY) * 0.5;
+      const sLen = Math.hypot(sxDir, syDir) || 1;
+      shakeX = ((sxDir / sLen) + jitter) * world.shakeMag;
+      shakeY = ((syDir / sLen) + jitter) * world.shakeMag;
+    }
+
+    const viewW = this.app.screen.width;
+    const viewH = this.app.screen.height;
+    this.worldRoot.position.set(viewW * 0.5 - this.camX + shakeX, viewH * 0.5 - this.camY + shakeY);
+
+    // 1) Grounded shadows strictly at z = 0
+    this.renderShadows(world);
+
+    // 2) Pillars (isometric 2.5D beveled columns with cracks)
+    this.renderPillars(world);
+
+    // 3) XP gems & golden Mutation Chests
+    this.renderGems(world);
+
+    // 4) Player stickman rig + Verlet headband
+    this.playerG.position.set(target.sx, target.sy - p.z);
+    this.playerG.zIndex = depthKey(p.x, p.y);
+    drawPlayerStickman(this.playerG, p, world.character, this.headband, target.sx, target.sy - p.z, frameDt);
+
+    // 5) Enemy stickmen (pre-allocated pool)
+    const activeE = world.activeEnemyCount;
+    for (let i = 0; i < activeE; i++) {
+      const e = world.enemies[i]!;
+      const g = this.enemyGraphics[i]!;
+      g.visible = true;
+      const ep = worldToScreen(e.x, e.y, e.z);
+      g.position.set(ep.sx, ep.sy);
+      g.zIndex = depthKey(e.x, e.y);
+      drawEnemyStickman(g, e, this.timeSec);
+    }
+    for (let i = activeE; i < this.enemyGraphics.length; i++) {
+      const g = this.enemyGraphics[i]!;
+      if (g.visible) g.visible = false;
+    }
+
+    // 6) VFX (decals, telegraphs, additive slashes & trails, particles)
+    this.vfx.update(world, this.timeSec);
+
+    // 7) Damage numbers
+    this.damageTextPool.update(world);
+
+    // 8) Screen flash overlay (player hurt / level up)
+    this.flashOverlay.clear();
+    if (world.screenFlashAlpha > 0.01) {
+      this.flashOverlay
+        .rect(0, 0, viewW, viewH)
+        .fill({ color: world.screenFlashColor, alpha: world.screenFlashAlpha });
+    }
+  }
+
+  private renderShadows(world: World): void {
+    const g = this.shadowG;
+    g.clear();
+
+    // Player shadow
+    const pp = worldToScreen(world.player.x, world.player.y, 0);
+    const ps = shadowScaleForHeight(world.player.z);
+    g.ellipse(pp.sx, pp.sy, 17 * ps, 8.5 * ps).fill({ color: 0x05060a, alpha: 0.48 * ps });
+
+    // Pillar shadows (angled subtly to match light direction)
+    for (let i = 0; i < world.pillars.length; i++) {
+      const pil = world.pillars[i]!;
+      if (pil.destroyed) continue;
+      const sp = worldToScreen(pil.x, pil.y, 0);
+      g.ellipse(sp.sx + 10, sp.sy + 6, pil.radius * ISO_SCALE_X * 1.15, pil.radius * ISO_SCALE_Y * 1.25).fill({
+        color: 0x05060a,
+        alpha: 0.46,
+      });
+    }
+
+    // Enemy shadows
+    for (let i = 0; i < world.activeEnemyCount; i++) {
+      const e = world.enemies[i]!;
+      if (!e.active || e.spawnDelay > 0) continue;
+      const ep = worldToScreen(e.x, e.y, 0);
+      const sc = shadowScaleForHeight(e.z);
+      const rx = Math.max(8, e.radius * 0.92 * sc);
+      g.ellipse(ep.sx, ep.sy, rx, rx * 0.48).fill({
+        color: 0x05060a,
+        alpha: 0.42 * sc * e.alpha,
+      });
+    }
+
+    // Airborne gem shadows
+    for (let i = 0; i < world.activeGemCount; i++) {
+      const gem = world.xpGems[i]!;
+      if (!gem.active) continue;
+      const gp = worldToScreen(gem.x, gem.y, 0);
+      const sc = shadowScaleForHeight(gem.z);
+      const r = gem.isChest ? 12 : 6 + gem.tier * 1.2;
+      g.ellipse(gp.sx, gp.sy, r * sc, r * 0.48 * sc).fill({ color: 0x05060a, alpha: 0.36 * sc });
+    }
+  }
+
+  private renderPillars(world: World): void {
+    const pal = world.map.palette;
+    for (let i = 0; i < world.pillars.length; i++) {
+      const pil = world.pillars[i]!;
+      const g = this.pillarGraphics[i]!;
+      if (pil.destroyed) {
+        g.visible = false;
+        continue;
+      }
+      g.visible = true;
+      g.clear();
+
+      const shake = pil.shakeTimer > 0 ? Math.sin(this.timeSec * 90) * 3.5 : 0;
+      const base = worldToScreen(pil.x, pil.y, 0);
+      g.position.set(base.sx + shake, base.sy);
+      g.zIndex = depthKey(pil.x, pil.y);
+
+      const r = pil.radius * 0.92;
+      const h = pil.height;
+      const dx = r * ISO_SCALE_X;
+      const dy = r * ISO_SCALE_Y;
+      const flash = pil.hitFlashTimer > 0;
+
+      // Left face (lit)
+      g.poly([-dx, 0, 0, dy, 0, dy - h, -dx, -h]).fill({
+        color: flash ? 0xffffff : pal.pillarSideA,
+      });
+      // Right face (shaded)
+      g.poly([0, dy, dx, 0, dx, -h, 0, dy - h]).fill({
+        color: flash ? 0xffffff : pal.pillarSideB,
+      });
+      // Top bevel cap
+      g.poly([0, -dy - h, dx, -h, 0, dy - h, -dx, -h])
+        .fill({ color: flash ? 0xffffff : pal.pillarTop })
+        .stroke({ width: 1.5, color: 0x64748b, alpha: 0.55 });
+
+      // Decorative dojo vermilion band
+      if (!flash) {
+        g.moveTo(-dx, -h * 0.72)
+          .lineTo(0, dy - h * 0.72)
+          .lineTo(dx, -h * 0.72)
+          .stroke({ width: 4, color: pal.pillarAccent, alpha: 0.72 });
+      }
+
+      // Cracks proportional to damage taken
+      const dmgFrac = 1 - pil.hp / pil.maxHp;
+      if (dmgFrac > 0.25 && !flash) {
+        g.moveTo(-dx * 0.5, -h * 0.65)
+          .lineTo(-dx * 0.25, -h * 0.42)
+          .lineTo(-dx * 0.42, -h * 0.2)
+          .stroke({ width: 2, color: pal.pillarCrack, alpha: 0.85 });
+      }
+      if (dmgFrac > 0.55 && !flash) {
+        g.moveTo(dx * 0.25, -h * 0.8)
+          .lineTo(dx * 0.52, -h * 0.5)
+          .lineTo(dx * 0.22, -h * 0.24)
+          .stroke({ width: 2.4, color: pal.pillarCrack, alpha: 0.92 });
+        g.moveTo(-dx * 0.1, dy - h * 0.95)
+          .lineTo(dx * 0.15, dy - h * 0.4)
+          .stroke({ width: 2, color: 0xf59e0b, alpha: 0.45 });
+      }
+    }
+  }
+
+  private renderGems(world: World): void {
+    const active = world.activeGemCount;
+    for (let i = 0; i < active; i++) {
+      const gem = world.xpGems[i]!;
+      const g = this.gemGraphics[i]!;
+      g.visible = true;
+      g.clear();
+
+      const bob = Math.sin(gem.bobPhase) * 3;
+      const gp = worldToScreen(gem.x, gem.y, gem.z + 10 + bob);
+      g.position.set(gp.sx, gp.sy);
+      g.zIndex = depthKey(gem.x, gem.y);
+
+      if (gem.isChest) {
+        // Golden Elite Mutation Chest diamond beacon
+        const pulse = 1 + Math.sin(this.timeSec * 8) * 0.14;
+        g.circle(0, 0, 18 * pulse).fill({ color: 0xfbbf24, alpha: 0.2 });
+        g.poly([0, -14, 12, -2, 0, 10, -12, -2])
+          .fill({ color: 0xfbbf24 })
+          .stroke({ width: 2.4, color: 0xfefce8 });
+        g.poly([0, -8, 6, -2, 0, 4, -6, -2]).fill({ color: 0xffffff, alpha: 0.88 });
+      } else {
+        const size = 5 + gem.tier * 1.9;
+        const col =
+          gem.tier >= 3
+            ? 0xfbbf24
+            : gem.tier === 2
+              ? 0xc084fc
+              : gem.tier === 1
+                ? 0x34d399
+                : 0x38bdf8;
+        g.circle(0, 0, size * 1.55).fill({ color: col, alpha: 0.18 });
+        g.poly([0, -size * 1.25, size * 0.9, 0, 0, size * 1.1, -size * 0.9, 0])
+          .fill({ color: col })
+          .stroke({ width: 1.4, color: 0xf8fafc, alpha: 0.9 });
+      }
+    }
+
+    for (let i = active; i < this.gemGraphics.length; i++) {
+      const g = this.gemGraphics[i]!;
+      if (g.visible) g.visible = false;
+    }
+  }
+
+  destroy(): void {
+    this.destroyed = true;
+    if (this.ready) {
+      this.vfx.destroy();
+      this.damageTextPool.destroy();
+      this.app.destroy(true, { children: true });
+    }
+  }
+}

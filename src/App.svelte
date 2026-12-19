@@ -1,26 +1,67 @@
 <script lang="ts">
-  import { BloomFilter, RGBSplitFilter, ShockwaveFilter } from 'pixi-filters';
-  import { Application } from 'pixi.js';
-  import { MousePointerClick } from '@lucide/svelte';
+  import { onMount } from 'svelte';
+  import { Game } from './engine/Game';
+  import { Renderer } from './render/Renderer';
+  import { hudStore } from './state/hudStore.svelte';
+  import GameHUD from './ui/GameHUD.svelte';
+  import GameOverModal from './ui/GameOverModal.svelte';
+  import LevelUpModal from './ui/LevelUpModal.svelte';
+  import PauseModal from './ui/PauseModal.svelte';
+  import TitleScreen from './ui/TitleScreen.svelte';
 
-  // Reference the imports so bundlers keep (and type-check) the Pixi entries.
-  const pixiStack = [Application, BloomFilter, ShockwaveFilter, RGBSplitFilter] as const;
+  let canvasEl: HTMLCanvasElement | undefined = $state();
+  const phase = $derived(hudStore.state.phase);
 
-  let clicks = $state(0);
+  onMount(() => {
+    if (!canvasEl) return;
+
+    const game = new Game({
+      onSnapshot: (snap) => hudStore.applySnapshot(snap),
+    });
+    const renderer = new Renderer();
+
+    hudStore.registerHandlers({
+      startGame: (characterId) => game.startGame(characterId),
+      pickUpgrade: (id) => game.pickUpgrade(id),
+      togglePause: () => game.togglePause(),
+      restart: () => game.restart(),
+      returnToTitle: () => game.returnToTitle(),
+      toggleMute: () => game.toggleMute(),
+    });
+
+    let disposed = false;
+    void renderer.init(canvasEl, game.world).then(() => {
+      if (disposed) {
+        renderer.destroy();
+        return;
+      }
+      game.attachRenderer(renderer);
+      game.startLoop();
+    });
+
+    return () => {
+      disposed = true;
+      hudStore.registerHandlers(null);
+      game.destroy();
+    };
+  });
 </script>
 
-<main class="flex min-h-screen flex-col items-center justify-center gap-4 bg-zinc-950 text-zinc-100">
-  <p class="text-sm tracking-widest text-zinc-400 uppercase">VectorKill stack shell</p>
-  <h1 class="text-3xl font-bold">Toolchain wired — no game yet</h1>
-  <p class="text-zinc-400">
-    Pixi entries linked: {pixiStack.length} · Svelte runes test below
-  </p>
-  <button
-    type="button"
-    class="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 font-semibold text-zinc-950 transition hover:bg-emerald-400"
-    onclick={() => clicks++}
-  >
-    <MousePointerClick size={18} />
-    Clicked {clicks} {clicks === 1 ? 'time' : 'times'}
-  </button>
+<main class="relative h-screen w-screen overflow-hidden bg-[#090b10]">
+  <canvas bind:this={canvasEl} class="block h-full w-full"></canvas>
+
+  <div class="pointer-events-none absolute inset-0">
+    {#if phase === 'TITLE'}
+      <TitleScreen />
+    {:else}
+      <GameHUD />
+      {#if phase === 'LEVEL_UP'}
+        <LevelUpModal />
+      {:else if phase === 'PAUSED'}
+        <PauseModal />
+      {:else if phase === 'GAME_OVER'}
+        <GameOverModal />
+      {/if}
+    {/if}
+  </div>
 </main>

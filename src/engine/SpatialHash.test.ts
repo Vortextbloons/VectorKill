@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest';
+import type { Enemy } from '../data/types';
+import { SpatialHash } from './SpatialHash';
+
+function makeEnemy(id: number, x: number, y: number, radius = 15, state: Enemy['state'] = 'alive'): Enemy {
+  return {
+    id,
+    active: true,
+    archetypeId: 'swarmer',
+    x,
+    y,
+    z: 0,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    hp: 20,
+    maxHp: 20,
+    radius,
+    speed: 150,
+    damage: 8,
+    xpValue: 2,
+    knockbackResist: 0,
+    isElite: false,
+    eliteModifier: 'none',
+    hitFlashTimer: 0,
+    state,
+    deathTimer: 0,
+    deathMaxTime: 0.65,
+    bounced: false,
+    spinAngle: 0,
+    spinSpeed: 0,
+    facingX: 1,
+    facingY: 0,
+    stridePhase: 0,
+    launchAoeDamage: 0,
+    launchAoeRadius: 0,
+    aiTimer: 0,
+    aiPhase: 'chase',
+    spawnDelay: 0,
+    lastHitByPlayer: false,
+    wallSlamCooldown: 0,
+    alpha: 1,
+  };
+}
+
+describe('SpatialHash', () => {
+  it('finds enemies inside radius across cell boundaries and excludes distant ones', () => {
+    const hash = new SpatialHash();
+    const enemies = [
+      makeEnemy(1, 90, 90), // right beside 96u cell edge
+      makeEnemy(2, 108, 102), // adjacent cell, within radius
+      makeEnemy(3, 500, 500), // far away
+      makeEnemy(4, 96, 96, 15, 'dying'), // excluded because dying
+    ];
+
+    hash.rebuild(enemies, enemies.length);
+
+    const out: Enemy[] = new Array(16);
+    const count = hash.queryRadius(96, 96, 40, out);
+    const ids = out.slice(0, count).map((e) => e.id).sort((a, b) => a - b);
+
+    expect(ids).toEqual([1, 2]);
+  });
+
+  it('includes large-radius enemies whose center sits in an adjacent cell', () => {
+    const hash = new SpatialHash();
+    const brute = makeEnemy(10, 145, 0, 35); // edge touches x = 110
+    hash.rebuild([brute], 1);
+
+    const out: Enemy[] = new Array(8);
+    const count = hash.queryRadius(90, 0, 25, out); // distance is 55 <= 25 + 35
+    expect(count).toBe(1);
+    expect(out[0]?.id).toBe(10);
+  });
+
+  it('returns nearest living enemy within maxRange and null beyond', () => {
+    const hash = new SpatialHash();
+    const enemies = [makeEnemy(1, 200, 0), makeEnemy(2, 85, 0), makeEnemy(3, -120, 0)];
+    hash.rebuild(enemies, enemies.length);
+
+    expect(hash.queryNearest(0, 0, 150)?.id).toBe(2);
+    expect(hash.queryNearest(0, 0, 50)).toBeNull();
+  });
+
+  it('handles negative arena boundary coordinates cleanly and clears between rebuilds', () => {
+    const hash = new SpatialHash();
+    const enemies = [makeEnemy(1, -1180, -1180), makeEnemy(2, 1180, 1180)];
+    hash.rebuild(enemies, enemies.length);
+
+    const out: Enemy[] = new Array(8);
+    expect(hash.queryRadius(-1180, -1180, 20, out)).toBe(1);
+    expect(out[0]?.id).toBe(1);
+
+    // Clearing removes old entries
+    hash.rebuild([], 0);
+    expect(hash.queryRadius(-1180, -1180, 200, out)).toBe(0);
+  });
+});

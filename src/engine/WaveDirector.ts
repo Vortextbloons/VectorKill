@@ -1,0 +1,237 @@
+import { ELITE_MODIFIERS, ENEMY_LIST, getEnemyArchetype } from '../data/enemies';
+import type { EliteModifierId, EnemyArchetype } from '../data/types';
+import type { World } from './World';
+
+export const LULL_DURATION = 3;
+export const BURST_DURATION = 9;
+export const WAVE_CYCLE_DURATION = LULL_DURATION + BURST_DURATION;
+export const ELITE_INTERVAL_SECONDS = 90;
+
+export function creditsPerSecond(elapsedSeconds: number): number {
+  const minutes = Math.max(0, elapsedSeconds / 60);
+  return 1.4 + minutes * 1.1 + Math.pow(minutes, 1.6) * 0.35;
+}
+
+export function enemyHpMultiplier(elapsedSeconds: number): number {
+  const minutes = Math.max(0, elapsedSeconds / 60);
+  return 1 + 0.25 * minutes + 0.04 * minutes * minutes;
+}
+
+export function enemySpeedMultiplier(elapsedSeconds: number): number {
+  const minutes = Math.max(0, elapsedSeconds / 60);
+  return Math.min(1.35, 1 + 0.03 * minutes);
+}
+
+export function getWavePhase(elapsedSeconds: number): 'lull' | 'burst' {
+  const t = elapsedSeconds % WAVE_CYCLE_DURATION;
+  return t < LULL_DURATION ? 'lull' : 'burst';
+}
+
+export class WaveDirector {
+  credits = 0;
+  private spawnTimer = 0;
+  private eliteTimer = ELITE_INTERVAL_SECONDS;
+  private eliteCountSpawned = 0;
+  private initialPackSpawned = false;
+
+  reset(): void {
+    this.credits = 2.5;
+    this.spawnTimer = 0;
+    this.eliteTimer = ELITE_INTERVAL_SECONDS;
+    this.eliteCountSpawned = 0;
+    this.initialPackSpawned = false;
+  }
+
+  update(world: World, dt: number): void {
+    // Immediate opening pack so combat starts within 1-2 seconds
+    if (!this.initialPackSpawned) {
+      this.initialPackSpawned = true;
+      const p = world.player;
+      for (let i = 0; i < 6; i++) {
+        const angle = (i / 6) * Math.PI * 2 + 0.35;
+        const dist = 330 + (i % 2) * 55;
+        this.spawnEnemy(
+          world,
+          getEnemyArchetype('swarmer'),
+          p.x + Math.cos(angle) * dist,
+          p.y + Math.sin(angle) * dist,
+          'none',
+          0.4,
+        );
+      }
+    }
+
+    const minutes = world.elapsedSeconds / 60;
+    const rate = creditsPerSecond(world.elapsedSeconds);
+    this.credits = Math.min(120, this.credits + rate * dt);
+
+    const phase = getWavePhase(world.elapsedSeconds);
+    world.wavePhase = phase;
+
+    // Elite spawn timer (every 90s)
+    this.eliteTimer -= dt;
+    world.nextEliteSeconds = Math.max(0, this.eliteTimer);
+    if (this.eliteTimer <= 0) {
+      this.eliteTimer += ELITE_INTERVAL_SECONDS;
+      const modifier: Exclude<EliteModifierId, 'none'> =
+        this.eliteCountSpawned % 2 === 0 ? 'armored' : 'explosive';
+      this.eliteCountSpawned++;
+
+      const eliteBase =
+        minutes >= 1.5
+          ? getEnemyArchetype('brute')
+          : minutes >= 0.6
+            ? getEnemyArchetype('striker')
+            : getEnemyArchetype('swarmer');
+      const pos = this.pickSpawnPosition(world);
+      this.spawnEnemy(world, eliteBase, pos.x, pos.y, modifier, pos.needsTelegraph ? 0.45 : 0.25);
+    }
+
+    // Spend credits aggressively during burst window; trickle lightly during lull
+    if (phase === 'lull') {
+      return;
+    }
+
+    this.spawnTimer -= dt;
+    if (this.spawnTimer > 0) return;
+
+    const maxLiving = 320;
+    if (world.activeEnemyCount >= maxLiving) {
+      this.spawnTimer = 0.25;
+      return;
+    }
+
+    const eligible = ENEMY_LIST.filter((a) => minutes >= a.minMinutes);
+    if (eligible.length === 0) return;
+
+    let spawnedInBeat = 0;
+    while (this.credits >= 1 && spawnedInBeat < 6 && world.activeEnemyCount < maxLiving) {
+      const affordable = eligible.filter((a) => a.cost <= this.credits);
+      if (affordable.length === 0) break;
+      const pick = this.pickWeightedArchetype(affordable, minutes);
+      const pos = this.pickSpawnPosition(world);
+      const spawned = this.spawnEnemy(
+        world,
+        pick,
+        pos.x,
+        pos.y,
+        'none',
+        pos.needsTelegraph ? 0.4 : 0,
+      );
+      if (!spawned) break;
+      this.credits -= pick.cost;
+      spawnedInBeat++;
+    }
+
+    // Faster cadence as minutes rise
+    this.spawnTimer = Math.max(0.22, 0.72 - minutes * 0.06);
+  }
+
+  private pickWeightedArchetype(candidates: EnemyArchetype[], minutes: number): EnemyArchetype {
+    let total = 0;
+    const weights = candidates.map((a) => {
+      if (a.id === 'swarmer') return 5;
+      if (a.id === 'striker') return 2 + Math.min(3, minutes * 0.9);
+      return 0.7 + Math.min(2.2, Math.max(0, minutes - 0.5) * 0.7);
+    });
+    for (let i = 0; i < weights.length; i++) total += weights[i]!;
+    let r = Math.random() * total;
+    for (let i = 0; i < candidates.length; i++) {
+      r -= weights[i]!;
+      if (r <= 0) return candidates[i]!;
+    }
+    return candidates[0]!;
+  }
+
+  private pickSpawnPosition(world: World): { x: number; y: number; needsTelegraph: boolean } {
+    const p = world.player;
+    const desiredMin = 610;
+    const desiredMax = 790;
+    const angle = Math.random() * Math.PI * 2;
+    const dist = desiredMin + Math.random() * (desiredMax - desiredMin);
+    const rawX = p.x + Math.cos(angle) * dist;
+    const rawY = p.y + Math.sin(angle) * dist;
+
+    const pad = 48;
+    const maxX = world.map.halfWidth - pad;
+    const maxY = world.map.halfHeight - pad;
+    const clampedX = Math.max(-maxX, Math.min(maxX, rawX));
+    const clampedY = Math.max(-maxY, Math.min(maxY, rawY));
+
+    const actualDist = Math.hypot(clampedX - p.x, clampedY - p.y);
+    const wasClampedInside = actualDist < 520;
+
+    return {
+      x: clampedX,
+      y: clampedY,
+      needsTelegraph: wasClampedInside,
+    };
+  }
+
+  spawnEnemy(
+    world: World,
+    archetype: EnemyArchetype,
+    x: number,
+    y: number,
+    eliteModifier: EliteModifierId,
+    telegraphDelay = 0,
+  ): boolean {
+    const slot = world.acquireEnemy();
+    if (!slot) return false;
+
+    const hpMult = enemyHpMultiplier(world.elapsedSeconds);
+    const spdMult = enemySpeedMultiplier(world.elapsedSeconds);
+    const eliteCfg = eliteModifier !== 'none' ? ELITE_MODIFIERS[eliteModifier] : undefined;
+
+    slot.archetypeId = archetype.id;
+    slot.x = x;
+    slot.y = y;
+    slot.z = 0;
+    slot.vx = 0;
+    slot.vy = 0;
+    slot.vz = 0;
+    slot.maxHp = Math.round(archetype.maxHp * hpMult * (eliteCfg?.hpMult ?? 1));
+    slot.hp = slot.maxHp;
+    slot.radius = archetype.radius * (eliteCfg?.scaleMult ?? 1);
+    slot.speed = archetype.speed * spdMult * (eliteCfg?.speedMult ?? 1);
+    slot.damage = Math.round(archetype.damage * (eliteCfg?.damageMult ?? 1));
+    slot.xpValue = Math.round(archetype.xpValue * (eliteCfg?.xpMult ?? 1));
+    slot.knockbackResist = Math.min(
+      0.85,
+      archetype.knockbackResist + (eliteCfg ? 0.25 : 0),
+    );
+    slot.isElite = Boolean(eliteCfg);
+    slot.eliteModifier = eliteModifier;
+    slot.hitFlashTimer = 0;
+    slot.state = 'alive';
+    slot.deathTimer = 0;
+    slot.deathMaxTime = 0.65;
+    slot.bounced = false;
+    slot.spinAngle = 0;
+    slot.spinSpeed = 0;
+    slot.facingX = 1;
+    slot.facingY = 0;
+    slot.stridePhase = Math.random() * Math.PI * 2;
+    slot.launchAoeDamage = 0;
+    slot.launchAoeRadius = 0;
+    slot.aiPhase = 'chase';
+    slot.aiTimer = 1 + Math.random() * 1.4;
+    slot.spawnDelay = telegraphDelay;
+    slot.lastHitByPlayer = false;
+    slot.wallSlamCooldown = 0;
+    slot.alpha = 1;
+
+    if (telegraphDelay > 0) {
+      world.spawnTelegraph(
+        x,
+        y,
+        Math.max(26, slot.radius * 1.65),
+        telegraphDelay,
+        eliteCfg ? eliteCfg.ringColor : archetype.accentColor,
+        'enemy_spawn',
+      );
+    }
+
+    return true;
+  }
+}
