@@ -52,7 +52,6 @@ export interface Projectile {
   isChargedShot: boolean;
   /** Over-Pierce Refraction spirit shard: curves toward the nearest enemy every frame. */
   homing: boolean;
-  frostMode: boolean;
   bindingMode: boolean;
   chargeBlastRadius: number;
   tags: WeaponTag[];

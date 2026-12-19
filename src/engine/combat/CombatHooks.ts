@@ -7,16 +7,12 @@ const MAX_HOOK_DEPTH = 8;
 
 export interface CombatHookDelegate {
   spawnDelayedSlash: MutationHookContext['spawnDelayedSlash'];
-  spawnSplitChild: MutationHookContext['spawnSplitChild'];
-  spawnVolleyArrow: MutationHookContext['spawnVolleyArrow'];
   spawnEmberBurst: (x: number, y: number, radius: number, damage: number) => void;
   spawnFrostBurst: (x: number, y: number, radius: number, damage: number, excludeId: number) => void;
-  spawnCrossCut: (parent: Projectile, x: number, y: number, damageMult: number) => void;
   spawnPrismShard: (x: number, y: number, z: number, excludeId: number, damage: number) => void;
   applySlow: (enemy: Enemy, duration: number) => void;
   markEnemy: (enemy: Enemy, duration: number) => void;
   emitVacuumPulse: (x: number, y: number, z: number, radius: number) => void;
-  triggerLightningStrikes: (count: number, damage: number) => void;
   triggerShockwave: (
     x: number,
     y: number,
@@ -61,20 +57,11 @@ export class CombatHooks {
   private readonly cbSpawnDelayedSlash: MutationHookContext['spawnDelayedSlash'] = (opts) => {
     this.delegate.spawnDelayedSlash(opts);
   };
-  private readonly cbSpawnSplitChild: MutationHookContext['spawnSplitChild'] = (parent, angleOffset, damageMult) => {
-    this.delegate.spawnSplitChild(parent, angleOffset, damageMult);
-  };
-  private readonly cbSpawnVolleyArrow: MutationHookContext['spawnVolleyArrow'] = (angleOffset, damageMult) => {
-    this.delegate.spawnVolleyArrow(angleOffset, damageMult);
-  };
   private readonly cbSpawnEmberBurst = (x: number, y: number, radius: number, damage: number): void => {
     this.delegate.spawnEmberBurst(x, y, radius, damage);
   };
   private readonly cbSpawnFrostBurst = (x: number, y: number, radius: number, damage: number, excludeId: number): void => {
     this.delegate.spawnFrostBurst(x, y, radius, damage, excludeId);
-  };
-  private readonly cbSpawnCrossCut = (parent: Projectile, x: number, y: number, damageMult: number): void => {
-    this.delegate.spawnCrossCut(parent, x, y, damageMult);
   };
   private readonly cbSpawnPrismShard = (x: number, y: number, z: number, excludeId: number, damage: number): void => {
     this.delegate.spawnPrismShard(x, y, z, excludeId, damage);
@@ -87,9 +74,6 @@ export class CombatHooks {
   };
   private readonly cbEmitVacuumPulse = (x: number, y: number, z: number, radius: number): void => {
     this.delegate.emitVacuumPulse(x, y, z, radius);
-  };
-  private readonly cbTriggerLightningStrikes = (count: number, damage: number): void => {
-    this.delegate.triggerLightningStrikes(count, damage);
   };
   private readonly cbTriggerShockwave = (
     x: number,
@@ -339,16 +323,12 @@ export class CombatHooks {
       playerX: 0,
       playerY: 0,
       spawnDelayedSlash: this.cbSpawnDelayedSlash,
-      spawnSplitChild: this.cbSpawnSplitChild,
-      spawnVolleyArrow: this.cbSpawnVolleyArrow,
       spawnEmberBurst: this.cbSpawnEmberBurst,
       spawnFrostBurst: this.cbSpawnFrostBurst,
-      spawnCrossCut: this.cbSpawnCrossCut,
       spawnPrismShard: this.cbSpawnPrismShard,
       applySlow: this.cbApplySlow,
       markEnemy: this.cbMarkEnemy,
       emitVacuumPulse: this.cbEmitVacuumPulse,
-      triggerLightningStrikes: this.cbTriggerLightningStrikes,
       triggerShockwave: this.cbTriggerShockwave,
       triggerAdrenaline: this.cbTriggerAdrenaline,
       reduceAbilityCooldownRatio: this.cbReduceAbilityCooldownRatio,

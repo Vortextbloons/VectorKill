@@ -19,7 +19,7 @@ function makeEnemy(id: number, x: number, y: number, radius = 15, state: Enemy['
     speed: 150,
     damage: 8,
     xpValue: 2,
-    knockbackResist: 0,
+    displacementResist: 0,
     isElite: false,
     eliteModifier: 'none',
     hitFlashTimer: 0,

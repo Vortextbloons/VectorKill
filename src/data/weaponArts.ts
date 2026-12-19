@@ -9,9 +9,9 @@ const ice = 0x67e8f9,
   gold = 0xfbbf24,
   mint = 0x34d399,
   violet = 0xc084fc;
-type FieldKind = 'cut' | 'anchor' | 'well' | 'clone' | 'beam' | 'lift';
+type FieldKind = 'anchor' | 'well' | 'clone';
 function field() {
-  return { kind: 'cut' as FieldKind, x: 0, y: 0, u: 0, v: 0, life: 0, power: 0, charge: 0, id: 0 };
+  return { kind: 'anchor' as FieldKind, x: 0, y: 0, u: 0, v: 0, life: 0, power: 0, charge: 0, id: 0 };
 }
 type Field = ReturnType<typeof field>;
 function near(x: number, y: number, a: number, b: number, c: number, d: number, r: number) {
@@ -57,15 +57,10 @@ function pulse(w: World, x: number, y: number, c: number, r = 38) {
 
 export class WeaponArts {
   readonly fields = Array.from({ length: 128 }, field);
-  bank = 0;
-  parried = false;
   private dashed = false;
   private still = 0;
   private lastX = Number.NaN;
   private lastY = 0;
-  private lock = -1;
-  private ramp = 0;
-  private tick = 0;
   private readonly req: DamageRequest = {
     source: 'ability',
     target: null!,
@@ -152,7 +147,8 @@ export class WeaponArts {
     if (w.getMutationStacks('sky_juggler') && (q.uppercut || e.z > 3)) {
       if (e.z > 3) e.airHits++;
       e.launched = true;
-      e.vz = Math.max(340, e.vz);
+      // Displacement resist floors launches at 45%, matching DamageSystem's Z policy.
+      e.vz = Math.max(340 * Math.max(0.45, 1 - e.displacementResist), e.vz);
       pulse(w, e.x, e.y, ice);
     }
     if (!w.getMutationStacks('ink_brand')) return amount;
@@ -276,10 +272,6 @@ export class WeaponArts {
     for (let i = 0; i < this.fields.length; i++) {
       const f = this.fields[i]!;
       if (f.life <= 0) continue;
-      if (f.kind === 'beam') {
-        f.life = 0;
-        continue;
-      }
       f.life -= dt;
       if (f.life <= 0) continue;
       f.charge = Math.max(0, f.charge - dt);
@@ -296,7 +288,7 @@ export class WeaponArts {
             y = f.y - e.y,
             r = Math.hypot(x, y);
           if (!alive(e) || r > 172 || r < 6) continue;
-          const k = Math.min(1, (dt * 270) / r);
+          const k = Math.min(1, (dt * 270) / r) * (1 - e.displacementResist);
           e.x += x * k;
           e.y += y * k;
         }
@@ -309,125 +301,10 @@ export class WeaponArts {
         if (this.still >= 1.2) this.clone(w);
       }
     }
-    const release = this.bank && (!moving || this.parried || (this.dashed && !dash));
-    this.parried = false;
     this.dashed = dash;
     this.lastX = p.x;
     this.lastY = p.y;
-    if (w.getMutationStacks('parry_bank')) {
-      if (release) {
-        const e = this.target(w, p.x, p.y, s.range),
-          a = e ? Math.atan2(e.y - p.y, e.x - p.x) : p.facingAngle;
-        p.attackCounter++;
-        p.attackPoseAngle = a;
-        p.attackPoseTimer = 0.24;
-        for (let i = 0; i < this.bank; i++) {
-          const shot = weapons.fireWeaponProjectile(w, p.x, p.y, 26, a + (i - (this.bank - 1) / 2) * 0.34, i);
-          if (shot && w.skillMechanics.storedKinetic && p.kineticCritReady) {
-            p.kineticCritReady = false;
-            shot.damage *= 1.5;
-            shot.critChance = 1;
-            shot.color = gold;
-          }
-        }
-        this.bank = 0;
-        p.weaponCooldownTimer = s.cooldown;
-        pulse(w, p.x, p.y, gold, 90);
-        w.addShake(4, Math.cos(a), Math.sin(a));
-        return true;
-      }
-      if (moving) {
-        p.weaponCooldownTimer -= dt;
-        if (p.weaponCooldownTimer <= 0 && this.bank < 6) {
-          this.bank++;
-          p.weaponCooldownTimer = s.cooldown;
-          w.events.push('charge_tick', p.x, p.y, 22, 0, 0, this.bank / 6, gold);
-        }
-        return true;
-      }
-    }
-    if (w.getMutationStacks('prism_beam')) {
-      if (p.chargeTimer <= 0) this.beam(w, d, weapons, dt);
-      else {
-        this.lock = -1;
-        this.tick = this.ramp = 0;
-      }
-      return true;
-    }
     return false;
-  }
-  private beam(w: World, d: DamageSystem, weapons: WeaponSystem, dt: number) {
-    const p = w.player,
-      s = w.computedWeaponStats,
-      e = this.target(w, p.x, p.y, s.range);
-    if (!e) {
-      this.lock = -1;
-      this.ramp = this.tick = 0;
-      return;
-    }
-    if (e.id !== this.lock) {
-      this.lock = e.id;
-      this.ramp = 0;
-    }
-    this.ramp = w.skillMechanics.tetherPin ? 1 : Math.min(1, this.ramp + dt / 1.4);
-    const a = Math.atan2(e.y - p.y, e.x - p.x),
-      full = p.momentum >= 0.99 || p.passiveOverdriveTimer > 0;
-    p.facingAngle = p.attackPoseAngle = a;
-    p.facingX = Math.cos(a);
-    p.facingY = Math.sin(a);
-    p.attackPoseTimer = 0.1;
-    this.tick -= dt;
-    const hit = this.tick <= 0;
-    if (hit) {
-      this.tick = Math.max(0.045, s.cooldown * (0.25 - 0.15 * this.ramp));
-      p.attackCounter++;
-    }
-    for (let i = -1; i < this.fields.length; i++) {
-      const f = i < 0 ? null : this.fields[i]!;
-      if (f && (f.kind !== 'clone' || f.life <= 0)) continue;
-      const x = f ? f.x : p.x,
-        y = f ? f.y : p.y,
-        angle = Math.atan2(e.y - y, e.x - x);
-      if (f) {
-        f.u = Math.cos(angle);
-        f.v = Math.sin(angle);
-      }
-      const ray = this.add('beam', x, y, dt, this.ramp);
-      ray.u = full ? x + Math.cos(angle) * s.range : e.x;
-      ray.v = full ? y + Math.sin(angle) * s.range : e.y;
-      ray.charge = full ? 1 : 0;
-      if (!hit) continue;
-      const idx = w.activeProjectileCount;
-      const q = weapons.fireWeaponProjectile(w, x, y, 24, angle, 0, true, false, undefined, true);
-      if (!q) continue;
-      q.damage = s.damage * (f ? 0.12 : 0.27);
-      q.color = ice;
-      for (let j = 0; j < w.activeEnemyCount; j++) {
-        const t = w.enemies[j]!;
-        if (!alive(t) || (t !== e && (!full || !near(t.x, t.y, x, y, ray.u, ray.v, t.radius + 3)))) continue;
-        q.x = t.x;
-        q.y = t.y;
-        if (this.strike(w, d, t, q.damage, ice, q) && full) {
-          let best: Enemy | undefined,
-            r = 260;
-          for (let k = 0; k < w.activeEnemyCount; k++) {
-            const b = w.enemies[k]!,
-              dist = Math.hypot(b.x - t.x, b.y - t.y);
-            if (b !== t && alive(b) && dist < r) {
-              best = b;
-              r = dist;
-            }
-          }
-          if (best) {
-            w.spawnLightningBolt(t.x, t.y, 24, best.x, best.y, 24, mint, 0.15);
-            this.strike(w, d, best, q.damage * 0.7, mint);
-          }
-        }
-      }
-      d.clearSwing(q.id);
-      w.releaseProjectile(idx);
-      w.events.push('prism_tick', x, y, 24, 0, 0, this.ramp, ice);
-    }
   }
   private bounce(w: World, q: Projectile, nx: number, ny: number) {
     const dot = q.vx * nx + q.vy * ny;
@@ -436,7 +313,6 @@ export class WeaponArts {
       q.life = 0;
       return;
     }
-    for (const f of this.fields) if (f.kind === 'cut' && f.id === q.id) f.id = -1;
     q.bounces--;
     q.hitCount = 0;
     q.vx = (q.vx - 2 * dot * nx) * 1.25;
@@ -474,40 +350,6 @@ export class WeaponArts {
     else if (q.bounces >= 0) this.bounce(w, q, nx, ny);
     else if (q.kind === 'arrow' && !q.isChargedShot && w.getMutationStacks('spirit_loom')) q.life = 0;
   }
-  private rain(w: World, q: Projectile) {
-    const sa = w.acquireSkyArrow();
-    if (!sa) return;
-    this.add('lift', q.x, q.y, 0.16);
-    let x = q.x,
-      y = q.y,
-      max = 0;
-    for (let i = 0; i < w.activeEnemyCount; i++) {
-      const e = w.enemies[i]!;
-      if (!alive(e) || Math.hypot(q.x - e.x, q.y - e.y) > 290) continue;
-      const count = w.spatialHash.queryRadius(e.x, e.y, 76, w.artsScratch);
-      if (count > max) {
-        max = count;
-        x = e.x;
-        y = e.y;
-      }
-    }
-    sa.x = x;
-    sa.y = y;
-    sa.z = 460;
-    sa.vz = -460 / 0.4;
-    sa.delay = 0.15;
-    sa.radius = 76;
-    sa.damage = q.damage;
-    sa.critChance = q.critChance;
-    sa.critMultiplier = q.critMultiplier;
-    sa.isFinal = false;
-    sa.color = ice;
-    sa.slowDuration = w.player.abilities[1].params.starfallSlowDuration;
-    sa.burnDuration = w.skillMechanics.cinderCadence ? 3.5 : 0;
-    sa.implodePull = false;
-
-    pulse(w, q.x, q.y, ice);
-  }
   impact(w: World, q: Projectile, e: Enemy, weapons: WeaponSystem) {
     if (q.kind !== 'arrow' || q.isChargedShot || q.homing) return false;
     if (q.isSplitChild) {
@@ -519,13 +361,11 @@ export class WeaponArts {
       this.shatter(w, q, weapons);
       return true;
     }
-    const well = w.getMutationStacks('gravity_well'),
-      sky = w.getMutationStacks('sky_ricochet');
+    const well = w.getMutationStacks('gravity_well');
     if (well) {
       this.add('well', q.x, q.y, 2);
       pulse(w, q.x, q.y, violet, 172);
     }
-    if (sky) this.rain(w, q);
     if (!alive(e) && w.getMutationStacks('skewer_volley')) {
       q.body = e;
       e.deathKind = 'launch';
@@ -536,8 +376,8 @@ export class WeaponArts {
       pulse(w, q.x, q.y, rose);
       return false;
     }
-    if (well || sky) q.pierceLeft = 0;
-    return !!(well || sky);
+    if (well) q.pierceLeft = 0;
+    return !!well;
   }
   expire(w: World, q: Projectile) {
     if (q.body) {
@@ -550,34 +390,6 @@ export class WeaponArts {
       this.add('anchor', x, y, 4, q.damage);
       pulse(w, x, y, mint, 24);
     }
-  }
-  private cut(w: World, d: DamageSystem, q: Projectile, x: number, y: number) {
-    let line: Field | undefined;
-    for (const f of this.fields)
-      if (f.kind === 'cut' && f.id === q.id && f.life > 0) {
-        line = f;
-        break;
-      }
-    if (!line) {
-      line = this.add('cut', x, y, 3);
-      line.id = q.id;
-    }
-    line.u = q.x;
-    line.v = q.y;
-    line.life = 3;
-    for (const f of this.fields) {
-      if (f.kind !== 'cut' || f.life <= 0 || f === line) continue;
-      const t = crossing(x, y, q.x, q.y, f);
-      if (t < 0) continue;
-      const a = x + t * (q.x - x),
-        b = y + t * (q.y - y);
-      w.spawnSlashLine(a, b, 10, 0.78, 105, rose, 0.28);
-      w.spawnSlashLine(a, b, 10, -0.78, 105, 0xffedd5, 0.28);
-      d.dealRadialBurst(w, a, b, 94, q.damage * 1.4, rose, -1, 185, 160);
-      w.events.pushOnce('cross_cut', a, b, 10);
-      w.addShake(3, 0, -1);
-    }
-    if (q.bounces >= 0 && q.life === q.maxLife) line.id = -1;
   }
   travel(w: World, d: DamageSystem, q: Projectile, dt: number, x: number, y: number) {
     const p = w.player;
@@ -656,8 +468,6 @@ export class WeaponArts {
       }
       if (p.dashTimer <= 0) q.refreshed = false;
     }
-    if (!q.isAbility && w.getMutationStacks('cross_cut_loom') && (!q.orbitActive || q.life > 1.5))
-      this.cut(w, d, q, x, y);
     if (q.orbitActive && q.life <= 1.5) {
       if (q.speed > 0) {
         // Remove the last frame's overshoot before anchoring the wire.

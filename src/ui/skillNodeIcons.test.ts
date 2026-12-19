@@ -18,4 +18,12 @@ describe('Skill node icons', () => {
     expect(new Set(silhouettes).size).toBe(silhouettes.length);
     expect(Object.keys(SKILL_NODE_ICONS).length).toBeGreaterThanOrEqual(ALL_SKILL_NODES.length);
   });
+
+  it('keeps every face and detail distinct (no shared placeholders)', () => {
+    const icons = ALL_SKILL_NODES.map((n) => getSkillNodeIcon(n.id)!);
+    for (const part of [1, 2] as const) {
+      const values = icons.map((icon) => icon[part]!);
+      expect(new Set(values).size, `duplicate skill icon part ${part}`).toBe(values.length);
+    }
+  });
 });

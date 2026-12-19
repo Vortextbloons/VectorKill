@@ -39,6 +39,8 @@ export interface WeaponStats {
   magnetRadius: number;
   moveSpeedMult: number;
   damageReduction: number;
+  /** 0..0.9 — scales down enemy-inflicted displacement (shoves, pulls, launches) on the player. */
+  displacementResist: number;
   maxHpBonus: number;
   abilityCooldownMult: number;
 }

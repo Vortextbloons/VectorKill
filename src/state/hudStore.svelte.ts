@@ -98,6 +98,7 @@ const initialSnapshot: HudSnapshot = {
     moveSpeed: 310,
     magnetRadius: 120,
     damageReduction: 0,
+    displacementResist: 0,
     abilityCooldownMult: 1,
     phoenixCooldown: 0,
     hasPhoenix: false,

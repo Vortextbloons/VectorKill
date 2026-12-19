@@ -1,4 +1,5 @@
 import {
+  METRONOME_ASPD_BONUS,
   PHOENIX_AURA_ASPD,
   getItemDefinition,
   type ItemDefinition,
@@ -312,6 +313,20 @@ export class StatResolver {
       }
       if (phoenixStacks > 0) {
         this.finalStats.cooldown = Math.max(0.08, this.finalStats.cooldown / (1 + PHOENIX_AURA_ASPD * phoenixStacks));
+      }
+    }
+
+    // Tempo Metronome: +10% attack speed per stack for 2s after casting SPACE or E
+    if (player.metronomeTimer > 0) {
+      let metroStacks = 0;
+      for (let i = 0; i < activeItems.length; i++) {
+        if (activeItems[i]!.id === 'tempo_metronome') {
+          metroStacks = activeItems[i]!.stacks;
+          break;
+        }
+      }
+      if (metroStacks > 0) {
+        this.finalStats.cooldown = Math.max(0.08, this.finalStats.cooldown / (1 + METRONOME_ASPD_BONUS * metroStacks));
       }
     }
 

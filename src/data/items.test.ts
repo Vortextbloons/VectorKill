@@ -41,9 +41,9 @@ describe('Item rarity system & chest thresholds', () => {
 
     const rift = ITEM_MAP.rift_pendulum!;
     expect(rift.rarity).toBe('rare');
-    expect(rift.description).toContain('every 6 seconds');
-    expect(rift.description).toContain('down to 3.5s');
-    expect(rift.description).toContain('stalls enemy projectiles');
+    expect(rift.description).toContain('6 seconds');
+    expect(rift.description).toContain('3.5');
+    expect(rift.description).toMatch(/stall|slowed/);
   });
 
   it('uncaps all items so they stay eligible at any stack count', () => {

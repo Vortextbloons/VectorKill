@@ -9,8 +9,8 @@ describe('Late-game stress profile', () => {
     game.startGame('kensei');
 
     // Fully upgraded late-game build
-    w.addMutation('echo_form');
-    w.addMutation('echo_form');
+    w.addMutation('pinball_edge');
+    w.addMutation('pinball_edge');
     w.addMutation('orbiting_edge');
     w.addMutation('orbiting_edge');
     w.addMutation('mark_of_ruin');

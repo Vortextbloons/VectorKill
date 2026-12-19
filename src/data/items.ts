@@ -36,6 +36,7 @@ const SANDALS_MAGNET = 30;
 
 const BRACER_HP = 20;
 const BRACER_DR = 0.05;
+const BRACER_DISP = 0.03;
 
 const LENS_CRIT = 0.05;
 const LENS_CRIT_MULT = 0.15;
@@ -46,11 +47,11 @@ const REAPER_STACK_CUT = 0.05;
 const REAPER_MAX_CUT = 0.3;
 const REAPER_ABILITY_RATIO = 0.5;
 
-const CHAIN_BASE_DMG = 0.55;
-const CHAIN_STACK_DMG = 0.15;
+const CHAIN_BASE_DMG = 0.25;
+const CHAIN_STACK_DMG = 0.07;
 
-const BLEED_BASE_DPS = 0.3;
-const BLEED_STACK_DPS = 0.15;
+const BLEED_BASE_DPS = 0.2;
+const BLEED_STACK_DPS = 0.1;
 const BLEED_DURATION = 4;
 const BLEED_PER_STACK_BONUS = 0.35;
 
@@ -60,8 +61,8 @@ const STATIC_STACK_DMG = 0.45;
 const STATIC_BASE_RADIUS = 115;
 const STATIC_STACK_RADIUS = 25;
 
-const SHATTER_BASE_DMG = 0.45;
-const SHATTER_STACK_DMG = 0.2;
+const SHATTER_BASE_DMG = 0.25;
+const SHATTER_STACK_DMG = 0.11;
 const SHATTER_BASE_RADIUS = 90;
 const SHATTER_STACK_RADIUS = 20;
 
@@ -125,15 +126,15 @@ export const WILDFIRE_SPREAD_BONUS_RANGE = 24;
 export const WILDFIRE_SPREAD_STACK_RANGE = 6;
 export const WILDFIRE_REFRESH_BASE_RADIUS = 175;
 export const WILDFIRE_REFRESH_STACK_RADIUS = 28;
-const WILDFIRE_BASE_DPS = 0.3;
-const WILDFIRE_STACK_DPS = 0.15;
+const WILDFIRE_BASE_DPS = 0.2;
+const WILDFIRE_STACK_DPS = 0.05;
 
 export const STORM_COIL_DURATION = 6;
 export const STORM_COIL_MAX_ACTIVE = 2;
 export const STORM_COIL_BASE_RADIUS = 148;
 export const STORM_COIL_STACK_RADIUS = 24;
-const STORM_COIL_BASE_DMG = 1.9;
-const STORM_COIL_STACK_DMG = 0.65;
+const STORM_COIL_BASE_DMG = 0.6;
+const STORM_COIL_STACK_DMG = 0.2;
 
 const RIFT_BASE_INTERVAL = 6;
 const RIFT_INTERVAL_CUT = 0.5;
@@ -164,8 +165,8 @@ export const GILDED_MAGNET_BONUS = 35;
 export const RICOCHET_SLAM_BONUS = 26;
 export const RICOCHET_SHOCK_RADIUS = 110;
 export const RICOCHET_SHOCK_STACK_RADIUS = 20;
-export const RICOCHET_SHOCK_DMG_MULT = 0.65;
-export const RICOCHET_SHOCK_STACK_DMG = 0.25;
+export const RICOCHET_SHOCK_DMG_MULT = 0.4;
+export const RICOCHET_SHOCK_STACK_DMG = 0.15;
 export const RICOCHET_STUN_DURATION = 0.9;
 
 export const BOUNTY_BASE_INTERVAL = 10;
@@ -239,7 +240,7 @@ export const ITEM_REGISTRY = {
   weighted_whetstone: {
     id: 'weighted_whetstone',
     name: 'Weighted Whetstone',
-    description: `+${WHETSTONE_FLAT_DMG} damage, +${pct(WHETSTONE_PCT_DMG)} bonus weapon damage, and +${pct(WHETSTONE_KB)} knockback.`,
+    description: `Every hit deals ${WHETSTONE_FLAT_DMG} more damage, plus ${pct(WHETSTONE_PCT_DMG)} more damage overall, and knocks enemies ${pct(WHETSTONE_KB)} farther back.`,
     rarity: 'common',
     maxStacks: 999,
     infinite: true,
@@ -256,7 +257,7 @@ export const ITEM_REGISTRY = {
   quicksilver_charm: {
     id: 'quicksilver_charm',
     name: 'Quicksilver Vial',
-    description: `Attack ${pct(QUICKSILVER_RATE)} faster and launch projectiles ${pct(QUICKSILVER_SPEED)} faster.`,
+    description: `You attack ${pct(QUICKSILVER_RATE)} faster, and your arrows and slashes travel ${pct(QUICKSILVER_SPEED)} faster.`,
     rarity: 'common',
     maxStacks: 999,
     infinite: true,
@@ -270,7 +271,7 @@ export const ITEM_REGISTRY = {
   broadened_seal: {
     id: 'broadened_seal',
     name: 'Titan Signet',
-    description: `Makes attacks ${pct(BROADENED_AREA)} larger and lets them pass through +${BROADENED_PIERCE} more enemy.`,
+    description: `Your attacks are ${pct(BROADENED_AREA)} bigger, and they pass through ${BROADENED_PIERCE} extra enemy.`,
     rarity: 'common',
     maxStacks: 999,
     infinite: true,
@@ -286,7 +287,7 @@ export const ITEM_REGISTRY = {
   wind_sandals: {
     id: 'wind_sandals',
     name: 'Wind-Tread Sandals',
-    description: `Move ${pct(SANDALS_SPEED)} faster and pull XP gems in from further away.`,
+    description: `You move ${pct(SANDALS_SPEED)} faster, and experience gems fly to you from farther away.`,
     rarity: 'common',
     maxStacks: 999,
     infinite: true,
@@ -302,7 +303,7 @@ export const ITEM_REGISTRY = {
   iron_bracer: {
     id: 'iron_bracer',
     name: 'Iron Bracer',
-    description: `+${BRACER_HP} max HP and take ${pct(BRACER_DR)} less damage from hits.`,
+    description: `You gain ${BRACER_HP} more health, every hit you take deals ${pct(BRACER_DR)} less damage, and enemy shoves, pulls, and launches displace you ${pct(BRACER_DISP)} less per rank.`,
     rarity: 'common',
     maxStacks: 999,
     infinite: true,
@@ -311,12 +312,13 @@ export const ITEM_REGISTRY = {
     modifyStatsFlat: (stats, stacks) => {
       stats.maxHpBonus += stacks * BRACER_HP;
       stats.damageReduction += stacks * BRACER_DR;
+      stats.displacementResist += stacks * BRACER_DISP;
     },
   },
   cracked_lens: {
     id: 'cracked_lens',
     name: 'Cracked Lens',
-    description: `+${pct(LENS_CRIT)} critical hit chance and +${pct(LENS_CRIT_MULT)} critical hit damage.`,
+    description: `Your hits land as critical hits ${pct(LENS_CRIT)} more often, and critical hits deal ${pct(LENS_CRIT_MULT)} more damage.`,
     rarity: 'common',
     maxStacks: 999,
     infinite: true,
@@ -332,7 +334,7 @@ export const ITEM_REGISTRY = {
   reapers_bell: {
     id: 'reapers_bell',
     name: "Reaper's Bell",
-    description: `+${pct(REAPER_CRIT)} crit chance. Every kill speeds up your next attack and trims your ability cooldowns.`,
+    description: `Your hits land as critical hits ${pct(REAPER_CRIT)} more often. Every enemy you kill makes your next attack come sooner, and also makes your abilities (SPACE and E) ready again sooner.`,
     rarity: 'rare',
     maxStacks: 999,
     infinite: true,
@@ -351,7 +353,7 @@ export const ITEM_REGISTRY = {
   chain_spark: {
     id: 'chain_spark',
     name: 'Voltaic Battery',
-    description: `Critical hits zap nearby enemies with chain lightning. Higher ranks add more jumps and stronger arcs.`,
+    description: `When you land a critical hit, lightning jumps from that enemy to nearby enemies and damages them. Taking this again adds more jumps and stronger lightning.`,
     rarity: 'rare',
     maxStacks: 999,
     infinite: true,
@@ -368,7 +370,7 @@ export const ITEM_REGISTRY = {
   crimson_needle: {
     id: 'crimson_needle',
     name: 'Crimson Needle',
-    description: `Hits make enemies bleed damage over ${BLEED_DURATION} seconds. Bleed stacks infinitely, each stack expiring on its own timer.`,
+    description: `Your hits make enemies bleed, taking damage over time for ${BLEED_DURATION} seconds. Each hit adds a new bleed with its own timer, so hitting the same enemy many times stacks up many bleeds at once.`,
     rarity: 'rare',
     maxStacks: 999,
     infinite: true,
@@ -383,7 +385,7 @@ export const ITEM_REGISTRY = {
   static_anklet: {
     id: 'static_anklet',
     name: 'Static Anklet',
-    description: `+${pct(STATIC_SPEED)} move speed. Move to build charge. At full charge, your next hit releases a lightning ring.`,
+    description: `You move ${pct(STATIC_SPEED)} faster. Running around builds up static charge. When the charge is full, your next hit releases a ring of lightning that damages enemies around where you hit.`,
     rarity: 'rare',
     maxStacks: 999,
     infinite: true,
@@ -408,7 +410,7 @@ export const ITEM_REGISTRY = {
   shatter_gauntlet: {
     id: 'shatter_gauntlet',
     name: 'Shatter Gauntlet',
-    description: `Defeated enemies explode into shrapnel, damaging nearby foes. Higher ranks enlarge the blast.`,
+    description: `When an enemy dies, it explodes and damages nearby enemies. Taking this again makes the explosion bigger and stronger.`,
     rarity: 'rare',
     maxStacks: 999,
     infinite: true,
@@ -426,7 +428,7 @@ export const ITEM_REGISTRY = {
   vampiric_knot: {
     id: 'vampiric_knot',
     name: 'Blood Tether',
-    description: `+${pct(VAMP_CRIT)} crit chance. Crits drop a Blood Orb that heals ${VAMP_BASE_HEAL} HP (+${VAMP_STACK_HEAL}/extra rank). Picking one up at full HP overcharges your next weapon attack for +${pct(BLOOD_OVERCHARGE_DMG_PER_STACK)} damage and +${pct(BLOOD_OVERCHARGE_SIZE_PER_STACK)} size (stacks up to ${BLOOD_OVERCHARGE_MAX_STACKS}).`,
+    description: `Your hits land as critical hits ${pct(VAMP_CRIT)} more often. Critical hits drop a blood orb that heals you for ${VAMP_BASE_HEAL} health when you walk over it (taking this again makes it heal ${VAMP_STACK_HEAL} more). If you pick one up while your health is already full, your next attack deals ${pct(BLOOD_OVERCHARGE_DMG_PER_STACK)} more damage and is ${pct(BLOOD_OVERCHARGE_SIZE_PER_STACK)} bigger. This bonus can stack up to ${BLOOD_OVERCHARGE_MAX_STACKS} times.`,
     rarity: 'rare',
     maxStacks: 999,
     infinite: true,
@@ -447,7 +449,7 @@ export const ITEM_REGISTRY = {
   seismic_anvil: {
     id: 'seismic_anvil',
     name: 'Seismic Anvil',
-    description: `Hits launch enemies high into the air. Landing shockwaves launch nearby foes at ${pct(SEISMIC_DOMINO_HEIGHT_RATIO)} height, and airborne enemies take +${pct(SEISMIC_AIRBORNE_DMG_BONUS)} damage from all sources.`,
+    description: `Your hits launch enemies high into the air. When a launched enemy lands, it sends out a shockwave that launches nearby enemies to ${pct(SEISMIC_DOMINO_HEIGHT_RATIO)} of that height. Enemies in the air take ${pct(SEISMIC_AIRBORNE_DMG_BONUS)} more damage from everything.`,
     rarity: 'legendary',
     maxStacks: 999,
     infinite: true,
@@ -480,7 +482,7 @@ export const ITEM_REGISTRY = {
   chrono_hourglass: {
     id: 'chrono_hourglass',
     name: 'Brass Hourglass',
-    description: `-${pct(1 - CHRONO_CD_MULT)} ability cooldowns. Casting SPACE or E leaves a Time Ghost that replays the ability ${CHRONO_GHOST_DELAY}s later at ${pct(CHRONO_GHOST_POWER)} power and slows nearby foes and projectiles by ${pct(CHRONO_SLOW_STRENGTH)} for ${CHRONO_SLOW_DURATION}s.`,
+    description: `Your abilities (SPACE and E) are ready again ${pct(1 - CHRONO_CD_MULT)} sooner. When you use an ability, a time ghost appears and repeats that ability ${CHRONO_GHOST_DELAY} seconds later at ${pct(CHRONO_GHOST_POWER)} strength. The ghost also slows nearby enemies and their shots by ${pct(CHRONO_SLOW_STRENGTH)} for ${CHRONO_SLOW_DURATION} seconds.`,
     rarity: 'legendary',
     maxStacks: 999,
     infinite: true,
@@ -498,7 +500,7 @@ export const ITEM_REGISTRY = {
   twin_mirror: {
     id: 'twin_mirror',
     name: 'Folding Mirror',
-    description: `Every ${MIRROR_INTERVAL}s or on SPACE cast, unfold a Mirror Silhouette for ${MIRROR_DURATION}s that mimics 100% of your weapon attacks from an opposite angle at ${pct(MIRROR_BASE_MULT)} damage and reflects enemy projectiles back at ${MIRROR_REFLECT_MULT}× damage.`,
+    description: `Every ${MIRROR_INTERVAL} seconds, and whenever you cast your SPACE ability, a mirror copy of you appears for ${MIRROR_DURATION} seconds. It copies all of your attacks from the opposite side, dealing ${pct(MIRROR_BASE_MULT)} damage, and it sends enemy shots back at them for ${MIRROR_REFLECT_MULT} times the damage.`,
     rarity: 'legendary',
     maxStacks: 999,
     infinite: true,
@@ -521,7 +523,7 @@ export const ITEM_REGISTRY = {
   phoenix_ember: {
     id: 'phoenix_ember',
     name: 'Phoenix Ember',
-    description: `+${PHOENIX_HP_BONUS} max HP. Fatal hits revive you at ${pct(PHOENIX_REVIVE_RATIO)} HP with a clearing blast (recharges after ${PHOENIX_BASE_KILLS} kills). While ready, burn with a Phoenix Aura granting +${pct(PHOENIX_AURA_ASPD)} attack speed and converting ${pct(PHOENIX_BURN_CONVERT)} of hit damage into bonus Burn.`,
+    description: `You gain ${PHOENIX_HP_BONUS} more health. If a hit would kill you, you come back to life at ${pct(PHOENIX_REVIVE_RATIO)} health with a blast that damages enemies around you. This comes back after ${PHOENIX_BASE_KILLS} kills. While it is ready, enemies you hit start burning, taking damage over time equal to ${pct(PHOENIX_BURN_CONVERT)} of your hit damage every second, and you attack ${pct(PHOENIX_AURA_ASPD)} faster.`,
     rarity: 'legendary',
     maxStacks: 999,
     infinite: true,
@@ -545,7 +547,7 @@ export const ITEM_REGISTRY = {
   catalyst_core: {
     id: 'catalyst_core',
     name: 'Catalyst Core',
-    description: `When an enemy has ${CATALYST_MIN_CONDITIONS}+ conditions (Bleed, Burn, Slow, or Airborne), they Fracture — detonating for heavy AoE damage and spreading all active conditions to nearby foes (${CATALYST_COOLDOWN}s cooldown per target).`,
+    description: `When an enemy suffers from at least ${CATALYST_MIN_CONDITIONS} of these at once — bleeding, burning, slowed down, or launched into the air — it explodes, dealing heavy damage to nearby enemies and passing all of those effects on to them. The same enemy cannot explode again for ${CATALYST_COOLDOWN} seconds.`,
     rarity: 'legendary',
     maxStacks: 999,
     infinite: true,
@@ -557,7 +559,7 @@ export const ITEM_REGISTRY = {
   jade_ward: {
     id: 'jade_ward',
     name: 'Jade Ward',
-    description: `Grants a regenerating ${WARD_HP} HP barrier per rank. Recharges after ${WARD_RECHARGE_DELAY} seconds without taking damage.`,
+    description: `You gain a shield that blocks up to ${WARD_HP} damage for each copy you take. The shield comes back ${WARD_RECHARGE_DELAY} seconds after you last took damage.`,
     rarity: 'common',
     maxStacks: 999,
     infinite: true,
@@ -568,7 +570,7 @@ export const ITEM_REGISTRY = {
   hunters_compass: {
     id: 'hunters_compass',
     name: "Hunter's Compass",
-    description: `Deal ${pct(COMPASS_BONUS)} more damage per rank to enemies afflicted by slow, bleed, or burn.`,
+    description: `Enemies that are bleeding, burning, or slowed down take ${pct(COMPASS_BONUS)} more damage from you for each copy you take.`,
     rarity: 'common',
     maxStacks: 999,
     infinite: true,
@@ -584,7 +586,7 @@ export const ITEM_REGISTRY = {
   ashen_talisman: {
     id: 'ashen_talisman',
     name: 'Wildfire Talisman',
-    description: `Hits ignite enemies for ${BURN_DURATION}s. Burning foes radiate heat, igniting enemies that touch them. Dashing or launching a burning foe refreshes all nearby burn timers.`,
+    description: `Your hits set enemies on fire for ${BURN_DURATION} seconds, dealing damage over time. Burning enemies set fire to enemies they touch. Dashing through a burning enemy, or launching one into the air, refreshes how long nearby burning enemies stay on fire.`,
     rarity: 'rare',
     maxStacks: 999,
     infinite: true,
@@ -606,7 +608,7 @@ export const ITEM_REGISTRY = {
   storm_coil: {
     id: 'storm_coil',
     name: 'Lightning Rod',
-    description: `Casting SPACE or E plants a Storm Coil for ${STORM_COIL_DURATION}s (max ${STORM_COIL_MAX_ACTIVE} active). Weapon attacks and chain lightning arc to it, triggering a wide thunderclap around the coil.`,
+    description: `When you cast SPACE or E, you plant a lightning rod that stays for ${STORM_COIL_DURATION} seconds (you can have up to ${STORM_COIL_MAX_ACTIVE} planted at once). Your attacks and your chain lightning jump to the rod, setting off a thunderclap that damages enemies around it.`,
     rarity: 'rare',
     maxStacks: 999,
     infinite: true,
@@ -621,7 +623,7 @@ export const ITEM_REGISTRY = {
   rift_pendulum: {
     id: 'rift_pendulum',
     name: 'Rift Pendulum',
-    description: `Pulls nearby enemies inward every ${RIFT_BASE_INTERVAL} seconds (${RIFT_INTERVAL_CUT}s less per extra rank, down to ${RIFT_MIN_INTERVAL}s) and stalls enemy projectiles caught in the pull for ${RIFT_BASE_STALL} seconds.`,
+    description: `Every ${RIFT_BASE_INTERVAL} seconds, nearby enemies are pulled toward you. Each extra copy makes this happen more often (down to every ${RIFT_MIN_INTERVAL} seconds) and pulls harder. Enemy shots caught in the pull are slowed down for ${RIFT_BASE_STALL} seconds.`,
     rarity: 'rare',
     maxStacks: 999,
     infinite: true,
@@ -646,7 +648,7 @@ export const ITEM_REGISTRY = {
   lead_weight: {
     id: 'lead_weight',
     name: 'Lead Weight',
-    description: `+${pct(LEAD_WEIGHT_Z_MULT)} vertical launch height and +${pct(LEAD_WEIGHT_AIR_DMG)} damage against airborne enemies.`,
+    description: `You launch enemies ${pct(LEAD_WEIGHT_Z_MULT)} higher, and enemies in the air take ${pct(LEAD_WEIGHT_AIR_DMG)} more damage from you.`,
     rarity: 'common',
     maxStacks: 999,
     infinite: true,
@@ -660,7 +662,7 @@ export const ITEM_REGISTRY = {
   tempo_metronome: {
     id: 'tempo_metronome',
     name: 'Tempo Metronome',
-    description: `-${pct(1 - METRONOME_CD_MULT)} SPACE and E cooldown. Casting an ability grants +${pct(METRONOME_ASPD_BONUS)} attack speed for ${METRONOME_DURATION}s.`,
+    description: `SPACE and E are ready again ${pct(1 - METRONOME_CD_MULT)} sooner. When you use an ability, you attack ${pct(METRONOME_ASPD_BONUS)} faster for ${METRONOME_DURATION} seconds.`,
     rarity: 'common',
     maxStacks: 999,
     infinite: true,
@@ -676,7 +678,7 @@ export const ITEM_REGISTRY = {
   spiked_pauldron: {
     id: 'spiked_pauldron',
     name: 'Spiked Pauldron',
-    description: `+${pct(SPIKED_DR)} damage reduction. Enemies that hit you or your barrier are knocked back and slowed for ${SPIKED_SLOW_DURATION}s.`,
+    description: `You take ${pct(SPIKED_DR)} less damage from every hit. Enemies that hit you — or that hit your shield — are knocked back and slowed down for ${SPIKED_SLOW_DURATION} seconds.`,
     rarity: 'common',
     maxStacks: 999,
     infinite: true,
@@ -689,7 +691,7 @@ export const ITEM_REGISTRY = {
   gilded_magnet: {
     id: 'gilded_magnet',
     name: 'Gilded Magnet',
-    description: `+${pct(GILDED_XP_BONUS)} XP gained and +${GILDED_MAGNET_BONUS} XP magnet radius.`,
+    description: `You gain ${pct(GILDED_XP_BONUS)} more experience from gems, and experience gems fly to you from farther away.`,
     rarity: 'common',
     maxStacks: 999,
     infinite: true,
@@ -702,7 +704,7 @@ export const ITEM_REGISTRY = {
   ricochet_spurs: {
     id: 'ricochet_spurs',
     name: 'Ricochet Spurs',
-    description: `Knocking an enemy into an arena wall, pillar, or another enemy deals +${RICOCHET_SLAM_BONUS} bonus wall-slam damage and triggers a ${RICOCHET_STUN_DURATION}s stun shockwave.`,
+    description: `When you knock an enemy into a wall, a pillar, or another enemy, it takes ${RICOCHET_SLAM_BONUS} extra damage from the impact, and a shockwave stuns nearby enemies for ${RICOCHET_STUN_DURATION} seconds.`,
     rarity: 'rare',
     maxStacks: 999,
     infinite: true,
@@ -712,7 +714,7 @@ export const ITEM_REGISTRY = {
   bounty_seal: {
     id: 'bounty_seal',
     name: 'Bounty Seal',
-    description: `Every ${BOUNTY_BASE_INTERVAL}s, marks the highest-HP enemy on screen with a target reticle. Killing it immediately resets SPACE cooldown and drops a merged XP gem.`,
+    description: `Every ${BOUNTY_BASE_INTERVAL} seconds, the enemy with the most health on screen is marked. Kill it to instantly make SPACE ready again and drop a big experience gem.`,
     rarity: 'rare',
     maxStacks: 999,
     infinite: true,

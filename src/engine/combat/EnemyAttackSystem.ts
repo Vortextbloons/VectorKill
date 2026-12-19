@@ -185,7 +185,7 @@ export class EnemyAttackSystem {
 
           const pDist = Math.hypot(p.x - tg.x, p.y - tg.y);
           if (pDist <= tg.radius + p.radius * 0.5) {
-            this.damage.hurtPlayer(world, tg.damage, p.x - tg.x, p.y - tg.y);
+            this.damage.hurtPlayer(world, tg.damage, p.x - tg.x, p.y - tg.y, 380);
           }
 
           const count = world.spatialHash.queryRadius(tg.x, tg.y, tg.radius, world.queryScratch);
@@ -385,7 +385,7 @@ export class EnemyAttackSystem {
     const p = world.player;
     const dx = p.x - x;
     const dy = p.y - y;
-    if (Math.hypot(dx, dy) <= radius + p.radius * 0.5) this.damage.hurtPlayer(world, damage, dx, dy);
+    if (Math.hypot(dx, dy) <= radius + p.radius * 0.5) this.damage.hurtPlayer(world, damage, dx, dy, hazard ? 340 : 300);
   }
 
   updateMapInteractions(
@@ -552,7 +552,7 @@ export class EnemyAttackSystem {
         const dx = e.x - s.x;
         const dy = e.y - s.y;
         const d = Math.hypot(dx, dy) || 1;
-        const resist = 1 - e.knockbackResist;
+        const resist = 1 - e.displacementResist;
         e.vx += (dx / d) * 360 * resist;
         e.vy += (dy / d) * 360 * resist;
         e.vz = Math.max(e.vz, 130);

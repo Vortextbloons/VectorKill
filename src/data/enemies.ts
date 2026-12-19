@@ -8,7 +8,7 @@ export const ENEMY_ARCHETYPES = {
     speed: 152,
     radius: 15,
     damage: 16,
-    knockbackResist: 0,
+    displacementResist: 0,
     movement: { kind: 'chase' },
     attack: { kind: 'none' },
     appearance: {
@@ -44,7 +44,7 @@ export const ENEMY_ARCHETYPES = {
     speed: 170,
     radius: 18,
     damage: 26,
-    knockbackResist: 0.2,
+    displacementResist: 0.3,
     movement: { kind: 'chase' },
     attack: {
       kind: 'dash',
@@ -88,7 +88,7 @@ export const ENEMY_ARCHETYPES = {
     speed: 122,
     radius: 17,
     damage: 18,
-    knockbackResist: 0.15,
+    displacementResist: 0.2,
     movement: {
       kind: 'skirmish',
       preferredRange: 310,
@@ -135,7 +135,7 @@ export const ENEMY_ARCHETYPES = {
     speed: 96,
     radius: 28,
     damage: 44,
-    knockbackResist: 0.58,
+    displacementResist: 0.68,
     movement: { kind: 'chase' },
     attack: {
       kind: 'slam',
@@ -179,7 +179,7 @@ export const ENEMY_ARCHETYPES = {
     speed: 173,
     radius: 17,
     damage: 30,
-    knockbackResist: 0.18,
+    displacementResist: 0.28,
     movement: { kind: 'flank', preferredRange: 205 },
     attack: {
       kind: 'dash', cooldown: 2.65, windup: 0.62, duration: 0.39,
@@ -203,7 +203,7 @@ export const ENEMY_ARCHETYPES = {
     speed: 116,
     radius: 18,
     damage: 20,
-    knockbackResist: 0.2,
+    displacementResist: 0.3,
     movement: { kind: 'skirmish', preferredRange: 340 },
     attack: {
       kind: 'ranged', cooldown: 3.55, windup: 0.88, triggerRange: 490,
@@ -233,7 +233,7 @@ export const BOSS_LIST: readonly EnemyArchetype[] = [
     speed: 138,
     radius: 36,
     damage: 46,
-    knockbackResist: 0.88,
+    displacementResist: 0.9,
     appearance: {
       bodyColor: 0x2e1913, accentColor: 0xfb923c, outlineColor: 0xfed7aa,
       heightScale: 1.85, widthScale: 1.62, strokeWidth: 8, headRadius: 11,
@@ -270,7 +270,7 @@ export const BOSS_LIST: readonly EnemyArchetype[] = [
     speed: 147,
     radius: 32,
     damage: 44,
-    knockbackResist: 0.82,
+    displacementResist: 0.88,
     movement: { kind: 'skirmish', preferredRange: 290 },
     appearance: {
       bodyColor: 0x16152d, accentColor: 0xa78bfa, outlineColor: 0xe9d5ff,

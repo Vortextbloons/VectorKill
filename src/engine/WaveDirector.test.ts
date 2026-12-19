@@ -146,7 +146,9 @@ describe('Boss and elite encounters', () => {
     expect(world.activeEnemyProjectileCount).toBe(3);
     expect(world.enemyProjectiles[0]!.vy * world.enemyProjectiles[2]!.vy).toBeLessThan(0);
 
+    expect(caster.displacementResist).toBeCloseTo(0.3, 5); // fanweaver base resist
     const guard = waves.spawnEnemy(world, ENEMY_ARCHETYPES.brute, -300, 0, 'warded')!;
+    expect(guard.displacementResist).toBeCloseTo(0.92, 5); // elite brute: 0.68 + 0.35, capped
     const hit = (dirX: number) => combat.damage.applyDamage(world, {
       source: 'ability', target: guard, baseDamage: 20, dirX, dirY: 0,
       fromPlayer: true, canCrit: false, applyTargetModifiers: true, applySourceModifiers: false,

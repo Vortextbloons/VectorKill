@@ -46,14 +46,6 @@ export class CombatSystem {
         const w = this.resolveWorld();
         if (w) this.weapons.spawnDelayedSlash(w, opts);
       },
-      spawnSplitChild: (parent, angleOffset, damageMult) => {
-        const w = this.resolveWorld();
-        if (w) this.weapons.spawnSplitChild(w, parent, angleOffset, damageMult);
-      },
-      spawnVolleyArrow: (angleOffset, damageMult) => {
-        const w = this.resolveWorld();
-        if (w) this.weapons.spawnVolleyArrow(w, angleOffset, damageMult);
-      },
       spawnEmberBurst: (x, y, radius, damage) => {
         const w = this.resolveWorld();
         if (w) this.damage.dealRadialBurst(w, x, y, radius, damage, 0xf97316, -1, 140, 120);
@@ -65,10 +57,6 @@ export class CombatSystem {
         w.spawnParticleBurst(x, y, 18, 10, 0xbae6fd, 80, 240, 2, 5, 0.16, 0.34, 180, 'shard', true);
         w.events.push('frost_shatter', x, y, 18, 0, 0, 1, 0x67e8f9);
         this.damage.dealRadialBurst(w, x, y, radius, damage, 0x67e8f9, excludeId, 110, 75, true);
-      },
-      spawnCrossCut: (parent, x, y, damageMult) => {
-        const w = this.resolveWorld();
-        if (w) this.weapons.spawnCrossCut(w, parent, x, y, damageMult);
       },
       spawnPrismShard: (x, y, z, excludeId, damage) => {
         const w = this.resolveWorld();
@@ -83,21 +71,6 @@ export class CombatSystem {
         if (!w) return;
         w.spawnRingParticle(x, y, z, radius, 6, 0xc084fc, 0.22, true);
         w.events.push('vacuum_pulse', x, y, z, 0, 0, 1, 0xa855f7);
-      },
-      triggerLightningStrikes: (count, damage) => {
-        const w = this.resolveWorld();
-        if (!w) return;
-        const found = w.spatialHash.queryRadius(w.player.x, w.player.y, 560, w.queryScratch);
-        let struck = 0;
-        for (let i = 0; i < found && struck < count; i++) {
-          const t = w.queryScratch[i]!;
-          if (t.state !== 'alive' || t.spawnDelay > 0) continue;
-          struck++;
-          w.spawnLightningBolt(t.x, t.y, 380, t.x, t.y, t.z + 18, 0x7dd3fc, 0.22);
-          w.spawnRingParticle(t.x, t.y, 12, 10, 92, 0x7dd3fc, 0.28, true);
-          w.events.push('lightning', t.x, t.y, 20, 0, 0, 1.25, 0x7dd3fc);
-          this.damage.dealRadialBurst(w, t.x, t.y, 92, damage, 0x7dd3fc, -1, 130, 110, true, 'chain_lightning');
-        }
       },
       triggerShockwave: (x, y, radius, damage, color, eraseOrbs, slowDur, kbXY, kbZ) => {
         const w = this.resolveWorld();
@@ -151,7 +124,7 @@ export class CombatSystem {
           const dx = x - e.x;
           const dy = y - e.y;
           const d = Math.hypot(dx, dy) || 1;
-          const resist = 1 - e.knockbackResist;
+          const resist = 1 - e.displacementResist;
           e.vx += (dx / d) * strength * resist;
           e.vy += (dy / d) * strength * resist;
         }
@@ -257,6 +230,31 @@ export class CombatSystem {
         w.spawnRingParticle(mirror.x, mirror.y, 18, 8, 56, 0xe2e8f0, 0.28, true);
         w.spawnParticleBurst(mirror.x, mirror.y, 24, 12, 0x38bdf8, 70, 210, 2, 4.5, 0.16, 0.34, 70, 'shard', true);
         w.events.push('mirror_unfold', mirror.x, mirror.y, 24, 0, 0, 1, 0xe2e8f0);
+      },
+      markBountyTarget: (duration) => {
+        const w = this.resolveWorld();
+        if (!w) return;
+        const cnt = w.spatialHash.queryRadius(w.player.x, w.player.y, 880, w.queryScratch);
+        let best: Enemy | null = null;
+        let bestHp = -1;
+        for (let i = 0; i < cnt; i++) {
+          const e = w.queryScratch[i]!;
+          if (e.state !== 'alive' || e.spawnDelay > 0) continue;
+          if (e.hp > bestHp) {
+            bestHp = e.hp;
+            best = e;
+          }
+        }
+        if (!best) return;
+        // Clear any stale bounty mark so only the new highest-HP mark shines.
+        for (let i = 0; i < w.activeEnemyCount; i++) {
+          const e = w.enemies[i]!;
+          if (e.bountyTimer > 0) e.bountyTimer = 0;
+        }
+        best.bountyTimer = duration;
+        w.spawnRingParticle(best.x, best.y, best.z + 18, 52, 16, 0xfbbf24, 0.34, true);
+        w.spawnParticleBurst(best.x, best.y, best.z + 28, 10, 0xfbbf24, 55, 165, 2, 4.2, 0.16, 0.32, 80, 'spark', true);
+        w.events.push('bounty_mark', best.x, best.y, best.z + 24, 0, 0, 1, 0xfbbf24);
       },
       triggerShatterExplosion: (x, y, radius, damage, excludeId, sound) => {
         const w = this.resolveWorld();
@@ -380,8 +378,8 @@ export class CombatSystem {
     this.withWorld(world, () => this.damage.handleSkyImpact(world, enemy, damage));
   }
 
-  hurtPlayer(world: World, damage: number, fromX: number, fromY: number): void {
-    this.withWorld(world, () => this.damage.hurtPlayer(world, damage, fromX, fromY));
+  hurtPlayer(world: World, damage: number, fromX: number, fromY: number, launchVz = 0): boolean {
+    return this.withWorld(world, () => this.damage.hurtPlayer(world, damage, fromX, fromY, launchVz));
   }
 
   /** Triggers a wide thunderclap around a planted Storm Coil (plus electric grid cross-arc if another coil is nearby). */

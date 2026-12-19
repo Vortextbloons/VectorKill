@@ -1,6 +1,7 @@
 import type { Graphics } from 'pixi.js';
 import type { CharacterConfig, Enemy, PlayerState } from '../data/types';
 import { ELITE_MODIFIERS, getEnemyArchetype, getEnemyAttack } from '../data/enemies';
+import { getWeaponConfig } from '../data/weapons';
 import { ISO_SCALE_X, ISO_SCALE_Y } from './IsoMath';
 
 const HEADBAND_NODES = 6;
@@ -312,23 +313,31 @@ export function drawPlayerStickman(
   g.clear();
   g.rotation = 0;
 
-  // Compute screen-space horizontal facing direction from iso projection (x - y)
-  const fScreenX = player.facingX - player.facingY;
-  const fDir = fScreenX >= 0 ? 1 : -1;
-
   const isDead = deathProgress > 0;
-  const isMoving = !isDead && player.speedRatio > 0.08;
-  const swing = isMoving ? Math.sin(player.stridePhase) * player.speedRatio : 0;
-  const bob = isMoving
-    ? Math.abs(Math.sin(player.stridePhase)) * 3.8 * player.speedRatio
-    : Math.sin(timeSec * 3.6) * 1.3;
-  const leanX = isMoving ? (player.vx - player.vy) * 0.02 : 0;
-
-  // Attack timing (live or Title showcase override)
-  const liveAtkT = player.attackPoseTimer > 0 ? player.attackPoseTimer / 0.13 : 0;
+  const bow = char.weaponId === 'spirit_bow';
+  const isCharging = bow && player.chargeTimer > 0 && player.chargeDuration > 0;
+  const chargeP = isCharging ? Math.min(1, 1 - player.chargeTimer / player.chargeDuration) : 0;
+  const duration = getWeaponConfig(char.weaponId).animation.attackDuration;
+  const liveAtkT = player.attackPoseTimer > 0 ? Math.min(1, player.attackPoseTimer / duration) : 0;
   const attackT = isDead ? 0 : Math.max(liveAtkT, overrideAttackT);
   const attackAng = overrideAttackT > 0 ? overrideAttackAngle : player.attackPoseAngle;
   const backhand = (player.attackCounter & 1) === 1;
+
+  // Keep the stride on the velocity axis even when auto-fire turns the upper body.
+  const speed = Math.hypot(player.vx, player.vy);
+  const gait = !isDead && speed > 0 ? player.speedRatio : 0;
+  const travelX = speed > 0 ? (player.vx - player.vy) * ISO_SCALE_X / speed : 0;
+  const travelY = speed > 0 ? (player.vx + player.vy) * ISO_SCALE_Y / speed : 0;
+  const facingX = player.facingX - player.facingY;
+  const walkDir = (gait > 0.08 ? travelX : facingX) >= 0 ? 1 : -1;
+  const fScreenX = attackT > 0 && !isCharging
+    ? Math.cos(attackAng) - Math.sin(attackAng)
+    : facingX;
+  const fDir = fScreenX >= 0 ? 1 : -1;
+  const swing = Math.cos(player.stridePhase) * gait;
+  const lift = Math.sin(player.stridePhase) * gait;
+  const bob = Math.sin(timeSec * 3.6) * 1.3 * (1 - gait) + 2.4 * lift * lift - gait;
+  const leanX = travelX * gait * 4;
 
   // Hit-recoil hunch when recently hurt
   const recoilT = !isDead && player.hitFlashTimer > 0 ? player.hitFlashTimer / 0.16 : 0;
@@ -367,70 +376,68 @@ export function drawPlayerStickman(
     ? neckY - 8 * (1 - easeFall * 0.86)
     : neckY - 9.2;
 
-  // Articulated feet
-  const lFootX = isDead
-    ? -11 * (0.6 + easeFall * 0.5)
-    : isMoving
-      ? -swing * 13.5 - 3.5
-      : -8 * fDir;
-  const lFootY = isDead
-    ? 0
-    : isMoving
-      ? -Math.max(0, -swing * 7)
-      : 0;
-  const rFootX = isDead
-    ? 12 * (0.6 + easeFall * 0.45)
-    : isMoving
-      ? swing * 13.5 + 3.5
-      : 9 * fDir;
-  const rFootY = isDead
-    ? 0
-    : isMoving
-      ? -Math.max(0, swing * 7)
-      : 0;
+  // Foot contact coincides with the step events at multiples of pi.
+  const spread = walkDir * (8 - gait * 5);
+  const stepX = swing * travelX * 8;
+  const stepY = swing * travelY * 7;
+  const lFootX = isDead ? -11 * (0.6 + easeFall * 0.5) : -spread - stepX;
+  const lFootY = -stepY - Math.max(0, lift) * 6;
+  const rFootX = isDead ? 12 * (0.6 + easeFall * 0.45) : spread + stepX;
+  const rFootY = stepY - Math.max(0, -lift) * 6;
 
-  // Two-bone knee bends
-  solveJoint2D(hipX, hipY, lFootX, lFootY, 10.5, 10.5, fDir, jointOut);
+  solveJoint2D(hipX, hipY, lFootX, lFootY, 10.5, 10.5, -walkDir, jointOut);
   const lKneeX = jointOut.x;
   const lKneeY = jointOut.y;
 
-  solveJoint2D(hipX, hipY, rFootX, rFootY, 10.5, 10.5, fDir, jointOut);
+  solveJoint2D(hipX, hipY, rFootX, rFootY, 10.5, 10.5, -walkDir, jointOut);
   const rKneeX = jointOut.x;
   const rKneeY = jointOut.y;
 
-  // Hands: off-hand counterbalance + katana hand (alternating forehand/backhand sweep!)
-  const sweepProg = 1 - attackT; // 0 = start of swing, 1 = end of follow-through
+  const sweepProg = 1 - attackT;
   const sweepArc = (backhand ? 1 : -1) * (sweepProg * 1.9 - 0.95);
   const baseAtkAngle = Math.atan2(ady, adx);
   const curAtkAngle = baseAtkAngle + sweepArc * 0.65;
+  const reach = Math.min(1, attackT * 3);
+  let lHandX: number, lHandY: number, rHandX: number, rHandY: number;
+  let bowAngle = 0;
+  let pull = 0;
+  if (isDead) {
+    lHandX = neckX - fallDir * 10;
+    lHandY = neckY + 8 * easeFall + 4;
+    rHandX = neckX + fallDir * (14 + easeFall * 6);
+    rHandY = neckY + 4 + easeFall * 4;
+  } else if (bow) {
+    const carry = (fDir > 0 ? 0 : Math.PI) + fDir * (0.14 + lift * 0.06);
+    const aim = isCharging
+      ? Math.atan2((player.facingX + player.facingY) * ISO_SCALE_Y, facingX * ISO_SCALE_X)
+      : baseAtkAngle;
+    const draw = isCharging ? 1 : reach;
+    bowAngle = carry + Math.atan2(Math.sin(aim - carry), Math.cos(aim - carry)) * draw;
+    pull = isCharging ? 4.5 + chargeP * 13.5 : 3.5 + 7.5 * attackT;
+    const nx = Math.cos(bowAngle);
+    const ny = Math.sin(bowAngle);
+    const extension = 15.5 + draw * 3 - swing * (1 - draw);
+    const offset = fDir * (8 - draw * 2);
+    rHandX = neckX + nx * extension - ny * offset;
+    rHandY = neckY + ny * extension + nx * offset;
+    // The string hand stays on the nock as the bow rotates and releases.
+    lHandX = rHandX - nx * (16.5 + pull);
+    lHandY = rHandY - ny * (16.5 + pull);
+  } else {
+    const carryX = fDir * (12.5 - swing * 3);
+    const carryY = 9.5 + lift * 1.5;
+    const freeX = -fDir * (7 - swing * 6);
+    lHandX = neckX + freeX * (1 - reach) - adx * 14 * reach;
+    lHandY = neckY + (11.5 - lift * 1.5) * (1 - reach) + 9 * reach;
+    rHandX = neckX + carryX * (1 - reach) + Math.cos(curAtkAngle) * 20 * reach;
+    rHandY = neckY + carryY * (1 - reach) + (Math.sin(curAtkAngle) * 15 + 1) * reach;
+  }
 
-  const lHandX = isDead
-    ? neckX - fallDir * 10
-    : attackT > 0
-      ? neckX - adx * 13 + Math.sin(sweepProg * Math.PI) * -fDir * 4
-      : neckX - fDir * 9 + swing * 12;
-  const lHandY = isDead
-    ? neckY + 8 * easeFall + 4
-    : attackT > 0
-      ? neckY + 9
-      : neckY + 11.5 + Math.cos(player.stridePhase) * 2.5;
-
-  const rHandX = isDead
-    ? neckX + fallDir * (14 + easeFall * 6)
-    : attackT > 0
-      ? neckX + Math.cos(curAtkAngle) * 21
-      : neckX + fDir * 12.5 - swing * 8.5;
-  const rHandY = isDead
-    ? neckY + 4 + easeFall * 4
-    : attackT > 0
-      ? neckY + Math.sin(curAtkAngle) * 15 + 1
-      : neckY + 9.5 + Math.cos(player.stridePhase) * 2;
-
-  solveJoint2D(neckX, neckY, lHandX, lHandY, 9.5, 9.5, -fDir, jointOut);
+  solveJoint2D(neckX, neckY, lHandX, lHandY, 9.5, 9.5, fDir, jointOut);
   const lElbowX = jointOut.x;
   const lElbowY = jointOut.y;
 
-  solveJoint2D(neckX, neckY, rHandX, rHandY, 10, 10.5, fDir * (backhand ? -1 : 1), jointOut);
+  solveJoint2D(neckX, neckY, rHandX, rHandY, 10, 10.5, fDir, jointOut);
   const rElbowX = jointOut.x;
   const rElbowY = jointOut.y;
 
@@ -529,6 +536,10 @@ export function drawPlayerStickman(
         alpha: 0.65 * ap,
       });
     }
+    if (player.metronomeTimer > 0) {
+      const mp = 0.68 + Math.sin(timeSec * 28) * 0.32;
+      g.ellipse(0, 0, 21, 10.5).stroke({ width: 1.8, color: 0xfef08a, alpha: 0.55 * mp });
+    }
     // Phoenix Ember active aura while revive is ready
     if (hasPhoenixAura) {
       const fp = 0.72 + Math.sin(timeSec * 12) * 0.28;
@@ -581,7 +592,7 @@ export function drawPlayerStickman(
     const sy0 = neckY + 5;
     const sx1 = hipX - fDir * 14;
     const sy1 = hipY + 9;
-    if (char.id === 'yumi') {
+    if (bow) {
       g.moveTo(sx0 - fDir * 2, sy0 - 4)
         .lineTo(sx1, sy1)
         .stroke({ width: 5.5, color: 0x064e3b, alpha: blinkAlpha * 0.92, cap: 'round' })
@@ -680,36 +691,20 @@ export function drawPlayerStickman(
       .moveTo(dropX, dropY)
       .lineTo(bx, by)
       .stroke({ width: 1.5, color: 0xffffff, alpha: 0.95, cap: 'round' });
-  } else if (char.id === 'yumi') {
-    const aimA = Math.atan2(
-      (player.facingX + player.facingY) * 0.5,
-      player.facingX - player.facingY,
-    );
-    const bowX = rHandX + Math.cos(aimA) * 4;
-    const bowY = rHandY + Math.sin(aimA) * 4;
-    const nx = Math.cos(aimA);
-    const ny = Math.sin(aimA);
+  } else if (bow) {
+    const nx = Math.cos(bowAngle);
+    const ny = Math.sin(bowAngle);
     const px = -ny;
     const py = nx;
     const halfH = 19;
-    const curveBack = -10;
-    const tipTopX = bowX + px * halfH + nx * curveBack;
-    const tipTopY = bowY + py * halfH + ny * curveBack;
-    const tipBotX = bowX - px * halfH + nx * curveBack;
-    const tipBotY = bowY - py * halfH + ny * curveBack;
-    const midX = bowX + nx * 6.5;
-    const midY = bowY + ny * 6.5;
-
-    // Drawn string pulls back deeply during Piercing Dawn charge or standard shot cycle
-    const isCharging = player.chargeTimer > 0 && player.chargeDuration > 0;
-    const chargeP = isCharging ? Math.min(1, 1 - player.chargeTimer / player.chargeDuration) : 0;
-    const pull = isCharging
-      ? 4.5 + chargeP * 13.5
-      : attackT > 0
-        ? 11 * Math.sin(attackT * Math.PI)
-        : 3.5;
-    const stringMidX = (tipTopX + tipBotX) * 0.5 - nx * pull;
-    const stringMidY = (tipTopY + tipBotY) * 0.5 - ny * pull;
+    const midX = rHandX;
+    const midY = rHandY;
+    const tipTopX = lHandX + nx * pull + px * halfH;
+    const tipTopY = lHandY + ny * pull + py * halfH;
+    const tipBotX = lHandX + nx * pull - px * halfH;
+    const tipBotY = lHandY + ny * pull - py * halfH;
+    const stringMidX = lHandX;
+    const stringMidY = lHandY;
 
     // Glowing bowstring
     g.moveTo(tipTopX, tipTopY)
@@ -760,9 +755,10 @@ export function drawPlayerStickman(
       });
     }
   } else {
-    const bladeAngle =
-      attackT > 0 ? curAtkAngle : fDir > 0 ? -0.42 + swing * 0.08 : Math.PI + 0.42 - swing * 0.08;
-    const bladeLen = attackT > 0 ? 33 : 26;
+    const carryAngle = (fDir > 0 ? 0 : Math.PI) + fDir * (-0.42 + swing * 0.08);
+    const delta = curAtkAngle - carryAngle;
+    const bladeAngle = carryAngle + Math.atan2(Math.sin(delta), Math.cos(delta)) * reach;
+    const bladeLen = 26 + reach * 7;
     const bx = rHandX + Math.cos(bladeAngle) * bladeLen;
     const by = rHandY + Math.sin(bladeAngle) * bladeLen;
 
@@ -1249,6 +1245,34 @@ export function drawEnemyStickman(
         .lineTo(headX, vy + 3)
         .lineTo(headX + 6, vy - 3)
         .stroke({ width: 2.2, color: 0xfbbf24, alpha: 0.92, cap: 'round' });
+    }
+    // Stunned orbiting spark stars (Ricochet Spurs shockwave)
+    if (enemy.stunTimer > 0) {
+      const sy = headY - headR - 7;
+      for (let s = 0; s < 3; s++) {
+        const a = timeSec * 10 + s * (Math.PI * 2 / 3);
+        const sx = headX + Math.cos(a) * 11;
+        const oy = sy + Math.sin(a) * 4;
+        g.circle(sx, oy, 2.3).fill({ color: 0xfef08a, alpha: 0.96 });
+      }
+    }
+    // Bounty Seal spinning target reticle above highest-HP marked enemy
+    if (enemy.bountyTimer > 0) {
+      const cy = headY - headR - 14 + Math.sin(timeSec * 6) * 2;
+      const r = 10 + Math.sin(timeSec * 10) * 1.4;
+      g.circle(headX, cy, r).stroke({ width: 2.0, color: 0xfbbf24, alpha: 0.95 });
+      g.circle(headX, cy, r * 0.45).fill({ color: 0xf43f5e, alpha: 0.9 });
+      for (let k = 0; k < 4; k++) {
+        const a = timeSec * 2.4 + k * (Math.PI * 0.5);
+        g.moveTo(headX + Math.cos(a) * (r * 0.65), cy + Math.sin(a) * (r * 0.65))
+          .lineTo(headX + Math.cos(a) * (r + 5), cy + Math.sin(a) * (r + 5))
+          .stroke({ width: 2.0, color: 0xfef08a, alpha: 0.95, cap: 'round' });
+      }
+      g.ellipse(0, 0, enemy.radius * 1.25, enemy.radius * 0.62).stroke({
+        width: 2.4,
+        color: 0xfbbf24,
+        alpha: 0.72 + Math.sin(timeSec * 12) * 0.25,
+      });
     }
     // Tether Pin: glowing teal pins stuck into the body + stored-damage core orb.
     if (enemy.pinStacks > 0) {

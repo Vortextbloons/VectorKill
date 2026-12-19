@@ -138,6 +138,8 @@ export class StatusEffectSystem {
     onCatalystFracture?: (enemy: Enemy, radius: number, damage: number) => void,
   ): void {
     if (enemy.markedTimer > 0) enemy.markedTimer = Math.max(0, enemy.markedTimer - dt);
+    if (enemy.stunTimer > 0) enemy.stunTimer = Math.max(0, enemy.stunTimer - dt);
+    if (enemy.bountyTimer > 0) enemy.bountyTimer = Math.max(0, enemy.bountyTimer - dt);
     if (enemy.burnSpreadCooldown > 0) enemy.burnSpreadCooldown = Math.max(0, enemy.burnSpreadCooldown - dt);
     if (enemy.burnRefreshCooldown > 0) enemy.burnRefreshCooldown = Math.max(0, enemy.burnRefreshCooldown - dt);
     if (enemy.catalystCooldown > 0) enemy.catalystCooldown = Math.max(0, enemy.catalystCooldown - dt);

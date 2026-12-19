@@ -64,13 +64,12 @@ export class WeaponSystem {
     child.pierceLeft = Math.max(2, Math.floor(parent.pierceLeft));
     child.maxLife = parent.maxLife * 0.72;
     child.life = child.maxLife;
-    child.color = parent.vacuumMode ? 0xc084fc : parent.frostMode ? 0x67e8f9 : 0xfacc15;
+    child.color = parent.vacuumMode ? 0xc084fc : 0xfacc15;
     child.coreColor = 0xfefce8;
     child.alpha = 0.95;
     child.isSplitChild = true;
     child.hasSplit = true;
     child.vacuumMode = parent.vacuumMode;
-    child.frostMode = parent.frostMode;
     child.impactPopMode = parent.impactPopMode;
     child.swingIndex = parent.swingIndex;
     for (let i = 0; i < parent.tags.length; i++) child.tags.push(parent.tags[i]!);
@@ -78,49 +77,6 @@ export class WeaponSystem {
     for (let i = 0; i < parent.hitCount && i < MAX_PROJ_HIT_IDS; i++) {
       child.hitIds[i] = parent.hitIds[i]!;
       child.hitCount++;
-    }
-  }
-
-  spawnCrossCut(world: World, parent: Projectile, x: number, y: number, damageMult: number): void {
-    const base = parent.angle;
-    world.spawnSlashLine(x, y, 26, base + Math.PI * 0.5, 48, 0xf472b6, 0.2);
-    world.spawnSlashLine(x, y, 26, base - Math.PI * 0.5, 48, 0xf472b6, 0.2);
-    world.events.push('cross_cut', x, y, 24, Math.cos(base), Math.sin(base), 1, 0xf472b6);
-    for (const offset of [-Math.PI * 0.5, Math.PI * 0.5]) {
-      const child = world.acquireProjectile();
-      if (!child) break;
-      const ang = base + offset;
-      child.kind = parent.kind;
-      child.x = x;
-      child.y = y;
-      child.z = parent.z;
-      child.startX = x;
-      child.startY = y;
-      child.angle = ang;
-      child.baseAngle = ang;
-      child.speed = parent.speed * 1.1;
-      child.vx = Math.cos(ang) * child.speed;
-      child.vy = Math.sin(ang) * child.speed;
-      child.scale = parent.scale * 0.78;
-      child.radius = parent.radius * 0.78;
-      child.collisionScale = parent.collisionScale;
-      child.trailInterval = parent.trailInterval;
-      child.arcWidth = parent.arcWidth * 0.85;
-      child.damage = parent.damage * damageMult;
-      child.critChance = parent.critChance;
-      child.critMultiplier = parent.critMultiplier;
-      child.knockbackXY = parent.knockbackXY * 0.65;
-      child.knockbackZ = parent.knockbackZ * 0.65;
-      child.pierceLeft = Math.max(2, parent.pierceLeft);
-      child.maxLife = parent.maxLife * 0.78;
-      child.life = child.maxLife;
-      child.color = 0xf472b6;
-      child.coreColor = 0xfdf2f8;
-      child.alpha = 0.94;
-      child.isSplitChild = true;
-      child.hasSplit = true;
-      child.frostMode = parent.frostMode;
-      child.vacuumMode = parent.vacuumMode;
     }
   }
 

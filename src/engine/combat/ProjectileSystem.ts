@@ -142,7 +142,6 @@ export class ProjectileSystem {
             world.spawnParticleBurst(ep.x, ep.y, ep.z, 5, 0x38bdf8, 60, 180, 1.5, 3, 0.1, 0.22, 40, 'spark', true);
             world.releaseEnemyProjectile(epIdx);
             if (proj.kind === 'slash' && world.skillMechanics.riposteParry) {
-              world.arts.parried = true;
               world.player.riposteBuffTimer = 1.6;
               world.recomputeStats();
             }
@@ -435,7 +434,7 @@ export class ProjectileSystem {
             const pdx = sa.x - e.x;
             const pdy = sa.y - e.y;
             const pd = Math.hypot(pdx, pdy) || 1;
-            const res = 1 - e.knockbackResist;
+            const res = 1 - e.displacementResist;
             e.vx += (pdx / pd) * 420 * res;
             e.vy += (pdy / pd) * 420 * res;
             if (world.skillMechanics.cinderCadence && e.burnTimer > 0) {

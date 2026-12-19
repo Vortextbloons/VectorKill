@@ -71,7 +71,7 @@
           >
             <Sparkles size={15} class="text-amber-300" />
             <span class="font-mono text-lg font-black text-amber-200 tabular-nums">{hud.skillPoints}</span>
-            <span class="text-[10px] font-bold tracking-[0.18em] text-amber-300/90 uppercase"> SP </span>
+            <span class="text-[10px] font-bold tracking-[0.18em] text-amber-300/90 uppercase"> Skill points </span>
           </div>
         {/key}
 

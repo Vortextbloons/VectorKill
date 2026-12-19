@@ -59,6 +59,7 @@ export function createInitialPlayerState(char: CharacterConfig, map: MapConfig):
     x: 0,
     y: 0,
     z: 0,
+    vz: 0,
     vx: 0,
     vy: 0,
     hp: char.maxHp,

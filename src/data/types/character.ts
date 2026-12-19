@@ -71,6 +71,7 @@ export interface PlayerState {
   x: number;
   y: number;
   z: number;
+  vz: number;
   vx: number;
   vy: number;
   hp: number;

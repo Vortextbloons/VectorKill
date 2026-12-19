@@ -23,7 +23,8 @@ export const tempestDrawBehavior: AbilityBehavior = {
     }
     const momScale = 1 + p.momentum * 0.45;
     const radius = params.radius * momScale * params.radiusMult * (mech.crimsonPrice ? 2 : 1);
-    const dmg = Math.round(stats.damage * (2.5 + p.momentum * 1.0) * params.damageMult);
+    // Damage scales ×1.0 at 0 Momentum to ×2.4 at full Momentum.
+    const dmg = Math.round(stats.damage * (1.0 + p.momentum * 1.4) * params.damageMult);
     const kbSign = mech.skybreaker ? -1 : ctx.getKnockbackSign();
     const color = ctx.getAbilityAccentColor(0xf43f5e);
     p.tempestEchoWindowTimer = 3.5;
@@ -71,7 +72,7 @@ export const tempestDrawBehavior: AbilityBehavior = {
         dirY,
         fromPlayer: true,
         canCrit: !isExec,
-        critChance: stats.critChance + 0.15,
+        critChance: stats.critChance,
         critMultiplier: stats.critMultiplier,
         isExecute: isExec,
         forceCritDisplay: isExec,

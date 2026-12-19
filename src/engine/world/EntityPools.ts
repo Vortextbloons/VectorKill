@@ -254,7 +254,6 @@ export class EntityPools {
     slot.emberMode = false;
     slot.isChargedShot = false;
     slot.homing = false;
-    slot.frostMode = false;
     slot.bindingMode = false;
     slot.chargeBlastRadius = 0;
     return slot;

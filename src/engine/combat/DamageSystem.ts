@@ -1,8 +1,16 @@
 import {
   BURN_DURATION,
+  RICOCHET_SHOCK_DMG_MULT,
+  RICOCHET_SHOCK_RADIUS,
+  RICOCHET_SHOCK_STACK_DMG,
+  RICOCHET_SHOCK_STACK_RADIUS,
+  RICOCHET_STUN_DURATION,
   SEISMIC_AIRBORNE_DMG_BONUS,
   SEISMIC_AIRBORNE_STACK_BONUS,
   SEISMIC_DOMINO_HEIGHT_RATIO,
+  SPIKED_KNOCKBACK,
+  SPIKED_SLOW_DURATION,
+  SPIKED_STACK_KNOCKBACK,
   WARD_RECHARGE_DELAY,
   WILDFIRE_REFRESH_BASE_RADIUS,
   WILDFIRE_REFRESH_STACK_RADIUS,
@@ -25,6 +33,8 @@ import {
 } from './StatusEffectSystem';
 
 const MAX_CHAIN_BOUNCES = 16;
+/** Player shove impulse (velocity units) from a landed hit, before displacement resist. */
+const PLAYER_SHOVE_IMPULSE = 560;
 
 /**
  * Shared damage pipeline:
@@ -355,7 +365,7 @@ export class DamageSystem {
     }
 
     if (this.kbScratch.xy !== 0 || this.kbScratch.z > 0) {
-      const kbResist = 1 - enemy.knockbackResist;
+      const kbResist = 1 - enemy.displacementResist;
       if (this.kbScratch.xy !== 0) {
         enemy.vx += dirX * this.kbScratch.xy * kbResist;
         enemy.vy += dirY * this.kbScratch.xy * kbResist;
@@ -942,9 +952,19 @@ export class DamageSystem {
     return true;
   }
 
-  hurtPlayer(world: World, damage: number, fromX: number, fromY: number): void {
+  hurtPlayer(world: World, damage: number, fromX: number, fromY: number, launchVz = 0): boolean {
     const p = world.player;
-    if (p.invulnTimer > 0 || world.phase !== 'PLAYING') return;
+    if (p.invulnTimer > 0 || world.phase !== 'PLAYING') return false;
+
+    // Displacement: landed hits shove the player (and optionally launch them),
+    // scaled down by displacement resist (Iron Bracer / Titan Retaliation).
+    const dispScale = 1 - Math.min(0.9, Math.max(0, world.computedWeaponStats.displacementResist));
+    const dirLen = Math.hypot(fromX, fromY);
+    if (dirLen > 0.001 && dispScale > 0) {
+      p.vx += (fromX / dirLen) * PLAYER_SHOVE_IMPULSE * dispScale;
+      p.vy += (fromY / dirLen) * PLAYER_SHOVE_IMPULSE * dispScale;
+      if (launchVz > 0) p.vz = Math.max(p.vz, launchVz * dispScale);
+    }
 
     const chargeArmor =
       p.chargeTimer > 0 && (p.chargeSlot === 0 || p.chargeSlot === 1)
@@ -965,13 +985,14 @@ export class DamageSystem {
       world.spawnParticleBurst(p.x, p.y, 28, broken ? 16 : 5, 0x99f6e4, 75, 210, 2, 4, 0.15, 0.38, 330, 'spark', true);
       world.events.push(broken ? 'shield_break' : 'shield_block', p.x, p.y, 24, fromX, fromY, absorbed, 0x5eead4);
       if (remaining === 0) {
+        this.triggerSpikedPauldron(world);
         p.invulnTimer = 0.65;
         world.addShake(broken ? 6 : 3, fromX, fromY);
         world.addHitStop(0.032);
         world.addScreenFlash(0x5eead4, broken ? 0.15 : 0.07);
         // Storm Aegis: taking a hit while the barrier holds discharges what remains.
         this.dischargeStormAegis(world);
-        return;
+        return true;
       }
     }
     const lostHp = Math.min(p.hp, remaining);
@@ -981,9 +1002,10 @@ export class DamageSystem {
     this.dischargeStormAegis(world);
 
     if (p.hp <= 0 && this.hooks.runOnFatalDamage(world)) {
-      return;
+      return true;
     }
 
+    this.triggerSpikedPauldron(world);
     this.hooks.runOnPlayerHurt(world);
 
     p.invulnTimer = 0.65;
@@ -998,5 +1020,84 @@ export class DamageSystem {
     world.playerDeathDirY = fromY / fl;
     world.events.push('player_hurt', p.x, p.y, 24, fromX, fromY, lostHp, 0xef4444);
     world.acquireDamageNumber(p.x, p.y, 52, lostHp, false, false, false);
+    return true;
+  }
+
+  /** Spiked Pauldron: enemies that hit you or your barrier are knocked back and slowed for 1.5s. */
+  private triggerSpikedPauldron(world: World): void {
+    const stacks = world.getItemStacks('spiked_pauldron');
+    if (stacks <= 0) return;
+    const p = world.player;
+    const rad = p.radius + 95;
+    const kb = SPIKED_KNOCKBACK + (stacks - 1) * SPIKED_STACK_KNOCKBACK;
+    const scratch = this.acquireScratch();
+    let hitAny = false;
+    try {
+      const cnt = world.spatialHash.queryRadius(p.x, p.y, rad, scratch);
+      for (let i = 0; i < cnt; i++) {
+        const e = scratch[i]!;
+        if (e.state !== 'alive' || e.spawnDelay > 0) continue;
+        hitAny = true;
+        const dx = e.x - p.x;
+        const dy = e.y - p.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const resist = 1 - e.displacementResist;
+        e.vx += (dx / d) * kb * resist;
+        e.vy += (dy / d) * kb * resist;
+        e.vz = Math.max(e.vz, 95 * Math.max(0.45, resist));
+        applySlowEffect(e, SPIKED_SLOW_DURATION, BASE_SLOW_STRENGTH);
+      }
+    } finally {
+      this.releaseScratch();
+    }
+    if (hitAny) {
+      world.spawnRingParticle(p.x, p.y, 18, 12, rad, 0x94a3b8, 0.24, true);
+      world.spawnParticleBurst(p.x, p.y, 22, 10, 0xe2e8f0, 80, 220, 2, 4.2, 0.14, 0.28, 150, 'shard', true);
+      world.events.pushOnce('spiked_retaliate', p.x, p.y, 22);
+    }
+  }
+
+  /** Ricochet Spurs: wall/pillar/enemy slam triggers a stun shockwave around the impact point. */
+  triggerRicochetShockwave(world: World, x: number, y: number, excludeId: number): void {
+    const stacks = world.getItemStacks('ricochet_spurs');
+    if (stacks <= 0) return;
+    const rad = RICOCHET_SHOCK_RADIUS + (stacks - 1) * RICOCHET_SHOCK_STACK_RADIUS;
+    const dmg = Math.max(18, Math.round(world.computedWeaponStats.damage * (RICOCHET_SHOCK_DMG_MULT + (stacks - 1) * RICOCHET_SHOCK_STACK_DMG)));
+    world.spawnRingParticle(x, y, 12, 12, rad, 0x38bdf8, 0.3, true);
+    world.spawnRingParticle(x, y, 16, 8, rad * 0.56, 0xfef08a, 0.2, true);
+    world.spawnParticleBurst(x, y, 20, 12, 0xfef08a, 90, 240, 2, 4.5, 0.14, 0.3, 140, 'spark', true);
+    world.events.pushOnce('ricochet_shockwave', x, y, 16);
+
+    const scratch = this.acquireScratch();
+    try {
+      const cnt = world.spatialHash.queryRadius(x, y, rad, scratch);
+      for (let i = 0; i < cnt; i++) {
+        const e = scratch[i]!;
+        if (e.state !== 'alive' || e.spawnDelay > 0) continue;
+        e.stunTimer = Math.max(e.stunTimer, RICOCHET_STUN_DURATION);
+        if (e.id === excludeId) continue;
+        this.applyDamage(world, {
+          source: 'wall_slam',
+          target: e,
+          baseDamage: dmg,
+          dirX: e.x - x,
+          dirY: e.y - y,
+          fromPlayer: true,
+          canCrit: false,
+          knockbackXY: 140,
+          knockbackZ: 85,
+          color: 0x38bdf8,
+          applySourceModifiers: false,
+          applyTargetModifiers: false,
+          triggerOnHitHooks: false,
+          triggerOnKillHooks: true,
+          triggerPassiveHit: false,
+          showDamageNumber: true,
+          isWallSlam: true,
+        });
+      }
+    } finally {
+      this.releaseScratch();
+    }
   }
 }

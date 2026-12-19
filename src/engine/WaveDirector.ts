@@ -303,7 +303,7 @@ export class WaveDirector {
     slot.speed = archetype.speed * spdMult * (eliteCfg?.speedMult ?? 1);
     slot.damage = Math.round(archetype.damage * enemyDamageMultiplier(world.elapsedSeconds, level) * (eliteCfg?.damageMult ?? 1));
     slot.xpValue = Math.round(archetype.loot.xpValue * (eliteCfg?.xpMult ?? 1));
-    slot.knockbackResist = Math.min(0.92, archetype.knockbackResist + (eliteCfg ? 0.25 : 0));
+    slot.displacementResist = Math.min(0.92, archetype.displacementResist + (eliteCfg ? 0.35 : 0));
     slot.isElite = Boolean(eliteCfg);
     slot.eliteModifier = eliteModifier;
     slot.hitFlashTimer = 0;

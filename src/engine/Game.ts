@@ -151,6 +151,9 @@ export class Game {
         const rad = WILDFIRE_REFRESH_BASE_RADIUS + Math.max(0, wfStacks - 1) * WILDFIRE_REFRESH_STACK_RADIUS;
         this.combat.statuses.refreshNearbyBurns(this.world, x, y, rad, BURN_DURATION, excludeId);
       },
+      onRicochetShockwave: (x, y, excludeId) => {
+        this.combat.damage.triggerRicochetShockwave(this.world, x, y, excludeId);
+      },
     };
     this.input = new InputManager({
       onPauseToggle: () => this.handleEscape(),
@@ -940,6 +943,7 @@ export class Game {
         moveSpeed: Math.round(p.moveSpeed),
         magnetRadius: Math.round(p.magnetRadius),
         damageReduction: cs.damageReduction,
+        displacementResist: cs.displacementResist,
         abilityCooldownMult: cs.abilityCooldownMult,
         phoenixCooldown: p.phoenixKillsLeft,
         hasPhoenix: w.statResolver.hasReviveItem,

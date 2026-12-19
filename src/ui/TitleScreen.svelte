@@ -129,8 +129,8 @@
           </div>
           <div class="text-[11px] text-zinc-400">{selected.title} · {selected.passive.name}</div>
           <div class="mt-1.5 flex items-center gap-3 font-mono text-[10px] text-zinc-400 tabular-nums">
-            <span>HP <strong class="text-white">{selected.maxHp}</strong></span>
-            <span>SPD <strong class="text-white">{selected.moveSpeed}</strong></span>
+            <span>Health <strong class="text-white">{selected.maxHp}</strong></span>
+            <span>Speed <strong class="text-white">{selected.moveSpeed}</strong></span>
             <span class="ml-auto text-[9px] font-bold tracking-[0.18em] text-zinc-500 uppercase transition group-hover:text-white">
               Change →
             </span>

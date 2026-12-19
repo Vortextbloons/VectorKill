@@ -52,6 +52,7 @@ export interface HudComputedStats {
   moveSpeed: number;
   magnetRadius: number;
   damageReduction: number;
+  displacementResist: number;
   abilityCooldownMult: number;
   phoenixCooldown: number;
   hasPhoenix: boolean;

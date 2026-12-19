@@ -1,4 +1,11 @@
-import { BLOOD_OVERCHARGE_MAX_STACKS, GEM_COLORS, getChestOpenDuration, getKillThresholdForChestIndex, rollChestRarity } from '../data/items';
+import {
+  BLOOD_OVERCHARGE_MAX_STACKS,
+  GEM_COLORS,
+  GILDED_XP_BONUS,
+  getChestOpenDuration,
+  getKillThresholdForChestIndex,
+  rollChestRarity,
+} from '../data/items';
 import { grantsSkillPoint, xpToNextLevel, type World } from './world/World';
 
 export { grantsSkillPoint, xpToNextLevel };
@@ -238,9 +245,11 @@ export class LootSystem {
       g.y = Math.max(-boundY, Math.min(boundY, g.y + g.vy * dt));
 
       if (distSq <= pickRSq) {
-        p.xp += g.value;
+        const gildedStacks = world.getItemStacks('gilded_magnet');
+        const xpGain = gildedStacks > 0 ? Math.round(g.value * (1 + gildedStacks * GILDED_XP_BONUS)) : g.value;
+        p.xp += xpGain;
         const color = GEM_COLORS[g.tier]!;
-        world.events.push('gem_pickup', g.x, g.y, 10, 0, 0, g.value, color);
+        world.events.push('gem_pickup', g.x, g.y, 10, 0, 0, xpGain, color);
         world.spawnParticleBurst(g.x, g.y, 12, 3 + g.tier, color, 40, 100, 1.5, 3, 0.12, 0.24, 40, 'spark', true);
         if (g.tier >= 2) world.spawnRingParticle(p.x, p.y, 14, 8, 18 + g.tier * 8, color, 0.23, true);
 

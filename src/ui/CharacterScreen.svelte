@@ -37,7 +37,7 @@
         </div>
         <div>
           <div class="flex items-center gap-2 font-mono text-[10px] font-bold tracking-[0.26em] text-zinc-400 uppercase">
-            <span>LV {hud.level}</span>
+            <span>Level {hud.level}</span>
             <span class="text-zinc-600">·</span>
             <span style:color={hud.passiveAccentHex}>{hud.weaponName}</span>
             <span class="text-zinc-600">·</span>
@@ -127,40 +127,40 @@
               <span class="font-bold text-white">{hud.stats.damage}</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Est. DPS</span>
+              <span class="text-zinc-500">Damage per second</span>
               <span class="font-bold text-amber-300">{hud.stats.dpsEstimate}</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Fire Rate</span>
+              <span class="text-zinc-500">Attacks per second</span>
               <span class="font-bold text-white">{hud.stats.attackRate.toFixed(2)}/s</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Crit</span>
+              <span class="text-zinc-500">Critical-hit chance</span>
               <span class="font-bold text-sky-300">{Math.round(hud.stats.critChance * 100)}%</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Crit Mult</span>
+              <span class="text-zinc-500">Critical-hit damage</span>
               <span class="font-bold text-white">{hud.stats.critMultiplier.toFixed(2)}×</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Projectiles</span>
+              <span class="text-zinc-500">Attacks at once</span>
               <span class="font-bold text-white">{hud.stats.projectileCount}</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Pierce</span>
+              <span class="text-zinc-500">Enemies pierced</span>
               <span class="font-bold text-white">{hud.stats.pierce}</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Area</span>
+              <span class="text-zinc-500">Attack size</span>
               <span class="font-bold text-white">{Math.round(hud.stats.area * 100)}%</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Range</span>
-              <span class="font-bold text-white">{hud.stats.range}</span>
+              <span class="text-zinc-500">How far attacks reach</span>
+              <span class="font-bold text-white">{hud.stats.range < 350 ? 'Short' : hud.stats.range < 550 ? 'Medium' : 'Long'}</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Proj. Spd</span>
-              <span class="font-bold text-white">{hud.stats.projectileSpeed}</span>
+              <span class="text-zinc-500">How fast attacks fly</span>
+              <span class="font-bold text-white">{hud.stats.projectileSpeed < 700 ? 'Slow' : hud.stats.projectileSpeed < 950 ? 'Medium' : 'Fast'}</span>
             </div>
           </div>
         </div>
@@ -173,27 +173,31 @@
           </div>
           <div class="grid grid-cols-2 gap-x-4 gap-y-2 font-mono text-[11px] tabular-nums">
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Dmg Red.</span>
+              <span class="text-zinc-500">Damage reduction</span>
               <span class="font-bold text-emerald-300">{Math.round(hud.stats.damageReduction * 100)}%</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Move Spd</span>
+              <span class="text-zinc-500">Displacement resist</span>
+              <span class="font-bold text-emerald-300">{Math.round(hud.stats.displacementResist * 100)}%</span>
+            </div>
+            <div class="flex justify-between border-b border-white/6 pb-1">
+              <span class="text-zinc-500">Move speed</span>
               <span class="font-bold text-white">{hud.stats.moveSpeed}</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Magnet</span>
-              <span class="font-bold text-white">{hud.stats.magnetRadius}</span>
+              <span class="text-zinc-500">Experience gem pull</span>
+              <span class="font-bold text-white">{hud.stats.magnetRadius < 180 ? 'Small' : hud.stats.magnetRadius < 320 ? 'Medium' : 'Large'}</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Ability CD</span>
+              <span class="text-zinc-500">Ability recharge time</span>
               <span class="font-bold text-white">{Math.round(hud.stats.abilityCooldownMult * 100)}%</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Knockback</span>
+              <span class="text-zinc-500">Pushback</span>
               <span class="font-bold text-white">{hud.stats.knockbackXY}</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Launch Z</span>
+              <span class="text-zinc-500">Launch height</span>
               <span class="font-bold text-white">{hud.stats.knockbackZ}</span>
             </div>
           </div>
@@ -202,7 +206,7 @@
             <div class="mt-2.5 flex items-center justify-between border border-amber-400/35 bg-amber-950/35 px-3 py-1.5 text-[10px] font-bold tracking-wider uppercase">
               <span class="text-amber-300">Phoenix Ember</span>
               <span class="font-mono text-amber-200 tabular-nums">
-                {hud.stats.phoenixCooldown > 0 ? `${Math.ceil(hud.stats.phoenixCooldown)} KILLS` : 'READY'}
+                {hud.stats.phoenixCooldown > 0 ? `${Math.ceil(hud.stats.phoenixCooldown)} kills until it comes back` : 'Ready'}
               </span>
             </div>
           {/if}

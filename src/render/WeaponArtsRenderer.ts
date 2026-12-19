@@ -18,12 +18,6 @@ export function drawWeaponArts(g: Graphics, w: World) {
     t = w.elapsedSeconds,
     px = (p.x - p.y) * X,
     py = (p.x + p.y) * Y - 24;
-  for (let i = 0; i < w.arts.bank; i++) {
-    const a = p.facingAngle - Math.PI + (i - (w.arts.bank - 1) / 2) * 0.45;
-    const x = px + Math.cos(a) * 40,
-      y = py + Math.sin(a) * 21 + Math.sin(t * 6 + i) * 3;
-    strand(g, x, y, x + Math.cos(a) * 23, y + Math.sin(a) * 14, 0xfbbf24, 0.92, 2);
-  }
   for (let i = 0; i < w.activeProjectileCount; i++) {
     const q = w.projectiles[i]!;
     if (q.z > 32) g.ellipse((q.x - q.y) * X, (q.x + q.y) * Y, 18, 7).fill({ color: 0x050913, alpha: 0.34 });
@@ -63,21 +57,6 @@ export function drawWeaponArts(g: Graphics, w: World) {
       a = Math.min(1, f.life * 4),
       u = (f.u - f.v) * X,
       v = (f.u + f.v) * Y;
-    if (f.kind === 'lift') {
-      const z = 20 + 460 * (1 - f.life / 0.16);
-      g.ellipse(x, y, 9, 4).fill({ color: 0x050913, alpha: 0.5 });
-      strand(g, x, y - z, x, y - z + Math.min(z, 90), 0x67e8f9, 0.88, 2);
-      g.moveTo(x, y - z - 9)
-        .lineTo(x - 5, y - z + 6)
-        .lineTo(x + 5, y - z + 6)
-        .closePath()
-        .fill(0xf0fdfa);
-    }
-    if (f.kind === 'cut') strand(g, x, y, u, v, 0xfb4b75, a * 0.65, 1.1);
-    if (f.kind === 'beam') {
-      strand(g, x, y - 24, u, v - 24, f.charge ? 0x34ffc4 : 0x38bdf8, 0.95, 1 + f.power * 1.5);
-      g.circle(u, v - 24, 5 + Math.sin(t * 42) * 2).fill({ color: 0xcffafe, alpha: 0.8 });
-    }
     if (f.kind === 'anchor') {
       g.ellipse(x, y, 8, 4).stroke({ color: 0x34d399, width: 2, alpha: a });
       strand(g, x, y, x - 5, y - 21, 0x34d399, a);

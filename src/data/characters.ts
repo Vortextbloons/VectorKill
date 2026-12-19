@@ -18,7 +18,7 @@ const kenseiPassive: CharacterConfig['passive'] = {
   decayTime: 1.5,
   overdriveAbilityCdRate: 1.35,
 };
-kenseiPassive.description = `Moving ramps speed (+${pct(kenseiPassive.maxSpeedBonus)}) and slash rate (+${pct(kenseiPassive.maxAttackRateBonus)}). Reaching 100% triggers Flow State (+${pct(kenseiPassive.maxCritBonus)} crit, +${pct((kenseiPassive.overdriveAbilityCdRate ?? 1) - 1)} ability recharge).`;
+kenseiPassive.description = `Keep moving to build Momentum. The more Momentum you have, the faster you move (up to ${pct(kenseiPassive.maxSpeedBonus)} faster) and the faster you attack (up to ${pct(kenseiPassive.maxAttackRateBonus)} faster). When Momentum is full, you enter Flow State: your hits land as critical hits ${pct(kenseiPassive.maxCritBonus)} more often, and your abilities (SPACE and E) recharge ${pct((kenseiPassive.overdriveAbilityCdRate ?? 1) - 1)} faster.`;
 
 const yumiPassive: CharacterConfig['passive'] = {
   id: 'keen_sight',
@@ -36,14 +36,14 @@ const yumiPassive: CharacterConfig['passive'] = {
   longshotDamageBonus: 0.4,
   longshotCritBonus: 0.1,
 };
-yumiPassive.description = `Crits and longshots (>${yumiPassive.longshotRange}px) build Focus (up to +${pct(yumiPassive.maxSpeedBonus)} speed, +${pct(yumiPassive.maxAttackRateBonus)} fire rate, +${pct(yumiPassive.maxCritBonus)} crit). Longshots deal +${pct(yumiPassive.longshotDamageBonus ?? 0)} damage and +${pct(yumiPassive.longshotCritBonus ?? 0)} crit.`;
+yumiPassive.description = `Critical hits and long shots build Focus. A long shot is an arrow that flew a long way before it hit something. The more Focus you have, the faster you move (up to ${pct(yumiPassive.maxSpeedBonus)} faster), the faster you shoot (up to ${pct(yumiPassive.maxAttackRateBonus)} faster), and the more often your hits land as critical hits (up to ${pct(yumiPassive.maxCritBonus)} more often). Long shots also deal ${pct(yumiPassive.longshotDamageBonus ?? 0)} more damage and land as critical hits ${pct(yumiPassive.longshotCritBonus ?? 0)} more often.`;
 
 export const CHARACTER_MAP = {
   kensei: {
     id: 'kensei',
     name: 'Kensei',
     title: 'Wind-Blade Ronin',
-    description: 'High-mobility duelist who chains kinetic crescent waves through dense swarms.',
+    description: 'A fast sword fighter who cuts through whole crowds with wide slashes. Best played moving non-stop.',
     weaponId: 'kinetic_slash',
     maxHp: 80,
     moveSpeed: 310,
@@ -62,7 +62,7 @@ export const CHARACTER_MAP = {
         slot: 0,
         name: 'Gale Step',
         keyLabel: 'SPACE',
-        description: '3-charge wind dash with brief i-frames that slices foes and erupts a wind-burst AoE.',
+        description: 'Dash a short way in the direction you are moving. You cannot be hurt while dashing. Enemies you pass through take damage, and where you land a burst of wind damages enemies around you. You can save up to 3 dashes.',
         cooldown: 4.5,
         maxCharges: 3,
         accentHex: '#38bdf8',
@@ -82,8 +82,8 @@ export const CHARACTER_MAP = {
         slot: 1,
         name: 'Tempest Draw',
         keyLabel: 'E',
-        description: 'Massive 360° iaijutsu AoE shockwave scaling power & radius with Momentum.',
-        cooldown: 7.0,
+        description: 'Unleash a ring of slashes all around you that heavily damages nearby enemies. The more Momentum you have, the bigger and stronger this ring is.',
+        cooldown: 12,
         maxCharges: 1,
         accentHex: '#f43f5e',
         accentColor: 0xf43f5e,
@@ -99,7 +99,7 @@ export const CHARACTER_MAP = {
     id: 'yumi',
     name: 'Yumi',
     title: 'Spirit-Bow Warden',
-    description: 'Deliberate single-target sniper who plants her feet for devastating charged spirit shots.',
+    description: 'A patient archer who likes to stand still and shoot distant enemies for huge damage.',
     weaponId: 'spirit_bow',
     maxHp: 80,
     moveSpeed: 230,
@@ -118,8 +118,8 @@ export const CHARACTER_MAP = {
         slot: 0,
         name: 'Piercing Dawn',
         keyLabel: 'SPACE',
-        description: 'Plant feet for 1.0s to charge a massive high-velocity piercing spirit lance.',
-        cooldown: 7.5,
+        description: 'Stand still for 1 second to charge up, then fire one huge arrow that flies very fast in a straight line and passes through many enemies.',
+        cooldown: 15,
         maxCharges: 1,
         accentHex: '#34d399',
         accentColor: 0x34d399,
@@ -138,8 +138,8 @@ export const CHARACTER_MAP = {
         slot: 1,
         name: 'Starfall Volley',
         keyLabel: 'E',
-        description: 'Summons a sacred spirit-arrow ring that rains piercing shafts onto the target area.',
-        cooldown: 8.5,
+        description: 'Call down a ring of arrows from the sky onto the enemy nearest you (or in front of you if there is none). The arrows pass through enemies.',
+        cooldown: 20,
         maxCharges: 1,
         accentHex: '#fbbf24',
         accentColor: 0xfbbf24,

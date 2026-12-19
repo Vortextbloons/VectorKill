@@ -71,7 +71,7 @@ describe('Grand Obsidian Compound map & interactions', () => {
     enemy.state = 'alive';
     enemy.spawnDelay = 0;
     enemy.eliteModifier = 'none';
-    enemy.knockbackResist = 0;
+    enemy.displacementResist = 0;
     world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
 
     damageBrazier(world, brazier, brazier.maxHp + 10, 1, 0);

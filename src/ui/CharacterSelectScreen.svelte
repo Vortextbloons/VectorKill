@@ -83,9 +83,9 @@
     return [
       { label: 'Damage', value: `${s.damage}`, pct: pctOf(s.damage, max.damage) },
       { label: 'Fire Rate', value: `${rate.toFixed(2)}/s`, pct: pctOf(rate, max.rate) },
-      { label: 'Est. DPS', value: `${Math.round(dps)}`, pct: pctOf(dps, max.dps) },
+      { label: 'Damage per second', value: `${Math.round(dps)}`, pct: pctOf(dps, max.dps) },
       { label: 'Range', value: `${s.range}`, pct: pctOf(s.range, max.range) },
-      { label: 'Crit Chance', value: `${Math.round(s.critChance * 100)}%`, pct: pctOf(s.critChance, max.crit) },
+      { label: 'Critical-hit chance', value: `${Math.round(s.critChance * 100)}%`, pct: pctOf(s.critChance, max.crit) },
       { label: 'Health', value: `${selected.maxHp}`, pct: pctOf(selected.maxHp, max.hp) },
       { label: 'Mobility', value: `${selected.moveSpeed}`, pct: pctOf(selected.moveSpeed, max.speed) },
     ];
@@ -136,7 +136,7 @@
       <div class="min-w-0 flex-1">
         <div class="flex items-center justify-between gap-2">
           <span class="text-sm font-black text-white">{mut.name}</span>
-          <span class="font-mono text-[10px] font-bold whitespace-nowrap text-zinc-400">MAX {mut.maxStacks}</span>
+          <span class="font-mono text-[10px] font-bold whitespace-nowrap text-zinc-400">{mut.infinite ? 'No limit' : `MAX ${mut.maxStacks}`}</span>
         </div>
         {#if mut.slotBadge}
           <div class="mt-0.5 font-mono text-[9px] font-bold tracking-[0.18em] uppercase" style:color={mut.accentColor}>
@@ -145,7 +145,7 @@
         {/if}
         <p class="mt-1.5 text-[12.5px] leading-relaxed text-zinc-300">{mut.description}</p>
         {#if mut.locksOut}
-          <p class="mt-1.5 text-[10.5px] font-bold tracking-wider text-rose-300/90 uppercase">Locks out {mut.locksOut}</p>
+          <p class="mt-1.5 text-[10.5px] font-bold tracking-wider text-rose-300/90 uppercase">You cannot also take {mut.locksOut}</p>
         {/if}
       </div>
     </div>
@@ -225,8 +225,8 @@
                 {char.title}
               </div>
               <div class="mt-2.5 flex items-center gap-4 font-mono text-[11px] text-zinc-400 tabular-nums">
-                <span>HP <strong class="text-white">{char.maxHp}</strong></span>
-                <span>SPD <strong class="text-white">{char.moveSpeed}</strong></span>
+                <span>Health <strong class="text-white">{char.maxHp}</strong></span>
+                <span>Speed <strong class="text-white">{char.moveSpeed}</strong></span>
               </div>
             </div>
           </button>
@@ -373,7 +373,7 @@
                         <span class="text-sm font-black tracking-wide text-white uppercase">{ab.name}</span>
                       </div>
                       <span class="font-mono text-[11px] font-bold whitespace-nowrap text-zinc-400 tabular-nums">
-                        {ab.cooldown.toFixed(1)}s CD{#if ab.maxCharges > 1} · {ab.maxCharges} charges{/if}
+                        Ready again after {ab.cooldown.toFixed(1)} seconds{#if ab.maxCharges > 1} · {ab.maxCharges} saved uses{/if}
                       </span>
                     </div>
                     <p class="mt-2 text-[13px] leading-relaxed text-zinc-300">

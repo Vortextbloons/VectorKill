@@ -1,3 +1,4 @@
+import { RICOCHET_SLAM_BONUS } from '../data/items';
 import { getEnemyArchetype } from '../data/enemies';
 import { getZoneAt } from '../data/maps';
 import { getPassiveBehavior, type PassiveContext } from '../data/passives';
@@ -142,6 +143,7 @@ export interface PhysicsCallbacks {
   onSkyImpact?: (enemy: Enemy, damage: number) => void;
   onTickStatuses?: (enemy: Enemy, dt: number) => void;
   onWildfireDashRefresh?: (x: number, y: number, excludeId: number) => void;
+  onRicochetShockwave?: (x: number, y: number, excludeId: number) => void;
 }
 
 export class PhysicsSystem {
@@ -170,6 +172,7 @@ export class PhysicsSystem {
     const prevSkirmisher = p.skirmisherBuffTimer;
     const prevAdrenaline = p.adrenalineTimer;
     const prevCrimson = p.crimsonPriceTimer;
+    const prevMetronome = p.metronomeTimer;
     const prevHp = p.hp;
     const prevDashCharges = p.abilities[0].charges;
 
@@ -179,6 +182,7 @@ export class PhysicsSystem {
     if (p.skirmisherBuffTimer > 0) p.skirmisherBuffTimer = Math.max(0, p.skirmisherBuffTimer - dt);
     if (p.adrenalineTimer > 0) p.adrenalineTimer = Math.max(0, p.adrenalineTimer - dt);
     if (p.crimsonPriceTimer > 0) p.crimsonPriceTimer = Math.max(0, p.crimsonPriceTimer - dt);
+    if (p.metronomeTimer > 0) p.metronomeTimer = Math.max(0, p.metronomeTimer - dt);
     if (p.tempestEchoWindowTimer > 0) p.tempestEchoWindowTimer = Math.max(0, p.tempestEchoWindowTimer - dt);
     if (p.ghostAnchorTimer > 0) p.ghostAnchorTimer = Math.max(0, p.ghostAnchorTimer - dt);
     if (p.guidingStarCd > 0) p.guidingStarCd = Math.max(0, p.guidingStarCd - dt);
@@ -239,6 +243,7 @@ export class PhysicsSystem {
       (prevSkirmisher > 0) !== (p.skirmisherBuffTimer > 0) ||
       (prevAdrenaline > 0) !== (p.adrenalineTimer > 0) ||
       (prevCrimson > 0) !== (p.crimsonPriceTimer > 0) ||
+      (prevMetronome > 0) !== (p.metronomeTimer > 0) ||
       p.hp !== prevHp ||
       p.abilities[0].charges !== prevDashCharges ||
       (prevOverdrive > 0) !== (p.passiveOverdriveTimer > 0);
@@ -383,6 +388,21 @@ export class PhysicsSystem {
             false,
           );
         }
+      }
+    }
+
+    // Airborne arc: slams/hazards launch the player; z integrates like enemies.
+    if (p.z > 0 || p.vz > 0) {
+      p.vz -= GRAVITY_Z * dt;
+      p.z += p.vz * dt;
+      if (p.z <= 0) {
+        p.z = 0;
+        if (p.vz < -140) {
+          world.spawnParticleBurst(p.x, p.y, 4, 8, 0x94a3b8, 40, 130, 2, 4, 0.15, 0.3, 60, 'dust', false);
+          world.spawnRingParticle(p.x, p.y, 2, 12, 42, 0x94a3b8, 0.22, true);
+          world.addShake(2.5);
+        }
+        p.vz = 0;
       }
     }
 
@@ -612,7 +632,10 @@ export class PhysicsSystem {
       const dirY = distP > 0.001 ? toPy / distP : 0;
       const effSpeed = e.speed * (1 - getEnemySlowFraction(e));
 
-      if (e.aiPhase === 'chase') {
+      if (e.stunTimer > 0) {
+        e.vx *= Math.pow(0.06, dt);
+        e.vy *= Math.pow(0.06, dt);
+      } else if (e.aiPhase === 'chase') {
         const accel = e.z > 4 ? 3 : 8;
         const blend = 1 - Math.exp(-accel * dt);
         const arch = getEnemyArchetype(e.archetypeId);
@@ -663,10 +686,14 @@ export class PhysicsSystem {
       }
 
       // Soft separation against neighbors via spatial hash (keeps swarms readable!)
+      const ricochetStacks = world.getItemStacks('ricochet_spurs');
       const sepCount = world.spatialHash.queryRadius(e.x, e.y, e.radius * 1.1, world.queryScratch);
       let sepX = 0;
       let sepY = 0;
       let pushed = 0;
+      let slamNeighbor: Enemy | null = null;
+      let slamNx = 0;
+      let slamNy = 0;
       for (let j = 0; j < sepCount && pushed < 6; j++) {
         const other = world.queryScratch[j]!;
         if (other.id === e.id || other.state !== 'alive') continue;
@@ -677,32 +704,96 @@ export class PhysicsSystem {
         if (dSq > 0.001 && dSq < minDist * minDist) {
           const d = Math.sqrt(dSq);
           const overlap = (minDist - d) / minDist;
-          sepX += (dx / d) * overlap;
-          sepY += (dy / d) * overlap;
+          const nx = dx / d;
+          const ny = dy / d;
+          sepX += nx * overlap;
+          sepY += ny * overlap;
           pushed++;
+          // Ricochet Spurs: knocking an enemy hard into another enemy triggers a slam & stun shockwave!
+          if (
+            ricochetStacks > 0 &&
+            !slamNeighbor &&
+            e.wallSlamCooldown <= 0 &&
+            e.lastHitByPlayer &&
+            -(e.vx * nx + e.vy * ny) > WALL_SLAM_SPEED_THRESHOLD
+          ) {
+            slamNeighbor = other;
+            slamNx = nx;
+            slamNy = ny;
+          }
         }
       }
       if (pushed > 0) {
         e.x += sepX * 95 * dt;
         e.y += sepY * 95 * dt;
       }
+      if (slamNeighbor && e.state === 'alive') {
+        e.wallSlamCooldown = 0.45;
+        world.events.push('wall_slam', e.x, e.y, e.z + 24, -slamNx, -slamNy, 1, 0xfbbf24);
+        world.addShake(4.2, -slamNx, -slamNy);
+        const bonusDmg = WALL_SLAM_BONUS_DAMAGE + ricochetStacks * RICOCHET_SLAM_BONUS;
+        callbacks.onEnemyDamage?.(e, bonusDmg, -slamNx, -slamNy, 'wall_slam', true);
+        callbacks.onRicochetShockwave?.(
+          (e.x + slamNeighbor.x) * 0.5,
+          (e.y + slamNeighbor.y) * 0.5,
+          e.id,
+        );
+        if (e.state !== 'alive') {
+          i++;
+          continue;
+        }
+      }
 
-      // Arena wall clamp
+      // Arena wall clamp + Ricochet Spurs wall slam
       const maxX = boundX - e.radius;
       const maxY = boundY - e.radius;
+      let hitArenaWall = false;
+      let wallNx = 0;
+      let wallNy = 0;
+      let wallSpeed = 0;
       if (e.x < -maxX) {
+        wallSpeed = -e.vx;
         e.x = -maxX;
         e.vx = Math.max(0, e.vx);
+        hitArenaWall = true;
+        wallNx = 1;
       } else if (e.x > maxX) {
+        wallSpeed = e.vx;
         e.x = maxX;
         e.vx = Math.min(0, e.vx);
+        hitArenaWall = true;
+        wallNx = -1;
       }
       if (e.y < -maxY) {
+        wallSpeed = Math.max(wallSpeed, -e.vy);
         e.y = -maxY;
         e.vy = Math.max(0, e.vy);
+        hitArenaWall = true;
+        wallNy = 1;
       } else if (e.y > maxY) {
+        wallSpeed = Math.max(wallSpeed, e.vy);
         e.y = maxY;
         e.vy = Math.min(0, e.vy);
+        hitArenaWall = true;
+        wallNy = -1;
+      }
+      if (
+        hitArenaWall &&
+        ricochetStacks > 0 &&
+        e.wallSlamCooldown <= 0 &&
+        e.lastHitByPlayer &&
+        wallSpeed > WALL_SLAM_SPEED_THRESHOLD
+      ) {
+        e.wallSlamCooldown = 0.45;
+        world.events.push('wall_slam', e.x, e.y, e.z + 24, -wallNx, -wallNy, 1, 0xfbbf24);
+        world.addShake(4.8, -wallNx, -wallNy);
+        const bonusDmg = WALL_SLAM_BONUS_DAMAGE + ricochetStacks * RICOCHET_SLAM_BONUS;
+        callbacks.onEnemyDamage?.(e, bonusDmg, -wallNx, -wallNy, 'wall_slam', true);
+        callbacks.onRicochetShockwave?.(e.x, e.y, e.id);
+        if (e.state !== 'alive') {
+          i++;
+          continue;
+        }
       }
 
       // Pillar collision + wall-slam bonus damage when knocked hard into a pillar!
@@ -733,7 +824,12 @@ export class PhysicsSystem {
             e.vx += nx * 160;
             e.vy += ny * 160;
 
-            callbacks.onEnemyDamage?.(e, WALL_SLAM_BONUS_DAMAGE, -nx, -ny, 'wall_slam', true);
+            const bonusDmg =
+              WALL_SLAM_BONUS_DAMAGE + (ricochetStacks > 0 ? ricochetStacks * RICOCHET_SLAM_BONUS : 0);
+            callbacks.onEnemyDamage?.(e, bonusDmg, -nx, -ny, 'wall_slam', true);
+            if (ricochetStacks > 0) {
+              callbacks.onRicochetShockwave?.(e.x, e.y, e.id);
+            }
             if (e.state !== 'alive') {
               break;
             }

@@ -17,7 +17,7 @@ function spawnEnemy(world: World, x: number, y: number, hp = 500) {
   e.hp = hp;
   e.maxHp = hp;
   e.radius = 15;
-  e.knockbackResist = 0;
+  e.displacementResist = 0;
   e.isElite = false;
   e.eliteModifier = 'none';
   e.state = 'alive';
@@ -338,5 +338,159 @@ describe('Rare & Legendary Item Reworks', () => {
     expect(neighbor.hp).toBeLessThan(1000);
     expect(neighbor.burnTimer).toBeGreaterThan(0);
     expect(neighbor.slowTimer).toBeGreaterThan(0);
+  });
+
+  it('Lead Weight boosts vertical launch height by 20% and airborne damage by 15%', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    const baseZ = world.computedWeaponStats.knockbackZ;
+    world.addItem('lead_weight');
+    expect(world.computedWeaponStats.knockbackZ).toBeCloseTo(baseZ * 1.2, 2);
+
+    const grounded = spawnEnemy(world, 40, 0, 1000);
+    const airborne = spawnEnemy(world, 80, 0, 1000);
+    airborne.z = 30;
+    const req = {
+      source: 'projectile' as const,
+      baseDamage: 100,
+      dirX: 1,
+      dirY: 0,
+      fromPlayer: true,
+      canCrit: false,
+      applySourceModifiers: true,
+      applyTargetModifiers: false,
+      triggerOnHitHooks: false,
+      triggerOnKillHooks: false,
+      triggerPassiveHit: false,
+      showDamageNumber: false,
+    };
+    expect(combat.damage.applyDamage(world, { ...req, target: grounded }).finalDamage).toBe(100);
+    expect(combat.damage.applyDamage(world, { ...req, target: airborne }).finalDamage).toBe(115);
+  });
+
+  it('Tempo Metronome cuts ability cooldowns by 5% and grants +10% attack speed for 2s on cast', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    const baseAbCd = world.player.abilities[1].cooldownMax;
+    const baseAtkCd = world.computedWeaponStats.cooldown;
+    world.addItem('tempo_metronome');
+    expect(world.player.abilities[1].cooldownMax).toBeCloseTo(baseAbCd * 0.95, 2);
+
+    expect(combat.triggerAbility(world, 1)).toBe(true);
+    expect(world.player.metronomeTimer).toBeCloseTo(2.0, 2);
+    expect(world.computedWeaponStats.cooldown).toBeCloseTo(baseAtkCd / 1.1, 3);
+  });
+
+  it('Spiked Pauldron grants 5% DR and knocks back + slows attackers on HP or barrier hit', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.addItem('jade_ward');
+    world.addItem('spiked_pauldron');
+    expect(world.computedWeaponStats.damageReduction).toBeCloseTo(0.05, 3);
+
+    const attacker = spawnEnemy(world, 30, 0, 500);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+    // Barrier absorbs the entire hit; Spiked Pauldron must still retaliate.
+    combat.hurtPlayer(world, 10, 1, 0);
+    expect(world.player.hp).toBe(world.player.maxHp);
+    expect(attacker.vx).toBeGreaterThan(200);
+    expect(attacker.slowTimer).toBeCloseTo(1.5, 2);
+  });
+
+  it('Gilded Magnet boosts XP gained by 20% and increases magnet radius', () => {
+    const world = new World();
+    const loot = new LootSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    const baseMag = world.computedWeaponStats.magnetRadius;
+    world.addItem('gilded_magnet');
+    expect(world.computedWeaponStats.magnetRadius).toBeGreaterThan(baseMag);
+
+    const gem = world.acquireGem()!;
+    gem.x = world.player.x;
+    gem.y = world.player.y;
+    gem.z = 0;
+    gem.value = 10;
+    loot.update(world, 0.016);
+    expect(world.player.xp).toBe(12);
+  });
+
+  it('Ricochet Spurs triggers bonus wall-slam damage and stun shockwave on wall and enemy slams', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    const physics = new PhysicsSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.addItem('ricochet_spurs');
+
+    // Arena wall slam
+    const wallVictim = spawnEnemy(world, world.map.halfWidth - 20, 0, 1000);
+    wallVictim.vx = 400;
+    wallVictim.lastHitByPlayer = true;
+    const bystander = spawnEnemy(world, world.map.halfWidth - 65, 0, 1000);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+
+    physics.updateEnemies(world, 0.05, {
+      onEnemyDamage: (enemy, baseDamage, dirX, dirY, source, isWallSlam) => {
+        combat.damage.applyDamage(world, {
+          source,
+          target: enemy,
+          baseDamage,
+          dirX,
+          dirY,
+          fromPlayer: true,
+          canCrit: false,
+          applySourceModifiers: false,
+          applyTargetModifiers: false,
+          triggerOnHitHooks: false,
+          triggerOnKillHooks: true,
+          triggerPassiveHit: false,
+          showDamageNumber: false,
+          isWallSlam,
+        });
+      },
+      onRicochetShockwave: (x, y, excludeId) => {
+        combat.damage.triggerRicochetShockwave(world, x, y, excludeId);
+      },
+    });
+    expect(wallVictim.hp).toBeLessThan(1000);
+    expect(wallVictim.stunTimer).toBeGreaterThan(0);
+    expect(bystander.hp).toBeLessThan(1000);
+    expect(bystander.stunTimer).toBeGreaterThan(0);
+  });
+
+  it('Bounty Seal marks highest-HP enemy every 10s, resets SPACE CD, and drops a merged XP gem on kill', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.addItem('bounty_seal');
+
+    const lowHp = spawnEnemy(world, 100, 0, 100);
+    const highHp = spawnEnemy(world, 150, 0, 600);
+    highHp.xpValue = 5;
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+
+    combat.updateMoveHooks(world, 10.1, 0);
+    expect(lowHp.bountyTimer).toBe(0);
+    expect(highHp.bountyTimer).toBeGreaterThan(0);
+
+    // Spend SPACE charge and verify killing the marked target resets it & drops a merged gem.
+    world.player.abilities[0].charges = 0;
+    world.player.abilities[0].cooldownLeft = 4;
+    combat.killEnemy(world, highHp, 1, 0, true, 'launch');
+    expect(world.player.abilities[0].charges).toBe(world.player.abilities[0].maxCharges);
+    expect(world.player.abilities[0].cooldownLeft).toBe(0);
+    expect(world.activeGemCount).toBeGreaterThanOrEqual(2);
+    const maxGemValue = Math.max(
+      ...world.xpGems.slice(0, world.activeGemCount).map((g) => g.value),
+    );
+    expect(maxGemValue).toBeGreaterThanOrEqual(20);
   });
 });

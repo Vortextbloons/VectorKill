@@ -299,6 +299,34 @@ export class AudioManager {
         this.tone(1046, 1568, 0.01, 0.22, 0.085, 'sine');
         this.tone(1396, 1046, 0.06, 0.26, 0.07, 'triangle');
         break;
+      case 'metronome_tick':
+        if (!this.canPlay(ev.type, 140)) break;
+        this.tone(1180, 640, 0, 0.055, 0.085, 'triangle');
+        this.tone(1520, 920, 0.065, 0.05, 0.06, 'sine');
+        break;
+      case 'spiked_retaliate':
+        if (!this.canPlay(ev.type, 160)) break;
+        this.tone(920, 220, 0, 0.14, 0.14, 'sawtooth');
+        this.tone(160, 52, 0, 0.16, 0.22, 'triangle');
+        this.noiseSweep(4600, 750, 0.12, 0.18);
+        break;
+      case 'ricochet_shockwave':
+        if (!this.canPlay(ev.type, 140)) break;
+        this.tone(1680, 520, 0, 0.12, 0.12, 'triangle');
+        this.tone(135, 38, 0.01, 0.28, 0.28, 'triangle');
+        this.noiseSweep(5200, 320, 0.22, 0.22);
+        break;
+      case 'bounty_mark':
+        if (!this.canPlay(ev.type, 300)) break;
+        this.tone(660, 660, 0, 0.12, 0.09, 'triangle');
+        this.tone(990, 1320, 0.07, 0.22, 0.1, 'sine');
+        break;
+      case 'bounty_claim':
+        if (!this.canPlay(ev.type, 200)) break;
+        this.tone(587, 587, 0, 0.18, 0.12, 'triangle');
+        this.tone(880, 880, 0.06, 0.22, 0.11, 'triangle');
+        this.tone(1174, 1568, 0.12, 0.34, 0.11, 'sine');
+        break;
       case 'rift_pull':
         if (!this.canPlay(ev.type, 400)) break;
         this.noiseSweep(2800, 140, 0.36, 0.25);

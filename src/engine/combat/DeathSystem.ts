@@ -120,6 +120,20 @@ export class DeathSystem {
         ab0.cooldownLeft = Math.max(0.05, ab0.cooldownLeft - ab0.params.chargeCdRefundPerKill);
       }
     }
+    // Bounty Seal: killing the marked enemy immediately resets SPACE cooldown and drops a merged XP gem!
+    if (fromPlayer && enemy.bountyTimer > 0) {
+      enemy.bountyTimer = 0;
+      const ab0 = world.player.abilities[0];
+      ab0.charges = ab0.maxCharges;
+      ab0.cooldownLeft = 0;
+      ab0.flashTimer = 0.35;
+      const bountyStacks = Math.max(1, world.getItemStacks('bounty_seal'));
+      const mergedXp = Math.max(24, Math.round(enemy.xpValue * (3 + bountyStacks)));
+      spawnXpGem(world, enemy.x, enemy.y, mergedXp);
+      world.spawnRingParticle(enemy.x, enemy.y, 16, 12, 92, 0xfbbf24, 0.36, true);
+      world.spawnParticleBurst(enemy.x, enemy.y, 24, 14, 0xfef08a, 80, 250, 2.5, 5, 0.18, 0.38, 120, 'spark', true);
+      world.events.push('bounty_claim', enemy.x, enemy.y, 24, 0, 0, 1, 0xfbbf24);
+    }
     checkKillThresholdChest(world);
 
     world.spawnDecal(

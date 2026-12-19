@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ITEMS } from '../../data/items';
 import { getSkillTreeForCharacter } from '../../data/skillTrees';
 import { Game } from '../Game';
+import { PhysicsSystem } from '../PhysicsSystem';
 import { CombatSystem } from './CombatSystem';
 import { World } from '../world/World';
 
@@ -17,7 +18,7 @@ function spawnTestEnemy(world: World, x: number, y: number, hp = 100) {
   e.hp = hp;
   e.maxHp = hp;
   e.radius = 15;
-  e.knockbackResist = 0;
+  e.displacementResist = 0;
   e.isElite = false;
   e.eliteModifier = 'none';
   e.state = 'alive';
@@ -155,15 +156,15 @@ describe('CombatSystem correctness & architectural regressions', () => {
     expect(world.kills).toBeGreaterThanOrEqual(2);
   });
 
-  it('regression: bleed-tick kill with Frost Edge shatters instead of dereferencing a null world', () => {
+  it('regression: bleed-tick kill with Mark of Ruin bursts instead of dereferencing a null world', () => {
     const world = new World();
     const combat = new CombatSystem();
     world.reset('kensei');
     world.phase = 'PLAYING';
-    world.addMutation('frost_edge');
+    world.addMutation('mark_of_ruin');
 
     const victim = spawnTestEnemy(world, 0, 0, 10);
-    victim.slowTimer = 5; // chilled, so Frost Edge triggers on death
+    victim.markedTimer = 5; // marked, so Mark of Ruin's kill burst triggers on death
     const bystander = spawnTestEnemy(world, 40, 0, 1000);
     world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
 
@@ -189,7 +190,7 @@ describe('CombatSystem correctness & architectural regressions', () => {
 
     expect(() => combat.statuses.tickEnemyStatuses(world, victim, 0.6, handleTickBleed)).not.toThrow();
     expect(world.kills).toBeGreaterThanOrEqual(1);
-    expect(bystander.hp).toBeLessThan(1000); // frost burst actually resolved
+    expect(bystander.hp).toBeLessThan(1000); // ruin burst actually resolved
   });
 
   it('bleed stacks without a cap and each stack expires on its own timer', () => {
@@ -469,12 +470,90 @@ describe('CombatSystem correctness & architectural regressions', () => {
     expect(inside.x).toBeLessThan(frozenX);
   });
 
+  it('displacement resist scales enemy knockback centrally, with the 45% launch floor', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+
+    const sturdy = spawnTestEnemy(world, 0, 0, 10000);
+    sturdy.displacementResist = 0.8;
+    combat.damage.applyDamage(world, {
+      source: 'projectile',
+      target: sturdy,
+      baseDamage: 10,
+      dirX: 1,
+      dirY: 0,
+      fromPlayer: true,
+      canCrit: false,
+      applySourceModifiers: false,
+      applyTargetModifiers: false,
+      triggerOnHitHooks: false,
+      triggerOnKillHooks: false,
+      triggerPassiveHit: false,
+      showDamageNumber: false,
+      knockbackXY: 200,
+      knockbackZ: 200,
+    });
+    expect(sturdy.vx).toBeCloseTo(40, 5); // XY scales by (1 - 0.8)
+    expect(sturdy.vz).toBeCloseTo(90, 5); // Z floors at 45% of 200
+
+    const fragile = spawnTestEnemy(world, 0, 0, 10000);
+    combat.damage.applyDamage(world, {
+      source: 'projectile',
+      target: fragile,
+      baseDamage: 10,
+      dirX: 1,
+      dirY: 0,
+      fromPlayer: true,
+      canCrit: false,
+      applySourceModifiers: false,
+      applyTargetModifiers: false,
+      triggerOnHitHooks: false,
+      triggerOnKillHooks: false,
+      triggerPassiveHit: false,
+      showDamageNumber: false,
+      knockbackXY: 200,
+      knockbackZ: 200,
+    });
+    expect(fragile.vx).toBeCloseTo(200, 5);
+    expect(fragile.vz).toBeCloseTo(200, 5);
+  });
+
+  it('player displacement resist scales shoves and launches, and the airborne arc lands', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    const p = world.player;
+
+    world.computedWeaponStats.displacementResist = 0;
+    expect(combat.hurtPlayer(world, 10, 1, 0)).toBe(true);
+    expect(p.vx).toBeCloseTo(560, 5);
+    p.invulnTimer = 0;
+    p.vx = 0;
+    p.vy = 0;
+
+    world.computedWeaponStats.displacementResist = 0.75;
+    expect(combat.hurtPlayer(world, 10, 1, 0, 320)).toBe(true);
+    expect(p.vx).toBeCloseTo(140, 5);
+    expect(p.vz).toBeCloseTo(80, 5);
+    expect(combat.hurtPlayer(world, 10, 1, 0)).toBe(false); // invulnerable from the landed hit
+
+    // Airborne arc: z rises under launch velocity, then gravity lands the player.
+    const physics = new PhysicsSystem();
+    physics.updatePlayer(world, { x: 0, y: 0, magnitude: 0 }, 0.05);
+    expect(p.z).toBeGreaterThan(0);
+    for (let i = 0; i < 40; i++) physics.updatePlayer(world, { x: 0, y: 0, magnitude: 0 }, 0.05);
+    expect(p.z).toBe(0);
+    expect(p.vz).toBe(0);
+  });
+
   it('Whole-kit mutations trigger on ability casts, taking damage, and periodic aura ticks', () => {
     const world = new World();
     const combat = new CombatSystem();
     world.reset('kensei');
     world.phase = 'PLAYING';
-    world.addMutation('storm_sovereign');
     world.addMutation('titan_frame');
     world.addMutation('frenzy_tempo');
     world.addMutation('phase_shifter');
@@ -485,7 +564,7 @@ describe('CombatSystem correctness & architectural regressions', () => {
     const e = spawnTestEnemy(world, 60, 0, 500);
     world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
 
-    // Casting an ability triggers Adrenaline Surge + Storm Sovereign lightning strike
+    // Casting an ability triggers Adrenaline Surge
     expect(combat.triggerAbility(world, 1)).toBe(true);
     expect(world.player.adrenalineTimer).toBeGreaterThan(0);
     expect(e.hp).toBeLessThan(500);
@@ -833,31 +912,6 @@ describe('Signature weapon mutations', () => {
     c.updateProjectiles(w, 1.48);
     expect(w.activeProjectileCount).toBe(0);
   });
-  it('banks at most six attacks and releases together on stopping', () => {
-    const { world: w, combat: c } = setup('parry_bank');
-    w.player.vx = 120;
-    for (let i = 0; i < 9; i++) c.updateAutoFire(w, 1);
-    expect(w.arts.bank).toBe(6);
-    expect(w.activeProjectileCount).toBe(0);
-    w.player.vx = 0;
-    c.updateAutoFire(w, 0.01);
-    expect(w.activeProjectileCount).toBe(6);
-    expect(w.arts.bank).toBe(0);
-  });
-  it('releases a bank on parry and dash completion while still moving', () => {
-    const { world: w, combat: c } = setup('parry_bank');
-    w.player.vx = 150;
-    c.updateAutoFire(w, 1);
-    w.arts.parried = true;
-    c.updateAutoFire(w, 0.016);
-    expect(w.activeProjectileCount).toBe(1);
-    w.player.dashTimer = 0.1;
-    c.updateAutoFire(w, 1);
-    w.player.dashTimer = 0;
-    c.updateAutoFire(w, 0.016);
-    expect(w.activeProjectileCount).toBe(2);
-    expect(w.arts.bank).toBe(0);
-  });
   it('only snaps marks crossed by the dash segment', () => {
     const { world: w, combat: c } = setup('ink_brand');
     const a = spawnTestEnemy(w, 60, 0, 1000),
@@ -878,24 +932,6 @@ describe('Signature weapon mutations', () => {
     w.arts.cast(w, c.damage, 1);
     expect(e.hp).toBe(820);
     expect(e.ink).toBe(0);
-  });
-  it('intersections detonate once as the newer cut passes through', () => {
-    const { world: w, combat: c } = setup('cross_cut_loom');
-    const e = spawnTestEnemy(w, 0, 0, 1000);
-    w.spatialHash.rebuild(w.enemies, 1);
-    const a = c.weapons.fireWeaponProjectile(w, -100, 0, 26, 0, 0)!;
-    const b = c.weapons.fireWeaponProjectile(w, 0, -100, 26, 1.57, 0)!;
-    a.x = 100;
-    a.y = 0;
-    b.x = 0;
-    b.y = 10;
-    w.arts.travel(w, c.damage, a, 0.01, -100, 0);
-    w.arts.travel(w, c.damage, b, 0.01, 0, -100);
-    const hp = e.hp;
-    expect(hp).toBeLessThan(1000);
-    b.y = 20;
-    w.arts.travel(w, c.damage, b, 0.01, 0, 10);
-    expect(e.hp).toBe(hp);
   });
   it('reflects, grows, and refreshes on a dash', () => {
     const { world: w, combat: c } = setup('pinball_edge');
@@ -942,17 +978,6 @@ describe('Signature weapon mutations', () => {
     expect(e.slowTimer).toBeGreaterThan(0);
     expect(e.hp).toBeLessThan(1000);
   });
-  it('redirects a spent arrow into delayed Starfall over a cluster', () => {
-    const { world: w, combat: c } = setup('sky_ricochet', true);
-    const e = spawnTestEnemy(w, 30, 0, 1000);
-    spawnTestEnemy(w, 210, 0);
-    spawnTestEnemy(w, 220, 0);
-    w.spatialHash.rebuild(w.enemies, 3);
-    const q = c.weapons.fireWeaponProjectile(w, 0, 0, 26, 0, 0)!;
-    expect(w.arts.impact(w, q, e, c.weapons)).toBe(true);
-    expect(w.skyArrows[0]!.x).toBeGreaterThan(190);
-    expect(w.skyArrows[0]!.delay - w.skyArrows[0]!.z / w.skyArrows[0]!.vz).toBeCloseTo(0.55);
-  });
   it('carries a kill into a pillar and passes crit to the splinters', () => {
     const { world: w, combat: c } = setup('skewer_volley', true);
     const e = spawnTestEnemy(w, 30, 0, 1);
@@ -977,6 +1002,25 @@ describe('Signature weapon mutations', () => {
     c.updateProjectiles(w, 0.02);
     expect(other.vy).toBeLessThan(0);
   });
+  it('gravity well pull and juggler launches respect displacement resist', () => {
+    const { world: w, combat: c } = setup('gravity_well', true);
+    const free = spawnTestEnemy(w, 80, 50, 1000);
+    const sturdy = spawnTestEnemy(w, 80, 50, 1000);
+    sturdy.displacementResist = 0.8;
+    const q = c.weapons.fireWeaponProjectile(w, 0, 0, 26, 0, 0)!;
+    w.arts.impact(w, q, free, c.weapons);
+    c.updateAutoFire(w, 0.01);
+    expect(free.y).toBeLessThan(50);
+    expect(sturdy.y).toBeGreaterThan(free.y);
+    expect(50 - sturdy.y).toBeLessThan((50 - free.y) * 0.5);
+
+    const j = setup('sky_juggler');
+    const target = spawnTestEnemy(j.world, 0, 0, 1000);
+    target.z = 10;
+    target.displacementResist = 0.8;
+    j.world.arts.onDamage(j.world, j.combat.weapons.fireWeaponProjectile(j.world, 0, 0, 26, 0, 0)!, target, 12);
+    expect(target.vz).toBeCloseTo(340 * 0.45, 5); // launch floor applies, not full 340
+  });
   it('caps clones at two and duplicates charged shots at 45%', () => {
     const { world: w, combat: c } = setup('echo_archer', true);
     w.player.weaponCooldownTimer = 100;
@@ -998,18 +1042,5 @@ describe('Signature weapon mutations', () => {
     expect(w.activeProjectileCount).toBe(3);
     expect(w.projectiles[1]!.damage).toBe(45);
     expect(w.projectiles[1]!.isChargedShot).toBe(true);
-  });
-  it('converts auto-fire into a ray and pierces at full Focus', () => {
-    const { world: w, combat: c } = setup('prism_beam', true);
-    const e = spawnTestEnemy(w, 70, 0, 1000),
-      b = spawnTestEnemy(w, 140, 0, 1000);
-    w.spatialHash.rebuild(w.enemies, 2);
-    c.updateAutoFire(w, 0.01);
-    expect(w.activeProjectileCount).toBe(0);
-    expect(e.hp).toBeLessThan(1000);
-    expect(b.hp).toBe(1000);
-    w.player.momentum = 1;
-    c.updateAutoFire(w, 0.5);
-    expect(b.hp).toBeLessThan(1000);
   });
 });

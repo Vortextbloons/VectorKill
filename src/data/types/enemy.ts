@@ -65,7 +65,7 @@ export interface EnemyArchetype {
   speed: number;
   radius: number;
   damage: number;
-  knockbackResist: number;
+  displacementResist: number;
   movement: EnemyMovementBehavior;
   attack: EnemyAttackBehavior;
   appearance: EnemyAppearanceProfile;
@@ -128,7 +128,7 @@ export interface Enemy {
   speed: number;
   damage: number;
   xpValue: number;
-  knockbackResist: number;
+  displacementResist: number;
   isElite: boolean;
   eliteModifier: EliteModifierId;
   hitFlashTimer: number;

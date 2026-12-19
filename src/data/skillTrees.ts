@@ -66,7 +66,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'weapon',
             tier: 0,
             name: 'Keen Edge',
-            description: 'Sharpens your katana for stronger, wider base slashes.',
+            description: 'Your sword slashes deal more damage and grow wider. At higher ranks they also pass through more enemies.',
             shape: 'minor',
             isKeystone: false,
             maxRank: 4,
@@ -75,7 +75,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 135,
             y: 175,
             accentHex: '#38bdf8',
-            formatRank: (r) => `+${pct(0.1 * r)} damage, +${Math.floor(r / 2)} pierce`,
+            formatRank: (r) => `${pct(0.1 * r)} more slash damage${Math.floor(r / 2) > 0 ? `, and slashes pass through ${Math.floor(r / 2)} more ${Math.floor(r / 2) === 1 ? 'enemy' : 'enemies'}` : ''}`,
             modifyStatsFlat: (s, r) => {
               s.pierce += Math.floor(r / 2);
             },
@@ -89,7 +89,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'weapon',
             tier: 1,
             name: 'Riposte Arc',
-            description: 'Style: Slashes deflect & destroy enemy projectiles, triggering a burst of attack speed.',
+            description: 'Your slashes knock away and destroy enemy shots. Destroying one makes you attack faster for a short time.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -98,7 +98,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 82,
             y: 300,
             accentHex: '#38bdf8',
-            formatRank: (r) => `Parry orbs + ${pct(0.12 * r)} attack speed`,
+            formatRank: (r) => `Destroying an enemy shot makes you attack ${pct(0.12 * r)} faster for a moment`,
             modifyStatsMult: (s, r) => {
               s.cooldown /= 1 + 0.06 * r;
             },
@@ -112,7 +112,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'weapon',
             tier: 1,
             name: 'Velocity Edge',
-            description: 'Style: Slash damage, crit chance, and slash width scale with your current Move Speed bonus (+1% damage, +1.5% crit, +2% width per +1% bonus speed). Rank 2 strengthens the scaling by 25%.',
+            description: 'Your slash damage, critical-hit chance, and slash size grow with how much faster you move than normal. For every 1% of extra move speed you have, slashes gain 1% damage, 1.5% critical-hit chance, and 2% size. Rank 2 makes this growth 25% stronger.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -121,7 +121,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 188,
             y: 300,
             accentHex: '#38bdf8',
-            formatRank: () => `Slash scales with Move Speed bonus (+1% dmg, +1.5% crit, +2% width per +1% speed)`,
+            formatRank: () => `Slash damage, critical-hit chance, and size grow with your extra move speed (+1% damage, +1.5% critical hits, +2% size for every 1% extra speed)`,
             modifyMechanics: (m, r) => {
               m.velocityEdge = true;
               m.velocityEdgeRank = r;
@@ -133,7 +133,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'weapon',
             tier: 2,
             name: 'Momentum Sheathe',
-            description: 'Mastery: Every 4th slash spends a sliver of Momentum to fire a mini Tempest Draw wave.',
+            description: 'Every 4th slash spends some Momentum to send out a mini Tempest Draw ring.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -142,7 +142,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 135,
             y: 422,
             accentHex: '#38bdf8',
-            formatRank: (r) => `Mini ring slash every 4th hit (+${r - 1} bonus slash)`,
+            formatRank: (r) => `Every 4th slash sends out a mini ring${r >= 2 ? ', and you throw 1 extra slash' : ''}`,
             modifyStatsFlat: (s, r) => {
               if (r >= 2) s.projectileCount += 1;
             },
@@ -156,7 +156,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'weapon',
             tier: 3,
             name: 'Momentum Cashout',
-            description: 'Keystone: Pausing for 0.35s drains all stored Momentum to fire a massive screen-wide crit wave (+2.5% damage per 1% Momentum spent) and refunds 1s of Gale Step.',
+            description: 'Stand still for a short moment and all of your Momentum is spent to unleash a huge wave of critical-hit slashes across the whole screen. The more Momentum you spend, the stronger it hits (2.5% more damage for every 1% of Momentum spent). Gale Step (SPACE) also comes back 1 second sooner.',
             shape: 'keystone',
             isKeystone: true,
             maxRank: 1,
@@ -165,7 +165,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 135,
             y: 530,
             accentHex: '#38bdf8',
-            formatRank: () => `Pause 0.35s: drain Momentum into a crit wave slash (+2.5% dmg per 1% spent) + 1s Gale Step refund`,
+            formatRank: () => `Stand still briefly to spend all Momentum on a huge critical-hit wave (2.5% more damage per 1% of Momentum spent), and Gale Step is ready again 1 second sooner`,
             modifyStatsFlat: (s) => {
               s.critMultiplier += 0.3;
             },
@@ -188,7 +188,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'passive',
             tier: 0,
             name: 'Wind Footing',
-            description: 'Builds Momentum faster and increases your peak move speed.',
+            description: 'Momentum builds faster, and your top speed goes up.',
             shape: 'minor',
             isKeystone: false,
             maxRank: 4,
@@ -197,7 +197,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 378,
             y: 175,
             accentHex: '#a78bfa',
-            formatRank: (r) => `-${pct(0.1 * r)} ramp time, +${pct(0.04 * r)} max speed`,
+            formatRank: (r) => `Momentum builds ${pct(0.1 * r)} faster, and your top speed is ${pct(0.04 * r)} higher`,
             modifyPassive: (p, r) => {
               p.buildTime = Math.max(0.7, p.buildTime * (1 - 0.1 * r));
               p.maxSpeedBonus += 0.04 * r;
@@ -209,7 +209,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'passive',
             tier: 1,
             name: 'Relentless',
-            description: 'Style: Kills surge Momentum forward, and every 5th kill in Flow State heals +4 HP.',
+            description: 'Kills fill Momentum faster. While in Flow State, every 5th kill heals you for 4 health.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -218,7 +218,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 325,
             y: 300,
             accentHex: '#a78bfa',
-            formatRank: (r) => `+${pct(0.08 * r)} Momentum/kill + Flow heal`,
+            formatRank: (r) => `Kills fill ${pct(0.08 * r)} more Momentum, and kills in Flow State can heal you`,
             modifyPassive: (p, r) => {
               p.momentumOnKill += 0.08 * r;
             },
@@ -232,7 +232,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'passive',
             tier: 1,
             name: 'Coyote Flow',
-            description: 'Style: Dashing immediately jumps Momentum to max and sustains Flow State briefly.',
+            description: 'Dashing instantly fills your Momentum to full and keeps you in Flow State for a while after you stop.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -241,7 +241,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 431,
             y: 300,
             accentHex: '#a78bfa',
-            formatRank: (r) => `Dash maxes Flow for ${(1.8 + r * 0.8).toFixed(1)}s`,
+            formatRank: (r) => `Dashing fills Momentum to full and keeps Flow State going for ${(1.8 + r * 0.8).toFixed(1)} seconds`,
             modifyPassive: (p, r) => {
               p.overdriveSustainDuration = Math.max(p.overdriveSustainDuration, 1.8 + r * 0.8);
             },
@@ -255,7 +255,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'passive',
             tier: 2,
             name: 'Storm Aegis',
-            description: 'Mastery: Excess healing from any source overflows into your Wind Barrier (up to 50% Max HP). While the barrier is active, dashing or taking a hit discharges an AoE pulse dealing 250% of the barrier. Dashing at full Momentum also grants barrier.',
+            description: 'Healing that would take you above full health instead fills a shield (up to half of your maximum health). While the shield is up, dashing or taking a hit releases it as a burst dealing 250% of the shield\u2019s remaining strength as damage to enemies around you. Dashing while Momentum is full also gives you shield.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -264,7 +264,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 378,
             y: 422,
             accentHex: '#a78bfa',
-            formatRank: (r) => `Overheal fills barrier (cap 50% Max HP); dash/hit discharges 250% pulse; +${12 + 6 * r} barrier on Flow dash`,
+            formatRank: (r) => `Extra healing fills your shield (up to half your health). Dashing or getting hit releases the shield as a burst dealing 250% of its strength. Dashing at full Momentum grants ${12 + 6 * r} shield`,
             modifyMechanics: (m, r) => {
               m.stormAegis = true;
               m.stormAegisRank = r;
@@ -276,7 +276,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'passive',
             tier: 3,
             name: 'Endless Flow',
-            description: 'Keystone: While in Flow State, orbiting wind blades erupt around you automatically every 1.2s.',
+            description: 'While in Flow State, blades of wind automatically spin around you every 1.2 seconds and cut nearby enemies.',
             shape: 'keystone',
             isKeystone: true,
             maxRank: 1,
@@ -285,7 +285,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 378,
             y: 530,
             accentHex: '#a78bfa',
-            formatRank: () => `Auto wind-blades in Flow + 4s sustain`,
+            formatRank: () => `Wind blades automatically spin around you in Flow State, and Flow State lasts 4 seconds longer`,
             modifyPassive: (p) => {
               p.overdriveSustainDuration = Math.max(p.overdriveSustainDuration, 4.0);
               p.overdriveAbilityCdRate += 0.25;
@@ -309,7 +309,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'ability1',
             tier: 0,
             name: 'Long Stride',
-            description: 'Dashes farther and slices harder along your path.',
+            description: 'Your dash goes farther and cuts enemies harder as you pass through them.',
             shape: 'minor',
             isKeystone: false,
             maxRank: 4,
@@ -318,7 +318,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 622,
             y: 175,
             accentHex: '#22d3ee',
-            formatRank: (r) => `+${pct(0.08 * r)} distance, +${pct(0.14 * r)} dash dmg`,
+            formatRank: (r) => `${pct(0.08 * r)} farther dashes, and ${pct(0.14 * r)} more dash damage`,
             modifyAbility: (id, params, r) => {
               if (id === 'gale_step') {
                 params.dashDistanceMult *= 1 + 0.08 * r;
@@ -332,7 +332,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'ability1',
             tier: 1,
             name: 'Stored Kinetic',
-            description: 'Style: +1 max Gale Step charge per rank, and +18% Attack Speed for every unused Dash charge currently banked. Dashing spends that bonus into a guaranteed crit on your next slash.',
+            description: 'You can save 1 extra Gale Step dash per rank. For every saved dash you are holding, you attack 18% faster. Dashing makes your next slash always land a critical hit.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -341,7 +341,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 569,
             y: 300,
             accentHex: '#22d3ee',
-            formatRank: (r) => `+${r} max dash charge, +18% attack speed per banked charge; dash banks a guaranteed crit slash`,
+            formatRank: (r) => `${r} extra saved dash${r > 1 ? 'es' : ''}, 18% faster attacks for each saved dash, and your next slash after dashing always lands a critical hit`,
             modifyAbility: (id, params, r) => {
               if (id === 'gale_step') {
                 params.maxChargesBonus += r;
@@ -357,7 +357,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'ability1',
             tier: 1,
             name: 'Cyclone Wake',
-            description: 'Style: Gale Step finish burst turns into a wider vortex that pulls enemies inward.',
+            description: 'The burst of wind at the end of Gale Step becomes a wider whirlwind that pulls enemies toward you instead of pushing them away.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -366,7 +366,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 675,
             y: 300,
             accentHex: '#22d3ee',
-            formatRank: (r) => `Vortex pull + ${32 * r}px burst size`,
+            formatRank: (r) => `The end-of-dash burst becomes a wider whirlwind that pulls enemies inward, and deals ${pct(0.25 * r)} more damage`,
             modifyAbility: (id, params, r) => {
               if (id === 'gale_step') {
                 params.dashFinishBurstRadius += 32 * r;
@@ -383,7 +383,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'ability1',
             tier: 2,
             name: 'Tempest Reset',
-            description: 'Mastery: Dashing right after Tempest Draw triggers an echoing crimson slash ring where you land.',
+            description: 'If you dash shortly after using Tempest Draw, a second red slash ring bursts out where you land.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -392,7 +392,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 622,
             y: 422,
             accentHex: '#22d3ee',
-            formatRank: (r) => `Echo ring on dash after E (-${pct(1 - Math.pow(0.9, r))} CD)`,
+            formatRank: (r) => `Dash soon after Tempest Draw (E) to trigger a red slash ring where you land, and Gale Step is ready again ${pct(1 - Math.pow(0.9, r))} sooner`,
             modifyAbility: (id, params, r) => {
               if (id === 'gale_step') {
                 params.cooldownMult *= Math.pow(0.9, r);
@@ -408,7 +408,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'ability1',
             tier: 3,
             name: 'Phantom Step',
-            description: 'Keystone: Every dash leaves a delayed slicing shadow wake behind you and supercharges the landing blast.',
+            description: 'Every dash leaves a delayed shadow slash behind you and makes the burst where you land 40% stronger.',
             shape: 'keystone',
             isKeystone: true,
             maxRank: 1,
@@ -417,7 +417,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 622,
             y: 530,
             accentHex: '#22d3ee',
-            formatRank: () => `Shadow slash trail + +40% finish blast dmg`,
+            formatRank: () => `A delayed shadow slash is left behind every dash, and the landing burst deals 40% more damage`,
             modifyAbility: (id, params) => {
               if (id === 'gale_step') {
                 params.dashWakeEcho = true;
@@ -440,7 +440,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'ability2',
             tier: 0,
             name: 'Iron Draw',
-            description: 'Expands the iaijutsu ring radius and damage.',
+            description: 'Tempest Draw (E) reaches more enemies around you and deals more damage.',
             shape: 'minor',
             isKeystone: false,
             maxRank: 4,
@@ -449,7 +449,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 865,
             y: 175,
             accentHex: '#f43f5e',
-            formatRank: (r) => `+${pct(0.1 * r)} radius, +${pct(0.12 * r)} ring dmg`,
+            formatRank: (r) => `Tempest Draw reaches ${pct(0.1 * r)} farther and deals ${pct(0.12 * r)} more damage`,
             modifyAbility: (id, params, r) => {
               if (id === 'tempest_draw') {
                 params.radiusMult *= 1 + 0.1 * r;
@@ -463,7 +463,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'ability2',
             tier: 1,
             name: 'Skybreaker',
-            description: 'Style: Tempest Draw pulls enemies inward and launches them skyward. Launched enemies take heavy impact damage on landing (scaling with launch height and their Max HP), and Kinetic Slash / Gale Step hits on airborne enemies always crit.',
+            description: 'Tempest Draw pulls enemies toward you and launches them into the air. Enemies that fall back to the ground take heavy damage from landing. Your slashes and Gale Step hits on enemies in the air always land critical hits.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -472,7 +472,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 812,
             y: 300,
             accentHex: '#f43f5e',
-            formatRank: (r) => `Vortex pull + launch slam on landing, airborne crits (-${pct(1 - Math.pow(0.9, r))} CD)`,
+            formatRank: (r) => `Tempest Draw pulls enemies in and launches them, and landing deals heavy damage. Hits on airborne enemies always land critical hits, and Tempest Draw is ready again ${pct(1 - Math.pow(0.9, r))} sooner`,
             modifyAbility: (id, params, r) => {
               if (id === 'tempest_draw') {
                 params.cooldownMult *= Math.pow(0.9, r);
@@ -488,7 +488,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'ability2',
             tier: 1,
             name: 'Crimson Price',
-            description: 'Style: Casting Tempest Draw sacrifices 15% of your current HP (non-lethal) to double its base radius and grant +1% all-source damage per 1% missing HP for 4s. Kills inside Tempest still heal you — and overheal feeds Storm Aegis.',
+            description: 'Using Tempest Draw costs you 15% of your current health (it can never kill you). In return, Tempest Draw is twice as wide, and for 4 seconds all of your damage goes up by 1% for every 1% of health you are missing. Kills inside Tempest Draw still heal you, and extra healing that goes above full health fills your shield.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -497,7 +497,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 918,
             y: 300,
             accentHex: '#f43f5e',
-            formatRank: (r) => `Sacrifice 15% HP: 2x Tempest radius, +1% dmg per 1% missing HP for 4s, +${3 * r} HP/kill heal`,
+            formatRank: (r) => `Pay 15% of your current health: Tempest Draw is twice as wide, you deal 1% more damage for every 1% of health missing for 4 seconds, and kills inside it heal you for ${3 * r} health each`,
             modifyAbility: (id, params, r) => {
               if (id === 'tempest_draw') {
                 params.healPerKill += 3 * r;
@@ -515,7 +515,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'ability2',
             tier: 2,
             name: 'Chain Draw',
-            description: 'Mastery: Slaying 3+ enemies inside Tempest Draw refunds 25% CD and restores 1 Gale Step charge.',
+            description: 'Killing 3 or more enemies with one Tempest Draw makes Tempest Draw ready again 25% sooner and gives you back 1 dash.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -524,7 +524,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 865,
             y: 422,
             accentHex: '#f43f5e',
-            formatRank: (r) => `3 kills = CD refund + 1 dash charge (+${pct(0.14 * r)} dmg)`,
+            formatRank: (r) => `Kill 3 or more enemies with Tempest Draw to make it ready again 25% sooner and regain 1 dash, and Tempest Draw deals ${pct(0.14 * r)} more damage`,
             modifyAbility: (id, params, r) => {
               if (id === 'tempest_draw') {
                 params.damageMult *= 1 + 0.14 * r;
@@ -540,7 +540,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'ability2',
             tier: 3,
             name: 'Judgment Cut',
-            description: 'Keystone: Brands every hit enemy and slices the whole ring a second time 0.38s later, executing foes below 25% HP.',
+            description: 'Enemies hit by Tempest Draw are marked, and the whole ring cuts a second time a moment later. Enemies below 25% health are killed outright.',
             shape: 'keystone',
             isKeystone: true,
             maxRank: 1,
@@ -549,7 +549,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 865,
             y: 530,
             accentHex: '#f43f5e',
-            formatRank: () => `Delayed 2nd ring cut + executes <25% HP`,
+            formatRank: () => `The ring cuts a second time shortly after, and enemies below 25% health are killed outright`,
             modifyAbility: (id, params) => {
               if (id === 'tempest_draw') {
                 params.executeThreshold = Math.max(params.executeThreshold, 0.25);
@@ -583,7 +583,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'weapon',
             tier: 0,
             name: 'Recurve Limb',
-            description: 'Increases arrow damage and flight velocity.',
+            description: 'Your arrows deal more damage and fly faster.',
             shape: 'minor',
             isKeystone: false,
             maxRank: 4,
@@ -592,7 +592,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 135,
             y: 175,
             accentHex: '#34d399',
-            formatRank: (r) => `+${pct(0.1 * r)} damage, +${pct(0.08 * r)} arrow speed`,
+            formatRank: (r) => `${pct(0.1 * r)} more arrow damage, and arrows fly ${pct(0.08 * r)} faster`,
             modifyStatsMult: (s, r) => {
               s.damage *= 1 + 0.1 * r;
               s.projectileSpeed *= 1 + 0.08 * r;
@@ -604,8 +604,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'weapon',
             tier: 1,
             name: 'Tether Pin',
-            description:
-              'Style: Arrows apply Pinned (up to 5 stacks), slowing by 8% per stack and storing 20% of arrow damage. Hitting a Pinned enemy with Piercing Dawn or Starfall detonates all stored damage in an AoE.',
+            description: 'Your arrows pin enemies in place (up to 5 pins at once). Each pin slows the enemy by 8% and stores 20% of the arrow\u2019s damage. Hitting a pinned enemy with Piercing Dawn or Starfall Volley releases all of the stored damage in an explosion around it.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -614,7 +613,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 82,
             y: 300,
             accentHex: '#34d399',
-            formatRank: (r) => `Pin stacks 5 (8% slow & 20% stored each) + ${pct(0.06 * r)} crit`,
+            formatRank: (r) => `Arrows pin enemies (up to 5 pins, each slowing by 8% and storing 20% of the damage), and your critical-hit chance rises by ${pct(0.06 * r)}`,
             modifyStatsFlat: (s, r) => {
               s.critChance += 0.06 * r;
             },
@@ -628,7 +627,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'weapon',
             tier: 1,
             name: 'Volley Cadence',
-            description: 'Style: Every 3rd bow shot automatically fans out 2 extra angled arrows.',
+            description: 'Every 3rd arrow you shoot automatically splits into 2 extra arrows angled off to the sides.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -637,7 +636,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 188,
             y: 300,
             accentHex: '#34d399',
-            formatRank: (r) => `Extra fan every 3rd shot (+${pct(0.08 * r)} atk speed)`,
+            formatRank: (r) => `2 extra angled arrows every 3rd shot, and you shoot ${pct(0.08 * r)} faster`,
             modifyStatsMult: (s, r) => {
               s.cooldown /= 1 + 0.08 * r;
             },
@@ -651,7 +650,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'weapon',
             tier: 2,
             name: 'Overdraw',
-            description: 'Mastery: Shooting while standing still grants +2 pierce and shaves 0.25s off Piercing Dawn cooldown.',
+            description: 'Shots fired while you are standing still pass through 2 extra enemies, and Piercing Dawn (SPACE) is ready again a little sooner.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -660,7 +659,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 135,
             y: 422,
             accentHex: '#34d399',
-            formatRank: (r) => `Still shots pierce +2 & refund SPACE CD (+${r - 1} arrow)`,
+            formatRank: (r) => `Shots while standing still pass through 2 extra enemies and make Piercing Dawn ready again sooner${r >= 2 ? ', and you fire 1 extra arrow' : ''}`,
             modifyStatsFlat: (s, r) => {
               if (r >= 2) s.projectileCount += 1;
             },
@@ -674,7 +673,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'weapon',
             tier: 3,
             name: 'Horizon Piercer',
-            description: 'Keystone: Arrows deal up to +65% more damage the further they fly, and long-range crits burst spirit shards.',
+            description: 'The farther an arrow flies, the more damage it deals (up to 65% more). Critical hits from far away burst into spirit shards that damage nearby enemies.',
             shape: 'keystone',
             isKeystone: true,
             maxRank: 1,
@@ -683,7 +682,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 135,
             y: 530,
             accentHex: '#34d399',
-            formatRank: () => `Distance-scaling dmg + shard burst on long crits`,
+            formatRank: () => `Arrows deal up to 65% more damage the farther they fly, and long-range critical hits burst into spirit shards`,
             modifyStatsFlat: (s) => {
               s.pierce += 2;
             },
@@ -706,7 +705,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'passive',
             tier: 0,
             name: 'Hawk Eye',
-            description: 'Longshot bonus triggers closer and hits harder.',
+            description: 'Long shots trigger sooner (closer enemies count) and deal more damage.',
             shape: 'minor',
             isKeystone: false,
             maxRank: 4,
@@ -715,7 +714,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 378,
             y: 175,
             accentHex: '#a78bfa',
-            formatRank: (r) => `+${pct(0.12 * r)} longshot dmg, -${15 * r}px range req`,
+            formatRank: (r) => `Long shots deal ${pct(0.12 * r)} more damage and trigger from closer away`,
             modifyPassive: (p, r) => {
               p.longshotDamageBonus += 0.12 * r;
               p.longshotRange = Math.max(115, p.longshotRange - 15 * r);
@@ -727,8 +726,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'passive',
             tier: 1,
             name: 'Bastion Draw',
-            description:
-              'Style: While planted, every 1% of Damage Reduction / Armor grants +2% Piercing Dawn charge speed and +1.5% crit multiplier. Standing still also builds Focus.',
+            description: 'While you are standing still, every 1% of damage reduction you have makes Piercing Dawn charge 2% faster and makes your critical hits deal 1.5% more damage. Standing still also builds Focus.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -737,7 +735,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 325,
             y: 300,
             accentHex: '#a78bfa',
-            formatRank: (r) => `+${pct(0.22 * r)} Focus/sec still, +${pct(0.08 * r)} armor, DR -> Dawn charge & crit`,
+            formatRank: (r) => `Standing still builds Focus ${pct(0.22 * r)} faster each second, you take ${pct(0.08 * r)} less damage, and damage reduction also speeds up Piercing Dawn charging and strengthens critical hits`,
             modifyStatsFlat: (s, r) => {
               s.damageReduction += 0.08 * r;
             },
@@ -754,7 +752,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'passive',
             tier: 1,
             name: "Skirmisher's Eye",
-            description: 'Style: Every critical hit refreshes Focus and bursts move speed (+22% for 1.8s).',
+            description: 'Every critical hit refills your Focus and gives you a burst of speed (22% faster for 1.8 seconds).',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -763,7 +761,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 431,
             y: 300,
             accentHex: '#a78bfa',
-            formatRank: (r) => `Crit speed surge + ${pct(0.05 * r)} max crit`,
+            formatRank: (r) => `Critical hits refill Focus and give a burst of speed, and Focus can grant ${pct(0.05 * r)} more critical-hit chance`,
             modifyPassive: (p, r) => {
               p.maxCritBonus += 0.05 * r;
               p.maxSpeedBonus += 0.06 * r;
@@ -778,7 +776,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'passive',
             tier: 2,
             name: 'Marked Prey',
-            description: 'Mastery: Crits at full Focus call down a bonus Starfall sky arrow directly onto your target.',
+            description: 'When Focus is full, your critical hits call down an extra arrow from the sky right onto the enemy you hit.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -787,7 +785,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 378,
             y: 422,
             accentHex: '#a78bfa',
-            formatRank: (r) => `Full-Focus crits summon sky arrow (+${pct(0.15 * r)} Focus dmg)`,
+            formatRank: (r) => `Critical hits at full Focus call down an extra sky arrow, and full Focus deals ${pct(0.15 * r)} more damage`,
             modifyPassive: (p, r) => {
               p.overdriveDamageBonus += 0.15 * r;
             },
@@ -801,7 +799,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'passive',
             tier: 3,
             name: 'Eagle Sovereign',
-            description: 'Keystone: At full Focus, every shot counts as a longshot and every crit refracts a spirit shard to a nearby enemy.',
+            description: 'While Focus is full, every shot counts as a long shot, and every critical hit sends a spirit shard flying to a nearby enemy.',
             shape: 'keystone',
             isKeystone: true,
             maxRank: 1,
@@ -810,7 +808,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 378,
             y: 530,
             accentHex: '#a78bfa',
-            formatRank: () => `Guaranteed longshots + auto shard crits in Focus`,
+            formatRank: () => `At full Focus every shot counts as a long shot, and critical hits send spirit shards to nearby enemies`,
             modifyPassive: (p) => {
               p.overdriveSustainDuration = Math.max(p.overdriveSustainDuration, 4.5);
               p.focusCritMultBonus += 0.3;
@@ -834,7 +832,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'ability1',
             tier: 0,
             name: 'Steady Stance',
-            description: 'Charges faster and boosts Piercing Dawn damage.',
+            description: 'Piercing Dawn charges faster and deals more damage.',
             shape: 'minor',
             isKeystone: false,
             maxRank: 4,
@@ -843,7 +841,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 622,
             y: 175,
             accentHex: '#2dd4bf',
-            formatRank: (r) => `-${(0.08 * r).toFixed(2)}s charge, +${pct(0.16 * r)} dmg`,
+            formatRank: (r) => `Piercing Dawn charges ${(0.08 * r).toFixed(2)} seconds faster and deals ${pct(0.16 * r)} more damage`,
             modifyAbility: (id, params, r) => {
               if (id === 'piercing_dawn') {
                 params.chargeDuration = Math.max(0.35, params.chargeDuration - 0.08 * r);
@@ -857,8 +855,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'ability1',
             tier: 1,
             name: 'Over-Pierce Refraction',
-            description:
-              'Style: Every unused Pierce remaining when an arrow or Dawn lance expires becomes a homing spirit shard, or shaves 0.1s off Starfall cooldown.',
+            description: 'When an arrow or Piercing Dawn lance reaches the end of its flight, however many extra enemies it could still pass through turn into spirit shards that hunt nearby enemies. If there is no enemy nearby, Starfall Volley (E) is ready again sooner instead.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -867,7 +864,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 569,
             y: 300,
             accentHex: '#2dd4bf',
-            formatRank: (r) => `Unused Pierce -> homing shards (max ${4 + 2 * r}) / -0.1s Starfall CD`,
+            formatRank: (r) => `Unused passes become homing spirit shards (up to ${4 + 2 * r}), or Starfall Volley is ready again sooner`,
             modifyMechanics: (m, r) => {
               m.overPierceRefraction = true;
               m.overPierceRefractionRank = Math.max(m.overPierceRefractionRank, r);
@@ -879,7 +876,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'ability1',
             tier: 1,
             name: 'Solar Nova',
-            description: 'Style: Every enemy pierced by the lance detonates a wide emerald-gold shockwave blast.',
+            description: 'Every enemy Piercing Dawn passes through explodes in a wide burst of light that damages nearby enemies.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -888,7 +885,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 675,
             y: 300,
             accentHex: '#2dd4bf',
-            formatRank: (r) => `${82 + 44 * r}px shockwave per pierced enemy`,
+            formatRank: (r) => `A wide explosion happens for every enemy Piercing Dawn passes through, and it grows wider each rank`,
             modifyAbility: (id, params, r) => {
               if (id === 'piercing_dawn') {
                 params.chargeExplosionRadius = Math.max(params.chargeExplosionRadius, 82 + 44 * r);
@@ -901,8 +898,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'ability1',
             tier: 2,
             name: 'Ghost Anchor',
-            description:
-              'Mastery: Firing Piercing Dawn vaults you back safely and drops a mini Starfall burst where you stood. For 1.5s after vaulting you still count as standing still for Overdraw and Bastion Draw.',
+            description: 'Firing Piercing Dawn makes you leap backward to safety and leaves a small ring of falling arrows where you stood. For 1.5 seconds after leaping, you still count as standing still for bonuses that need you to stay put.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -911,7 +907,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 622,
             y: 422,
             accentHex: '#2dd4bf',
-            formatRank: (r) => `Vault + mini arrow ring, 1.5s ghost still (+${pct(0.12 * r)} armor)`,
+            formatRank: (r) => `Leaping back after Piercing Dawn leaves falling arrows where you stood, you keep your standing-still bonuses for 1.5 seconds, and you take ${pct(0.12 * r)} less damage while charging`,
             modifyAbility: (id, params, r) => {
               if (id === 'piercing_dawn') {
                 params.chargeArmorBonus += 0.12 * r;
@@ -928,7 +924,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'ability1',
             tier: 3,
             name: 'Dawnbreaker',
-            description: 'Keystone: Move slowly while charging and unleash 3 converging spirit lances at full draw.',
+            description: 'While charging Piercing Dawn you can keep moving (slowly), and firing it at full charge launches 3 lances that come together in the middle.',
             shape: 'keystone',
             isKeystone: true,
             maxRank: 1,
@@ -937,7 +933,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 622,
             y: 530,
             accentHex: '#2dd4bf',
-            formatRank: () => `Walk while charging + twin side lances`,
+            formatRank: () => `Move slowly while charging, and fire 3 lances at full charge`,
             modifyAbility: (id, params) => {
               if (id === 'piercing_dawn') {
                 params.chargeExtraSideArrows += 2;
@@ -963,7 +959,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'ability2',
             tier: 0,
             name: 'Wide Sky',
-            description: 'Expands the sacred arrow ring and drops more arrows.',
+            description: 'Starfall Volley (E) covers a wider area and calls down more arrows.',
             shape: 'minor',
             isKeystone: false,
             maxRank: 4,
@@ -972,7 +968,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 865,
             y: 175,
             accentHex: '#fbbf24',
-            formatRank: (r) => `+${pct(0.1 * r)} radius, +${2 * r} arrows`,
+            formatRank: (r) => `Starfall Volley covers a ${pct(0.1 * r)} wider area and drops ${2 * r} more arrows`,
             modifyAbility: (id, params, r) => {
               if (id === 'starfall_volley') {
                 params.radiusMult *= 1 + 0.1 * r;
@@ -986,8 +982,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'ability2',
             tier: 1,
             name: 'Brittle Frost',
-            description:
-              'Style: Starfall arrows chill and slow enemies. Slowed enemies take +1% bonus crit damage per 1% Slow on them; crits on slowed foes extend the slow by 0.25s and spread Slow outward.',
+            description: 'Starfall Volley arrows chill enemies and slow them down. Slowed-down enemies take 1% more critical-hit damage for every 1% they are slowed. Critical hits on slowed-down enemies make the slowing last longer and spread it to nearby enemies.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -996,7 +991,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 812,
             y: 300,
             accentHex: '#fbbf24',
-            formatRank: (r) => `Slow ${(2.4 * r).toFixed(1)}s; +1% crit dmg per 1% Slow; crits +0.25s & spread`,
+            formatRank: (r) => `Starfall Volley slows enemies for ${(2.4 * r).toFixed(1)} seconds. Slowed-down enemies take more critical-hit damage, and critical hits on them extend and spread the slowing`,
             modifyAbility: (id, params, r) => {
               if (id === 'starfall_volley') {
                 params.starfallSlowDuration = Math.max(params.starfallSlowDuration, 2.4 * r);
@@ -1012,8 +1007,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'ability2',
             tier: 1,
             name: 'Cinder Cadence',
-            description:
-              'Style: Burn damage ticks faster based on your Weapon Attack Speed. Pulling or pushing burning enemies with Supernova Seal or Solar Nova instantly triggers 1 full second of Burn damage.',
+            description: 'Burn damage ticks faster when you attack faster. Pulling or pushing a burning enemy with Supernova Seal or Solar Nova instantly deals a full second of burning damage.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -1022,7 +1016,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 918,
             y: 300,
             accentHex: '#fbbf24',
-            formatRank: (r) => `Burn ticks follow atk speed${r >= 2 ? ' x1.25' : ''}; pull/push burn burst (1s)`,
+            formatRank: (r) => `Burning ticks as fast as you attack${r >= 2 ? ' (25% faster at rank 2)' : ''}, and pulling or pushing burning enemies instantly deals a second of burning damage`,
             modifyMechanics: (m, r) => {
               m.cinderCadence = true;
               m.cinderCadenceRank = Math.max(m.cinderCadenceRank, r);
@@ -1034,7 +1028,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'ability2',
             tier: 2,
             name: 'Guiding Star',
-            description: 'Mastery: Hitting a slowed, burning, or marked enemy with your bow or lance calls down a bonus sky arrow.',
+            description: 'Hitting a slowed-down, burning, or marked enemy with your bow or Piercing Dawn calls down an extra arrow from the sky.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -1043,7 +1037,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 865,
             y: 422,
             accentHex: '#fbbf24',
-            formatRank: (r) => `Afflicted hits drop sky arrows (-${pct(1 - Math.pow(0.9, r))} E CD)`,
+            formatRank: (r) => `Hits on slowed-down, burning, or marked enemies call down extra sky arrows, and Starfall Volley is ready again ${pct(1 - Math.pow(0.9, r))} sooner`,
             modifyAbility: (id, params, r) => {
               if (id === 'starfall_volley') {
                 params.cooldownMult *= Math.pow(0.9, r);
@@ -1059,7 +1053,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'ability2',
             tier: 3,
             name: 'Supernova Seal',
-            description: 'Keystone: Starfall pulls every enemy to the center right before a giant golden supernova lance crashes down.',
+            description: 'Starfall Volley first pulls every enemy to the center, then a giant golden arrow crashes down in the middle.',
             shape: 'keystone',
             isKeystone: true,
             maxRank: 1,
@@ -1068,7 +1062,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 865,
             y: 530,
             accentHex: '#fbbf24',
-            formatRank: () => `Gravity implode + giant golden supernova`,
+            formatRank: () => `Pulls all enemies to the center, then a giant golden arrow crashes down`,
             modifyAbility: (id, params) => {
               if (id === 'starfall_volley') {
                 params.finalSupernova = true;
