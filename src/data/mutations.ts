@@ -1,3 +1,5 @@
+import { ITEM_MAP } from './items';
+import { getSkillNode } from './skillTrees';
 import type {
   ActiveUpgrade,
   Enemy,
@@ -21,24 +23,24 @@ export interface MutationHookContext {
     isEcho: boolean;
   }) => void;
   spawnSplitChild: (parent: Projectile, angleOffset: number) => void;
-  reduceCooldownRatio: (ratio: number) => void;
-  emitCritSpark: (x: number, y: number, z: number) => void;
+  spawnVolleyArrow: (angleOffset: number, damageMult: number) => void;
+  spawnEmberBurst: (x: number, y: number, radius: number, damage: number) => void;
+  markEnemy: (enemy: Enemy, duration: number) => void;
   emitVacuumPulse: (x: number, y: number, z: number, radius: number) => void;
   playerX: number;
   playerY: number;
 }
 
-export interface UpgradeDefinition {
+export interface MutationDefinition {
   id: string;
   name: string;
   description: string;
-  isMutation: boolean;
+  /** If omitted, mutation is universal across all characters & weapons */
   weaponId?: string;
   maxStacks: number;
   tags: WeaponTag[];
   accentColor: string;
   incompatibleWith?: string[];
-  /** Deterministic stat ordering: flat bonuses run first, multipliers second */
   modifyStatsFlat?: (stats: WeaponStats, stacks: number) => void;
   modifyStatsMult?: (stats: WeaponStats, stacks: number) => void;
   onFire?: (proj: Projectile, ctx: MutationHookContext) => void;
@@ -48,20 +50,19 @@ export interface UpgradeDefinition {
   onExpire?: (proj: Projectile, ctx: MutationHookContext) => void;
 }
 
-export const MUTATIONS: UpgradeDefinition[] = [
+export const MUTATIONS: MutationDefinition[] = [
+  // ---- KENSEI / KINETIC SLASH MUTATIONS ----
   {
     id: 'echo_form',
     name: 'Echo Form',
     description: 'Every 3rd slash manifests a delayed shadow-slash 0.25s later for 70% damage.',
-    isMutation: true,
     weaponId: 'kinetic_slash',
     maxStacks: 3,
     tags: ['slash', 'echo'],
     accentColor: '#fb7185',
     onFire: (proj, ctx) => {
-      if (proj.isEcho || proj.isSplitChild || proj.swingIndex > 0) return;
+      if (proj.isEcho || proj.isSplitChild || proj.isAbility || proj.swingIndex > 0) return;
       if (ctx.attackCounter % 3 !== 0) return;
-      // Stack adds bonus damage potency on the echo slash
       const damageMult = 0.7 + (ctx.stacks - 1) * 0.18;
       ctx.spawnDelayedSlash({
         delay: 0.25,
@@ -78,8 +79,7 @@ export const MUTATIONS: UpgradeDefinition[] = [
   {
     id: 'vacuum_cut',
     name: 'Vacuum Cut',
-    description: 'Reverses slash knockback to pull enemies inward and tints waves violet.',
-    isMutation: true,
+    description: 'Reverses slash knockback into a violet pull vortex (also affects Tempest Draw).',
     weaponId: 'kinetic_slash',
     maxStacks: 3,
     tags: ['slash', 'vacuum'],
@@ -102,8 +102,7 @@ export const MUTATIONS: UpgradeDefinition[] = [
   {
     id: 'orbiting_edge',
     name: 'Orbiting Edge',
-    description: 'Slashes spiral rapidly around Kensei instead of flying straight. Incompatible with Splitting Wave.',
-    isMutation: true,
+    description: 'Slashes spiral rapidly around you instead of flying straight. Excludes Splitting Wave.',
     weaponId: 'kinetic_slash',
     maxStacks: 3,
     tags: ['slash', 'orbit'],
@@ -114,6 +113,7 @@ export const MUTATIONS: UpgradeDefinition[] = [
       stats.pierce += stacks + 1;
     },
     onFire: (proj, ctx) => {
+      if (proj.isAbility) return;
       proj.orbitActive = true;
       proj.orbitAngle = proj.angle;
       proj.orbitRadius = 64 + proj.swingIndex * 18;
@@ -137,8 +137,7 @@ export const MUTATIONS: UpgradeDefinition[] = [
   {
     id: 'splitting_wave',
     name: 'Splitting Wave',
-    description: 'First hit splits the crescent into 2 smaller angled waves. Incompatible with Orbiting Edge.',
-    isMutation: true,
+    description: 'First hit splits the crescent into 2 angled waves. Excludes Orbiting Edge.',
     weaponId: 'kinetic_slash',
     maxStacks: 3,
     tags: ['slash', 'split'],
@@ -150,7 +149,7 @@ export const MUTATIONS: UpgradeDefinition[] = [
       }
     },
     onHit: (proj, _enemy, ctx) => {
-      if (proj.isSplitChild || proj.hasSplit) return {};
+      if (proj.isSplitChild || proj.hasSplit || proj.isAbility) return {};
       proj.hasSplit = true;
       const spread = 0.52;
       ctx.spawnSplitChild(proj, -spread);
@@ -158,183 +157,214 @@ export const MUTATIONS: UpgradeDefinition[] = [
       return {};
     },
   },
+
+  // ---- YUMI / SPIRIT BOW MUTATIONS ----
   {
-    id: 'impact_pop',
-    name: 'Impact Pop',
-    description: 'Adds heavy upward launch. Enemies slam the ground for AoE shockwave damage on landing.',
-    isMutation: true,
-    weaponId: 'kinetic_slash',
+    id: 'ricochet_fletching',
+    name: 'Ricochet Fletching',
+    description: 'Arrows snap-ricochet to nearby unhit enemies (+2 bounces/stack). Excludes Piercing Gale.',
+    weaponId: 'spirit_bow',
     maxStacks: 3,
-    tags: ['slash', 'launch'],
-    accentColor: '#f97316',
+    tags: ['arrow', 'ricochet'],
+    accentColor: '#38bdf8',
+    incompatibleWith: ['piercing_gale'],
+    onFire: (proj, ctx) => {
+      if (proj.isAbility) return;
+      proj.ricochetLeft = ctx.stacks * 2;
+      proj.pierceLeft = Math.max(proj.pierceLeft, 1 + proj.ricochetLeft);
+      proj.color = 0x38bdf8;
+      if (!proj.tags.includes('ricochet')) proj.tags.push('ricochet');
+    },
+  },
+  {
+    id: 'piercing_gale',
+    name: 'Piercing Gale',
+    description: 'Turns arrows into hyper-fast wind-lances (+4 pierce, +25% speed). Excludes Ricochet.',
+    weaponId: 'spirit_bow',
+    maxStacks: 3,
+    tags: ['arrow', 'pierce'],
+    accentColor: '#67e8f9',
+    incompatibleWith: ['ricochet_fletching'],
     modifyStatsFlat: (stats, stacks) => {
-      stats.knockbackZ += 185 + (stacks - 1) * 55;
-      stats.knockbackXY += 45;
+      stats.pierce += stacks * 4;
+    },
+    modifyStatsMult: (stats, stacks) => {
+      stats.projectileSpeed *= 1 + stacks * 0.25;
+      stats.damage *= 1 + stacks * 0.1;
     },
     onFire: (proj) => {
-      proj.impactPopMode = true;
-      if (!proj.tags.includes('launch')) proj.tags.push('launch');
-    },
-    onHit: (proj, enemy, ctx) => {
-      const aoeDmg = Math.max(10, proj.damage * (0.55 + (ctx.stacks - 1) * 0.25));
-      enemy.launchAoeDamage = Math.max(enemy.launchAoeDamage, aoeDmg);
-      enemy.launchAoeRadius = Math.max(enemy.launchAoeRadius, 82 + (ctx.stacks - 1) * 18);
-      return { overrideKnockbackZ: proj.knockbackZ };
+      proj.color = 0x67e8f9;
+      proj.coreColor = 0xffffff;
+      if (!proj.tags.includes('pierce')) proj.tags.push('pierce');
     },
   },
   {
-    id: 'execution_surge',
-    name: 'Execution Surge',
-    description: 'Kills cut remaining slash cooldown by 15% and unleash crisp crit sparks.',
-    isMutation: true,
-    weaponId: 'kinetic_slash',
+    id: 'volley_fan',
+    name: 'Volley Fan',
+    description: 'Every 2nd bow shot unleashes an extra tight fan of 2 angled arrows (+1 pair/stack).',
+    weaponId: 'spirit_bow',
     maxStacks: 3,
-    tags: ['slash', 'crit'],
-    accentColor: '#fef08a',
-    modifyStatsFlat: (stats, stacks) => {
-      stats.critChance += 0.08 * stacks;
-    },
-    onKill: (_proj, enemy, ctx) => {
-      const reduction = Math.min(0.45, 0.15 + (ctx.stacks - 1) * 0.06);
-      ctx.reduceCooldownRatio(reduction);
-      ctx.emitCritSpark(enemy.x, enemy.y, enemy.z + 24);
+    tags: ['arrow', 'volley'],
+    accentColor: '#a3e635',
+    onFire: (proj, ctx) => {
+      if (proj.isEcho || proj.isSplitChild || proj.isAbility || proj.swingIndex > 0) return;
+      if (ctx.attackCounter % 2 !== 0) return;
+      const dmgMult = 0.72 + (ctx.stacks - 1) * 0.12;
+      for (let k = 1; k <= ctx.stacks; k++) {
+        ctx.spawnVolleyArrow(-0.14 * k, dmgMult);
+        ctx.spawnVolleyArrow(0.14 * k, dmgMult);
+      }
     },
   },
-];
-
-export const STAT_TUNERS: UpgradeDefinition[] = [
   {
-    id: 'edge_weight',
-    name: 'Edge Weight',
-    description: '+22% slash damage and +10% knockback force.',
-    isMutation: false,
-    maxStacks: 5,
-    tags: ['slash'],
+    id: 'ember_tips',
+    name: 'Ember Tips',
+    description: 'Arrows ignite with spirit fire and detonate on expire or final pierce.',
+    weaponId: 'spirit_bow',
+    maxStacks: 3,
+    tags: ['arrow', 'ember'],
     accentColor: '#fb923c',
-    modifyStatsFlat: (stats, stacks) => {
-      stats.damage += stacks * 2;
+    onFire: (proj) => {
+      proj.emberMode = true;
+      proj.color = 0xf97316;
+      proj.coreColor = 0xfef08a;
+      if (!proj.tags.includes('ember')) proj.tags.push('ember');
     },
-    modifyStatsMult: (stats, stacks) => {
-      stats.damage *= 1 + stacks * 0.22;
-      stats.knockbackXY *= 1 + stacks * 0.1;
+    onExpire: (proj, ctx) => {
+      if (!proj.emberMode) return;
+      const radius = 84 + (ctx.stacks - 1) * 24;
+      const dmg = Math.max(12, Math.round(proj.damage * (0.65 + (ctx.stacks - 1) * 0.25)));
+      ctx.spawnEmberBurst(proj.x, proj.y, radius, dmg);
+    },
+  },
+
+  // ---- UNIVERSAL MUTATIONS (ALL CHARACTERS) ----
+  {
+    id: 'twin_cadence',
+    name: 'Twin Cadence',
+    description: 'Every 5th attack immediately double-casts at 75% damage (+15% per stack).',
+    maxStacks: 3,
+    tags: ['echo'],
+    accentColor: '#e879f9',
+    onFire: (proj, ctx) => {
+      if (proj.isEcho || proj.isSplitChild || proj.isAbility || proj.swingIndex > 0) return;
+      if (ctx.attackCounter % 5 !== 0) return;
+      const damageMult = 0.75 + (ctx.stacks - 1) * 0.15;
+      ctx.spawnDelayedSlash({
+        delay: 0.08,
+        x: proj.x,
+        y: proj.y,
+        z: proj.z,
+        angle: proj.baseAngle,
+        damageMult,
+        areaMult: 0.96,
+        isEcho: true,
+      });
     },
   },
   {
-    id: 'tempo',
-    name: 'Tempo',
-    description: '+15% attack rate (shorter cooldown) and +10% wave speed.',
-    isMutation: false,
-    maxStacks: 5,
-    tags: ['slash'],
-    accentColor: '#38bdf8',
-    modifyStatsMult: (stats, stacks) => {
-      stats.cooldown /= 1 + stacks * 0.15;
-      stats.projectileSpeed *= 1 + stacks * 0.1;
+    id: 'mark_of_ruin',
+    name: 'Mark of Ruin',
+    description: 'Hits brand enemies with Ruin (+30% crit damage taken; pops in a blast on death).',
+    maxStacks: 3,
+    tags: ['mark', 'crit'],
+    accentColor: '#f43f5e',
+    onHit: (_proj, enemy, ctx) => {
+      ctx.markEnemy(enemy, 3.5 + ctx.stacks);
+      return {};
     },
-  },
-  {
-    id: 'wide_arc',
-    name: 'Wide Arc',
-    description: '+18% slash area and +1 pierce.',
-    isMutation: false,
-    maxStacks: 5,
-    tags: ['slash'],
-    accentColor: '#34d399',
-    modifyStatsFlat: (stats, stacks) => {
-      stats.pierce += stacks;
-    },
-    modifyStatsMult: (stats, stacks) => {
-      stats.area *= 1 + stacks * 0.18;
-    },
-  },
-  {
-    id: 'stride',
-    name: 'Stride',
-    description: '+9% move speed and +28px XP magnet radius.',
-    isMutation: false,
-    maxStacks: 5,
-    tags: ['melee'],
-    accentColor: '#818cf8',
-    modifyStatsFlat: (stats, stacks) => {
-      stats.magnetRadius += stacks * 28;
-    },
-    modifyStatsMult: (stats, stacks) => {
-      stats.moveSpeedMult *= 1 + stacks * 0.09;
+    onKill: (proj, enemy, ctx) => {
+      if (enemy.markedTimer <= 0) return;
+      const rad = 76 + (ctx.stacks - 1) * 20;
+      const dmg = Math.max(10, Math.round(proj.damage * (0.5 + (ctx.stacks - 1) * 0.2)));
+      ctx.spawnEmberBurst(enemy.x, enemy.y, rad, dmg);
     },
   },
 ];
 
-export const ALL_UPGRADES: UpgradeDefinition[] = [...MUTATIONS, ...STAT_TUNERS];
-
-export const UPGRADE_MAP: Record<string, UpgradeDefinition> = Object.fromEntries(
-  ALL_UPGRADES.map((u) => [u.id, u]),
+export const MUTATION_MAP: Record<string, MutationDefinition> = Object.fromEntries(
+  MUTATIONS.map((m) => [m.id, m]),
 );
 
-export function getUpgradeDefinition(id: string): UpgradeDefinition | undefined {
-  return UPGRADE_MAP[id];
+export function getMutationDefinition(id: string): MutationDefinition | undefined {
+  return MUTATION_MAP[id];
 }
 
 export function resolveWeaponStats(
   base: WeaponStats,
-  activeUpgrades: ActiveUpgrade[],
-  momentumAttackRateBonus = 0,
-  momentumMoveSpeedBonus = 0,
+  activeMutations: ActiveUpgrade[],
+  activeItems: ActiveUpgrade[] = [],
+  unlockedSkillIds: string[] = [],
+  passiveAttackRateBonus = 0,
+  passiveMoveSpeedBonus = 0,
+  passiveCritBonus = 0,
 ): WeaponStats {
   const stats: WeaponStats = { ...base };
 
-  // Deterministic order: flat hooks first
-  for (const entry of activeUpgrades) {
-    const def = UPGRADE_MAP[entry.id];
-    if (def?.modifyStatsFlat) {
-      def.modifyStatsFlat(stats, entry.stacks);
-    }
+  // Deterministic order: flat hooks first (Mutations -> Items -> Skill Tree)
+  for (const entry of activeMutations) {
+    MUTATION_MAP[entry.id]?.modifyStatsFlat?.(stats, entry.stacks);
+  }
+  for (const entry of activeItems) {
+    ITEM_MAP[entry.id]?.modifyStatsFlat?.(stats, entry.stacks);
+  }
+  for (const skillId of unlockedSkillIds) {
+    getSkillNode(skillId)?.modifyStatsFlat?.(stats);
   }
 
-  // Then multiplier hooks
-  for (const entry of activeUpgrades) {
-    const def = UPGRADE_MAP[entry.id];
-    if (def?.modifyStatsMult) {
-      def.modifyStatsMult(stats, entry.stacks);
-    }
+  // Then multiplier hooks (Mutations -> Items -> Skill Tree)
+  for (const entry of activeMutations) {
+    MUTATION_MAP[entry.id]?.modifyStatsMult?.(stats, entry.stacks);
+  }
+  for (const entry of activeItems) {
+    ITEM_MAP[entry.id]?.modifyStatsMult?.(stats, entry.stacks);
+  }
+  for (const skillId of unlockedSkillIds) {
+    getSkillNode(skillId)?.modifyStatsMult?.(stats);
   }
 
-  // Apply Kensei Momentum passive ramp
-  if (momentumAttackRateBonus > 0) {
-    stats.cooldown /= 1 + momentumAttackRateBonus;
+  // Apply character passive ramp (Momentum / Focus)
+  if (passiveAttackRateBonus > 0) {
+    stats.cooldown /= 1 + passiveAttackRateBonus;
   }
-  if (momentumMoveSpeedBonus > 0) {
-    stats.moveSpeedMult *= 1 + momentumMoveSpeedBonus;
+  if (passiveMoveSpeedBonus > 0) {
+    stats.moveSpeedMult *= 1 + passiveMoveSpeedBonus;
+  }
+  if (passiveCritBonus > 0) {
+    stats.critChance += passiveCritBonus;
   }
 
-  // Clamp safe simulation bounds
+  // Safe simulation clamps
   stats.damage = Math.max(1, stats.damage);
   stats.cooldown = Math.max(0.08, Math.min(2.5, stats.cooldown));
   stats.area = Math.max(0.5, Math.min(3.5, stats.area));
   stats.duration = Math.max(0.15, Math.min(2.8, stats.duration));
   stats.pierce = Math.max(1, Math.min(40, Math.floor(stats.pierce)));
   stats.critChance = Math.max(0, Math.min(0.95, stats.critChance));
-  stats.projectileSpeed = Math.max(120, Math.min(1800, stats.projectileSpeed));
-  stats.moveSpeedMult = Math.max(0.6, Math.min(2.4, stats.moveSpeedMult));
-  stats.magnetRadius = Math.max(60, Math.min(520, stats.magnetRadius));
+  stats.critMultiplier = Math.max(1.2, Math.min(5, stats.critMultiplier));
+  stats.projectileSpeed = Math.max(120, Math.min(2000, stats.projectileSpeed));
+  stats.projectileCount = Math.max(1, Math.min(9, Math.floor(stats.projectileCount)));
+  stats.moveSpeedMult = Math.max(0.6, Math.min(2.5, stats.moveSpeedMult));
+  stats.magnetRadius = Math.max(60, Math.min(560, stats.magnetRadius));
+  stats.damageReduction = Math.max(0, Math.min(0.6, stats.damageReduction));
+  stats.abilityCooldownMult = Math.max(0.35, Math.min(1.5, stats.abilityCooldownMult));
 
   return stats;
 }
 
-export function isUpgradeEligible(
-  def: UpgradeDefinition,
-  activeUpgrades: ActiveUpgrade[],
+export function isMutationEligible(
+  def: MutationDefinition,
+  activeMutations: ActiveUpgrade[],
   weaponId: string,
-  mutationsOnly: boolean,
 ): boolean {
-  if (mutationsOnly && !def.isMutation) return false;
   if (def.weaponId && def.weaponId !== weaponId) return false;
 
-  const existing = activeUpgrades.find((u) => u.id === def.id);
+  const existing = activeMutations.find((u) => u.id === def.id);
   if (existing && existing.stacks >= def.maxStacks) return false;
 
   if (def.incompatibleWith) {
     for (const conflictId of def.incompatibleWith) {
-      if (activeUpgrades.some((u) => u.id === conflictId && u.stacks > 0)) {
+      if (activeMutations.some((u) => u.id === conflictId && u.stacks > 0)) {
         return false;
       }
     }
@@ -343,51 +373,47 @@ export function isUpgradeEligible(
   return true;
 }
 
-export function rollUpgradeChoices(
-  activeUpgrades: ActiveUpgrade[],
+export function rollMutationChoices(
+  activeMutations: ActiveUpgrade[],
   weaponId: string,
   count: number,
-  mutationsOnly: boolean,
   rng: () => number = Math.random,
 ): HudChoice[] {
-  const eligible = ALL_UPGRADES.filter((def) =>
-    isUpgradeEligible(def, activeUpgrades, weaponId, mutationsOnly),
-  );
-
-  // Favor new mutations slightly on early non-chest level ups so players see builds transform fast
+  const eligible = MUTATIONS.filter((def) => isMutationEligible(def, activeMutations, weaponId));
   const pool = [...eligible];
-  const picked: UpgradeDefinition[] = [];
+  const picked: MutationDefinition[] = [];
 
   while (picked.length < count && pool.length > 0) {
     let totalWeight = 0;
     for (const def of pool) {
-      const owned = activeUpgrades.some((u) => u.id === def.id);
-      const w = mutationsOnly ? (owned ? 1 : 2.2) : def.isMutation ? (owned ? 1.4 : 2.1) : 1.3;
-      totalWeight += w;
+      const owned = activeMutations.some((u) => u.id === def.id);
+      // Slightly prefer character weapon mutations & unowned transforms
+      const sigBonus = def.weaponId === weaponId ? 1.35 : 0.9;
+      totalWeight += (owned ? 1.0 : 2.1) * sigBonus;
     }
     let roll = rng() * totalWeight;
     let idx = pool.length - 1;
     for (let i = 0; i < pool.length; i++) {
       const def = pool[i]!;
-      const owned = activeUpgrades.some((u) => u.id === def.id);
-      const w = mutationsOnly ? (owned ? 1 : 2.2) : def.isMutation ? (owned ? 1.4 : 2.1) : 1.3;
-      roll -= w;
+      const owned = activeMutations.some((u) => u.id === def.id);
+      const sigBonus = def.weaponId === weaponId ? 1.35 : 0.9;
+      roll -= (owned ? 1.0 : 2.1) * sigBonus;
       if (roll <= 0) {
         idx = i;
         break;
       }
     }
-    const chosen = pool.splice(idx, 1)[0]!;
-    picked.push(chosen);
+    picked.push(pool.splice(idx, 1)[0]!);
   }
 
   return picked.map((def) => {
-    const current = activeUpgrades.find((u) => u.id === def.id)?.stacks ?? 0;
+    const current = activeMutations.find((u) => u.id === def.id)?.stacks ?? 0;
     return {
       id: def.id,
       name: def.name,
       description: def.description,
-      isMutation: def.isMutation,
+      kind: 'mutation',
+      isMutation: true,
       tags: [...def.tags],
       accentColor: def.accentColor,
       stacks: current,

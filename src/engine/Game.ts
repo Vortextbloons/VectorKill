@@ -1,6 +1,8 @@
+import { getItemDefinition, rollItemChoices } from '../data/items';
 import { getZoneAt } from '../data/maps';
-import { getUpgradeDefinition, rollUpgradeChoices } from '../data/mutations';
-import type { HudMinimapPoint, HudSnapshot } from '../data/types';
+import { getMutationDefinition, rollMutationChoices } from '../data/mutations';
+import { canUnlockSkillNode, getSkillTreeForCharacter } from '../data/skillTrees';
+import type { HudMinimapPoint, HudSkillBranch, HudSnapshot, ItemRarity } from '../data/types';
 import { AudioManager } from './AudioManager';
 import { CombatSystem } from './CombatSystem';
 import { InputManager } from './InputManager';
@@ -40,8 +42,11 @@ export class Game {
   constructor(callbacks?: { onSnapshot?: (snap: HudSnapshot) => void }) {
     this.onSnapshot = callbacks?.onSnapshot;
     this.input = new InputManager({
-      onPauseToggle: () => this.togglePause(),
+      onPauseToggle: () => this.handleEscape(),
       onChoiceKey: (index) => this.pickUpgradeByIndex(index),
+      onAbilityKey: (slot) => this.triggerAbility(slot),
+      onSkillTreeToggle: () => this.toggleSkillTree(),
+      onCharacterSheetToggle: () => this.toggleCharacterSheet(),
       onUserGesture: () => this.audio.unlock(),
     });
     this.loadBestScores();
@@ -120,14 +125,13 @@ export class Game {
   private frame(frameDt: number): void {
     const w = this.world;
 
-    if (w.phase === 'LEVEL_UP' && w.levelUpInputGuardTimer > 0) {
+    if ((w.phase === 'LEVEL_UP' || w.phase === 'CHEST') && w.levelUpInputGuardTimer > 0) {
       w.levelUpInputGuardTimer = Math.max(0, w.levelUpInputGuardTimer - frameDt);
     }
 
     if (w.phase === 'PLAYING') {
       if (w.hitStopTimer > 0) {
         w.hitStopTimer = Math.max(0, w.hitStopTimer - frameDt);
-        // Keep decaying shake & flash visually during hit-stop
         if (w.shakeMag > 0.05) w.shakeMag *= Math.exp(-10 * frameDt);
         else w.shakeMag = 0;
       } else {
@@ -144,7 +148,6 @@ export class Game {
         }
       }
 
-      // Consume queued audio events
       w.events.drain((ev) => {
         this.audio.handleEvent(ev);
       });
@@ -154,12 +157,10 @@ export class Game {
         this.hudTimer = 0;
         this.pushSnapshot();
       }
-    } else if (w.phase === 'TITLE') {
-      // Gentle living dojo idle sway in background
+    } else if (w.phase === 'TITLE' || w.phase === 'CHARACTER_SELECT') {
       w.player.stridePhase = 0;
       w.events.clear();
     } else {
-      // Drain lingering events on transition (e.g. player death / level up chime)
       w.events.drain((ev) => {
         this.audio.handleEvent(ev);
       });
@@ -171,7 +172,6 @@ export class Game {
   private stepSimulation(dt: number): void {
     const w = this.world;
 
-    // Cinematic slow-motion player defeat sequence before showing Game Over modal
     if (w.playerDeathTimer > 0) {
       w.playerDeathTimer -= dt;
       const slowDt = dt * 0.28;
@@ -199,14 +199,18 @@ export class Game {
     w.elapsedSeconds += dt;
 
     const move = this.input.getWorldMoveVector();
-    this.physics.updatePlayer(w, move, dt);
+    this.physics.updatePlayer(w, move, dt, (dx, dy, dirX, dirY, isFinish) => {
+      if (w.player.dashKind === 'gale_step') {
+        this.combat.handleDashHit(w, dx, dy, dirX, dirY, isFinish);
+      }
+    });
 
-    // Rebuild spatial hash once per simulation tick before combat & physics queries
     w.spatialHash.rebuild(w.enemies, w.activeEnemyCount);
 
     this.waves.update(w, dt);
     this.combat.updateAutoFire(w, dt);
     this.combat.updateProjectiles(w, dt);
+    this.combat.updateSkyArrows(w, dt);
 
     this.physics.updateEnemies(
       w,
@@ -222,7 +226,6 @@ export class Game {
     this.loot.update(w, dt);
     this.physics.updateParticlesAndEffects(w, dt);
 
-    // Trigger cinematic collapse on lethal blow
     if (w.player.hp <= 0) {
       w.playerDeathTimer = w.playerDeathDuration;
       w.hitStopTimer = 0.08;
@@ -237,37 +240,68 @@ export class Game {
       return;
     }
 
-    // Open Mutation Chest (priority) or Level-Up 3-card modal
-    if (w.player.pendingMutationChests > 0) {
-      w.player.pendingMutationChests--;
-      this.openUpgradeModal(true);
-    } else if (w.player.pendingLevelUps > 0) {
-      w.player.pendingLevelUps--;
-      this.openUpgradeModal(false);
-    }
+    this.checkPendingModals();
   }
 
-  private openUpgradeModal(mutationsOnly: boolean): void {
+  private checkPendingModals(): boolean {
     const w = this.world;
-    const choices = rollUpgradeChoices(w.activeUpgrades, w.weapon.id, 3, mutationsOnly);
-    if (choices.length === 0) {
-      // Fallback if all mutations are maxed out: offer universal stat tuners or small heal
-      const fallback = rollUpgradeChoices(w.activeUpgrades, w.weapon.id, 3, false);
-      if (fallback.length === 0) {
-        w.player.hp = Math.min(w.player.maxHp, w.player.hp + 25);
-        this.pushSnapshot();
-        return;
-      }
-      w.pendingChoices = fallback;
-      w.isMutationChestOpen = false;
-    } else {
-      w.pendingChoices = choices;
-      w.isMutationChestOpen = mutationsOnly;
+    if (w.player.pendingChests.length > 0) {
+      const rarity = w.player.pendingChests.shift()!;
+      this.openChestModal(rarity);
+      return true;
     }
+    if (w.player.pendingLevelUps > 0) {
+      w.player.pendingLevelUps--;
+      this.openMutationModal();
+      return true;
+    }
+    return false;
+  }
 
+  private openChestModal(rarity: ItemRarity): void {
+    const w = this.world;
+    const choices = rollItemChoices(w.activeItems, rarity, 3);
+    if (choices.length === 0) {
+      w.player.hp = Math.min(w.player.maxHp, w.player.hp + 30);
+      this.pushSnapshot();
+      return;
+    }
+    w.pendingChoices = choices;
+    w.isItemChestOpen = true;
+    w.activeChestRarity = rarity;
+    w.phase = 'CHEST';
+    w.levelUpInputGuardTimer = LEVEL_UP_INPUT_GUARD_SEC;
+    this.pushSnapshot();
+  }
+
+  private openMutationModal(): void {
+    const w = this.world;
+    const choices = rollMutationChoices(w.activeMutations, w.weapon.id, 3);
+    if (choices.length === 0) {
+      // If every mutation is maxed out, reward a Rare item roll instead
+      this.openChestModal('rare');
+      return;
+    }
+    w.pendingChoices = choices;
+    w.isItemChestOpen = false;
+    w.activeChestRarity = null;
     w.phase = 'LEVEL_UP';
     w.levelUpInputGuardTimer = LEVEL_UP_INPUT_GUARD_SEC;
     this.pushSnapshot();
+  }
+
+  private handleEscape(): void {
+    if (this.world.phase === 'CHARACTER_SELECT') {
+      this.closeCharacterSelect();
+      return;
+    }
+    if (this.world.phase === 'SKILL_TREE' || this.world.phase === 'CHARACTER_SHEET') {
+      this.world.phase = 'PLAYING';
+      this.lastTimestamp = performance.now();
+      this.pushSnapshot();
+      return;
+    }
+    this.togglePause();
   }
 
   // ---- UI Intents ----
@@ -297,6 +331,42 @@ export class Game {
     this.pushSnapshot();
   }
 
+  openCharacterSelect(): void {
+    this.audio.unlock();
+    if (this.world.phase !== 'TITLE') return;
+    this.world.phase = 'CHARACTER_SELECT';
+    this.renderer?.resetCamera(this.world);
+    this.pushSnapshot();
+  }
+
+  closeCharacterSelect(): void {
+    if (this.world.phase !== 'CHARACTER_SELECT') return;
+    this.world.phase = 'TITLE';
+    this.renderer?.resetCamera(this.world);
+    this.pushSnapshot();
+  }
+
+  previewCharacter(characterId: string): void {
+    if (this.world.phase !== 'TITLE' && this.world.phase !== 'CHARACTER_SELECT') return;
+    if (this.world.character.id === characterId) return;
+    const prevPhase = this.world.phase;
+    this.world.reset(characterId);
+    this.world.phase = prevPhase;
+    this.renderer?.resetCamera(this.world);
+    this.pushSnapshot();
+  }
+
+  toggleCharacterSheet(): void {
+    if (this.world.phase === 'PLAYING' || this.world.phase === 'SKILL_TREE' || this.world.phase === 'PAUSED') {
+      this.world.phase = 'CHARACTER_SHEET';
+      this.pushSnapshot();
+    } else if (this.world.phase === 'CHARACTER_SHEET') {
+      this.world.phase = 'PLAYING';
+      this.lastTimestamp = performance.now();
+      this.pushSnapshot();
+    }
+  }
+
   togglePause(): void {
     if (this.world.phase === 'PLAYING') {
       this.world.phase = 'PAUSED';
@@ -304,6 +374,32 @@ export class Game {
     } else if (this.world.phase === 'PAUSED') {
       this.world.phase = 'PLAYING';
       this.lastTimestamp = performance.now();
+      this.pushSnapshot();
+    }
+  }
+
+  toggleSkillTree(): void {
+    if (this.world.phase === 'PLAYING' || this.world.phase === 'CHARACTER_SHEET' || this.world.phase === 'PAUSED') {
+      this.world.phase = 'SKILL_TREE';
+      this.pushSnapshot();
+    } else if (this.world.phase === 'SKILL_TREE') {
+      this.world.phase = 'PLAYING';
+      this.lastTimestamp = performance.now();
+      this.pushSnapshot();
+    }
+  }
+
+  unlockSkill(nodeId: string): void {
+    this.audio.unlock();
+    if (this.world.unlockSkill(nodeId)) {
+      this.pushSnapshot();
+    }
+  }
+
+  triggerAbility(slot: 0 | 1): void {
+    if (this.world.phase !== 'PLAYING') return;
+    this.audio.unlock();
+    if (this.combat.triggerAbility(this.world, slot)) {
       this.pushSnapshot();
     }
   }
@@ -316,26 +412,22 @@ export class Game {
 
   pickUpgrade(id: string): void {
     const w = this.world;
-    if (w.phase !== 'LEVEL_UP') return;
+    if (w.phase !== 'LEVEL_UP' && w.phase !== 'CHEST') return;
     if (w.levelUpInputGuardTimer > 0) return;
-    if (!w.pendingChoices.some((c) => c.id === id)) return;
+    const choice = w.pendingChoices.find((c) => c.id === id);
+    if (!choice) return;
 
     this.audio.unlock();
-    w.addUpgrade(id);
+    if (choice.kind === 'item') {
+      w.addItem(id);
+    } else {
+      w.addMutation(id);
+    }
     w.pendingChoices = [];
-    w.isMutationChestOpen = false;
+    w.isItemChestOpen = false;
+    w.activeChestRarity = null;
 
-    // Immediately chain another modal if multiple level-ups/chests were queued
-    if (w.player.pendingMutationChests > 0) {
-      w.player.pendingMutationChests--;
-      this.openUpgradeModal(true);
-      return;
-    }
-    if (w.player.pendingLevelUps > 0) {
-      w.player.pendingLevelUps--;
-      this.openUpgradeModal(false);
-      return;
-    }
+    if (this.checkPendingModals()) return;
 
     w.phase = 'PLAYING';
     this.lastTimestamp = performance.now();
@@ -343,7 +435,7 @@ export class Game {
   }
 
   pickUpgradeByIndex(index: number): void {
-    if (this.world.phase !== 'LEVEL_UP') return;
+    if (this.world.phase !== 'LEVEL_UP' && this.world.phase !== 'CHEST') return;
     const choice = this.world.pendingChoices[index];
     if (choice) this.pickUpgrade(choice.id);
   }
@@ -352,6 +444,25 @@ export class Game {
     const w = this.world;
     const p = w.player;
     const zone = getZoneAt(w.map, p.x, p.y);
+    const tree = getSkillTreeForCharacter(w.character.id);
+
+    const skillBranches: HudSkillBranch[] = tree.branches.map((b) => ({
+      id: b.id,
+      name: b.name,
+      accentHex: b.accentHex,
+      nodes: b.nodes.map((n) => ({
+        id: n.id,
+        branchId: n.branchId,
+        tier: n.tier,
+        name: n.name,
+        description: n.description,
+        isKeystone: n.isKeystone,
+        unlocked: p.unlockedSkills.includes(n.id),
+        canUnlock: canUnlockSkillNode(w.character.id, n.id, p.unlockedSkills, p.skillPoints),
+        prereqId: n.prereqId,
+        accentHex: n.accentHex,
+      })),
+    }));
 
     const eliteDots: HudMinimapPoint[] = [];
     for (let i = 0; i < w.activeEnemyCount; i++) {
@@ -362,10 +473,10 @@ export class Game {
     }
 
     const chestDots: HudMinimapPoint[] = [];
-    for (let i = 0; i < w.activeGemCount; i++) {
-      const gem = w.xpGems[i]!;
-      if (gem.active && gem.isChest) {
-        chestDots.push({ x: gem.x, y: gem.y });
+    for (let i = 0; i < w.activeChestCount; i++) {
+      const chest = w.chests[i]!;
+      if (chest.active) {
+        chestDots.push({ x: chest.x, y: chest.y, rarity: chest.rarity });
       }
     }
 
@@ -377,10 +488,20 @@ export class Game {
       }
     }
 
+    const ab0 = w.character.abilities[0];
+    const ab1 = w.character.abilities[1];
+    const rt0 = p.abilities[0];
+    const rt1 = p.abilities[1];
+
     return {
       phase: w.phase,
       characterId: w.character.id,
       characterName: w.character.name,
+      weaponName: w.weapon.name,
+      passiveName: w.character.passive.name,
+      passiveShortLabel: w.character.passive.shortLabel,
+      passiveAccentHex: w.character.passive.accentHex,
+      passiveOverdrive: p.momentum >= 0.99 || p.passiveOverdriveTimer > 0,
       hp: Math.ceil(p.hp),
       maxHp: p.maxHp,
       xp: Math.floor(p.xp),
@@ -389,19 +510,93 @@ export class Game {
       elapsedSeconds: w.elapsedSeconds,
       kills: w.kills,
       eliteKills: w.eliteKills,
+      nextChestKills: w.nextChestKills,
+      prevChestKills: w.prevChestKills,
       momentum: p.momentum,
-      isMutationChest: w.isMutationChestOpen,
-      activeMutations: w.activeUpgrades.map((u) => {
-        const def = getUpgradeDefinition(u.id);
+      skillPoints: p.skillPoints,
+      skillTreeName: tree.name,
+      skillBranches,
+      abilities: [
+        {
+          id: ab0.id,
+          slot: 0,
+          name: ab0.name,
+          keyLabel: ab0.keyLabel,
+          description: ab0.description,
+          charges: rt0.charges,
+          maxCharges: rt0.maxCharges,
+          cooldownLeft: rt0.cooldownLeft,
+          cooldownMax: rt0.cooldownMax,
+          accentHex: ab0.accentHex,
+        },
+        {
+          id: ab1.id,
+          slot: 1,
+          name: ab1.name,
+          keyLabel: ab1.keyLabel,
+          description: ab1.description,
+          charges: rt1.charges,
+          maxCharges: rt1.maxCharges,
+          cooldownLeft: rt1.cooldownLeft,
+          cooldownMax: rt1.cooldownMax,
+          accentHex: ab1.accentHex,
+        },
+      ],
+      isItemChest: w.isItemChestOpen,
+      activeChestRarity: w.activeChestRarity,
+      activeMutations: w.activeMutations.map((u) => {
+        const def = getMutationDefinition(u.id);
         return {
           id: u.id,
           name: def?.name ?? u.id,
+          description: def?.description ?? '',
           stacks: u.stacks,
+          maxStacks: def?.maxStacks ?? 3,
           tags: def ? [...def.tags] : [],
-          isMutation: def?.isMutation ?? false,
+          isMutation: true,
           accentColor: def?.accentColor ?? '#38bdf8',
         };
       }),
+      activeItems: w.activeItems.map((u) => {
+        const def = getItemDefinition(u.id);
+        return {
+          id: u.id,
+          name: def?.name ?? u.id,
+          description: def?.description ?? '',
+          synergyHint: def?.synergyHint,
+          stacks: u.stacks,
+          maxStacks: def?.maxStacks ?? 5,
+          tags: def ? [...def.tags] : [],
+          isMutation: false,
+          rarity: def?.rarity ?? 'common',
+          accentColor: def?.accentColor ?? '#94a3b8',
+        };
+      }),
+      stats: (() => {
+        const cs = w.computedWeaponStats;
+        const rate = 1 / Math.max(0.01, cs.cooldown);
+        const avgCritMult = 1 + cs.critChance * (cs.critMultiplier - 1);
+        return {
+          damage: Math.round(cs.damage),
+          attackRate: rate,
+          dpsEstimate: Math.round(cs.damage * cs.projectileCount * rate * avgCritMult),
+          critChance: cs.critChance,
+          critMultiplier: cs.critMultiplier,
+          projectileCount: cs.projectileCount,
+          pierce: cs.pierce,
+          area: cs.area,
+          range: Math.round(cs.range),
+          projectileSpeed: Math.round(cs.projectileSpeed),
+          knockbackXY: Math.round(cs.knockbackXY),
+          knockbackZ: Math.round(cs.knockbackZ),
+          moveSpeed: Math.round(p.moveSpeed),
+          magnetRadius: Math.round(p.magnetRadius),
+          damageReduction: cs.damageReduction,
+          abilityCooldownMult: cs.abilityCooldownMult,
+          phoenixCooldown: p.phoenixCooldown,
+          hasPhoenix: w.getItemStacks('phoenix_ember') > 0,
+        };
+      })(),
       pendingChoices: w.pendingChoices.map((c) => ({ ...c, tags: [...c.tags] })),
       muted: this.audio.isMuted(),
       bestTimeSeconds: w.bestTimeSeconds,

@@ -1,28 +1,30 @@
 <script lang="ts">
-  import { Volume2, VolumeX } from '@lucide/svelte';
+  import { Users, Volume2, VolumeX } from '@lucide/svelte';
   import { CHARACTERS } from '../data/characters';
+  import { getWeaponConfig } from '../data/weapons';
   import { formatRunTime, hudStore } from '../state/hudStore.svelte';
+  import CharacterPortrait from './CharacterPortrait.svelte';
 
-  let selectedId = $state(CHARACTERS[0]?.id ?? 'kensei');
-  const selected = $derived(CHARACTERS.find((c) => c.id === selectedId) ?? CHARACTERS[0]!);
   const hud = $derived(hudStore.state);
+  const selected = $derived(CHARACTERS.find((c) => c.id === hud.characterId) ?? CHARACTERS[0]!);
+  const selectedWeapon = $derived(getWeaponConfig(selected.weaponId));
 </script>
 
 <div class="pointer-events-auto absolute inset-0 overflow-hidden select-none">
-  <!-- Dramatic asymmetrical left-to-right dark ink scrim so right side shows live dojo -->
   <div
     class="pointer-events-none absolute inset-0"
-    style:background="linear-gradient(102deg, rgba(6,8,13,0.96) 0%, rgba(7,9,15,0.88) 38%, rgba(7,9,15,0.34) 68%, rgba(6,8,13,0.52) 100%)"
+    style:background="linear-gradient(102deg, rgba(6,8,13,0.96) 0%, rgba(7,9,15,0.86) 40%, rgba(7,9,15,0.3) 70%, rgba(6,8,13,0.52) 100%)"
   ></div>
 
-  <!-- Subtle top & bottom letterbox vignette -->
   <div
     class="pointer-events-none absolute inset-0"
     style:background="linear-gradient(180deg, rgba(5,7,11,0.72) 0%, transparent 20%, transparent 80%, rgba(5,7,11,0.82) 100%)"
   ></div>
 
-  <!-- Crisp vermilion blade edge rule on left margin -->
-  <div class="pointer-events-none absolute top-0 bottom-0 left-0 w-[3px] bg-gradient-to-b from-red-500 via-red-500/45 to-transparent"></div>
+  <div
+    class="pointer-events-none absolute top-0 bottom-0 left-0 w-[3px]"
+    style:background="linear-gradient(to bottom, {selected.accentHex}, {selected.accentHex}55, transparent)"
+  ></div>
 
   <!-- Top-Right Utility Bar -->
   <div class="absolute top-6 right-7 z-20 flex items-center gap-3 sm:top-8 sm:right-10">
@@ -53,17 +55,14 @@
 
   <!-- Main Left-Docked Editorial Composition -->
   <div class="relative z-10 flex h-full w-full flex-col justify-between p-8 sm:p-14 lg:p-16">
-    <!-- Top Kicker -->
     <div class="flex items-center gap-3">
-      <span class="h-[2px] w-8 bg-red-500"></span>
+      <span class="h-[2px] w-8" style:background-color={selected.accentHex}></span>
       <span class="font-mono text-[11px] font-bold tracking-[0.34em] text-zinc-400 uppercase">
         Obsidian Dojo
       </span>
     </div>
 
-    <!-- Center Hero Stack: Wordmark + Primary Action + Active Fighter Line -->
     <div class="max-w-xl">
-      <!-- Diagonal crimson slash graphic behind wordmark -->
       <div class="relative inline-block">
         <svg
           class="pointer-events-none absolute -top-6 -left-8 h-32 w-[118%] opacity-90 sm:-top-8 sm:h-40"
@@ -71,8 +70,8 @@
           fill="none"
           aria-hidden="true"
         >
-          <path d="M22 126L524 14" stroke="#ef4444" stroke-width="2" opacity="0.55" />
-          <path d="M6 132L490 22L506 28L12 136Z" fill="#ef4444" opacity="0.18" />
+          <path d="M22 126L524 14" stroke={selected.accentHex} stroke-width="2" opacity="0.55" />
+          <path d="M6 132L490 22L506 28L12 136Z" fill={selected.accentHex} opacity="0.18" />
         </svg>
 
         <h1 class="relative text-6xl leading-[0.88] font-black tracking-[-0.04em] text-white uppercase drop-shadow-[0_12px_40px_rgba(0,0,0,0.85)] sm:text-8xl lg:text-[6.8rem]">
@@ -81,71 +80,63 @@
         </h1>
       </div>
 
-      <p class="mt-5 max-w-sm text-sm leading-relaxed font-medium text-zinc-300/90">
-        Fast isometric stickman survival. Carve through escalating waves and mutate a single signature blade.
+      <p class="mt-5 max-w-md text-sm leading-relaxed font-medium text-zinc-300/90">
+        Fast isometric stickman survival. Collect rarity Chests, mutate your signature weapon, and master your character's Skill Tree.
       </p>
 
-      <!-- Command Buttons -->
+      <!-- Primary Actions: Jump straight in OR open dedicated Character Select -->
       <div class="mt-8 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4">
         <button
           type="button"
-          class="vk-chamfer-btn group flex min-w-[230px] cursor-pointer items-center justify-between bg-red-500 px-8 py-4 text-sm font-black tracking-[0.28em] text-white uppercase shadow-[0_14px_40px_rgba(239,68,68,0.38)] transition duration-150 hover:bg-red-400 active:scale-[0.98]"
+          class="vk-chamfer-btn group flex min-w-[225px] cursor-pointer items-center justify-between bg-red-500 px-8 py-4 text-sm font-black tracking-[0.26em] text-white uppercase shadow-[0_14px_40px_rgba(239,68,68,0.38)] transition duration-150 hover:bg-red-400 active:scale-[0.98]"
           onclick={() => hudStore.startGame(selected.id)}
         >
-          <span>Play</span>
+          <span>Play {selected.name}</span>
           <span class="font-mono text-base transition-transform duration-150 group-hover:translate-x-1.5">→</span>
         </button>
 
-        <div class="border-l border-white/15 pl-4">
-          <div class="text-[10px] font-bold tracking-[0.24em] text-zinc-500 uppercase">
-            Fighter
-          </div>
-          <div class="mt-0.5 flex items-baseline gap-2">
+        <button
+          type="button"
+          onclick={() => hudStore.openCharacterSelect()}
+          class="vk-chamfer-sm flex cursor-pointer items-center gap-2.5 border border-white/22 bg-[#0b0f17]/80 px-6 py-4 text-xs font-black tracking-[0.22em] text-white uppercase backdrop-blur-sm transition hover:border-white/50 hover:bg-[#141c2a]"
+        >
+          <Users size={15} style="color: {selected.accentHex}" />
+          <span>Characters ({CHARACTERS.length})</span>
+        </button>
+      </div>
+
+      <!-- Compact Selected Fighter Card (Click to open Character Select) -->
+      <button
+        type="button"
+        onclick={() => hudStore.openCharacterSelect()}
+        class="vk-chamfer-sm group mt-7 flex w-full max-w-md cursor-pointer items-center gap-4 border border-white/12 bg-[#0b0e16]/80 p-3 text-left backdrop-blur-sm transition hover:border-white/35 hover:bg-[#121826]/90"
+        style:border-left-width="3px"
+        style:border-left-color={selected.accentHex}
+      >
+        <div
+          class="flex h-16 w-16 shrink-0 items-center justify-center border bg-black/45"
+          style:border-color={`${selected.accentHex}55`}
+        >
+          <CharacterPortrait characterId={selected.id} size={56} />
+        </div>
+
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center justify-between gap-2">
             <span class="text-sm font-black tracking-[0.14em] text-white uppercase">{selected.name}</span>
-            <span class="font-mono text-[10px] text-sky-400 uppercase">Kinetic Slash</span>
+            <span class="font-mono text-[10px] font-bold tracking-wider uppercase" style:color={selected.accentHex}>
+              {selectedWeapon.name}
+            </span>
+          </div>
+          <div class="text-[11px] text-zinc-400">{selected.title} · {selected.passive.name}</div>
+          <div class="mt-1.5 flex items-center gap-3 font-mono text-[10px] text-zinc-400 tabular-nums">
+            <span>HP <strong class="text-white">{selected.maxHp}</strong></span>
+            <span>SPD <strong class="text-white">{selected.moveSpeed}</strong></span>
+            <span class="ml-auto text-[9px] font-bold tracking-[0.18em] text-zinc-500 uppercase transition group-hover:text-white">
+              Change →
+            </span>
           </div>
         </div>
-      </div>
-
-      <!-- Integrated Fighter Specs (Clean Hairline Layout — Zero Clipped Borders) -->
-      <div class="mt-9 max-w-md border-t border-white/12 pt-5">
-        {#if CHARACTERS.length > 1}
-          <div class="mb-4 flex items-center gap-4">
-            {#each CHARACTERS as char (char.id)}
-              <button
-                type="button"
-                class="cursor-pointer border-b-2 pb-1 text-[11px] font-bold tracking-[0.22em] uppercase transition {selectedId === char.id
-                  ? 'border-red-500 text-white'
-                  : 'border-transparent text-zinc-500 hover:text-zinc-300'}"
-                onclick={() => (selectedId = char.id)}
-              >
-                {char.name}
-              </button>
-            {/each}
-          </div>
-        {/if}
-
-        <div class="grid grid-cols-[1fr_auto] items-start gap-6">
-          <div>
-            <div class="text-[10px] font-bold tracking-[0.24em] text-red-400 uppercase">
-              Passive · {selected.passiveName}
-            </div>
-            <p class="mt-1 text-xs leading-relaxed text-zinc-400">
-              {selected.passiveDescription}
-            </p>
-          </div>
-          <div class="flex flex-col gap-1.5 border-l border-white/10 pl-5 font-mono text-[11px] tabular-nums">
-            <div class="flex items-center justify-between gap-4">
-              <span class="text-zinc-500">HP</span>
-              <span class="font-bold text-white">{selected.maxHp}</span>
-            </div>
-            <div class="flex items-center justify-between gap-4">
-              <span class="text-zinc-500">SPD</span>
-              <span class="font-bold text-white">{selected.moveSpeed}</span>
-            </div>
-          </div>
-        </div>
-      </div>
+      </button>
     </div>
 
     <!-- Bottom Minimal Keycaps -->
@@ -156,21 +147,25 @@
           Move
         </span>
         <span class="flex items-center gap-2">
-          <span class="border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-sky-300">AUTO</span>
-          Slash
+          <span class="border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-sky-300">SPACE</span>
+          Ability 1
         </span>
         <span class="flex items-center gap-2">
-          <span class="border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">ESC</span>
-          Pause
+          <span class="border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-amber-300">E</span>
+          Ability 2
         </span>
         <span class="flex items-center gap-2">
-          <span class="border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">1–3</span>
-          Upgrade
+          <span class="border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-emerald-300">T</span>
+          Skills
+        </span>
+        <span class="flex items-center gap-2">
+          <span class="border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">C</span>
+          Sheet
         </span>
       </div>
 
       <div class="hidden font-mono text-[10px] tracking-[0.22em] text-zinc-500 uppercase sm:block">
-        2400×2400 Arena · Milestone 1
+        2 Fighters · 16 Items · Skill Trees
       </div>
     </div>
   </div>

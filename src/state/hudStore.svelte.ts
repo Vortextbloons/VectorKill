@@ -2,7 +2,14 @@ import type { HudSnapshot } from '../data/types';
 
 export interface GameIntentHandlers {
   startGame: (characterId: string) => void;
+  openCharacterSelect: () => void;
+  closeCharacterSelect: () => void;
+  previewCharacter: (characterId: string) => void;
   pickUpgrade: (id: string) => void;
+  triggerAbility: (slot: 0 | 1) => void;
+  toggleSkillTree: () => void;
+  toggleCharacterSheet: () => void;
+  unlockSkill: (nodeId: string) => void;
   togglePause: () => void;
   restart: () => void;
   returnToTitle: () => void;
@@ -13,17 +20,75 @@ const initialSnapshot: HudSnapshot = {
   phase: 'TITLE',
   characterId: 'kensei',
   characterName: 'Kensei',
-  hp: 110,
-  maxHp: 110,
+  weaponName: 'Kinetic Slash',
+  passiveName: 'Momentum',
+  passiveShortLabel: 'Mom',
+  passiveAccentHex: '#38bdf8',
+  passiveOverdrive: false,
+  hp: 115,
+  maxHp: 115,
   xp: 0,
-  xpToNext: 12,
+  xpToNext: 18,
   level: 1,
   elapsedSeconds: 0,
   kills: 0,
   eliteKills: 0,
+  nextChestKills: 20,
+  prevChestKills: 0,
   momentum: 0,
-  isMutationChest: false,
+  skillPoints: 0,
+  skillTreeName: 'Ronin Mastery',
+  skillBranches: [],
+  abilities: [
+    {
+      id: 'gale_step',
+      slot: 0,
+      name: 'Gale Step',
+      keyLabel: 'SPACE',
+      description: 'Invincible wind-dash slicing every enemy crossed.',
+      charges: 1,
+      maxCharges: 1,
+      cooldownLeft: 0,
+      cooldownMax: 3.4,
+      accentHex: '#38bdf8',
+    },
+    {
+      id: 'tempest_draw',
+      slot: 1,
+      name: 'Tempest Draw',
+      keyLabel: 'E',
+      description: '360° iaijutsu ring slash.',
+      charges: 1,
+      maxCharges: 1,
+      cooldownLeft: 0,
+      cooldownMax: 6.5,
+      accentHex: '#f43f5e',
+    },
+  ],
+  isItemChest: false,
+  activeChestRarity: null,
   activeMutations: [],
+  activeItems: [],
+  stats: {
+    damage: 25,
+    attackRate: 1.79,
+    dpsEstimate: 49,
+    critChance: 0.12,
+    critMultiplier: 1.75,
+    projectileCount: 1,
+    pierce: 3,
+    area: 1,
+    range: 460,
+    projectileSpeed: 650,
+    knockbackXY: 220,
+    knockbackZ: 70,
+    moveSpeed: 312,
+    magnetRadius: 128,
+    damageReduction: 0,
+    abilityCooldownMult: 1,
+    phoenixCooldown: 0,
+    hasPhoenix: false,
+  },
   pendingChoices: [],
   muted: false,
   bestTimeSeconds: 0,
@@ -69,8 +134,36 @@ export const hudStore = {
     handlers?.startGame(characterId);
   },
 
+  openCharacterSelect(): void {
+    handlers?.openCharacterSelect();
+  },
+
+  closeCharacterSelect(): void {
+    handlers?.closeCharacterSelect();
+  },
+
+  previewCharacter(characterId: string): void {
+    handlers?.previewCharacter(characterId);
+  },
+
   pickUpgrade(id: string): void {
     handlers?.pickUpgrade(id);
+  },
+
+  triggerAbility(slot: 0 | 1): void {
+    handlers?.triggerAbility(slot);
+  },
+
+  toggleSkillTree(): void {
+    handlers?.toggleSkillTree();
+  },
+
+  toggleCharacterSheet(): void {
+    handlers?.toggleCharacterSheet();
+  },
+
+  unlockSkill(nodeId: string): void {
+    handlers?.unlockSkill(nodeId);
   },
 
   togglePause(): void {

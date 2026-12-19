@@ -39,6 +39,28 @@ export const ENEMY_ARCHETYPES: Record<string, EnemyArchetype> = {
     dashWindup: 0.42,
     dashDuration: 0.28,
   },
+  acolyte: {
+    id: 'acolyte',
+    name: 'Acolyte',
+    cost: 3.5,
+    minMinutes: 0.55,
+    maxHp: 38,
+    speed: 122,
+    radius: 17,
+    damage: 9,
+    xpValue: 5,
+    knockbackResist: 0.15,
+    bodyColor: 0x231326,
+    accentColor: 0xf472b6,
+    outlineColor: 0xfbcfe8,
+    heightScale: 1.12,
+    widthScale: 0.92,
+    preferredRange: 310,
+    attackCooldown: 3.1,
+    attackWindup: 0.72,
+    projectileSpeed: 330,
+    projectileDamage: 12,
+  },
   brute: {
     id: 'brute',
     name: 'Brute',
@@ -64,6 +86,7 @@ export const ENEMY_ARCHETYPES: Record<string, EnemyArchetype> = {
 export const ENEMY_LIST: EnemyArchetype[] = [
   ENEMY_ARCHETYPES.swarmer!,
   ENEMY_ARCHETYPES.striker!,
+  ENEMY_ARCHETYPES.acolyte!,
   ENEMY_ARCHETYPES.brute!,
 ];
 

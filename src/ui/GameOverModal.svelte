@@ -78,15 +78,15 @@
         </div>
       </div>
 
-      <!-- Loadout Debrief with Bespoke Icons -->
-      {#if hud.activeMutations.length > 0}
+      <!-- Loadout Debrief with Mutations & Rarity-Tinted Items -->
+      {#if hud.activeMutations.length > 0 || hud.activeItems.length > 0}
         <div class="border-b border-white/10 py-5">
           <div class="mb-3 text-[10px] font-bold tracking-[0.24em] text-zinc-500 uppercase">
             Final Loadout
           </div>
           <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
             {#each hud.activeMutations as item (item.id)}
-              <div class="flex items-center gap-3 border border-white/10 bg-[#111520]/85 px-3 py-2">
+              <div class="flex items-center gap-3 border border-red-400/20 bg-[#111520]/85 px-3 py-2">
                 <div
                   class="flex h-8 w-8 shrink-0 items-center justify-center border bg-black/40"
                   style:border-color={`${item.accentColor}55`}
@@ -95,11 +95,30 @@
                 </div>
                 <div class="min-w-0 flex-1">
                   <div class="truncate text-xs font-bold text-white">{item.name}</div>
-                  <div
-                    class="text-[9px] font-bold tracking-[0.18em] uppercase"
-                    style:color={item.isMutation ? item.accentColor : '#94a3b8'}
-                  >
-                    {item.isMutation ? 'Mutation' : 'Tuner'}
+                  <div class="text-[9px] font-bold tracking-[0.18em] uppercase" style:color={item.accentColor}>
+                    Mutation
+                  </div>
+                </div>
+                <span class="font-mono text-xs font-bold text-zinc-300 tabular-nums">
+                  ×{item.stacks}
+                </span>
+              </div>
+            {/each}
+            {#each hud.activeItems as item (item.id)}
+              <div
+                class="flex items-center gap-3 border bg-[#111520]/85 px-3 py-2"
+                style:border-color={`${item.accentColor}40`}
+              >
+                <div
+                  class="flex h-8 w-8 shrink-0 items-center justify-center border bg-black/40"
+                  style:border-color={`${item.accentColor}55`}
+                >
+                  <UpgradeIcon id={item.id} size={22} color={item.accentColor} />
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="truncate text-xs font-bold text-white">{item.name}</div>
+                  <div class="text-[9px] font-bold tracking-[0.18em] uppercase" style:color={item.accentColor}>
+                    {item.rarity} Item
                   </div>
                 </div>
                 <span class="font-mono text-xs font-bold text-zinc-300 tabular-nums">
@@ -114,7 +133,7 @@
       <!-- Action Footer -->
       <div class="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="text-[11px] font-medium tracking-[0.18em] text-zinc-500 uppercase">
-          Kinetic Slash · Instant Redeploy Ready
+          {hud.weaponName} · Instant Redeploy Ready
         </div>
 
         <div class="flex items-center gap-3">

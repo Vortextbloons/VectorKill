@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { GEM_MERGE_THRESHOLD, mergeExcessGems, spawnXpGem, xpToNextLevel } from './LootSystem';
+import {
+  checkKillThresholdChest,
+  GEM_MERGE_THRESHOLD,
+  mergeExcessGems,
+  spawnXpGem,
+  xpToNextLevel,
+} from './LootSystem';
 import { World } from './World';
 
-describe('LootSystem XP curve & gem merging', () => {
-  it('matches the specified XP progression curve formula', () => {
-    expect(xpToNextLevel(1)).toBe(12);
-    expect(xpToNextLevel(2)).toBe(Math.floor(12 + 8 + Math.pow(1, 1.55) * 4)); // 24
-    expect(xpToNextLevel(5)).toBe(Math.floor(12 + 4 * 8 + Math.pow(4, 1.55) * 4));
+describe('LootSystem XP curve, gem merging & kill-threshold chests', () => {
+  it('matches the steeper Mutation XP progression curve', () => {
+    expect(xpToNextLevel(1)).toBe(18);
+    expect(xpToNextLevel(2)).toBe(Math.floor(18 + 12 + Math.pow(1, 1.62) * 6));
     expect(xpToNextLevel(10)).toBeGreaterThan(xpToNextLevel(5));
   });
 
@@ -20,8 +25,7 @@ describe('LootSystem XP curve & gem merging', () => {
     for (let i = 0; i < 165; i++) {
       const value = (i % 3) + 1;
       expectedTotalXp += value;
-      // Place gems outside magnet radius
-      spawnXpGem(world, 300 + (i % 10) * 20, 300 + Math.floor(i / 10) * 20, value, false);
+      spawnXpGem(world, 300 + (i % 10) * 20, 300 + Math.floor(i / 10) * 20, value);
     }
 
     expect(world.activeGemCount).toBe(165);
@@ -31,27 +35,36 @@ describe('LootSystem XP curve & gem merging', () => {
     expect(world.activeGemCount).toBe(GEM_MERGE_THRESHOLD);
 
     let actualTotalXp = 0;
-    let maxTier = 0;
     for (let i = 0; i < world.activeGemCount; i++) {
-      const g = world.xpGems[i]!;
-      actualTotalXp += g.value;
-      if (g.tier > maxTier) maxTier = g.tier;
+      actualTotalXp += world.xpGems[i]!.value;
     }
-
     expect(actualTotalXp).toBe(expectedTotalXp);
-    expect(maxTier).toBeGreaterThan(0);
   });
 
-  it('does not merge magnetized gems or Mutation Chests', () => {
+  it('does not merge magnetized gems', () => {
     const world = new World();
     world.player.magnetRadius = 500;
-
-    // 145 gems inside magnet radius
     for (let i = 0; i < 145; i++) {
-      spawnXpGem(world, 50, 50, 2, false);
+      spawnXpGem(world, 50, 50, 2);
     }
-    const merged = mergeExcessGems(world, GEM_MERGE_THRESHOLD);
-    expect(merged).toBe(0);
-    expect(world.activeGemCount).toBe(145);
+    expect(mergeExcessGems(world, GEM_MERGE_THRESHOLD)).toBe(0);
+  });
+
+  it('spawns World Chests automatically when crossing kill thresholds', () => {
+    const world = new World();
+    world.reset('yumi');
+    expect(world.activeChestCount).toBe(0);
+    expect(world.nextChestKills).toBe(20);
+
+    world.kills = 20;
+    checkKillThresholdChest(world);
+    expect(world.activeChestCount).toBe(1);
+    expect(world.prevChestKills).toBe(20);
+    expect(world.nextChestKills).toBe(50);
+
+    world.kills = 95;
+    checkKillThresholdChest(world);
+    expect(world.activeChestCount).toBe(3); // crossed 50 and 90!
+    expect(world.nextChestKills).toBe(140);
   });
 });

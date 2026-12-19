@@ -1,5 +1,6 @@
 export type SimEventType =
   | 'slash'
+  | 'arrow'
   | 'hit'
   | 'crit'
   | 'death'
@@ -18,7 +19,16 @@ export type SimEventType =
   | 'shrine_activate'
   | 'windstream_boost'
   | 'brazier_explode'
-  | 'zone_enter';
+  | 'zone_enter'
+  | 'chest_spawn'
+  | 'chest_open'
+  | 'dash'
+  | 'tempest'
+  | 'starfall'
+  | 'lightning'
+  | 'phoenix'
+  | 'skill_unlock'
+  | 'enemy_shoot';
 
 export interface SimEvent {
   type: SimEventType;

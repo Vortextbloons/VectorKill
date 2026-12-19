@@ -1,18 +1,21 @@
 import { ELITE_MODIFIERS, getEnemyArchetype } from '../data/enemies';
-import { getUpgradeDefinition, type MutationHookContext } from '../data/mutations';
+import { getItemDefinition, type ItemHookContext } from '../data/items';
+import { getMutationDefinition, type MutationHookContext } from '../data/mutations';
 import type { BrazierState, Enemy, Projectile, ShrineState } from '../data/types';
-import { spawnXpGem } from './LootSystem';
+import { checkKillThresholdChest, spawnChest, spawnXpGem } from './LootSystem';
 import { damageBrazier, damagePillar } from './PhysicsSystem';
 import { MAX_PROJ_HIT_IDS, PROJ_TRAIL_LENGTH, type World } from './World';
 
 export class CombatSystem {
   private readonly swingKills = new Map<number, number>();
+  private readonly dashHitIds = new Set<number>();
 
   reset(): void {
     this.swingKills.clear();
+    this.dashHitIds.clear();
   }
 
-  private buildHookContext(world: World, stacks: number): MutationHookContext {
+  private buildMutationContext(world: World, stacks: number): MutationHookContext {
     return {
       stacks,
       attackCounter: world.player.attackCounter,
@@ -27,10 +30,11 @@ export class CombatSystem {
         slot.y = opts.y;
         slot.z = opts.z;
         slot.angle = opts.angle;
+        slot.kind = world.weapon.kind;
         slot.damage = stats.damage * opts.damageMult;
         slot.area = stats.area * opts.areaMult;
-        slot.radius = 48 * slot.area;
-        slot.speed = stats.projectileSpeed * 0.96;
+        slot.radius = (world.weapon.kind === 'arrow' ? 24 : 48) * slot.area;
+        slot.speed = stats.projectileSpeed * 0.98;
         slot.life = stats.duration;
         slot.knockbackXY = stats.knockbackXY * 0.85;
         slot.knockbackZ = stats.knockbackZ * 0.9;
@@ -46,9 +50,12 @@ export class CombatSystem {
         const child = world.acquireProjectile();
         if (!child) return;
         const ang = parent.angle + angleOffset;
+        child.kind = parent.kind;
         child.x = parent.x;
         child.y = parent.y;
         child.z = parent.z;
+        child.startX = parent.x;
+        child.startY = parent.y;
         child.angle = ang;
         child.baseAngle = ang;
         child.speed = parent.speed * 1.05;
@@ -73,23 +80,43 @@ export class CombatSystem {
         child.vacuumMode = parent.vacuumMode;
         child.impactPopMode = parent.impactPopMode;
         child.swingIndex = parent.swingIndex;
-        // Copy tags
         for (let i = 0; i < parent.tags.length; i++) child.tags.push(parent.tags[i]!);
         if (!child.tags.includes('split')) child.tags.push('split');
-        // Prevent immediate re-hit of the enemy that triggered the split
         for (let i = 0; i < parent.hitCount && i < MAX_PROJ_HIT_IDS; i++) {
           child.hitIds[i] = parent.hitIds[i]!;
           child.hitCount++;
         }
       },
-      reduceCooldownRatio: (ratio) => {
-        world.player.weaponCooldownTimer = Math.max(
-          0.02,
-          world.player.weaponCooldownTimer * (1 - ratio),
+      spawnVolleyArrow: (angleOffset, damageMult) => {
+        const stats = world.computedWeaponStats;
+        this.fireWeaponProjectile(
+          world,
+          world.player.x,
+          world.player.y,
+          26,
+          world.player.facingAngle + angleOffset,
+          99,
+          false,
+          true,
+          {
+            damage: stats.damage * damageMult,
+            area: stats.area * 0.92,
+            radius: 20 * stats.area,
+            speed: stats.projectileSpeed * 1.04,
+            life: stats.duration * 0.92,
+            knockbackXY: stats.knockbackXY * 0.75,
+            knockbackZ: stats.knockbackZ * 0.7,
+            pierce: Math.max(1, stats.pierce - 1),
+            critChance: stats.critChance,
+            critMultiplier: stats.critMultiplier,
+          },
         );
       },
-      emitCritSpark: (x, y, z) => {
-        world.spawnParticleBurst(x, y, z, 8, 0xfef08a, 130, 290, 2, 4.5, 0.14, 0.28, 120, 'spark', true);
+      spawnEmberBurst: (x, y, radius, damage) => {
+        this.dealRadialBurst(world, x, y, radius, damage, 0xf97316, -1, 140, 120);
+      },
+      markEnemy: (enemy, duration) => {
+        enemy.markedTimer = Math.max(enemy.markedTimer, duration);
       },
       emitVacuumPulse: (x, y, z, radius) => {
         world.spawnRingParticle(x, y, z, radius, 6, 0xc084fc, 0.22, true);
@@ -98,7 +125,127 @@ export class CombatSystem {
     };
   }
 
-  private fireSlash(
+  private buildItemContext(
+    world: World,
+    stacks: number,
+    isCrit: boolean,
+    damageDealt: number,
+  ): ItemHookContext {
+    return {
+      stacks,
+      attackCounter: world.player.attackCounter,
+      isCrit,
+      damageDealt,
+      playerX: world.player.x,
+      playerY: world.player.y,
+      reduceWeaponCooldownRatio: (ratio) => {
+        world.player.weaponCooldownTimer = Math.max(
+          0.02,
+          world.player.weaponCooldownTimer * (1 - Math.min(1, ratio)),
+        );
+      },
+      reduceAbilityCooldownRatio: (ratio) => {
+        for (let s = 0; s < 2; s++) {
+          const rt = world.player.abilities[s]!;
+          if (rt.charges < rt.maxCharges) {
+            rt.cooldownLeft = Math.max(0.05, rt.cooldownLeft * (1 - Math.min(1, ratio)));
+          }
+        }
+      },
+      triggerChainLightning: (x, y, z, excludeId, damage, bounces) => {
+        this.chainLightning(world, x, y, z, excludeId, damage, bounces);
+      },
+      applyBleed: (enemy, dps, duration) => {
+        enemy.bleedStacks = Math.min(5, enemy.bleedStacks + 1);
+        enemy.bleedDps = Math.max(enemy.bleedDps, dps * (1 + (enemy.bleedStacks - 1) * 0.35));
+        enemy.bleedTimer = Math.max(enemy.bleedTimer, duration);
+        if (enemy.bleedTickTimer <= 0) enemy.bleedTickTimer = 0.5;
+      },
+      triggerShatterExplosion: (x, y, radius, damage, excludeId) => {
+        this.dealRadialBurst(world, x, y, radius, damage, 0xfb923c, excludeId, 175, 110);
+      },
+      triggerStaticShock: (x, y, radius, damage) => {
+        world.events.push('lightning', x, y, 20, 0, 0, 1.3, 0x38bdf8);
+        this.dealRadialBurst(world, x, y, radius, damage, 0x38bdf8, -1, 140, 100);
+      },
+      healPlayer: (amount) => {
+        const p = world.player;
+        if (p.hp >= p.maxHp) return;
+        p.hp = Math.min(p.maxHp, p.hp + amount);
+        world.acquireDamageNumber(p.x, p.y, 54, amount, false, false, true);
+      },
+      consumeStaticCharge: () => {
+        if (world.player.staticCharge >= 1) {
+          world.player.staticCharge = 0;
+          return true;
+        }
+        return false;
+      },
+      incrementCritHeal: (everyN) => {
+        world.player.critHealCounter++;
+        if (world.player.critHealCounter >= everyN) {
+          world.player.critHealCounter = 0;
+          return true;
+        }
+        return false;
+      },
+      spawnMirrorAttack: (angleOffset, damageMult) => {
+        const stats = world.computedWeaponStats;
+        this.fireWeaponProjectile(
+          world,
+          world.player.x,
+          world.player.y,
+          26,
+          world.player.facingAngle + angleOffset,
+          0,
+          true,
+          false,
+          {
+            damage: stats.damage * damageMult,
+            area: stats.area,
+            radius: (world.weapon.kind === 'arrow' ? 22 : 48) * stats.area,
+            speed: stats.projectileSpeed,
+            life: stats.duration,
+            knockbackXY: stats.knockbackXY,
+            knockbackZ: stats.knockbackZ,
+            pierce: stats.pierce,
+            critChance: stats.critChance,
+            critMultiplier: stats.critMultiplier,
+          },
+        );
+      },
+      spawnEchoAttack: (damageMult) => {
+        const stats = world.computedWeaponStats;
+        this.fireWeaponProjectile(
+          world,
+          world.player.x,
+          world.player.y,
+          26,
+          world.player.facingAngle,
+          0,
+          true,
+          false,
+          {
+            damage: stats.damage * damageMult,
+            area: stats.area * 1.08,
+            radius: (world.weapon.kind === 'arrow' ? 24 : 52) * stats.area,
+            speed: stats.projectileSpeed * 1.06,
+            life: stats.duration,
+            knockbackXY: stats.knockbackXY,
+            knockbackZ: stats.knockbackZ,
+            pierce: stats.pierce + 1,
+            critChance: stats.critChance + 0.1,
+            critMultiplier: stats.critMultiplier,
+          },
+        );
+      },
+      emitCritSpark: (x, y, z) => {
+        world.spawnParticleBurst(x, y, z, 8, 0xfef08a, 130, 290, 2, 4.5, 0.14, 0.28, 120, 'spark', true);
+      },
+    };
+  }
+
+  private fireWeaponProjectile(
     world: World,
     x: number,
     y: number,
@@ -106,6 +253,7 @@ export class CombatSystem {
     angle: number,
     swingIndex: number,
     isEcho = false,
+    isAbility = false,
     override?: {
       damage: number;
       area: number;
@@ -117,24 +265,30 @@ export class CombatSystem {
       pierce: number;
       critChance: number;
       critMultiplier: number;
+      color?: number;
+      coreColor?: number;
     },
-  ): void {
+  ): Projectile | null {
     const proj = world.acquireProjectile();
-    if (!proj) return;
+    if (!proj) return null;
 
     const stats = world.computedWeaponStats;
     const area = override?.area ?? stats.area;
-    proj.x = x + Math.cos(angle) * 24;
-    proj.y = y + Math.sin(angle) * 24;
+    const isArrow = world.weapon.kind === 'arrow';
+    proj.kind = world.weapon.kind;
+    proj.x = x + Math.cos(angle) * (isArrow ? 20 : 24);
+    proj.y = y + Math.sin(angle) * (isArrow ? 20 : 24);
     proj.z = z;
+    proj.startX = x;
+    proj.startY = y;
     proj.angle = angle;
     proj.baseAngle = angle;
     proj.speed = override?.speed ?? stats.projectileSpeed;
     proj.vx = Math.cos(angle) * proj.speed;
     proj.vy = Math.sin(angle) * proj.speed;
     proj.scale = area;
-    proj.radius = override?.radius ?? 48 * area;
-    proj.arcWidth = 1.65;
+    proj.radius = override?.radius ?? (isArrow ? 22 * area : 48 * area);
+    proj.arcWidth = isArrow ? 0.5 : 1.65;
     proj.damage = override?.damage ?? stats.damage;
     proj.critChance = override?.critChance ?? stats.critChance;
     proj.critMultiplier = override?.critMultiplier ?? stats.critMultiplier;
@@ -143,10 +297,11 @@ export class CombatSystem {
     proj.pierceLeft = override?.pierce ?? stats.pierce;
     proj.maxLife = override?.life ?? stats.duration;
     proj.life = proj.maxLife;
-    proj.color = isEcho ? 0xfb7185 : world.weapon.color;
-    proj.coreColor = isEcho ? 0xffe4e6 : world.weapon.coreColor;
+    proj.color = override?.color ?? (isEcho ? 0xfb7185 : world.weapon.color);
+    proj.coreColor = override?.coreColor ?? (isEcho ? 0xffe4e6 : world.weapon.coreColor);
     proj.alpha = isEcho ? 0.85 : 1;
     proj.isEcho = isEcho;
+    proj.isAbility = isAbility;
     proj.swingIndex = swingIndex;
 
     for (let i = 0; i < world.weapon.tags.length; i++) {
@@ -155,33 +310,422 @@ export class CombatSystem {
     if (isEcho) proj.tags.push('echo');
 
     // Run mutation onFire hooks
-    for (let i = 0; i < world.activeUpgrades.length; i++) {
-      const up = world.activeUpgrades[i]!;
-      const def = getUpgradeDefinition(up.id);
+    for (let i = 0; i < world.activeMutations.length; i++) {
+      const up = world.activeMutations[i]!;
+      const def = getMutationDefinition(up.id);
       if (def?.onFire) {
-        def.onFire(proj, this.buildHookContext(world, up.stacks));
+        def.onFire(proj, this.buildMutationContext(world, up.stacks));
       }
     }
 
-    // Seed initial trail point
+    // Run item onFire hooks (skip for pure ability projectiles if needed; Twin Mirror guards internally)
+    for (let i = 0; i < world.activeItems.length; i++) {
+      const it = world.activeItems[i]!;
+      const def = getItemDefinition(it.id);
+      if (def?.onFire) {
+        def.onFire(proj, this.buildItemContext(world, it.stacks, false, proj.damage));
+      }
+    }
+
     proj.trailX[0] = proj.x;
     proj.trailY[0] = proj.y;
     proj.trailCount = 1;
 
-    world.events.push('slash', x, y, z, Math.cos(angle), Math.sin(angle), area, proj.color, isEcho);
+    world.events.push(
+      isArrow ? 'arrow' : 'slash',
+      x,
+      y,
+      z,
+      Math.cos(angle),
+      Math.sin(angle),
+      area,
+      proj.color,
+      isEcho,
+    );
+    return proj;
+  }
+
+  // ---- Active Character Abilities (Slot 0 = SPACE, Slot 1 = E/SHIFT) ----
+
+  triggerAbility(world: World, slot: 0 | 1): boolean {
+    if (world.phase !== 'PLAYING' || world.player.hp <= 0) return false;
+    const p = world.player;
+    const cfg = world.character.abilities[slot];
+    const rt = p.abilities[slot];
+    if (!cfg || !rt || rt.charges <= 0) return false;
+
+    rt.charges--;
+    if (rt.cooldownLeft <= 0) {
+      rt.cooldownLeft = rt.cooldownMax;
+    }
+    rt.flashTimer = 0.25;
+
+    const stats = world.computedWeaponStats;
+    const nearest = world.spatialHash.queryNearest(p.x, p.y, stats.range * 1.15);
+    const aimAngle = nearest
+      ? Math.atan2(nearest.y - p.y, nearest.x - p.x)
+      : p.facingAngle;
+
+    if (cfg.kind === 'gale_step') {
+      // Dash along current facing/movement direction
+      const distMult = world.hasSkill('k_gale_1') ? 1.28 : 1;
+      const dx = Math.hypot(p.vx, p.vy) > 25 ? p.vx : p.facingX;
+      const dy = Math.hypot(p.vx, p.vy) > 25 ? p.vy : p.facingY;
+      const len = Math.hypot(dx, dy) || 1;
+      p.dashDirX = dx / len;
+      p.dashDirY = dy / len;
+      p.dashDuration = 0.19;
+      p.dashTimer = p.dashDuration;
+      p.dashSpeed = 980 * distMult;
+      p.dashKind = 'gale_step';
+      p.dashTrailTimer = 0;
+      p.invulnTimer = Math.max(p.invulnTimer, 0.34);
+      p.momentum = Math.min(1, p.momentum + 0.3);
+      world.recomputeStats();
+      this.dashHitIds.clear();
+      world.spawnRingParticle(p.x, p.y, 14, 14, 64, 0x38bdf8, 0.26, true);
+      world.addShake(4.2, p.dashDirX, p.dashDirY);
+      world.events.push('dash', p.x, p.y, 20, p.dashDirX, p.dashDirY, 1, 0x38bdf8);
+    } else if (cfg.kind === 'tempest_draw') {
+      const hasIron = world.hasSkill('k_tempest_1');
+      const hasLotus = world.hasSkill('k_tempest_3');
+      const vacuum = world.getMutationStacks('vacuum_cut') > 0;
+      const momScale = 1 + p.momentum * 0.45;
+      const radius = 195 * momScale * (hasIron ? 1.28 : 1);
+      const dmg = Math.round(stats.damage * (2.25 + p.momentum * 1.1) * (hasIron ? 1.3 : 1));
+      const color = vacuum ? 0xa855f7 : 0xf43f5e;
+
+      p.attackPoseTimer = 0.28;
+      p.invulnTimer = Math.max(p.invulnTimer, 0.22);
+      world.addHitStop(0.036);
+      world.addShake(9.5, 0, -1);
+      world.addScreenFlash(color, 0.2);
+      world.spawnRingParticle(p.x, p.y, 20, 24, radius, color, 0.34, true);
+      world.spawnRingParticle(p.x, p.y, 22, 16, radius * 0.72, 0xfef2f2, 0.24, true);
+      for (let k = 0; k < 6; k++) {
+        world.spawnSlashLine(p.x, p.y, 24, (k / 6) * Math.PI * 2 + Math.random() * 0.3, radius * 0.6, color, 0.22);
+      }
+      world.events.push('tempest', p.x, p.y, 24, 0, 0, momScale, color);
+
+      const count = world.spatialHash.queryRadius(p.x, p.y, radius, world.queryScratch);
+      let killHeals = 0;
+      for (let i = 0; i < count; i++) {
+        const e = world.queryScratch[i]!;
+        if (e.state !== 'alive' || e.spawnDelay > 0) continue;
+        const isExec = hasLotus && e.hp / e.maxHp <= 0.22;
+        const isCrit = Math.random() < stats.critChance + 0.15;
+        let finalDmg = isExec ? e.hp + 10 : dmg * (isCrit ? stats.critMultiplier : 1);
+        if (!isExec && e.eliteModifier === 'armored') {
+          finalDmg *= 1 - ELITE_MODIFIERS.armored.armorDamageReduction;
+        }
+        finalDmg = Math.max(1, Math.round(finalDmg));
+        e.hp -= finalDmg;
+        e.hitFlashTimer = 0.06;
+        e.lastHitByPlayer = true;
+        world.damageDealt += finalDmg;
+
+        const dx = e.x - p.x;
+        const dy = e.y - p.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const dirX = dx / d;
+        const dirY = dy / d;
+        const resist = 1 - e.knockbackResist;
+        const kbSign = vacuum ? -1 : 1;
+        e.vx += dirX * 320 * resist * kbSign;
+        e.vy += dirY * 320 * resist * kbSign;
+        e.vz = Math.max(e.vz, (160 + world.getItemStacks('seismic_anvil') * 120) * Math.max(0.5, resist));
+        if (world.getItemStacks('seismic_anvil') > 0) {
+          e.launchAoeDamage = Math.max(e.launchAoeDamage, stats.damage * 0.85);
+          e.launchAoeRadius = Math.max(e.launchAoeRadius, 98);
+        }
+        world.acquireDamageNumber(e.x, e.y, e.z + 40, finalDmg, isCrit || isExec, false);
+        if (e.hp <= 0) {
+          this.killEnemy(world, e, dirX, dirY, true, 'bisect');
+          killHeals++;
+        }
+      }
+      if (hasLotus && killHeals > 0) {
+        const heal = Math.min(18, killHeals * 2);
+        p.hp = Math.min(p.maxHp, p.hp + heal);
+        world.acquireDamageNumber(p.x, p.y, 56, heal, false, false, true);
+      }
+    } else if (cfg.kind === 'vault_backstep') {
+      // Leap backward opposite aim direction & fire pinned fan forward
+      p.dashDirX = -Math.cos(aimAngle);
+      p.dashDirY = -Math.sin(aimAngle);
+      p.dashDuration = 0.2;
+      p.dashTimer = p.dashDuration;
+      p.dashSpeed = 820;
+      p.dashKind = 'vault_backstep';
+      p.dashTrailTimer = 0;
+      p.invulnTimer = Math.max(p.invulnTimer, 0.36);
+      p.facingAngle = aimAngle;
+      p.facingX = Math.cos(aimAngle);
+      p.facingY = Math.sin(aimAngle);
+
+      const fanCount = world.hasSkill('y_vault_1') ? 5 : 3;
+      const spread = 0.16;
+      for (let i = 0; i < fanCount; i++) {
+        const offset = (i - (fanCount - 1) * 0.5) * spread;
+        this.fireWeaponProjectile(world, p.x, p.y, 26, aimAngle + offset, i, false, true, {
+          damage: stats.damage * 1.15,
+          area: stats.area * 1.05,
+          radius: 22 * stats.area,
+          speed: stats.projectileSpeed * 1.12,
+          life: stats.duration,
+          knockbackXY: stats.knockbackXY * 1.6,
+          knockbackZ: Math.max(stats.knockbackZ, 120),
+          pierce: stats.pierce + 1,
+          critChance: stats.critChance + 0.12,
+          critMultiplier: stats.critMultiplier,
+          color: 0x34d399,
+          coreColor: 0xecfdf5,
+        });
+      }
+
+      if (world.hasSkill('y_vault_3')) {
+        // Snare Trap keystone leaves a slowing damage ring behind
+        world.spawnDecal(p.x, p.y, 118, 0x2dd4bf, 'snare', 4.0, 0.55);
+        world.spawnTelegraph(p.x, p.y, 118, 4.0, 0x2dd4bf, 'snare_ring');
+      }
+
+      world.addShake(4.2, p.dashDirX, p.dashDirY);
+      world.spawnRingParticle(p.x, p.y, 12, 12, 58, 0x34d399, 0.25, true);
+      world.events.push('dash', p.x, p.y, 20, p.dashDirX, p.dashDirY, 1, 0x34d399);
+    } else if (cfg.kind === 'starfall_volley') {
+      const hasWide = world.hasSkill('y_star_1');
+      const hasNova = world.hasSkill('y_star_3');
+      const targetX = nearest ? nearest.x : p.x + p.facingX * 260;
+      const targetY = nearest ? nearest.y : p.y + p.facingY * 260;
+      const radius = hasWide ? 225 : 175;
+      const arrowCount = hasWide ? 15 : 10;
+
+      world.spawnTelegraph(targetX, targetY, radius, 1.05, 0xfbbf24, 'starfall');
+      world.spawnRingParticle(targetX, targetY, 8, 22, radius, 0xfbbf24, 0.36, true);
+      world.events.push('starfall', targetX, targetY, 30, 0, 0, 1, 0xfbbf24);
+
+      for (let i = 0; i < arrowCount; i++) {
+        const slotArrow = world.acquireSkyArrow();
+        if (!slotArrow) break;
+        const isFinal = hasNova && i === arrowCount - 1;
+        const r = isFinal ? 0 : Math.sqrt(Math.random()) * (radius * 0.85);
+        const a = Math.random() * Math.PI * 2;
+        slotArrow.x = targetX + Math.cos(a) * r;
+        slotArrow.y = targetY + Math.sin(a) * r;
+        slotArrow.z = 540;
+        slotArrow.vz = -1450;
+        slotArrow.radius = isFinal ? 160 : 58;
+        slotArrow.damage = Math.round(stats.damage * (isFinal ? 3.2 : 1.15));
+        slotArrow.critChance = stats.critChance + (isFinal ? 0.4 : 0.1);
+        slotArrow.critMultiplier = stats.critMultiplier;
+        slotArrow.isFinal = isFinal;
+        slotArrow.color = isFinal ? 0xfef08a : 0x34d399;
+        slotArrow.delay = isFinal ? 0.78 : i * 0.065;
+      }
+    }
+
+    // Trigger item onAbilityCast hooks (e.g. Chrono Hourglass)
+    for (let i = 0; i < world.activeItems.length; i++) {
+      const it = world.activeItems[i]!;
+      const def = getItemDefinition(it.id);
+      if (def?.onAbilityCast) {
+        def.onAbilityCast(slot, this.buildItemContext(world, it.stacks, false, stats.damage));
+      }
+    }
+
+    return true;
+  }
+
+  handleDashHit(world: World, x: number, y: number, dirX: number, dirY: number, isFinish: boolean): void {
+    const stats = world.computedWeaponStats;
+    const hasLong = world.hasSkill('k_gale_1');
+    const dmg = Math.round(stats.damage * (hasLong ? 1.55 : 1.15));
+
+    if (isFinish && world.hasSkill('k_gale_3')) {
+      // Cyclone Wake keystone ring burst
+      this.dealRadialBurst(world, x, y, 148, Math.round(stats.damage * 1.45), 0x22d3ee, -1, 210, 140);
+      return;
+    }
+
+    const count = world.spatialHash.queryRadius(x, y, 56, world.queryScratch);
+    for (let i = 0; i < count; i++) {
+      const e = world.queryScratch[i]!;
+      if (e.state !== 'alive' || e.spawnDelay > 0) continue;
+      if (this.dashHitIds.has(e.id)) continue;
+      this.dashHitIds.add(e.id);
+      e.hp -= dmg;
+      e.hitFlashTimer = 0.05;
+      e.lastHitByPlayer = true;
+      world.damageDealt += dmg;
+      e.vx += dirX * 140;
+      e.vy += dirY * 140;
+      e.vz = Math.max(e.vz, 75);
+      world.acquireDamageNumber(e.x, e.y, e.z + 36, dmg, true, false);
+      world.spawnSlashLine(e.x, e.y, e.z + 24, Math.atan2(dirY, dirX), 30, 0x7dd3fc, 0.14);
+      if (e.hp <= 0) {
+        this.killEnemy(world, e, dirX, dirY, true, 'bisect');
+      }
+    }
+  }
+
+  updateSkyArrows(world: World, dt: number): void {
+    let i = 0;
+    while (i < world.activeSkyArrowCount) {
+      const sa = world.skyArrows[i]!;
+      if (sa.delay > 0) {
+        sa.delay -= dt;
+        i++;
+        continue;
+      }
+      sa.z += sa.vz * dt;
+      if (sa.z <= 0) {
+        sa.z = 0;
+        const col = sa.isFinal ? 0xfbbf24 : sa.color;
+        if (sa.isFinal) {
+          world.addShake(11, 0, 1);
+          world.addHitStop(0.036);
+          world.addScreenFlash(0xfbbf24, 0.24);
+          world.spawnDecal(sa.x, sa.y, sa.radius * 0.6, 0x1b1208, 'scorch', 12, 0.55);
+          world.spawnRingParticle(sa.x, sa.y, 12, 16, sa.radius, 0xfef08a, 0.42, true);
+        } else {
+          world.spawnRingParticle(sa.x, sa.y, 8, 8, sa.radius, col, 0.24, true);
+        }
+        world.spawnParticleBurst(
+          sa.x,
+          sa.y,
+          14,
+          sa.isFinal ? 22 : 6,
+          col,
+          80,
+          sa.isFinal ? 360 : 210,
+          2,
+          sa.isFinal ? 6 : 4,
+          0.16,
+          0.38,
+          220,
+          'spark',
+          true,
+        );
+        this.dealRadialBurst(
+          world,
+          sa.x,
+          sa.y,
+          sa.radius,
+          sa.damage,
+          col,
+          -1,
+          sa.isFinal ? 300 : 120,
+          sa.isFinal ? 210 : 70,
+          sa.isFinal,
+        );
+        world.releaseSkyArrow(i);
+        continue;
+      }
+      i++;
+    }
+  }
+
+  private dealRadialBurst(
+    world: World,
+    x: number,
+    y: number,
+    radius: number,
+    damage: number,
+    color: number,
+    excludeId: number,
+    kbXY = 140,
+    kbZ = 90,
+    skipRing = false,
+  ): void {
+    if (!skipRing) {
+      world.spawnRingParticle(x, y, 8, 12, radius, color, 0.26, true);
+    }
+    world.spawnParticleBurst(x, y, 16, 8, color, 70, 220, 2, 4.5, 0.14, 0.3, 200, 'spark', true);
+
+    const count = world.spatialHash.queryRadius(x, y, radius, world.queryScratch);
+    for (let i = 0; i < count; i++) {
+      const e = world.queryScratch[i]!;
+      if (e.id === excludeId || e.state !== 'alive' || e.spawnDelay > 0) continue;
+      const dmg = Math.max(1, Math.round(damage));
+      e.hp -= dmg;
+      e.hitFlashTimer = 0.05;
+      e.lastHitByPlayer = true;
+      world.damageDealt += dmg;
+      const dx = e.x - x;
+      const dy = e.y - y;
+      const d = Math.hypot(dx, dy) || 1;
+      const resist = 1 - e.knockbackResist;
+      e.vx += (dx / d) * kbXY * resist;
+      e.vy += (dy / d) * kbXY * resist;
+      if (kbZ > 0) e.vz = Math.max(e.vz, kbZ * Math.max(0.45, resist));
+      world.acquireDamageNumber(e.x, e.y, e.z + 34, dmg, false, false, false);
+      if (e.hp <= 0) {
+        this.killEnemy(world, e, dx / d, dy / d, true);
+      }
+    }
+  }
+
+  private chainLightning(
+    world: World,
+    startX: number,
+    startY: number,
+    startZ: number,
+    excludeId: number,
+    damage: number,
+    bounces: number,
+  ): void {
+    let cx = startX;
+    let cy = startY;
+    let cz = startZ;
+    let lastId = excludeId;
+    const hitIds: number[] = [excludeId];
+
+    for (let b = 0; b < bounces; b++) {
+      const count = world.spatialHash.queryRadius(cx, cy, 210, world.queryScratch);
+      let best: Enemy | null = null;
+      let bestDSq = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < count; i++) {
+        const cand = world.queryScratch[i]!;
+        if (cand.state !== 'alive' || cand.spawnDelay > 0 || cand.id === lastId) continue;
+        if (hitIds.includes(cand.id)) continue;
+        const dx = cand.x - cx;
+        const dy = cand.y - cy;
+        const dSq = dx * dx + dy * dy;
+        if (dSq < bestDSq) {
+          bestDSq = dSq;
+          best = cand;
+        }
+      }
+      if (!best) break;
+      hitIds.push(best.id);
+      world.spawnLightningBolt(cx, cy, cz, best.x, best.y, best.z + 24, 0x7dd3fc, 0.16);
+      world.events.push('lightning', best.x, best.y, 20, 0, 0, 0.8, 0x7dd3fc);
+      best.hp -= damage;
+      best.hitFlashTimer = 0.05;
+      best.lastHitByPlayer = true;
+      world.damageDealt += damage;
+      world.acquireDamageNumber(best.x, best.y, best.z + 36, damage, true, false, false);
+      if (best.hp <= 0) {
+        this.killEnemy(world, best, (best.x - cx) || 1, best.y - cy, true);
+      }
+      cx = best.x;
+      cy = best.y;
+      cz = best.z + 24;
+      lastId = best.id;
+    }
   }
 
   updateAutoFire(world: World, dt: number): void {
     const p = world.player;
     const stats = world.computedWeaponStats;
 
-    // Tick delayed echo slashes
+    // Tick delayed echo attacks
     let dIdx = 0;
     while (dIdx < world.activeDelayedSlashCount) {
       const ds = world.delayedSlashes[dIdx]!;
       ds.timer -= dt;
       if (ds.timer <= 0) {
-        this.fireSlash(world, p.x, p.y, 26, ds.angle, ds.swingIndex, true, {
+        this.fireWeaponProjectile(world, p.x, p.y, 26, ds.angle, ds.swingIndex, true, false, {
           damage: ds.damage,
           area: ds.area,
           radius: ds.radius,
@@ -202,7 +746,6 @@ export class CombatSystem {
     p.weaponCooldownTimer -= dt;
     if (p.weaponCooldownTimer > 0) return;
 
-    // Auto-target nearest living enemy within weapon range
     const nearest = world.spatialHash.queryNearest(p.x, p.y, stats.range);
     let aimAngle = p.facingAngle;
     if (nearest) {
@@ -214,14 +757,14 @@ export class CombatSystem {
 
     p.attackCounter++;
     p.weaponCooldownTimer = stats.cooldown;
-    p.attackPoseTimer = 0.13;
+    p.attackPoseTimer = world.weapon.kind === 'arrow' ? 0.16 : 0.13;
     p.attackPoseAngle = aimAngle;
 
     const count = stats.projectileCount;
     const spread = stats.spreadAngle;
     for (let i = 0; i < count; i++) {
       const offset = count > 1 ? (i - (count - 1) * 0.5) * spread : 0;
-      this.fireSlash(world, p.x, p.y, 26, aimAngle + offset, i, false);
+      this.fireWeaponProjectile(world, p.x, p.y, 26, aimAngle + offset, i, false, false);
     }
   }
 
@@ -248,23 +791,20 @@ export class CombatSystem {
       const proj = world.projectiles[i]!;
       proj.life -= dt;
 
-      // Advance default straight movement (Orbiting Edge onUpdate overrides x/y/angle)
       proj.x += proj.vx * dt;
       proj.y += proj.vy * dt;
 
-      // Mutation onUpdate hooks
-      for (let u = 0; u < world.activeUpgrades.length; u++) {
-        const up = world.activeUpgrades[u]!;
-        const def = getUpgradeDefinition(up.id);
+      for (let u = 0; u < world.activeMutations.length; u++) {
+        const up = world.activeMutations[u]!;
+        const def = getMutationDefinition(up.id);
         if (def?.onUpdate) {
-          def.onUpdate(proj, dt, this.buildHookContext(world, up.stacks));
+          def.onUpdate(proj, dt, this.buildMutationContext(world, up.stacks));
         }
       }
 
-      // Record ribbon smear trail
       proj.trailTimer -= dt;
       if (proj.trailTimer <= 0) {
-        proj.trailTimer = 0.02;
+        proj.trailTimer = proj.kind === 'arrow' ? 0.012 : 0.02;
         if (proj.trailCount < PROJ_TRAIL_LENGTH) {
           proj.trailX[proj.trailCount] = proj.x;
           proj.trailY[proj.trailCount] = proj.y;
@@ -279,7 +819,7 @@ export class CombatSystem {
         }
       }
 
-      // Check pillar damage (slashes chip & shatter dojo pillars!)
+      // Check pillar damage
       for (let pk = 0; pk < world.pillars.length; pk++) {
         const pil = world.pillars[pk]!;
         if (pil.destroyed) continue;
@@ -312,7 +852,12 @@ export class CombatSystem {
       }
 
       // Spatial hash enemy collision
-      const hits = world.spatialHash.queryRadius(proj.x, proj.y, proj.radius * 0.78, world.queryScratch);
+      const hits = world.spatialHash.queryRadius(
+        proj.x,
+        proj.y,
+        proj.kind === 'arrow' ? proj.radius * 0.92 : proj.radius * 0.78,
+        world.queryScratch,
+      );
       let expired = false;
 
       for (let h = 0; h < hits; h++) {
@@ -322,6 +867,16 @@ export class CombatSystem {
 
         this.recordHitId(proj, enemy.id);
         this.applyProjectileHit(world, proj, enemy);
+
+        // Ricochet Fletching redirects arrow toward nearest unhit enemy
+        if (proj.ricochetLeft > 0) {
+          const bounced = this.tryRicochet(world, proj, enemy.x, enemy.y);
+          if (bounced) {
+            proj.ricochetLeft--;
+            proj.pierceLeft--;
+            break;
+          }
+        }
 
         proj.pierceLeft--;
         if (proj.pierceLeft <= 0) {
@@ -336,12 +891,11 @@ export class CombatSystem {
         Math.abs(proj.x) > boundX ||
         Math.abs(proj.y) > boundY
       ) {
-        // Mutation onExpire hooks
-        for (let u = 0; u < world.activeUpgrades.length; u++) {
-          const up = world.activeUpgrades[u]!;
-          const def = getUpgradeDefinition(up.id);
+        for (let u = 0; u < world.activeMutations.length; u++) {
+          const up = world.activeMutations[u]!;
+          const def = getMutationDefinition(up.id);
           if (def?.onExpire) {
-            def.onExpire(proj, this.buildHookContext(world, up.stacks));
+            def.onExpire(proj, this.buildMutationContext(world, up.stacks));
           }
         }
         this.swingKills.delete(proj.id);
@@ -353,9 +907,61 @@ export class CombatSystem {
     }
   }
 
+  private tryRicochet(world: World, proj: Projectile, fromX: number, fromY: number): boolean {
+    const count = world.spatialHash.queryRadius(fromX, fromY, 270, world.queryScratch);
+    let best: Enemy | null = null;
+    let bestDSq = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < count; i++) {
+      const cand = world.queryScratch[i]!;
+      if (cand.state !== 'alive' || cand.spawnDelay > 0) continue;
+      if (this.hasHitId(proj, cand.id)) continue;
+      const dx = cand.x - fromX;
+      const dy = cand.y - fromY;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < bestDSq) {
+        bestDSq = dSq;
+        best = cand;
+      }
+    }
+    if (!best) return false;
+    const ang = Math.atan2(best.y - fromY, best.x - fromX);
+    proj.angle = ang;
+    proj.vx = Math.cos(ang) * proj.speed;
+    proj.vy = Math.sin(ang) * proj.speed;
+    proj.life = Math.max(proj.life, 0.28);
+    world.spawnParticleBurst(fromX, fromY, 24, 4, 0x38bdf8, 60, 180, 1.5, 3.2, 0.1, 0.2, 80, 'spark', true);
+    return true;
+  }
+
   private applyProjectileHit(world: World, proj: Projectile, enemy: Enemy): void {
-    const isCrit = Math.random() < proj.critChance;
-    let dmg = proj.damage * (isCrit ? proj.critMultiplier : 1);
+    const passive = world.character.passive;
+    let dmgMult = 1;
+    let bonusCrit = 0;
+    let isLongshot = false;
+
+    // Yumi's Keen Sight passive: long-range shots hit harder & build Focus
+    if (passive.id === 'keen_sight' && passive.longshotRange) {
+      const travelDist = Math.hypot(enemy.x - proj.startX, enemy.y - proj.startY);
+      const minRange = world.hasSkill('y_bow_3') ? 160 : passive.longshotRange;
+      if (travelDist >= minRange) {
+        isLongshot = true;
+        const lsBonus = world.hasSkill('y_bow_3') ? 0.8 : (passive.longshotDamageBonus ?? 0.4);
+        dmgMult += lsBonus;
+        bonusCrit += 0.12;
+        world.player.momentum = Math.min(1, world.player.momentum + 0.14);
+        world.recomputeStats();
+      }
+    }
+
+    const isCrit = Math.random() < proj.critChance + bonusCrit;
+    let critMult = proj.critMultiplier;
+    if (enemy.markedTimer > 0) critMult += 0.3;
+    let dmg = proj.damage * dmgMult * (isCrit ? critMult : 1);
+
+    if (isCrit && passive.id === 'keen_sight') {
+      world.player.momentum = Math.min(1, world.player.momentum + 0.1);
+      world.recomputeStats();
+    }
 
     if (enemy.eliteModifier === 'armored') {
       dmg *= 1 - ELITE_MODIFIERS.armored.armorDamageReduction;
@@ -363,18 +969,16 @@ export class CombatSystem {
     dmg = Math.max(1, Math.round(dmg));
 
     enemy.hp -= dmg;
-    enemy.hitFlashTimer = 0.05; // crisp ~3 frame white override
+    enemy.hitFlashTimer = 0.05;
     enemy.lastHitByPlayer = true;
     world.damageDealt += dmg;
 
-    // Direction away from slash origin (or toward slash center for Vacuum Cut)
     const rawDx = enemy.x - proj.x;
     const rawDy = enemy.y - proj.y;
     const len = Math.hypot(rawDx, rawDy);
     const dirX = len > 0.001 ? rawDx / len : Math.cos(proj.angle);
     const dirY = len > 0.001 ? rawDy / len : Math.sin(proj.angle);
 
-    // Directional stagger recoil & squash impulse
     enemy.hitRecoilTimer = isCrit ? 0.2 : 0.14;
     enemy.hitRecoilDirX = dirX;
     enemy.hitRecoilDirY = dirY;
@@ -384,11 +988,22 @@ export class CombatSystem {
     let kbZ = proj.knockbackZ;
 
     // Mutation onHit hooks
-    for (let u = 0; u < world.activeUpgrades.length; u++) {
-      const up = world.activeUpgrades[u]!;
-      const def = getUpgradeDefinition(up.id);
+    for (let u = 0; u < world.activeMutations.length; u++) {
+      const up = world.activeMutations[u]!;
+      const def = getMutationDefinition(up.id);
       if (def?.onHit) {
-        const result = def.onHit(proj, enemy, this.buildHookContext(world, up.stacks));
+        const result = def.onHit(proj, enemy, this.buildMutationContext(world, up.stacks));
+        if (result.overrideKnockbackXY !== undefined) kbXY = result.overrideKnockbackXY;
+        if (result.overrideKnockbackZ !== undefined) kbZ = result.overrideKnockbackZ;
+      }
+    }
+
+    // Item onHit hooks
+    for (let it = 0; it < world.activeItems.length; it++) {
+      const entry = world.activeItems[it]!;
+      const def = getItemDefinition(entry.id);
+      if (def?.onHit) {
+        const result = def.onHit(proj, enemy, this.buildItemContext(world, entry.stacks, isCrit, dmg));
         if (result.overrideKnockbackXY !== undefined) kbXY = result.overrideKnockbackXY;
         if (result.overrideKnockbackZ !== undefined) kbZ = result.overrideKnockbackZ;
       }
@@ -401,8 +1016,7 @@ export class CombatSystem {
       enemy.vz = Math.max(enemy.vz, kbZ * Math.max(0.45, kbResist));
     }
 
-    world.acquireDamageNumber(enemy.x, enemy.y, enemy.z + 38, dmg, isCrit, false, false);
-    // Razor cross-cut impact line right through the hit point
+    world.acquireDamageNumber(enemy.x, enemy.y, enemy.z + 38, dmg, isCrit || isLongshot, false, false);
     const slashAng = Math.atan2(dirY, dirX) + (Math.random() - 0.5) * 0.65;
     world.spawnSlashLine(
       enemy.x,
@@ -414,15 +1028,7 @@ export class CombatSystem {
       isCrit ? 0.16 : 0.12,
     );
     if (isCrit) {
-      world.spawnSlashLine(
-        enemy.x,
-        enemy.y,
-        enemy.z + 24,
-        slashAng + Math.PI * 0.5,
-        18,
-        0xf97316,
-        0.13,
-      );
+      world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 24, slashAng + Math.PI * 0.5, 18, 0xf97316, 0.13);
       world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 20, 5, 24, 0xfef08a, 0.14, true);
     }
     world.spawnParticleBurst(
@@ -443,8 +1049,8 @@ export class CombatSystem {
     );
 
     if (isCrit) {
-      world.addHitStop(0.022);
-      world.addShake(3.6, dirX, dirY);
+      world.addHitStop(0.02);
+      world.addShake(3.4, dirX, dirY);
       world.events.push('crit', enemy.x, enemy.y, enemy.z + 24, dirX, dirY, dmg, 0xfef08a);
     } else {
       world.events.push('hit', enemy.x, enemy.y, enemy.z + 24, dirX, dirY, dmg, proj.color);
@@ -467,11 +1073,20 @@ export class CombatSystem {
       this.killEnemy(world, enemy, dirX, dirY, true, preferredKind);
 
       // Mutation onKill hooks
-      for (let u = 0; u < world.activeUpgrades.length; u++) {
-        const up = world.activeUpgrades[u]!;
-        const def = getUpgradeDefinition(up.id);
+      for (let u = 0; u < world.activeMutations.length; u++) {
+        const up = world.activeMutations[u]!;
+        const def = getMutationDefinition(up.id);
         if (def?.onKill) {
-          def.onKill(proj, enemy, this.buildHookContext(world, up.stacks));
+          def.onKill(proj, enemy, this.buildMutationContext(world, up.stacks));
+        }
+      }
+
+      // Item onKill hooks
+      for (let it = 0; it < world.activeItems.length; it++) {
+        const entry = world.activeItems[it]!;
+        const def = getItemDefinition(entry.id);
+        if (def?.onKill) {
+          def.onKill(proj, enemy, this.buildItemContext(world, entry.stacks, isCrit, dmg));
         }
       }
     }
@@ -513,8 +1128,8 @@ export class CombatSystem {
 
     const arch = getEnemyArchetype(enemy.archetypeId);
     world.kills++;
+    checkKillThresholdChest(world);
 
-    // Immediate crisp ground ink splatter on kill
     world.spawnDecal(
       enemy.x,
       enemy.y,
@@ -527,6 +1142,7 @@ export class CombatSystem {
 
     if (enemy.isElite) {
       world.eliteKills++;
+      world.player.skillPoints++; // Bonus Skill Point per Elite kill!
       world.addHitStop(0.055);
       world.addShake(11.5, dirX, dirY);
       world.addScreenFlash(0xfbbf24, 0.22);
@@ -539,16 +1155,16 @@ export class CombatSystem {
       world.spawnParticleBurst(enemy.x, enemy.y, 24, 14, arch.accentColor, 90, 270, 3, 7.5, 0.28, 0.62, 420, 'shard', true);
       world.spawnParticleBurst(enemy.x, enemy.y, 8, 6, 0x1e293b, 50, 140, 6, 12, 0.3, 0.55, 30, 'dust', false);
 
-      // Guaranteed Mutation Chest drop
-      spawnXpGem(world, enemy.x, enemy.y, enemy.xpValue, true);
+      spawnXpGem(world, enemy.x, enemy.y, enemy.xpValue);
+      // Guaranteed Rare/Legendary-weighted World Chest drop
+      spawnChest(world, enemy.x, enemy.y, 'elite');
 
-      // Explosive elite variant schedules a blast telegraph!
       if (enemy.eliteModifier === 'explosive') {
         const cfg = ELITE_MODIFIERS.explosive;
         world.spawnTelegraph(enemy.x, enemy.y, cfg.explosionRadius, 0.72, cfg.ringColor, 'elite_blast');
       }
     } else {
-      spawnXpGem(world, enemy.x, enemy.y, enemy.xpValue, false);
+      spawnXpGem(world, enemy.x, enemy.y, enemy.xpValue);
       if (fromPlayer) {
         world.events.push('death', enemy.x, enemy.y, enemy.z + 18, dirX, dirY, kind === 'bisect' ? 2 : 1, arch.accentColor);
       }
@@ -560,38 +1176,8 @@ export class CombatSystem {
         world.spawnParticleBurst(enemy.x, enemy.y, enemy.z + 24, 12, arch.accentColor, 100, 280, 3, 6.5, 0.22, 0.5, 420, 'shard', true);
         world.spawnParticleBurst(enemy.x, enemy.y, 8, 4, 0x1e293b, 40, 120, 5, 10, 0.24, 0.44, 30, 'dust', false);
       }
-      world.spawnParticleBurst(
-        enemy.x,
-        enemy.y,
-        enemy.z + 20,
-        7,
-        arch.accentColor,
-        70,
-        210,
-        2,
-        4.8,
-        0.16,
-        0.38,
-        360,
-        'shard',
-        true,
-      );
-      world.spawnParticleBurst(
-        enemy.x,
-        enemy.y,
-        8,
-        3,
-        0x111520,
-        35,
-        95,
-        6,
-        11,
-        0.24,
-        0.44,
-        20,
-        'dust',
-        false,
-      );
+      world.spawnParticleBurst(enemy.x, enemy.y, enemy.z + 20, 7, arch.accentColor, 70, 210, 2, 4.8, 0.16, 0.38, 360, 'shard', true);
+      world.spawnParticleBurst(enemy.x, enemy.y, 8, 3, 0x111520, 35, 95, 6, 11, 0.24, 0.44, 20, 'dust', false);
     }
   }
 
@@ -626,7 +1212,7 @@ export class CombatSystem {
   updateEnemyAttacksAndTelegraphs(world: World, dt: number): void {
     const p = world.player;
 
-    // 1) Special enemy AI behaviors (Striker dash, Brute slam telegraph)
+    // 1) Special enemy AI behaviors (Striker dash, Brute slam, Acolyte ranged orb)
     for (let i = 0; i < world.activeEnemyCount; i++) {
       const e = world.enemies[i]!;
       if (!e.active || e.state !== 'alive' || e.spawnDelay > 0) continue;
@@ -643,7 +1229,6 @@ export class CombatSystem {
           e.aiTimer = arch.slamWindup;
           world.spawnTelegraph(e.x, e.y, arch.slamRadius, arch.slamWindup, 0xef4444, 'brute_slam');
         } else if (e.aiPhase === 'windup' && e.aiTimer <= 0) {
-          // Execute ground slam
           e.aiPhase = 'recover';
           e.aiTimer = 0.48;
           e.squash = 0.78;
@@ -683,20 +1268,109 @@ export class CombatSystem {
           e.aiPhase = 'chase';
           e.aiTimer = arch.dashCooldown;
         }
+      } else if (
+        e.archetypeId === 'acolyte' &&
+        arch.attackCooldown &&
+        arch.attackWindup &&
+        arch.projectileSpeed &&
+        arch.projectileDamage
+      ) {
+        e.aiTimer -= dt;
+        if (e.aiPhase === 'chase' && e.aiTimer <= 0 && dist < 540) {
+          e.aiPhase = 'windup';
+          e.aiTimer = arch.attackWindup;
+          const d = dist || 1;
+          e.aimX = dx / d;
+          e.aimY = dy / d;
+          e.facingX = e.aimX;
+          e.facingY = e.aimY;
+        } else if (e.aiPhase === 'windup') {
+          const d = dist || 1;
+          // Track player smoothly during first half of windup, then lock aim so dodging feels fair
+          if (e.aiTimer > arch.attackWindup * 0.42) {
+            e.aimX = dx / d;
+            e.aimY = dy / d;
+          }
+          if (e.aiTimer <= 0) {
+            const ep = world.acquireEnemyProjectile();
+            if (ep) {
+              ep.x = e.x + e.aimX * 18;
+              ep.y = e.y + e.aimY * 18;
+              ep.z = 22;
+              ep.vx = e.aimX * arch.projectileSpeed;
+              ep.vy = e.aimY * arch.projectileSpeed;
+              ep.radius = 9;
+              ep.damage = arch.projectileDamage;
+              ep.maxLife = 2.4;
+              ep.life = ep.maxLife;
+              ep.color = 0xf472b6;
+            }
+            world.events.push('enemy_shoot', e.x, e.y, 24, e.aimX, e.aimY, 1, 0xf472b6);
+            e.aiPhase = 'chase';
+            e.aiTimer = arch.attackCooldown;
+          }
+        }
       }
 
-      // Direct contact damage
       const hitDist = e.radius + p.radius * 0.85;
       if (dist <= hitDist && p.invulnTimer <= 0) {
         this.hurtPlayer(world, e.damage, dx, dy);
       }
     }
 
-    // 2) Update telegraphs (resolve elite_blast on completion)
+    // 2) Update enemy projectiles
+    const boundX = world.map.halfWidth;
+    const boundY = world.map.halfHeight;
+    let epi = 0;
+    while (epi < world.activeEnemyProjectileCount) {
+      const ep = world.enemyProjectiles[epi]!;
+      ep.life -= dt;
+      ep.x += ep.vx * dt;
+      ep.y += ep.vy * dt;
+
+      const dx = p.x - ep.x;
+      const dy = p.y - ep.y;
+      const hitR = p.radius * 0.8 + ep.radius;
+      let hit = false;
+      if (dx * dx + dy * dy <= hitR * hitR) {
+        if (p.invulnTimer <= 0) {
+          this.hurtPlayer(world, ep.damage, ep.vx, ep.vy);
+        }
+        world.spawnParticleBurst(ep.x, ep.y, 22, 6, ep.color, 50, 160, 2, 4, 0.12, 0.25, 100, 'spark', true);
+        hit = true;
+      }
+
+      if (hit || ep.life <= 0 || Math.abs(ep.x) > boundX || Math.abs(ep.y) > boundY) {
+        world.releaseEnemyProjectile(epi);
+        continue;
+      }
+      epi++;
+    }
+
+    // 3) Update telegraphs (elite_blast & Yumi snare_ring)
     let ti = 0;
     while (ti < world.activeTelegraphCount) {
       const tg = world.telegraphs[ti]!;
       tg.timer += dt;
+
+      if (tg.kind === 'snare_ring') {
+        const sc = world.spatialHash.queryRadius(tg.x, tg.y, tg.radius, world.queryScratch);
+        for (let j = 0; j < sc; j++) {
+          const e = world.queryScratch[j]!;
+          if (e.state !== 'alive') continue;
+          e.slowTimer = Math.max(e.slowTimer, 0.45);
+          if (Math.floor((tg.timer - dt) * 2) !== Math.floor(tg.timer * 2)) {
+            const sDmg = Math.max(6, Math.round(world.computedWeaponStats.damage * 0.45));
+            e.hp -= sDmg;
+            world.damageDealt += sDmg;
+            world.acquireDamageNumber(e.x, e.y, e.z + 32, sDmg, false, false, false);
+            if (e.hp <= 0) {
+              this.killEnemy(world, e, e.x - tg.x, e.y - tg.y, true);
+            }
+          }
+        }
+      }
+
       if (tg.timer >= tg.duration) {
         if (tg.kind === 'elite_blast') {
           const cfg = ELITE_MODIFIERS.explosive;
@@ -711,7 +1385,6 @@ export class CombatSystem {
             this.hurtPlayer(world, cfg.explosionDamage, p.x - tg.x, p.y - tg.y);
           }
 
-          // Also blasts nearby enemies!
           const count = world.spatialHash.queryRadius(tg.x, tg.y, tg.radius, world.queryScratch);
           for (let j = 0; j < count; j++) {
             const e = world.queryScratch[j]!;
@@ -741,7 +1414,27 @@ export class CombatSystem {
     const p = world.player;
     if (p.invulnTimer > 0 || world.phase !== 'PLAYING') return;
 
-    p.hp = Math.max(0, p.hp - damage);
+    const mitigated = Math.max(1, Math.round(damage * (1 - world.computedWeaponStats.damageReduction)));
+    p.hp = Math.max(0, p.hp - mitigated);
+
+    // Phoenix Ember legendary revive check!
+    const phoenixStacks = world.getItemStacks('phoenix_ember');
+    if (p.hp <= 0 && phoenixStacks > 0 && p.phoenixCooldown <= 0) {
+      p.phoenixCooldown = Math.max(36, 90 - (phoenixStacks - 1) * 18);
+      p.hp = Math.round(p.maxHp * 0.45);
+      p.invulnTimer = 1.6;
+      world.addHitStop(0.06);
+      world.addShake(14, 0, -1);
+      world.addScreenFlash(0xfbbf24, 0.55);
+      world.spawnRingParticle(p.x, p.y, 16, 20, 260, 0xfbbf24, 0.52, true);
+      world.spawnRingParticle(p.x, p.y, 18, 10, 165, 0xfef08a, 0.36, true);
+      world.spawnParticleBurst(p.x, p.y, 26, 28, 0xfbbf24, 140, 380, 3, 7, 0.25, 0.65, 160, 'spark', true);
+      world.events.push('phoenix', p.x, p.y, 24, 0, 0, 1, 0xfbbf24);
+      world.acquireDamageNumber(p.x, p.y, 60, p.hp, false, false, true);
+      this.dealRadialBurst(world, p.x, p.y, 260, 110, 0xf97316, -1, 360, 200, true);
+      return;
+    }
+
     p.invulnTimer = 0.65;
     p.hitFlashTimer = 0.16;
     world.addShake(11.5, fromX, fromY);
@@ -752,8 +1445,8 @@ export class CombatSystem {
     const fl = Math.hypot(fromX, fromY) || 1;
     world.playerDeathDirX = fromX / fl;
     world.playerDeathDirY = fromY / fl;
-    world.events.push('player_hurt', p.x, p.y, 24, fromX, fromY, damage, 0xef4444);
-    world.acquireDamageNumber(p.x, p.y, 52, damage, false, false, false);
+    world.events.push('player_hurt', p.x, p.y, 24, fromX, fromY, mitigated, 0xef4444);
+    world.acquireDamageNumber(p.x, p.y, 52, mitigated, false, false, false);
   }
 
   updateMapInteractions(
@@ -763,7 +1456,6 @@ export class CombatSystem {
   ): void {
     const p = world.player;
 
-    // 1) Explosive Braziers (ignition fuse + respawn cycle)
     for (let i = 0; i < world.braziers.length; i++) {
       const b = world.braziers[i]!;
       if (b.destroyed) {
@@ -785,7 +1477,6 @@ export class CombatSystem {
       }
     }
 
-    // 2) Interactive District Shrines
     for (let i = 0; i < world.shrines.length; i++) {
       const s = world.shrines[i]!;
       s.pulseTimer += dt * 2.4;
@@ -857,7 +1548,6 @@ export class CombatSystem {
       }
     }
 
-    // Chain-ignite nearby braziers
     for (let i = 0; i < world.braziers.length; i++) {
       const other = world.braziers[i]!;
       if (other.id === b.id || other.destroyed || other.ignited) continue;
@@ -887,7 +1577,6 @@ export class CombatSystem {
     world.events.push('shrine_activate', s.x, s.y, 28, 0, 0, 1, s.color);
 
     if (s.kind === 'wrath') {
-      // Forge Altar: massive ember nova + 10s +40% damage buff
       p.wrathBuffTimer = Math.max(p.wrathBuffTimer, 10);
       world.recomputeStats();
       const novaR = 420;
@@ -914,7 +1603,6 @@ export class CombatSystem {
       }
       world.spawnRingParticle(s.x, s.y, 12, 28, novaR, 0xfef08a, 0.48, true);
     } else if (s.kind === 'renewal') {
-      // Jade Spring: +35% max HP heal + calming pushback wave
       const healAmt = Math.round(p.maxHp * 0.35);
       p.hp = Math.min(p.maxHp, p.hp + healAmt);
       world.acquireDamageNumber(p.x, p.y, 58, healAmt, false, false, true);
@@ -931,13 +1619,12 @@ export class CombatSystem {
         e.vz = Math.max(e.vz, 130);
       }
     } else if (s.kind === 'gale') {
-      // Storm Conduit: vacuum ALL XP gems on the map + lightning blast + speed surge!
       p.slipstreamTimer = Math.max(p.slipstreamTimer, 4.5);
       p.momentum = 1;
       world.recomputeStats();
       for (let i = 0; i < world.activeGemCount; i++) {
         const gem = world.xpGems[i]!;
-        if (gem.active && !gem.isChest) {
+        if (gem.active) {
           gem.magnetized = true;
         }
       }
@@ -959,10 +1646,10 @@ export class CombatSystem {
         }
       }
     } else if (s.kind === 'bounty') {
-      // Gilded Reliquary: shower of high-tier XP gems + exciting ambush pack!
       for (let i = 0; i < 8; i++) {
-        spawnXpGem(world, s.x, s.y, 10, false);
+        spawnXpGem(world, s.x, s.y, 10);
       }
+      spawnChest(world, s.x, s.y, 'shrine');
       spawnAmbush(s.x, s.y, 10);
     }
   }

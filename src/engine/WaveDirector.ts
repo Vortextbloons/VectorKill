@@ -132,6 +132,7 @@ export class WaveDirector {
     const weights = candidates.map((a) => {
       if (a.id === 'swarmer') return 5;
       if (a.id === 'striker') return 2 + Math.min(3, minutes * 0.9);
+      if (a.id === 'acolyte') return 1.5 + Math.min(2.2, Math.max(0, minutes - 0.4) * 0.65);
       return 0.7 + Math.min(2.2, Math.max(0, minutes - 0.5) * 0.7);
     });
     for (let i = 0; i < weights.length; i++) total += weights[i]!;

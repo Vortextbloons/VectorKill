@@ -1,0 +1,413 @@
+<script lang="ts">
+  import { Shield, Sparkles, Swords, User, X, Zap } from '@lucide/svelte';
+  import { RARITY_COLORS } from '../data/items';
+  import { formatRunTime, hudStore } from '../state/hudStore.svelte';
+  import CharacterPortrait from './CharacterPortrait.svelte';
+  import UpgradeIcon from './UpgradeIcon.svelte';
+
+  const hud = $derived(hudStore.state);
+  let filter = $state<'all' | 'items' | 'mutations' | 'skills'>('all');
+
+  const rarityRank: Record<string, number> = { legendary: 0, rare: 1, common: 2 };
+  const sortedItems = $derived(
+    [...hud.activeItems].sort(
+      (a, b) => (rarityRank[a.rarity ?? 'common'] ?? 9) - (rarityRank[b.rarity ?? 'common'] ?? 9),
+    ),
+  );
+  const unlockedSkills = $derived(
+    hud.skillBranches.flatMap((b) =>
+      b.nodes.filter((n) => n.unlocked).map((n) => ({ ...n, branchName: b.name })),
+    ),
+  );
+  const hpPct = $derived(Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100)));
+  const momPct = $derived(Math.round(hud.momentum * 100));
+</script>
+
+<div class="pointer-events-auto vk-scrim vk-fade-in absolute inset-0 flex items-center justify-center p-4 backdrop-blur-md sm:p-6">
+  <div class="vk-modal-in flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden border border-white/14 bg-[#0a0d14]/96 shadow-[0_24px_80px_rgba(0,0,0,0.88)]">
+    <!-- Top Header & Sheet / Skill Tree Switcher -->
+    <div class="flex flex-wrap items-center justify-between gap-4 border-b border-white/12 px-6 py-4">
+      <div class="flex items-center gap-4">
+        <div
+          class="vk-chamfer-sm flex h-14 w-14 items-center justify-center border bg-black/50"
+          style:border-color={`${hud.passiveAccentHex}66`}
+        >
+          <CharacterPortrait characterId={hud.characterId} size={48} />
+        </div>
+        <div>
+          <div class="flex items-center gap-2 font-mono text-[10px] font-bold tracking-[0.26em] text-zinc-400 uppercase">
+            <span>LV {hud.level}</span>
+            <span class="text-zinc-600">·</span>
+            <span style:color={hud.passiveAccentHex}>{hud.weaponName}</span>
+            <span class="text-zinc-600">·</span>
+            <span>{formatRunTime(hud.elapsedSeconds)}</span>
+          </div>
+          <h2 class="text-2xl font-black tracking-tight text-white uppercase sm:text-3xl">
+            {hud.characterName}
+          </h2>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <button
+          type="button"
+          class="vk-chamfer-sm flex cursor-pointer items-center gap-1.5 border border-white/35 bg-white/10 px-3.5 py-2 text-[11px] font-black tracking-[0.18em] text-white uppercase"
+        >
+          <User size={13} />
+          <span>Sheet</span>
+          <span class="border border-white/20 bg-black/40 px-1 font-mono text-[9px] text-zinc-300">C</span>
+        </button>
+
+        <button
+          type="button"
+          onclick={() => hudStore.toggleSkillTree()}
+          class="vk-chamfer-sm flex cursor-pointer items-center gap-1.5 border px-3.5 py-2 text-[11px] font-black tracking-[0.18em] uppercase transition {hud.skillPoints > 0
+            ? 'border-amber-300/75 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
+            : 'border-white/14 bg-black/40 text-zinc-300 hover:border-white/35 hover:text-white'}"
+        >
+          <Sparkles size={13} />
+          <span>Skill Tree {hud.skillPoints > 0 ? `(${hud.skillPoints})` : ''}</span>
+          <span class="border border-white/20 bg-black/40 px-1 font-mono text-[9px] text-zinc-300">T</span>
+        </button>
+
+        <button
+          type="button"
+          onclick={() => hudStore.toggleCharacterSheet()}
+          class="vk-chamfer-sm flex h-9 w-9 cursor-pointer items-center justify-center border border-white/15 bg-white/5 text-zinc-300 transition hover:border-white/40 hover:text-white"
+          aria-label="Close character screen"
+        >
+          <X size={17} />
+        </button>
+      </div>
+    </div>
+
+    <!-- Body Grid: Left Live Stats Column | Right Equipped Loadout -->
+    <div class="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[360px_1fr] lg:overflow-hidden">
+      <!-- Left: Computed Stats & Abilities -->
+      <div class="space-y-5 border-b border-white/10 bg-[#0d111a]/75 p-5 lg:overflow-y-auto lg:border-r lg:border-b-0">
+        <!-- Vitals & Passive -->
+        <div class="space-y-2.5">
+          <div>
+            <div class="flex justify-between text-[10px] font-bold tracking-[0.2em] uppercase">
+              <span class="text-zinc-400">Health</span>
+              <span class="font-mono text-white tabular-nums">{hud.hp} / {hud.maxHp}</span>
+            </div>
+            <div class="mt-1 h-2 overflow-hidden bg-zinc-900">
+              <div class="h-full bg-emerald-400" style:width={`${hpPct}%`}></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[10px] font-bold tracking-[0.2em] uppercase">
+              <span style:color={hud.passiveAccentHex}>
+                {hud.passiveName} {hud.passiveOverdrive ? '· ACTIVE' : ''}
+              </span>
+              <span class="font-mono text-zinc-200 tabular-nums">{momPct}%</span>
+            </div>
+            <div class="mt-1 h-1.5 overflow-hidden bg-zinc-900">
+              <div
+                class="h-full"
+                style:width={`${momPct}%`}
+                style:background-color={hud.passiveAccentHex}
+              ></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Offense Stats -->
+        <div class="border-t border-white/10 pt-4">
+          <div class="mb-2.5 flex items-center gap-2 text-[10px] font-bold tracking-[0.22em] text-zinc-400 uppercase">
+            <Swords size={12} class="text-red-400" />
+            <span>Offense</span>
+          </div>
+          <div class="grid grid-cols-2 gap-x-4 gap-y-2 font-mono text-[11px] tabular-nums">
+            <div class="flex justify-between border-b border-white/6 pb-1">
+              <span class="text-zinc-500">Damage</span>
+              <span class="font-bold text-white">{hud.stats.damage}</span>
+            </div>
+            <div class="flex justify-between border-b border-white/6 pb-1">
+              <span class="text-zinc-500">Est. DPS</span>
+              <span class="font-bold text-amber-300">{hud.stats.dpsEstimate}</span>
+            </div>
+            <div class="flex justify-between border-b border-white/6 pb-1">
+              <span class="text-zinc-500">Fire Rate</span>
+              <span class="font-bold text-white">{hud.stats.attackRate.toFixed(2)}/s</span>
+            </div>
+            <div class="flex justify-between border-b border-white/6 pb-1">
+              <span class="text-zinc-500">Crit</span>
+              <span class="font-bold text-sky-300">{Math.round(hud.stats.critChance * 100)}%</span>
+            </div>
+            <div class="flex justify-between border-b border-white/6 pb-1">
+              <span class="text-zinc-500">Crit Mult</span>
+              <span class="font-bold text-white">{hud.stats.critMultiplier.toFixed(2)}×</span>
+            </div>
+            <div class="flex justify-between border-b border-white/6 pb-1">
+              <span class="text-zinc-500">Projectiles</span>
+              <span class="font-bold text-white">{hud.stats.projectileCount}</span>
+            </div>
+            <div class="flex justify-between border-b border-white/6 pb-1">
+              <span class="text-zinc-500">Pierce</span>
+              <span class="font-bold text-white">{hud.stats.pierce}</span>
+            </div>
+            <div class="flex justify-between border-b border-white/6 pb-1">
+              <span class="text-zinc-500">Area</span>
+              <span class="font-bold text-white">{Math.round(hud.stats.area * 100)}%</span>
+            </div>
+            <div class="flex justify-between border-b border-white/6 pb-1">
+              <span class="text-zinc-500">Range</span>
+              <span class="font-bold text-white">{hud.stats.range}</span>
+            </div>
+            <div class="flex justify-between border-b border-white/6 pb-1">
+              <span class="text-zinc-500">Proj. Spd</span>
+              <span class="font-bold text-white">{hud.stats.projectileSpeed}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Defense & Utility -->
+        <div class="border-t border-white/10 pt-4">
+          <div class="mb-2.5 flex items-center gap-2 text-[10px] font-bold tracking-[0.22em] text-zinc-400 uppercase">
+            <Shield size={12} class="text-sky-400" />
+            <span>Defense &amp; Utility</span>
+          </div>
+          <div class="grid grid-cols-2 gap-x-4 gap-y-2 font-mono text-[11px] tabular-nums">
+            <div class="flex justify-between border-b border-white/6 pb-1">
+              <span class="text-zinc-500">Dmg Red.</span>
+              <span class="font-bold text-emerald-300">{Math.round(hud.stats.damageReduction * 100)}%</span>
+            </div>
+            <div class="flex justify-between border-b border-white/6 pb-1">
+              <span class="text-zinc-500">Move Spd</span>
+              <span class="font-bold text-white">{hud.stats.moveSpeed}</span>
+            </div>
+            <div class="flex justify-between border-b border-white/6 pb-1">
+              <span class="text-zinc-500">Magnet</span>
+              <span class="font-bold text-white">{hud.stats.magnetRadius}</span>
+            </div>
+            <div class="flex justify-between border-b border-white/6 pb-1">
+              <span class="text-zinc-500">Ability CD</span>
+              <span class="font-bold text-white">{Math.round(hud.stats.abilityCooldownMult * 100)}%</span>
+            </div>
+            <div class="flex justify-between border-b border-white/6 pb-1">
+              <span class="text-zinc-500">Knockback</span>
+              <span class="font-bold text-white">{hud.stats.knockbackXY}</span>
+            </div>
+            <div class="flex justify-between border-b border-white/6 pb-1">
+              <span class="text-zinc-500">Launch Z</span>
+              <span class="font-bold text-white">{hud.stats.knockbackZ}</span>
+            </div>
+          </div>
+
+          {#if hud.stats.hasPhoenix}
+            <div class="mt-2.5 flex items-center justify-between border border-amber-400/35 bg-amber-950/35 px-3 py-1.5 text-[10px] font-bold tracking-wider uppercase">
+              <span class="text-amber-300">Phoenix Ember</span>
+              <span class="font-mono text-amber-200 tabular-nums">
+                {hud.stats.phoenixCooldown > 0 ? `${hud.stats.phoenixCooldown.toFixed(0)}s CD` : 'READY'}
+              </span>
+            </div>
+          {/if}
+        </div>
+
+        <!-- Active Abilities -->
+        <div class="border-t border-white/10 pt-4">
+          <div class="mb-2.5 flex items-center gap-2 text-[10px] font-bold tracking-[0.22em] text-zinc-400 uppercase">
+            <Zap size={12} class="text-amber-300" />
+            <span>Abilities</span>
+          </div>
+          <div class="space-y-2">
+            {#each hud.abilities as ab (ab.id)}
+              <div
+                class="border border-white/10 bg-black/40 p-2.5"
+                style:border-left-width="3px"
+                style:border-left-color={ab.accentHex}
+              >
+                <div class="flex items-center justify-between text-[11px]">
+                  <span class="font-black text-white uppercase">{ab.name}</span>
+                  <span class="font-mono text-[10px] text-zinc-300 tabular-nums">
+                    {ab.keyLabel} · {ab.cooldownMax.toFixed(1)}s · {ab.charges}/{ab.maxCharges}
+                  </span>
+                </div>
+                <p class="mt-1 text-[11px] leading-snug text-zinc-400">{ab.description}</p>
+              </div>
+            {/each}
+          </div>
+        </div>
+
+        <!-- Run Stats -->
+        <div class="grid grid-cols-3 gap-2 border-t border-white/10 pt-4 text-center font-mono tabular-nums">
+          <div class="bg-black/35 py-2">
+            <div class="text-[9px] font-bold text-zinc-500 uppercase">Kills</div>
+            <div class="text-base font-black text-white">{hud.kills}</div>
+          </div>
+          <div class="bg-black/35 py-2">
+            <div class="text-[9px] font-bold text-zinc-500 uppercase">Elites</div>
+            <div class="text-base font-black text-amber-300">{hud.eliteKills}</div>
+          </div>
+          <div class="bg-black/35 py-2">
+            <div class="text-[9px] font-bold text-zinc-500 uppercase">Damage</div>
+            <div class="text-base font-black text-sky-300">{hud.damageDealt.toLocaleString()}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Filterable Equipped Items / Mutations / Skills -->
+      <div class="flex min-h-0 flex-col p-5 lg:overflow-hidden">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+          <div class="flex items-center gap-1.5">
+            {#each [
+              { id: 'all', label: 'All' },
+              { id: 'items', label: `Items (${hud.activeItems.length})` },
+              { id: 'mutations', label: `Mutations (${hud.activeMutations.length})` },
+              { id: 'skills', label: `Skills (${unlockedSkills.length})` },
+            ] as tab (tab.id)}
+              <button
+                type="button"
+                onclick={() => (filter = tab.id as typeof filter)}
+                class="vk-chamfer-sm cursor-pointer border px-3 py-1.5 text-[10px] font-black tracking-[0.18em] uppercase transition {filter === tab.id
+                  ? 'border-white/35 bg-white/12 text-white'
+                  : 'border-white/10 bg-black/30 text-zinc-400 hover:border-white/25 hover:text-zinc-200'}"
+              >
+                {tab.label}
+              </button>
+            {/each}
+          </div>
+
+          <span class="font-mono text-[10px] text-amber-300 tabular-nums">
+            Next Chest: {hud.kills}/{hud.nextChestKills} KO
+          </span>
+        </div>
+
+        <div class="space-y-6 lg:flex-1 lg:overflow-y-auto lg:pr-1">
+          <!-- Mutations Section -->
+          {#if filter === 'all' || filter === 'mutations'}
+            <section>
+              <div class="mb-2.5 text-[10px] font-bold tracking-[0.24em] text-red-400 uppercase">
+                Weapon Mutations ({hud.activeMutations.length})
+              </div>
+              {#if hud.activeMutations.length === 0}
+                <div class="border border-dashed border-white/12 bg-black/25 px-4 py-4 text-xs text-zinc-400">
+                  No mutations yet — level up to transform <strong class="text-zinc-200">{hud.weaponName}</strong>.
+                </div>
+              {:else}
+                <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {#each hud.activeMutations as m (m.id)}
+                    <div
+                      class="vk-chamfer-sm flex items-start gap-3 border border-white/10 bg-[#10141f]/90 p-3"
+                      style:border-left-width="3px"
+                      style:border-left-color={m.accentColor}
+                    >
+                      <div
+                        class="flex h-11 w-11 shrink-0 items-center justify-center border bg-black/50"
+                        style:border-color={`${m.accentColor}60`}
+                      >
+                        <UpgradeIcon id={m.id} size={26} color={m.accentColor} />
+                      </div>
+                      <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="truncate text-xs font-black text-white">{m.name}</span>
+                          <span class="font-mono text-[10px] font-bold tabular-nums" style:color={m.accentColor}>
+                            RK {m.stacks}/{m.maxStacks}
+                          </span>
+                        </div>
+                        <p class="mt-1 text-[11px] leading-snug text-zinc-300">{m.description}</p>
+                      </div>
+                    </div>
+                  {/each}
+                </div>
+              {/if}
+            </section>
+          {/if}
+
+          <!-- Items Section -->
+          {#if filter === 'all' || filter === 'items'}
+            <section>
+              <div class="mb-2.5 text-[10px] font-bold tracking-[0.24em] text-amber-300 uppercase">
+                Collected Items ({hud.activeItems.length})
+              </div>
+              {#if sortedItems.length === 0}
+                <div class="border border-dashed border-white/12 bg-black/25 px-4 py-4 text-xs text-zinc-400">
+                  No items equipped yet — reach <strong class="text-amber-300">{hud.nextChestKills} KO</strong> or slay an Elite to spawn a World Chest.
+                </div>
+              {:else}
+                <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {#each sortedItems as it (it.id)}
+                    {@const rLabel = it.rarity ? RARITY_COLORS[it.rarity].label : 'Common'}
+                    <div
+                      class="vk-chamfer-sm flex items-start gap-3 border bg-[#10141f]/90 p-3"
+                      style:border-color={`${it.accentColor}40`}
+                      style:border-left-width="3px"
+                      style:border-left-color={it.accentColor}
+                    >
+                      <div
+                        class="flex h-11 w-11 shrink-0 items-center justify-center border bg-black/50"
+                        style:border-color={`${it.accentColor}65`}
+                      >
+                        <UpgradeIcon id={it.id} size={26} color={it.accentColor} />
+                      </div>
+                      <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="truncate text-xs font-black text-white">{it.name}</span>
+                          <span class="font-mono text-[10px] font-bold tabular-nums" style:color={it.accentColor}>
+                            ×{it.stacks}
+                          </span>
+                        </div>
+                        <div class="font-mono text-[9px] font-bold tracking-wider uppercase" style:color={it.accentColor}>
+                          {rLabel}
+                        </div>
+                        <p class="mt-0.5 text-[11px] leading-snug text-zinc-300">{it.description}</p>
+                        {#if it.synergyHint}
+                          <p class="mt-1 text-[10px] italic text-zinc-400">{it.synergyHint}</p>
+                        {/if}
+                      </div>
+                    </div>
+                  {/each}
+                </div>
+              {/if}
+            </section>
+          {/if}
+
+          <!-- Unlocked Skills Section -->
+          {#if filter === 'all' || filter === 'skills'}
+            <section>
+              <div class="mb-2.5 text-[10px] font-bold tracking-[0.24em] text-sky-300 uppercase">
+                Unlocked Skills ({unlockedSkills.length})
+              </div>
+              {#if unlockedSkills.length === 0}
+                <div class="border border-dashed border-white/12 bg-black/25 px-4 py-4 text-xs text-zinc-400">
+                  No skills unlocked yet — press <strong class="text-zinc-200">T</strong> when you have Skill Points (every 2 levels &amp; elite kills).
+                </div>
+              {:else}
+                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {#each unlockedSkills as sk (sk.id)}
+                    <div
+                      class="vk-chamfer-sm border border-white/12 bg-[#10141f]/90 p-3"
+                      style:border-left-width="3px"
+                      style:border-left-color={sk.accentHex}
+                    >
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-black text-white">{sk.name}</span>
+                        <span class="font-mono text-[9px] font-bold uppercase" style:color={sk.accentHex}>
+                          {sk.isKeystone ? 'Keystone' : sk.branchName}
+                        </span>
+                      </div>
+                      <p class="mt-1 text-[11px] leading-snug text-zinc-300">{sk.description}</p>
+                    </div>
+                  {/each}
+                </div>
+              {/if}
+            </section>
+          {/if}
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="flex items-center justify-between border-t border-white/10 px-6 py-3 text-[10px] font-semibold tracking-[0.2em] text-zinc-400 uppercase">
+      <span>Simulation Paused While Viewing Sheet</span>
+      <span class="flex items-center gap-2">
+        <span class="border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">C</span>
+        <span class="border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">ESC</span>
+        Resume
+      </span>
+    </div>
+  </div>
+</div>

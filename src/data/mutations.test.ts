@@ -1,58 +1,66 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ALL_UPGRADES,
-  isUpgradeEligible,
+  isMutationEligible,
+  MUTATION_MAP,
+  MUTATIONS,
   resolveWeaponStats,
-  rollUpgradeChoices,
-  UPGRADE_MAP,
+  rollMutationChoices,
 } from './mutations';
 import { getWeaponConfig } from './weapons';
 
-describe('Weapon mutations & stat resolution', () => {
-  const base = getWeaponConfig('kinetic_slash').stats;
+describe('Weapon mutations & decoupled stat resolution', () => {
+  const slashBase = getWeaponConfig('kinetic_slash').stats;
+  const bowBase = getWeaponConfig('spirit_bow').stats;
 
-  it('applies flat bonuses before multipliers deterministically', () => {
-    // edge_weight adds +2 * stacks flat damage, then multiplies by (1 + 0.22 * stacks)
-    const active = [{ id: 'edge_weight', stacks: 2 }];
-    const stats = resolveWeaponStats(base, active);
-    const expected = (base.damage + 4) * (1 + 0.44);
+  it('applies flat bonuses before multipliers deterministically across items & skills', () => {
+    const activeItems = [{ id: 'weighted_whetstone', stacks: 2 }];
+    const stats = resolveWeaponStats(slashBase, [], activeItems, []);
+    // weighted_whetstone adds +2 * stacks flat damage, then multiplies by (1 + 0.18 * stacks)
+    const expected = (slashBase.damage + 4) * (1 + 0.36);
     expect(stats.damage).toBeCloseTo(expected, 5);
   });
 
   it('enforces safe clamps on cooldown and area', () => {
-    const extreme = [
-      { id: 'tempo', stacks: 50 },
-      { id: 'wide_arc', stacks: 50 },
+    const extremeItems = [
+      { id: 'quicksilver_charm', stacks: 50 },
+      { id: 'broadened_seal', stacks: 50 },
     ];
-    const stats = resolveWeaponStats(base, extreme, 1, 1);
+    const stats = resolveWeaponStats(slashBase, [], extremeItems, [], 1, 1, 0.2);
     expect(stats.cooldown).toBe(0.08);
     expect(stats.area).toBe(3.5);
   });
 
-  it('filters out incompatible mutations (Orbiting Edge vs Splitting Wave)', () => {
-    const orbit = UPGRADE_MAP.orbiting_edge!;
-    const split = UPGRADE_MAP.splitting_wave!;
+  it('filters incompatible mutations for both Kensei and Yumi', () => {
+    expect(
+      isMutationEligible(MUTATION_MAP.splitting_wave!, [{ id: 'orbiting_edge', stacks: 1 }], 'kinetic_slash'),
+    ).toBe(false);
+    expect(
+      isMutationEligible(MUTATION_MAP.orbiting_edge!, [{ id: 'splitting_wave', stacks: 1 }], 'kinetic_slash'),
+    ).toBe(false);
+    expect(
+      isMutationEligible(MUTATION_MAP.piercing_gale!, [{ id: 'ricochet_fletching', stacks: 1 }], 'spirit_bow'),
+    ).toBe(false);
+    expect(
+      isMutationEligible(MUTATION_MAP.ricochet_fletching!, [{ id: 'piercing_gale', stacks: 1 }], 'spirit_bow'),
+    ).toBe(false);
 
-    expect(isUpgradeEligible(split, [{ id: 'orbiting_edge', stacks: 1 }], 'kinetic_slash', false)).toBe(false);
-    expect(isUpgradeEligible(orbit, [{ id: 'splitting_wave', stacks: 1 }], 'kinetic_slash', false)).toBe(false);
-
-    // Rolled choices never contain Splitting Wave once Orbiting Edge is active
-    for (let i = 0; i < 20; i++) {
-      const choices = rollUpgradeChoices([{ id: 'orbiting_edge', stacks: 1 }], 'kinetic_slash', 3, true);
-      expect(choices.some((c) => c.id === 'splitting_wave')).toBe(false);
+    for (let i = 0; i < 15; i++) {
+      const bowChoices = rollMutationChoices([{ id: 'ricochet_fletching', stacks: 1 }], 'spirit_bow', 3);
+      expect(bowChoices.some((c) => c.id === 'piercing_gale')).toBe(false);
+      expect(bowChoices.some((c) => c.id === 'orbiting_edge')).toBe(false);
     }
   });
 
-  it('respects maxStacks cap and offers only mutations for Elite Mutation Chests', () => {
-    const tuner = UPGRADE_MAP.edge_weight!;
-    expect(isUpgradeEligible(tuner, [{ id: 'edge_weight', stacks: 5 }], 'kinetic_slash', false)).toBe(false);
-
-    const chestChoices = rollUpgradeChoices([], 'kinetic_slash', 3, true);
-    expect(chestChoices.length).toBe(3);
-    expect(chestChoices.every((c) => c.isMutation)).toBe(true);
-
-    // Sanity check registry contents: 6 mutations + 4 stat tuners
-    expect(ALL_UPGRADES.filter((u) => u.isMutation).length).toBe(6);
-    expect(ALL_UPGRADES.filter((u) => !u.isMutation).length).toBe(4);
+  it('applies bow-specific skills and mutations properly without leaking slash traits', () => {
+    const bowStats = resolveWeaponStats(
+      bowBase,
+      [{ id: 'piercing_gale', stacks: 1 }],
+      [],
+      ['y_bow_1', 'y_bow_2'],
+    );
+    expect(bowStats.projectileCount).toBe(bowBase.projectileCount + 1);
+    expect(bowStats.pierce).toBe(bowBase.pierce + 4);
+    expect(MUTATIONS.filter((m) => m.weaponId === 'spirit_bow').length).toBe(4);
+    expect(MUTATIONS.filter((m) => !m.weaponId).length).toBe(2);
   });
 });

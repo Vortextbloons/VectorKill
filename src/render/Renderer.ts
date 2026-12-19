@@ -1,7 +1,8 @@
 import { BloomFilter } from 'pixi-filters';
 import { Application, Container, Graphics } from 'pixi.js';
 import type { GameRenderHost } from '../engine/Game';
-import { POOL_ENEMIES, POOL_XP_GEMS, type World } from '../engine/World';
+import { RARITY_COLORS } from '../data/items';
+import { POOL_CHESTS, POOL_ENEMIES, POOL_XP_GEMS, type World } from '../engine/World';
 import { DamageTextPool } from './DamageTextPool';
 import { depthKey, ISO_SCALE_X, ISO_SCALE_Y, shadowScaleForHeight, worldToScreen } from './IsoMath';
 import { MapRenderer } from './MapRenderer';
@@ -45,6 +46,7 @@ export class Renderer implements GameRenderHost {
   private readonly headband = new VerletHeadband();
   private readonly enemyGraphics: Graphics[] = [];
   private readonly gemGraphics: Graphics[] = [];
+  private readonly chestGraphics: Graphics[] = [];
   private readonly pillarGraphics: Graphics[] = [];
 
   // Fixed pre-allocated ring buffer for Kensei speed/attack ghost afterimages (zero alloc)
@@ -137,6 +139,14 @@ export class Renderer implements GameRenderHost {
       this.gemGraphics.push(g);
     }
 
+    // Pre-allocate World Chest Graphics pool inside sortable entityLayer
+    for (let i = 0; i < POOL_CHESTS; i++) {
+      const g = new Graphics();
+      g.visible = false;
+      this.entityLayer.addChild(g);
+      this.chestGraphics.push(g);
+    }
+
     // Pre-allocate enemy Graphics pool inside sortable entityLayer
     for (let i = 0; i < POOL_ENEMIES; i++) {
       const g = new Graphics();
@@ -168,10 +178,11 @@ export class Renderer implements GameRenderHost {
 
   resetCamera(world: World): void {
     const p = worldToScreen(world.player.x, world.player.y, 0);
-    this.camZoom = world.phase === 'TITLE' ? 1.32 : 1;
+    const isShowcase = world.phase === 'TITLE' || world.phase === 'CHARACTER_SELECT';
+    this.camZoom = isShowcase ? 1.32 : 1;
     const viewW = this.app.screen?.width ?? 1280;
-    this.camX = world.phase === 'TITLE' ? p.sx - (viewW * 0.14) / this.camZoom : p.sx;
-    this.camY = world.phase === 'TITLE' ? p.sy - 10 : p.sy;
+    this.camX = isShowcase ? p.sx - (viewW * 0.14) / this.camZoom : p.sx;
+    this.camY = isShowcase ? p.sy - 10 : p.sy;
     this.headband.reset(p.sx - 12, p.sy - 44);
     this.afterimageLife.fill(0);
     this.afterimageTimer = 0;
@@ -184,7 +195,7 @@ export class Renderer implements GameRenderHost {
     const p = world.player;
     const target = worldToScreen(p.x, p.y, 0);
 
-    const isTitle = world.phase === 'TITLE';
+    const isTitle = world.phase === 'TITLE' || world.phase === 'CHARACTER_SELECT';
     const isDefeat = world.player.hp <= 0 || world.phase === 'GAME_OVER';
     const viewW = this.app.screen.width;
     const viewH = this.app.screen.height;
@@ -237,8 +248,9 @@ export class Renderer implements GameRenderHost {
     // 2) Pillars (isometric 2.5D beveled columns with cracks)
     this.renderPillars(world);
 
-    // 3) XP gems & golden Mutation Chests
+    // 3) XP gems & glowing World Chests
     this.renderGems(world);
+    this.renderChests(world);
 
     // 4) Player stickman rig + Verlet headband + ghost afterimage trail
     const pScreenX = target.sx;
@@ -407,8 +419,17 @@ export class Renderer implements GameRenderHost {
       if (!gem.active) continue;
       const gp = worldToScreen(gem.x, gem.y, 0);
       const sc = shadowScaleForHeight(gem.z);
-      const r = gem.isChest ? 12 : 6 + gem.tier * 1.2;
+      const r = 6 + gem.tier * 1.2;
       g.ellipse(gp.sx, gp.sy, r * sc, r * 0.48 * sc).fill({ color: 0x05060a, alpha: 0.36 * sc });
+    }
+
+    // World Chest shadows
+    for (let i = 0; i < world.activeChestCount; i++) {
+      const ch = world.chests[i]!;
+      if (!ch.active) continue;
+      const cp = worldToScreen(ch.x, ch.y, 0);
+      const sc = shadowScaleForHeight(ch.z);
+      g.ellipse(cp.sx, cp.sy, 18 * sc, 9 * sc).fill({ color: 0x05060a, alpha: 0.44 * sc });
     }
   }
 
@@ -489,33 +510,57 @@ export class Renderer implements GameRenderHost {
       g.position.set(gp.sx, gp.sy);
       g.zIndex = depthKey(gem.x, gem.y);
 
-      if (gem.isChest) {
-        // Golden Elite Mutation Chest diamond beacon
-        const pulse = 1 + Math.sin(this.timeSec * 8) * 0.14;
-        g.circle(0, 0, 18 * pulse).fill({ color: 0xfbbf24, alpha: 0.2 });
-        g.poly([0, -14, 12, -2, 0, 10, -12, -2])
-          .fill({ color: 0xfbbf24 })
-          .stroke({ width: 2.4, color: 0xfefce8 });
-        g.poly([0, -8, 6, -2, 0, 4, -6, -2]).fill({ color: 0xffffff, alpha: 0.88 });
-      } else {
-        const size = 5 + gem.tier * 1.9;
-        const col =
-          gem.tier >= 3
-            ? 0xfbbf24
-            : gem.tier === 2
-              ? 0xc084fc
-              : gem.tier === 1
-                ? 0x34d399
-                : 0x38bdf8;
-        g.circle(0, 0, size * 1.55).fill({ color: col, alpha: 0.18 });
-        g.poly([0, -size * 1.25, size * 0.9, 0, 0, size * 1.1, -size * 0.9, 0])
-          .fill({ color: col })
-          .stroke({ width: 1.4, color: 0xf8fafc, alpha: 0.9 });
-      }
+      const size = 5 + gem.tier * 1.9;
+      const col =
+        gem.tier >= 3
+          ? 0xfbbf24
+          : gem.tier === 2
+            ? 0xc084fc
+            : gem.tier === 1
+              ? 0x34d399
+              : 0x38bdf8;
+      g.circle(0, 0, size * 1.55).fill({ color: col, alpha: 0.18 });
+      g.poly([0, -size * 1.25, size * 0.9, 0, 0, size * 1.1, -size * 0.9, 0])
+        .fill({ color: col })
+        .stroke({ width: 1.4, color: 0xf8fafc, alpha: 0.9 });
     }
 
     for (let i = active; i < this.gemGraphics.length; i++) {
       const g = this.gemGraphics[i]!;
+      if (g.visible) g.visible = false;
+    }
+  }
+
+  private renderChests(world: World): void {
+    const active = world.activeChestCount;
+    for (let i = 0; i < active; i++) {
+      const ch = world.chests[i]!;
+      const g = this.chestGraphics[i]!;
+      g.visible = true;
+      g.clear();
+
+      const col = RARITY_COLORS[ch.rarity].num;
+      const bob = Math.sin(ch.bobPhase) * 3.5;
+      const cp = worldToScreen(ch.x, ch.y, ch.z + 10 + bob);
+      g.position.set(cp.sx, cp.sy);
+      g.zIndex = depthKey(ch.x, ch.y);
+
+      const pulse = 1 + Math.sin(this.timeSec * 6.5 + i) * 0.16;
+      // Vertical light beacon pillar so chests are unmistakable across the dojo
+      g.rect(-10, -140, 20, 140).fill({ color: col, alpha: ch.rarity === 'legendary' ? 0.18 : 0.12 });
+      g.rect(-3, -150, 6, 150).fill({ color: 0xffffff, alpha: ch.rarity === 'legendary' ? 0.25 : 0.14 });
+      g.ellipse(0, 4, 24 * pulse, 12 * pulse).stroke({ width: 2.2, color: col, alpha: 0.65 });
+
+      // Beveled 2.5D isometric chest box
+      g.poly([-14, -4, 0, 4, 0, 14, -14, 6]).fill({ color: 0x1e2433 }).stroke({ width: 1.5, color: col, alpha: 0.9 });
+      g.poly([0, 4, 14, -4, 14, 6, 0, 14]).fill({ color: 0x141926 }).stroke({ width: 1.5, color: col, alpha: 0.9 });
+      g.poly([0, -12, 14, -4, 0, 4, -14, -4]).fill({ color: col, alpha: 0.92 }).stroke({ width: 1.6, color: 0xfefce8, alpha: 0.9 });
+      // Latch clasp
+      g.rect(-3, -1, 6, 7).fill({ color: 0xfefce8, alpha: 0.95 });
+    }
+
+    for (let i = active; i < this.chestGraphics.length; i++) {
+      const g = this.chestGraphics[i]!;
       if (g.visible) g.visible = false;
     }
   }

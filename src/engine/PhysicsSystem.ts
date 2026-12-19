@@ -1,4 +1,4 @@
-import { ELITE_MODIFIERS } from '../data/enemies';
+import { ELITE_MODIFIERS, getEnemyArchetype } from '../data/enemies';
 import { getZoneAt } from '../data/maps';
 import type { BrazierState, Enemy, PillarState } from '../data/types';
 import type { MoveVector } from './InputManager';
@@ -125,71 +125,146 @@ export function damagePillar(
 }
 
 export class PhysicsSystem {
-  updatePlayer(world: World, move: MoveVector, dt: number): void {
+  updatePlayer(
+    world: World,
+    move: MoveVector,
+    dt: number,
+    onDashHit?: (x: number, y: number, dirX: number, dirY: number, isFinish: boolean) => void,
+  ): void {
     const p = world.player;
     const c = world.character;
+    const passive = c.passive;
 
-    // Update Kensei Momentum passive ramp & temporary map buffs
+    // Update generic passive meter & temporary buffs
     const prevMomentum = p.momentum;
+    const prevOverdrive = p.passiveOverdriveTimer;
     const prevWrath = p.wrathBuffTimer;
     const prevSlip = p.slipstreamTimer;
 
     if (p.wrathBuffTimer > 0) p.wrathBuffTimer = Math.max(0, p.wrathBuffTimer - dt);
     if (p.slipstreamTimer > 0) p.slipstreamTimer = Math.max(0, p.slipstreamTimer - dt);
-
-    if (move.magnitude > 0.1) {
-      p.momentum = Math.min(1, p.momentum + dt / c.momentumBuildTime);
-    } else {
-      p.momentum = Math.max(0, p.momentum - dt / c.momentumDecayTime);
+    if (p.phoenixCooldown > 0) p.phoenixCooldown = Math.max(0, p.phoenixCooldown - dt);
+    if (p.passiveOverdriveTimer > 0) {
+      p.passiveOverdriveTimer = Math.max(0, p.passiveOverdriveTimer - dt);
     }
+
+    if (passive.id === 'momentum') {
+      if (move.magnitude > 0.1 || p.dashTimer > 0) {
+        p.momentum = Math.min(1, p.momentum + dt / passive.buildTime);
+        if (p.momentum >= 0.99 && world.hasSkill('k_blade_3')) {
+          p.passiveOverdriveTimer = Math.max(p.passiveOverdriveTimer, 3.0);
+        }
+      } else {
+        p.momentum = Math.max(0, p.momentum - dt / passive.decayTime);
+      }
+    } else if (passive.id === 'keen_sight') {
+      // Focus decays gently between crits/longshots
+      p.momentum = Math.max(0, p.momentum - dt / passive.decayTime);
+    }
+
+    // Tick Static Anklet movement charge
+    if (world.getItemStacks('static_anklet') > 0 && move.magnitude > 0.1) {
+      p.staticCharge = Math.min(1, p.staticCharge + dt * (0.45 + world.getItemStacks('static_anklet') * 0.15));
+    }
+
+    // Tick active ability cooldowns (faster during passive overdrive / Flow State!)
+    const isOverdrive = p.momentum >= 0.99 || p.passiveOverdriveTimer > 0;
+    const cdRate = isOverdrive && passive.id === 'momentum' ? 1.35 : 1;
+    for (let s = 0; s < 2; s++) {
+      const rt = p.abilities[s]!;
+      if (rt.flashTimer > 0) rt.flashTimer = Math.max(0, rt.flashTimer - dt);
+      if (rt.charges < rt.maxCharges) {
+        rt.cooldownLeft -= dt * cdRate;
+        if (rt.cooldownLeft <= 0) {
+          rt.charges++;
+          rt.cooldownLeft = rt.charges < rt.maxCharges ? rt.cooldownMax : 0;
+        }
+      } else {
+        rt.cooldownLeft = 0;
+      }
+    }
+
     const buffChanged =
-      (prevWrath > 0) !== (p.wrathBuffTimer > 0) || (prevSlip > 0) !== (p.slipstreamTimer > 0);
+      (prevWrath > 0) !== (p.wrathBuffTimer > 0) ||
+      (prevSlip > 0) !== (p.slipstreamTimer > 0) ||
+      (prevOverdrive > 0) !== (p.passiveOverdriveTimer > 0);
     if (Math.abs(p.momentum - prevMomentum) > 0.0001 || buffChanged) {
       world.recomputeStats();
     }
 
-    // Crisp accel/decel for responsive feel
-    const targetVx = move.x * p.moveSpeed;
-    const targetVy = move.y * p.moveSpeed;
-    const accel = move.magnitude > 0.05 ? 20 : 16;
-    const blend = 1 - Math.exp(-accel * dt);
-    p.vx += (targetVx - p.vx) * blend;
-    p.vy += (targetVy - p.vy) * blend;
+    // Active dash overrides standard movement for a crisp, invincible burst
+    if (p.dashTimer > 0) {
+      p.dashTimer = Math.max(0, p.dashTimer - dt);
+      p.vx = p.dashDirX * p.dashSpeed;
+      p.vy = p.dashDirY * p.dashSpeed;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.speedRatio = 1;
+      p.dashTrailTimer -= dt;
+      if (p.dashTrailTimer <= 0) {
+        p.dashTrailTimer = 0.032;
+        if (p.dashKind === 'gale_step') {
+          onDashHit?.(p.x, p.y, p.dashDirX, p.dashDirY, false);
+          world.spawnSlashLine(
+            p.x,
+            p.y,
+            24,
+            Math.atan2(p.dashDirY, p.dashDirX),
+            36,
+            0x7dd3fc,
+            0.14,
+          );
+        } else {
+          world.spawnParticleBurst(p.x, p.y, 14, 2, 0x34d399, 40, 120, 2, 4, 0.14, 0.28, 60, 'spark', true);
+        }
+      }
+      if (p.dashTimer === 0) {
+        onDashHit?.(p.x, p.y, p.dashDirX, p.dashDirY, true);
+        p.dashKind = '';
+      }
+    } else {
+      // Crisp accel/decel for responsive feel
+      const targetVx = move.x * p.moveSpeed;
+      const targetVy = move.y * p.moveSpeed;
+      const accel = move.magnitude > 0.05 ? 20 : 16;
+      const blend = 1 - Math.exp(-accel * dt);
+      p.vx += (targetVx - p.vx) * blend;
+      p.vy += (targetVy - p.vy) * blend;
 
-    const speed = Math.hypot(p.vx, p.vy);
-    p.speedRatio = Math.min(1, speed / Math.max(1, p.moveSpeed));
+      const speed = Math.hypot(p.vx, p.vy);
+      p.speedRatio = Math.min(1, speed / Math.max(1, p.moveSpeed));
 
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
 
-    if (move.magnitude > 0.05) {
-      p.facingX = move.x;
-      p.facingY = move.y;
-      p.facingAngle = Math.atan2(move.y, move.x);
-    }
+      if (move.magnitude > 0.05) {
+        p.facingX = move.x;
+        p.facingY = move.y;
+        p.facingAngle = Math.atan2(move.y, move.x);
+      }
 
-    if (speed > 20) {
-      const prevStep = Math.floor(p.stridePhase / Math.PI);
-      p.stridePhase += (speed * 0.042) * dt;
-      const nextStep = Math.floor(p.stridePhase / Math.PI);
-      if (nextStep !== prevStep) {
-        // Subtle crisp ground dust puff on each footstrike
-        world.spawnParticleBurst(
-          p.x - p.facingX * 6,
-          p.y - p.facingY * 6,
-          3,
-          p.momentum > 0.65 || p.slipstreamTimer > 0 ? 3 : 2,
-          p.slipstreamTimer > 0 ? 0x38bdf8 : 0x334155,
-          25,
-          75,
-          4.5,
-          9,
-          0.18,
-          0.34,
-          15,
-          'dust',
-          false,
-        );
+      if (speed > 20) {
+        const prevStep = Math.floor(p.stridePhase / Math.PI);
+        p.stridePhase += (speed * 0.042) * dt;
+        const nextStep = Math.floor(p.stridePhase / Math.PI);
+        if (nextStep !== prevStep) {
+          world.spawnParticleBurst(
+            p.x - p.facingX * 6,
+            p.y - p.facingY * 6,
+            3,
+            p.momentum > 0.65 || p.slipstreamTimer > 0 ? 3 : 2,
+            p.slipstreamTimer > 0 ? 0x38bdf8 : 0x334155,
+            25,
+            75,
+            4.5,
+            9,
+            0.18,
+            0.34,
+            15,
+            'dust',
+            false,
+          );
+        }
       }
     }
 
@@ -394,18 +469,56 @@ export class PhysicsSystem {
         }
       }
 
-      // Move toward player (except during brute slam windup)
+      // Status effect ticks (Mark of Ruin, Snare slow, Crimson Needle bleed)
+      if (e.markedTimer > 0) e.markedTimer = Math.max(0, e.markedTimer - dt);
+      if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
+      if (e.bleedTimer > 0 && e.state === 'alive') {
+        e.bleedTimer = Math.max(0, e.bleedTimer - dt);
+        e.bleedTickTimer -= dt;
+        if (e.bleedTickTimer <= 0) {
+          e.bleedTickTimer = 0.5;
+          const bDmg = Math.max(2, Math.round(e.bleedDps * 0.5));
+          e.hp -= bDmg;
+          world.damageDealt += bDmg;
+          world.spawnParticleBurst(e.x, e.y, e.z + 20, 2, 0xef4444, 25, 70, 1.5, 3, 0.14, 0.28, 220, 'spark', false);
+          world.acquireDamageNumber(e.x, e.y, e.z + 34, bDmg, false, false, false);
+          if (e.hp <= 0) {
+            onEnemyKilled(e, -e.facingX, -e.facingY, true);
+            i++;
+            continue;
+          }
+        }
+        if (e.bleedTimer === 0) {
+          e.bleedStacks = 0;
+          e.bleedDps = 0;
+        }
+      }
+
+      // Move toward player (Acolytes maintain range; slowed enemies move 45% slower)
       const toPx = p.x - e.x;
       const toPy = p.y - e.y;
       const distP = Math.hypot(toPx, toPy);
       const dirX = distP > 0.001 ? toPx / distP : 1;
       const dirY = distP > 0.001 ? toPy / distP : 0;
+      const effSpeed = e.speed * (e.slowTimer > 0 ? 0.52 : 1);
 
       if (e.aiPhase === 'chase') {
         const accel = e.z > 4 ? 3 : 8;
         const blend = 1 - Math.exp(-accel * dt);
-        e.vx += (dirX * e.speed - e.vx) * blend;
-        e.vy += (dirY * e.speed - e.vy) * blend;
+        const arch = getEnemyArchetype(e.archetypeId);
+        let desiredX = dirX * effSpeed;
+        let desiredY = dirY * effSpeed;
+        if (arch.preferredRange && distP < arch.preferredRange * 0.78) {
+          // Acolyte backs off smoothly to keep ranged spacing
+          desiredX = -dirX * effSpeed * 0.8;
+          desiredY = -dirY * effSpeed * 0.8;
+        } else if (arch.preferredRange && distP < arch.preferredRange * 1.12) {
+          // Strafe gently around preferred ring
+          desiredX = -dirY * effSpeed * 0.55;
+          desiredY = dirX * effSpeed * 0.55;
+        }
+        e.vx += (desiredX - e.vx) * blend;
+        e.vy += (desiredY - e.vy) * blend;
         e.facingX = dirX;
         e.facingY = dirY;
       } else if (e.aiPhase === 'windup') {

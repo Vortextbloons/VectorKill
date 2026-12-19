@@ -107,9 +107,17 @@
       />
     {/each}
 
-    <!-- Golden Mutation Chests -->
+    <!-- Rarity-colored World Chests -->
     {#each hud.chestDots as c, i (i)}
-      <circle cx={projX(c.x, c.y)} cy={projY(c.x, c.y)} r="3.2" fill="#fbbf24" stroke="#fefce8" stroke-width="0.9" />
+      <rect
+        x={projX(c.x, c.y) - 3}
+        y={projY(c.x, c.y) - 3}
+        width="6"
+        height="6"
+        fill={c.rarity === 'legendary' ? '#fbbf24' : c.rarity === 'rare' ? '#38bdf8' : '#cbd5e1'}
+        stroke="#fefce8"
+        stroke-width="0.9"
+      />
     {/each}
 
     <!-- Living Elites -->

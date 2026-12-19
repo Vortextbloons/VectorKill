@@ -1,16 +1,43 @@
-export type RunPhase = 'TITLE' | 'PLAYING' | 'LEVEL_UP' | 'PAUSED' | 'GAME_OVER';
+export type RunPhase =
+  | 'TITLE'
+  | 'CHARACTER_SELECT'
+  | 'PLAYING'
+  | 'LEVEL_UP'
+  | 'CHEST'
+  | 'SKILL_TREE'
+  | 'CHARACTER_SHEET'
+  | 'PAUSED'
+  | 'GAME_OVER';
 
 export type EliteModifierId = 'none' | 'armored' | 'explosive';
 
+export type ItemRarity = 'common' | 'rare' | 'legendary';
+
+export type ChestSource = 'kill_threshold' | 'elite' | 'shrine';
+
+export type WeaponKind = 'slash' | 'arrow';
+
 export type WeaponTag =
   | 'slash'
+  | 'arrow'
   | 'melee'
+  | 'ranged'
   | 'vacuum'
   | 'orbit'
   | 'split'
   | 'echo'
   | 'launch'
-  | 'crit';
+  | 'crit'
+  | 'ricochet'
+  | 'pierce'
+  | 'volley'
+  | 'ember'
+  | 'mark'
+  | 'item'
+  | 'lightning'
+  | 'bleed'
+  | 'defense'
+  | 'ability';
 
 export interface WeaponStats {
   damage: number;
@@ -28,11 +55,15 @@ export interface WeaponStats {
   critMultiplier: number;
   magnetRadius: number;
   moveSpeedMult: number;
+  damageReduction: number;
+  maxHpBonus: number;
+  abilityCooldownMult: number;
 }
 
 export interface WeaponConfig {
   id: string;
   name: string;
+  kind: WeaponKind;
   description: string;
   color: number;
   coreColor: number;
@@ -40,13 +71,47 @@ export interface WeaponConfig {
   tags: WeaponTag[];
 }
 
+export interface AbilityConfig {
+  id: string;
+  slot: 0 | 1;
+  name: string;
+  keyLabel: string;
+  description: string;
+  cooldown: number;
+  maxCharges: number;
+  accentHex: string;
+  accentColor: number;
+  kind: 'gale_step' | 'tempest_draw' | 'vault_backstep' | 'starfall_volley';
+}
+
+export interface CharacterPassiveConfig {
+  id: 'momentum' | 'keen_sight';
+  name: string;
+  shortLabel: string;
+  description: string;
+  accentHex: string;
+  accentColor: number;
+  /** Max additive move speed multiplier at full meter */
+  maxSpeedBonus: number;
+  /** Max additive attack rate multiplier at full meter */
+  maxAttackRateBonus: number;
+  /** Bonus crit chance when passive state is active / maxed */
+  maxCritBonus: number;
+  /** Seconds to ramp from 0 -> 1 */
+  buildTime: number;
+  /** Seconds to decay from 1 -> 0 */
+  decayTime: number;
+  /** Minimum distance (world px) for Yumi's Longshot bonus */
+  longshotRange?: number;
+  /** Longshot additive damage bonus */
+  longshotDamageBonus?: number;
+}
+
 export interface CharacterConfig {
   id: string;
   name: string;
   title: string;
   description: string;
-  passiveName: string;
-  passiveDescription: string;
   weaponId: string;
   maxHp: number;
   moveSpeed: number;
@@ -57,14 +122,9 @@ export interface CharacterConfig {
   headbandColor: number;
   headbandTipColor: number;
   accentColor: number;
-  /** Passive ramp while moving: max additive move speed multiplier */
-  momentumMaxSpeedBonus: number;
-  /** Passive ramp while moving: max additive attack rate multiplier */
-  momentumMaxAttackRateBonus: number;
-  /** Seconds of continuous movement to reach full momentum */
-  momentumBuildTime: number;
-  /** Seconds to decay from full momentum to zero when stopped */
-  momentumDecayTime: number;
+  accentHex: string;
+  passive: CharacterPassiveConfig;
+  abilities: [AbilityConfig, AbilityConfig];
 }
 
 export interface EnemyArchetype {
@@ -90,6 +150,12 @@ export interface EnemyArchetype {
   dashCooldown?: number;
   dashWindup?: number;
   dashDuration?: number;
+  /** Ranged enemy fields (Acolyte) */
+  preferredRange?: number;
+  attackCooldown?: number;
+  attackWindup?: number;
+  projectileSpeed?: number;
+  projectileDamage?: number;
 }
 
 export interface EliteModifierConfig {
@@ -268,25 +334,52 @@ export interface Enemy {
   facingX: number;
   facingY: number;
   stridePhase: number;
-  /** Used by Impact Pop to deal AoE on landing after launch */
+  /** Used by Seismic Anvil item to deal AoE on landing after launch */
   launchAoeDamage: number;
   launchAoeRadius: number;
-  /** AI state timers for Striker dashes, Brute slams, and spawn telegraphs */
+  /** Bleed DoT state (Crimson Needle item) */
+  bleedTimer: number;
+  bleedTickTimer: number;
+  bleedDps: number;
+  bleedStacks: number;
+  /** Ruin Mark state (Mark of Ruin mutation) */
+  markedTimer: number;
+  /** Snare slow state (Yumi Snare Trap keystone) */
+  slowTimer: number;
+  /** AI state timers for Striker dashes, Brute slams, Acolyte shots, and spawn telegraphs */
   aiTimer: number;
   aiPhase: 'chase' | 'windup' | 'action' | 'recover';
+  aimX: number;
+  aimY: number;
   spawnDelay: number;
-  /** Last weapon swing/projectile id that hit this enemy (for wall-slam bookkeeping) */
   lastHitByPlayer: boolean;
   wallSlamCooldown: number;
   alpha: number;
 }
 
-export interface Projectile {
-  id: number;
+export interface EnemyProjectile {
   active: boolean;
   x: number;
   y: number;
   z: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  damage: number;
+  life: number;
+  maxLife: number;
+  color: number;
+}
+
+export interface Projectile {
+  id: number;
+  active: boolean;
+  kind: WeaponKind;
+  x: number;
+  y: number;
+  z: number;
+  startX: number;
+  startY: number;
   vx: number;
   vy: number;
   angle: number;
@@ -300,6 +393,7 @@ export interface Projectile {
   knockbackXY: number;
   knockbackZ: number;
   pierceLeft: number;
+  ricochetLeft: number;
   life: number;
   maxLife: number;
   color: number;
@@ -308,6 +402,7 @@ export interface Projectile {
   scale: number;
   isEcho: boolean;
   isSplitChild: boolean;
+  isAbility: boolean;
   hasSplit: boolean;
   orbitActive: boolean;
   orbitAngle: number;
@@ -317,6 +412,7 @@ export interface Projectile {
   swingIndex: number;
   vacuumMode: boolean;
   impactPopMode: boolean;
+  emberMode: boolean;
   tags: WeaponTag[];
   /** Fixed-capacity hit tracking (no Set allocation per frame) */
   hitIds: Int32Array;
@@ -334,6 +430,7 @@ export interface DelayedSlash {
   y: number;
   z: number;
   angle: number;
+  kind: WeaponKind;
   damage: number;
   radius: number;
   speed: number;
@@ -350,6 +447,21 @@ export interface DelayedSlash {
   orbitActive: boolean;
 }
 
+export interface SkyArrow {
+  active: boolean;
+  x: number;
+  y: number;
+  z: number;
+  vz: number;
+  radius: number;
+  damage: number;
+  critChance: number;
+  critMultiplier: number;
+  isFinal: boolean;
+  color: number;
+  delay: number;
+}
+
 export interface XpGem {
   active: boolean;
   x: number;
@@ -363,7 +475,20 @@ export interface XpGem {
   magnetized: boolean;
   spawnOrder: number;
   bobPhase: number;
-  isChest: boolean;
+}
+
+export interface Chest {
+  active: boolean;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  rarity: ItemRarity;
+  source: ChestSource;
+  bobPhase: number;
+  spawnTime: number;
 }
 
 export interface Particle {
@@ -382,10 +507,14 @@ export interface Particle {
   color: number;
   alpha: number;
   drag: number;
-  kind: 'spark' | 'ring' | 'dust' | 'shard' | 'slashLine' | 'ember';
+  kind: 'spark' | 'ring' | 'dust' | 'shard' | 'slashLine' | 'ember' | 'lightning';
   angle: number;
   spin: number;
   additive: boolean;
+  /** Optional end point for jagged lightning bolts (relative to x,y,z) */
+  tx?: number;
+  ty?: number;
+  tz?: number;
 }
 
 export interface DamageNumber {
@@ -414,7 +543,7 @@ export interface GroundDecal {
   alpha: number;
   life: number;
   maxLife: number;
-  kind: 'ink' | 'scorch' | 'rubble';
+  kind: 'ink' | 'scorch' | 'rubble' | 'snare';
   angle: number;
 }
 
@@ -426,7 +555,7 @@ export interface Telegraph {
   timer: number;
   duration: number;
   color: number;
-  kind: 'brute_slam' | 'enemy_spawn' | 'elite_blast' | 'player_slam' | 'brazier_blast';
+  kind: 'brute_slam' | 'enemy_spawn' | 'elite_blast' | 'player_slam' | 'brazier_blast' | 'starfall' | 'snare_ring';
 }
 
 export interface PillarState {
@@ -491,6 +620,15 @@ export interface BrazierState {
   igniteTimer: number;
 }
 
+export interface AbilityRuntimeState {
+  id: string;
+  charges: number;
+  maxCharges: number;
+  cooldownLeft: number;
+  cooldownMax: number;
+  flashTimer: number;
+}
+
 export interface PlayerState {
   characterId: string;
   x: number;
@@ -500,13 +638,24 @@ export interface PlayerState {
   vy: number;
   hp: number;
   maxHp: number;
+  baseMaxHp: number;
   radius: number;
   facingX: number;
   facingY: number;
   facingAngle: number;
   stridePhase: number;
   speedRatio: number;
-  momentum: number; // 0..1
+  /** Generic passive meter (0..1): Momentum for Kensei, Focus for Yumi */
+  momentum: number;
+  passiveOverdriveTimer: number;
+  /** Active dash burst state (Gale Step / Vault Backstep) */
+  dashTimer: number;
+  dashDuration: number;
+  dashDirX: number;
+  dashDirY: number;
+  dashSpeed: number;
+  dashTrailTimer: number;
+  dashKind: '' | 'gale_step' | 'vault_backstep';
   invulnTimer: number;
   hitFlashTimer: number;
   attackPoseTimer: number;
@@ -517,12 +666,19 @@ export interface PlayerState {
   xpToNext: number;
   level: number;
   pendingLevelUps: number;
-  pendingMutationChests: number;
+  pendingChests: ItemRarity[];
+  skillPoints: number;
+  unlockedSkills: string[];
+  /** Item runtime counters (zero alloc) */
+  staticCharge: number; // 0..1 Static Anklet
+  critHealCounter: number; // Vampiric Knot
+  phoenixCooldown: number; // Phoenix Ember
   magnetRadius: number;
   moveSpeed: number;
   slipstreamTimer: number;
   wrathBuffTimer: number;
   currentZoneId: string;
+  abilities: [AbilityRuntimeState, AbilityRuntimeState];
 }
 
 export interface ActiveUpgrade {
@@ -534,25 +690,87 @@ export interface HudChoice {
   id: string;
   name: string;
   description: string;
+  kind: 'mutation' | 'item';
   isMutation: boolean;
+  rarity?: ItemRarity;
+  synergyHint?: string;
   tags: string[];
   accentColor: string;
   stacks: number;
   maxStacks: number;
 }
 
-export interface HudActiveMutation {
+export interface HudActiveUpgrade {
   id: string;
   name: string;
+  description: string;
+  synergyHint?: string;
   stacks: number;
+  maxStacks: number;
   tags: string[];
   isMutation: boolean;
+  rarity?: ItemRarity;
   accentColor: string;
+}
+
+export interface HudComputedStats {
+  damage: number;
+  attackRate: number;
+  dpsEstimate: number;
+  critChance: number;
+  critMultiplier: number;
+  projectileCount: number;
+  pierce: number;
+  area: number;
+  range: number;
+  projectileSpeed: number;
+  knockbackXY: number;
+  knockbackZ: number;
+  moveSpeed: number;
+  magnetRadius: number;
+  damageReduction: number;
+  abilityCooldownMult: number;
+  phoenixCooldown: number;
+  hasPhoenix: boolean;
+}
+
+export interface HudAbilityState {
+  id: string;
+  slot: 0 | 1;
+  name: string;
+  keyLabel: string;
+  description: string;
+  charges: number;
+  maxCharges: number;
+  cooldownLeft: number;
+  cooldownMax: number;
+  accentHex: string;
+}
+
+export interface HudSkillNode {
+  id: string;
+  branchId: string;
+  tier: 0 | 1 | 2;
+  name: string;
+  description: string;
+  isKeystone: boolean;
+  unlocked: boolean;
+  canUnlock: boolean;
+  prereqId?: string;
+  accentHex: string;
+}
+
+export interface HudSkillBranch {
+  id: string;
+  name: string;
+  accentHex: string;
+  nodes: HudSkillNode[];
 }
 
 export interface HudMinimapPoint {
   x: number;
   y: number;
+  rarity?: ItemRarity;
 }
 
 export interface HudShrineDot {
@@ -569,6 +787,11 @@ export interface HudSnapshot {
   phase: RunPhase;
   characterId: string;
   characterName: string;
+  weaponName: string;
+  passiveName: string;
+  passiveShortLabel: string;
+  passiveAccentHex: string;
+  passiveOverdrive: boolean;
   hp: number;
   maxHp: number;
   xp: number;
@@ -577,9 +800,18 @@ export interface HudSnapshot {
   elapsedSeconds: number;
   kills: number;
   eliteKills: number;
+  nextChestKills: number;
+  prevChestKills: number;
   momentum: number;
-  isMutationChest: boolean;
-  activeMutations: HudActiveMutation[];
+  skillPoints: number;
+  skillTreeName: string;
+  skillBranches: HudSkillBranch[];
+  abilities: [HudAbilityState, HudAbilityState];
+  isItemChest: boolean;
+  activeChestRarity: ItemRarity | null;
+  activeMutations: HudActiveUpgrade[];
+  activeItems: HudActiveUpgrade[];
+  stats: HudComputedStats;
   pendingChoices: HudChoice[];
   muted: boolean;
   bestTimeSeconds: number;

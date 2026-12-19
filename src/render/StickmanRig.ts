@@ -498,18 +498,29 @@ export function drawPlayerStickman(
   // Draw headband trailing behind body
   headband.draw(g, screenX, screenY, char.headbandColor, char.headbandTipColor, blinkAlpha * 0.96);
 
-  // Katana back-scabbard line for crisp samurai silhouette
+  // Back accessory silhouette: katana scabbard for melee, spirit quiver for archer
   if (!isDead) {
     const sx0 = neckX - fDir * 4;
     const sy0 = neckY + 5;
     const sx1 = hipX - fDir * 14;
     const sy1 = hipY + 9;
-    g.moveTo(sx0, sy0)
-      .lineTo(sx1, sy1)
-      .stroke({ width: 3.4, color: 0x0f172a, alpha: blinkAlpha * 0.9, cap: 'round' })
-      .moveTo(sx0, sy0)
-      .lineTo(sx1, sy1)
-      .stroke({ width: 1.3, color: char.headbandColor, alpha: blinkAlpha * 0.85, cap: 'round' });
+    if (char.id === 'yumi') {
+      g.moveTo(sx0 - fDir * 2, sy0 - 4)
+        .lineTo(sx1, sy1)
+        .stroke({ width: 5.5, color: 0x064e3b, alpha: blinkAlpha * 0.92, cap: 'round' })
+        .moveTo(sx0 - fDir * 2, sy0 - 4)
+        .lineTo(sx0 - fDir * 5, sy0 - 9)
+        .moveTo(sx0, sy0 - 2)
+        .lineTo(sx0 - fDir * 2, sy0 - 8)
+        .stroke({ width: 1.8, color: 0x6ee7b7, alpha: blinkAlpha * 0.92, cap: 'round' });
+    } else {
+      g.moveTo(sx0, sy0)
+        .lineTo(sx1, sy1)
+        .stroke({ width: 3.4, color: 0x0f172a, alpha: blinkAlpha * 0.9, cap: 'round' })
+        .moveTo(sx0, sy0)
+        .lineTo(sx1, sy1)
+        .stroke({ width: 1.3, color: char.headbandColor, alpha: blinkAlpha * 0.85, cap: 'round' });
+    }
   }
 
   // Outline pass (thick crisp silhouette)
@@ -578,7 +589,7 @@ export function drawPlayerStickman(
     });
   }
 
-  // Katana blade held in right hand — or dropped spinning on ground when defeated!
+  // Signature weapon held in hand — katana for Kensei, recurve Spirit Bow for Yumi!
   if (isDead) {
     const dropT = Math.min(1, fall * 1.4);
     const dropX = fallDir * (22 + dropT * 24);
@@ -592,6 +603,62 @@ export function drawPlayerStickman(
       .moveTo(dropX, dropY)
       .lineTo(bx, by)
       .stroke({ width: 1.5, color: 0xffffff, alpha: 0.95, cap: 'round' });
+  } else if (char.id === 'yumi') {
+    const aimA = Math.atan2(
+      (player.facingX + player.facingY) * 0.5,
+      player.facingX - player.facingY,
+    );
+    const bowX = rHandX + Math.cos(aimA) * 4;
+    const bowY = rHandY + Math.sin(aimA) * 4;
+    const nx = Math.cos(aimA);
+    const ny = Math.sin(aimA);
+    const px = -ny;
+    const py = nx;
+    const halfH = 19;
+    const curveBack = -10;
+    const tipTopX = bowX + px * halfH + nx * curveBack;
+    const tipTopY = bowY + py * halfH + ny * curveBack;
+    const tipBotX = bowX - px * halfH + nx * curveBack;
+    const tipBotY = bowY - py * halfH + ny * curveBack;
+    const midX = bowX + nx * 6.5;
+    const midY = bowY + ny * 6.5;
+
+    // Drawn string pulls back slightly on shot cycle
+    const pull = attackT > 0 ? 11 * Math.sin(attackT * Math.PI) : 3.5;
+    const stringMidX = (tipTopX + tipBotX) * 0.5 - nx * pull;
+    const stringMidY = (tipTopY + tipBotY) * 0.5 - ny * pull;
+
+    // Glowing bowstring
+    g.moveTo(tipTopX, tipTopY)
+      .lineTo(stringMidX, stringMidY)
+      .lineTo(tipBotX, tipBotY)
+      .stroke({ width: 1.6, color: 0xecfdf5, alpha: blinkAlpha * 0.92 });
+
+    // Recurve spirit bow limbs
+    g.moveTo(tipTopX, tipTopY)
+      .quadraticCurveTo(midX + px * 8, midY + py * 8, midX, midY)
+      .quadraticCurveTo(midX - px * 8, midY - py * 8, tipBotX, tipBotY)
+      .stroke({ width: 5.2, color: 0x064e3b, alpha: blinkAlpha, cap: 'round' })
+      .moveTo(tipTopX, tipTopY)
+      .quadraticCurveTo(midX + px * 8, midY + py * 8, midX, midY)
+      .quadraticCurveTo(midX - px * 8, midY - py * 8, tipBotX, tipBotY)
+      .stroke({
+        width: 2.6,
+        color: player.wrathBuffTimer > 0 ? 0xf97316 : char.accentColor,
+        alpha: blinkAlpha,
+        cap: 'round',
+      });
+
+    // Nocked glowing spirit arrow
+    const arrowTipX = midX + nx * (14 + pull * 0.25);
+    const arrowTipY = midY + ny * (14 + pull * 0.25);
+    g.moveTo(stringMidX, stringMidY)
+      .lineTo(arrowTipX, arrowTipY)
+      .stroke({ width: 2.1, color: 0xecfdf5, alpha: blinkAlpha * 0.95, cap: 'round' });
+    g.circle(arrowTipX, arrowTipY, 2.5).fill({
+      color: player.momentum > 0.9 ? 0xfef08a : char.accentColor,
+      alpha: blinkAlpha,
+    });
   } else {
     const bladeAngle =
       attackT > 0 ? curAtkAngle : fDir > 0 ? -0.42 + swing * 0.08 : Math.PI + 0.42 - swing * 0.08;
@@ -947,9 +1014,37 @@ export function drawEnemyStickman(g: Graphics, enemy: Enemy, timeSec: number): v
         .moveTo(headX + 5, headY - headR * 0.7)
         .lineTo(headX + 10, headY - headR - 6.5)
         .stroke({ width: 2.7, color: accentCol, alpha, cap: 'round' });
+    } else if (enemy.archetypeId === 'acolyte') {
+      // Pointed cultist hood & glowing floating lantern orb + aim line windup
+      g.poly([headX - headR * 1.15, headY, headX, headY - headR * 2.2, headX + headR * 1.15, headY])
+        .fill({ color: bodyCol, alpha })
+        .stroke({ width: 1.8, color: accentCol, alpha: alpha * 0.95 });
+      const orbX = headX + fDir * 14;
+      const orbY = neckY + 2 + Math.sin(timeSec * 8 + enemy.id) * 3;
+      const windupBoost = enemy.aiPhase === 'windup' ? 1.65 : 1;
+      g.circle(orbX, orbY, 4.2 * windupBoost).fill({ color: accentCol, alpha: 0.95 });
+      g.circle(orbX, orbY, 2.0 * windupBoost).fill({ color: 0xffffff, alpha: 0.95 });
+      if (enemy.aiPhase === 'windup' && enemy.state === 'alive') {
+        const ax = (enemy.aimX - enemy.aimY) * 140;
+        const ay = (enemy.aimX + enemy.aimY) * 70;
+        g.moveTo(orbX, orbY)
+          .lineTo(orbX + ax, orbY + ay)
+          .stroke({ width: 1.5, color: 0xf472b6, alpha: 0.65 });
+      }
     }
     // Glowing eye dot
     g.circle(headX + fDir * 2.5, headY - 0.5, 2.0).fill({ color: accentCol, alpha });
+  }
+
+  // Status indicators (Ruin Mark diamond above head, Snare frost ring under feet)
+  if (enemy.state === 'alive' && enemy.markedTimer > 0) {
+    const my = headY - headR - 12 + Math.sin(timeSec * 10) * 1.8;
+    g.poly([headX, my - 6, headX + 4.5, my, headX, my + 6, headX - 4.5, my])
+      .fill({ color: 0xf43f5e, alpha: 0.92 })
+      .stroke({ width: 1, color: 0xffffff, alpha: 0.85 });
+  }
+  if (enemy.state === 'alive' && enemy.slowTimer > 0) {
+    g.ellipse(0, 0, 18, 9).stroke({ width: 2, color: 0x2dd4bf, alpha: 0.72 });
   }
 
   // Small crisp HP bar above damaged Elites or Brutes

@@ -1,16 +1,22 @@
 import { getCharacterConfig } from '../data/characters';
+import { getKillThresholdForChestIndex } from '../data/items';
 import { DOJO_MAP, getZoneAt } from '../data/maps';
 import { resolveWeaponStats } from '../data/mutations';
+import { canUnlockSkillNode } from '../data/skillTrees';
 import { getWeaponConfig } from '../data/weapons';
 import type {
   ActiveUpgrade,
   BrazierState,
   CharacterConfig,
+  Chest,
+  ChestSource,
   DamageNumber,
   DelayedSlash,
   Enemy,
+  EnemyProjectile,
   GroundDecal,
   HudChoice,
+  ItemRarity,
   MapConfig,
   Particle,
   PillarState,
@@ -18,6 +24,7 @@ import type {
   Projectile,
   RunPhase,
   ShrineState,
+  SkyArrow,
   Telegraph,
   WeaponConfig,
   WeaponStats,
@@ -28,18 +35,25 @@ import { EventQueue } from './Events';
 import { SpatialHash } from './SpatialHash';
 
 export const POOL_ENEMIES = 400;
-export const POOL_PROJECTILES = 500;
+export const POOL_PROJECTILES = 520;
+export const POOL_ENEMY_PROJECTILES = 120;
 export const POOL_XP_GEMS = 250;
-export const POOL_PARTICLES = 800;
+export const POOL_CHESTS = 24;
+export const POOL_SKY_ARROWS = 64;
+export const POOL_PARTICLES = 900;
 export const POOL_DAMAGE_NUMBERS = 120;
 export const POOL_DECALS = 96;
-export const POOL_TELEGRAPHS = 48;
-export const POOL_DELAYED_SLASHES = 32;
+export const POOL_TELEGRAPHS = 56;
+export const POOL_DELAYED_SLASHES = 40;
 export const MAX_PROJ_HIT_IDS = 32;
 export const PROJ_TRAIL_LENGTH = 8;
 
+/**
+ * Slightly steeper XP curve so weapon Mutations on level-up feel rarer
+ * and build-defining, while Chests & Skill Points supply steady pacing.
+ */
 export function xpToNextLevel(level: number): number {
-  return Math.floor(12 + (level - 1) * 8 + Math.pow(level - 1, 1.55) * 4);
+  return Math.floor(18 + (level - 1) * 12 + Math.pow(level - 1, 1.62) * 6);
 }
 
 function createEnemySlot(index: number): Enemy {
@@ -81,8 +95,16 @@ function createEnemySlot(index: number): Enemy {
     stridePhase: 0,
     launchAoeDamage: 0,
     launchAoeRadius: 0,
+    bleedTimer: 0,
+    bleedTickTimer: 0,
+    bleedDps: 0,
+    bleedStacks: 0,
+    markedTimer: 0,
+    slowTimer: 0,
     aiTimer: 0,
     aiPhase: 'chase',
+    aimX: 1,
+    aimY: 0,
     spawnDelay: 0,
     lastHitByPlayer: false,
     wallSlamCooldown: 0,
@@ -90,13 +112,32 @@ function createEnemySlot(index: number): Enemy {
   };
 }
 
+function createEnemyProjectileSlot(): EnemyProjectile {
+  return {
+    active: false,
+    x: 0,
+    y: 0,
+    z: 22,
+    vx: 0,
+    vy: 0,
+    radius: 9,
+    damage: 12,
+    life: 0,
+    maxLife: 2.2,
+    color: 0xf472b6,
+  };
+}
+
 function createProjectileSlot(index: number): Projectile {
   return {
     id: index + 1,
     active: false,
+    kind: 'slash',
     x: 0,
     y: 0,
     z: 24,
+    startX: 0,
+    startY: 0,
     vx: 0,
     vy: 0,
     angle: 0,
@@ -110,6 +151,7 @@ function createProjectileSlot(index: number): Projectile {
     knockbackXY: 180,
     knockbackZ: 70,
     pierceLeft: 3,
+    ricochetLeft: 0,
     life: 0,
     maxLife: 0.5,
     color: 0x38bdf8,
@@ -118,6 +160,7 @@ function createProjectileSlot(index: number): Projectile {
     scale: 1,
     isEcho: false,
     isSplitChild: false,
+    isAbility: false,
     hasSplit: false,
     orbitActive: false,
     orbitAngle: 0,
@@ -127,6 +170,7 @@ function createProjectileSlot(index: number): Projectile {
     swingIndex: 0,
     vacuumMode: false,
     impactPopMode: false,
+    emberMode: false,
     tags: [],
     hitIds: new Int32Array(MAX_PROJ_HIT_IDS),
     hitCount: 0,
@@ -151,7 +195,39 @@ function createXpGemSlot(): XpGem {
     magnetized: false,
     spawnOrder: 0,
     bobPhase: 0,
-    isChest: false,
+  };
+}
+
+function createChestSlot(): Chest {
+  return {
+    active: false,
+    x: 0,
+    y: 0,
+    z: 0,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    rarity: 'common',
+    source: 'kill_threshold',
+    bobPhase: 0,
+    spawnTime: 0,
+  };
+}
+
+function createSkyArrowSlot(): SkyArrow {
+  return {
+    active: false,
+    x: 0,
+    y: 0,
+    z: 520,
+    vz: -1150,
+    radius: 54,
+    damage: 28,
+    critChance: 0.2,
+    critMultiplier: 1.9,
+    isFinal: false,
+    color: 0xfbbf24,
+    delay: 0,
   };
 }
 
@@ -234,6 +310,7 @@ function createDelayedSlashSlot(): DelayedSlash {
     y: 0,
     z: 24,
     angle: 0,
+    kind: 'slash',
     damage: 10,
     radius: 44,
     speed: 640,
@@ -260,11 +337,20 @@ export class World {
   readonly enemies: Enemy[];
   activeEnemyCount = 0;
 
+  readonly enemyProjectiles: EnemyProjectile[];
+  activeEnemyProjectileCount = 0;
+
   readonly projectiles: Projectile[];
   activeProjectileCount = 0;
 
   readonly xpGems: XpGem[];
   activeGemCount = 0;
+
+  readonly chests: Chest[];
+  activeChestCount = 0;
+
+  readonly skyArrows: SkyArrow[];
+  activeSkyArrowCount = 0;
 
   readonly particles: Particle[];
   activeParticleCount = 0;
@@ -300,6 +386,11 @@ export class World {
   bestTimeSeconds = 0;
   bestKills = 0;
 
+  /** Kill-threshold chest progression */
+  chestThresholdIndex = 0;
+  prevChestKills = 0;
+  nextChestKills = getKillThresholdForChestIndex(0);
+
   wavePhase: 'lull' | 'burst' = 'burst';
   nextEliteSeconds = 90;
 
@@ -308,7 +399,7 @@ export class World {
   shakeDirX = 0;
   shakeDirY = 0;
 
-  // Screen flash (subtle crimson tint on player hurt, gold on level up)
+  // Screen flash (subtle crimson tint on player hurt, gold on level up/chest)
   screenFlashAlpha = 0;
   screenFlashColor = 0xffffff;
 
@@ -325,16 +416,23 @@ export class World {
   weapon: WeaponConfig = getWeaponConfig('kinetic_slash');
   player: PlayerState;
 
-  activeUpgrades: ActiveUpgrade[] = [];
+  activeMutations: ActiveUpgrade[] = [];
+  activeItems: ActiveUpgrade[] = [];
   computedWeaponStats: WeaponStats;
   pendingChoices: HudChoice[] = [];
-  isMutationChestOpen = false;
+  isItemChestOpen = false;
+  activeChestRarity: ItemRarity | null = null;
   levelUpInputGuardTimer = 0;
 
   constructor() {
     this.enemies = Array.from({ length: POOL_ENEMIES }, (_, i) => createEnemySlot(i));
+    this.enemyProjectiles = Array.from({ length: POOL_ENEMY_PROJECTILES }, () =>
+      createEnemyProjectileSlot(),
+    );
     this.projectiles = Array.from({ length: POOL_PROJECTILES }, (_, i) => createProjectileSlot(i));
     this.xpGems = Array.from({ length: POOL_XP_GEMS }, () => createXpGemSlot());
+    this.chests = Array.from({ length: POOL_CHESTS }, () => createChestSlot());
+    this.skyArrows = Array.from({ length: POOL_SKY_ARROWS }, () => createSkyArrowSlot());
     this.particles = Array.from({ length: POOL_PARTICLES }, () => createParticleSlot());
     this.damageNumbers = Array.from({ length: POOL_DAMAGE_NUMBERS }, () =>
       createDamageNumberSlot(),
@@ -413,6 +511,8 @@ export class World {
   }
 
   private createInitialPlayer(char: CharacterConfig): PlayerState {
+    const ab0 = char.abilities[0];
+    const ab1 = char.abilities[1];
     return {
       characterId: char.id,
       x: 0,
@@ -422,6 +522,7 @@ export class World {
       vy: 0,
       hp: char.maxHp,
       maxHp: char.maxHp,
+      baseMaxHp: char.maxHp,
       radius: char.radius,
       facingX: 1,
       facingY: 0,
@@ -429,6 +530,14 @@ export class World {
       stridePhase: 0,
       speedRatio: 0,
       momentum: 0,
+      passiveOverdriveTimer: 0,
+      dashTimer: 0,
+      dashDuration: 0,
+      dashDirX: 1,
+      dashDirY: 0,
+      dashSpeed: 0,
+      dashTrailTimer: 0,
+      dashKind: '',
       invulnTimer: 0,
       hitFlashTimer: 0,
       attackPoseTimer: 0,
@@ -439,12 +548,35 @@ export class World {
       xpToNext: xpToNextLevel(1),
       level: 1,
       pendingLevelUps: 0,
-      pendingMutationChests: 0,
+      pendingChests: [],
+      skillPoints: 0,
+      unlockedSkills: [],
+      staticCharge: 0,
+      critHealCounter: 0,
+      phoenixCooldown: 0,
       magnetRadius: char.magnetRadius,
       moveSpeed: char.moveSpeed,
       slipstreamTimer: 0,
       wrathBuffTimer: 0,
       currentZoneId: getZoneAt(this.map, 0, 0).id,
+      abilities: [
+        {
+          id: ab0.id,
+          charges: ab0.maxCharges,
+          maxCharges: ab0.maxCharges,
+          cooldownLeft: 0,
+          cooldownMax: ab0.cooldown,
+          flashTimer: 0,
+        },
+        {
+          id: ab1.id,
+          charges: ab1.maxCharges,
+          maxCharges: ab1.maxCharges,
+          cooldownLeft: 0,
+          cooldownMax: ab1.cooldown,
+          flashTimer: 0,
+        },
+      ],
     };
   }
 
@@ -455,11 +587,22 @@ export class World {
     for (let i = 0; i < this.activeEnemyCount; i++) this.enemies[i]!.active = false;
     this.activeEnemyCount = 0;
 
+    for (let i = 0; i < this.activeEnemyProjectileCount; i++) {
+      this.enemyProjectiles[i]!.active = false;
+    }
+    this.activeEnemyProjectileCount = 0;
+
     for (let i = 0; i < this.activeProjectileCount; i++) this.projectiles[i]!.active = false;
     this.activeProjectileCount = 0;
 
     for (let i = 0; i < this.activeGemCount; i++) this.xpGems[i]!.active = false;
     this.activeGemCount = 0;
+
+    for (let i = 0; i < this.activeChestCount; i++) this.chests[i]!.active = false;
+    this.activeChestCount = 0;
+
+    for (let i = 0; i < this.activeSkyArrowCount; i++) this.skyArrows[i]!.active = false;
+    this.activeSkyArrowCount = 0;
 
     for (let i = 0; i < this.activeParticleCount; i++) this.particles[i]!.active = false;
     this.activeParticleCount = 0;
@@ -518,6 +661,9 @@ export class World {
     this.damageDealt = 0;
     this.pillarsBroken = 0;
     this.shrinesActivated = 0;
+    this.chestThresholdIndex = 0;
+    this.prevChestKills = 0;
+    this.nextChestKills = getKillThresholdForChestIndex(0);
     this.wavePhase = 'burst';
     this.nextEliteSeconds = 90;
     this.shakeMag = 0;
@@ -530,52 +676,133 @@ export class World {
     this.nextEntityId = 1;
     this.nextGemOrder = 1;
 
-    this.activeUpgrades = [];
+    this.activeMutations = [];
+    this.activeItems = [];
     this.pendingChoices = [];
-    this.isMutationChestOpen = false;
+    this.isItemChestOpen = false;
+    this.activeChestRarity = null;
     this.levelUpInputGuardTimer = 0;
 
     this.player = this.createInitialPlayer(this.character);
     this.recomputeStats();
   }
 
-  recomputeStats(): void {
-    const momAtk = this.player.momentum * this.character.momentumMaxAttackRateBonus;
-    const momSpd = this.player.momentum * this.character.momentumMaxSpeedBonus;
-    this.computedWeaponStats = resolveWeaponStats(
-      this.weapon.stats,
-      this.activeUpgrades,
-      momAtk,
-      momSpd,
-    );
-    if (this.player.wrathBuffTimer > 0) {
-      this.computedWeaponStats.damage *= 1.4;
-    }
-    const slipstreamMult = this.player.slipstreamTimer > 0 ? 1.55 : 1;
-    this.player.moveSpeed =
-      this.character.moveSpeed * this.computedWeaponStats.moveSpeedMult * slipstreamMult;
-    this.player.magnetRadius = this.computedWeaponStats.magnetRadius;
+  hasSkill(id: string): boolean {
+    return this.player.unlockedSkills.includes(id);
   }
 
-  getUpgradeStacks(id: string): number {
-    for (let i = 0; i < this.activeUpgrades.length; i++) {
-      const u = this.activeUpgrades[i]!;
+  getMutationStacks(id: string): number {
+    for (let i = 0; i < this.activeMutations.length; i++) {
+      const u = this.activeMutations[i]!;
       if (u.id === id) return u.stacks;
     }
     return 0;
   }
 
-  addUpgrade(id: string): void {
-    for (let i = 0; i < this.activeUpgrades.length; i++) {
-      const u = this.activeUpgrades[i]!;
+  getItemStacks(id: string): number {
+    for (let i = 0; i < this.activeItems.length; i++) {
+      const u = this.activeItems[i]!;
+      if (u.id === id) return u.stacks;
+    }
+    return 0;
+  }
+
+  recomputeStats(): void {
+    const passive = this.character.passive;
+    const isOverdrive = this.player.momentum >= 0.99 || this.player.passiveOverdriveTimer > 0;
+    const effMom = isOverdrive ? 1 : this.player.momentum;
+    const passAtk = effMom * passive.maxAttackRateBonus;
+    const passSpd = effMom * passive.maxSpeedBonus;
+    const passCrit = isOverdrive ? passive.maxCritBonus : effMom * passive.maxCritBonus * 0.45;
+
+    this.computedWeaponStats = resolveWeaponStats(
+      this.weapon.stats,
+      this.activeMutations,
+      this.activeItems,
+      this.player.unlockedSkills,
+      passAtk,
+      passSpd,
+      passCrit,
+    );
+
+    if (this.player.wrathBuffTimer > 0) {
+      this.computedWeaponStats.damage *= 1.4;
+    }
+
+    const slipstreamMult = this.player.slipstreamTimer > 0 ? 1.55 : 1;
+    this.player.moveSpeed =
+      this.character.moveSpeed * this.computedWeaponStats.moveSpeedMult * slipstreamMult;
+    this.player.magnetRadius = this.computedWeaponStats.magnetRadius;
+
+    // Update max HP preserving any bonus gained via items
+    const newMaxHp = Math.round(this.player.baseMaxHp + this.computedWeaponStats.maxHpBonus);
+    if (newMaxHp > this.player.maxHp) {
+      const delta = newMaxHp - this.player.maxHp;
+      this.player.maxHp = newMaxHp;
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + delta);
+    } else {
+      this.player.maxHp = newMaxHp;
+      this.player.hp = Math.min(this.player.hp, this.player.maxHp);
+    }
+
+    // Sync ability cooldowns & charges with skill nodes and items
+    for (let s = 0; s < 2; s++) {
+      const cfg = this.character.abilities[s]!;
+      const rt = this.player.abilities[s]!;
+      let cdMult = this.computedWeaponStats.abilityCooldownMult;
+      let maxCharges = cfg.maxCharges;
+
+      if (cfg.id === 'gale_step' && this.hasSkill('k_gale_2')) maxCharges += 1;
+      if (cfg.id === 'tempest_draw' && this.hasSkill('k_tempest_2')) cdMult *= 0.72;
+      if (cfg.id === 'vault_backstep' && this.hasSkill('y_vault_1')) cdMult *= 0.78;
+      if (cfg.id === 'vault_backstep' && this.hasSkill('y_vault_2')) maxCharges += 1;
+      if (cfg.id === 'starfall_volley' && this.hasSkill('y_star_2')) cdMult *= 0.74;
+
+      rt.cooldownMax = Math.max(0.8, cfg.cooldown * cdMult);
+      if (maxCharges > rt.maxCharges) {
+        rt.charges += maxCharges - rt.maxCharges;
+      }
+      rt.maxCharges = maxCharges;
+      rt.charges = Math.min(rt.charges, rt.maxCharges);
+    }
+  }
+
+  addMutation(id: string): void {
+    for (let i = 0; i < this.activeMutations.length; i++) {
+      const u = this.activeMutations[i]!;
       if (u.id === id) {
         u.stacks++;
         this.recomputeStats();
         return;
       }
     }
-    this.activeUpgrades.push({ id, stacks: 1 });
+    this.activeMutations.push({ id, stacks: 1 });
     this.recomputeStats();
+  }
+
+  addItem(id: string): void {
+    for (let i = 0; i < this.activeItems.length; i++) {
+      const u = this.activeItems[i]!;
+      if (u.id === id) {
+        u.stacks++;
+        this.recomputeStats();
+        return;
+      }
+    }
+    this.activeItems.push({ id, stacks: 1 });
+    this.recomputeStats();
+  }
+
+  unlockSkill(nodeId: string): boolean {
+    if (!canUnlockSkillNode(this.character.id, nodeId, this.player.unlockedSkills, this.player.skillPoints)) {
+      return false;
+    }
+    this.player.skillPoints--;
+    this.player.unlockedSkills.push(nodeId);
+    this.recomputeStats();
+    this.events.push('skill_unlock', this.player.x, this.player.y, 28, 0, 0, 1, this.character.accentColor);
+    this.spawnRingParticle(this.player.x, this.player.y, 14, 16, 86, this.character.accentColor, 0.34, true);
+    return true;
   }
 
   addHitStop(duration: number): void {
@@ -613,6 +840,14 @@ export class World {
     this.activeEnemyCount++;
     slot.active = true;
     slot.id = this.nextEntityId++;
+    slot.bleedTimer = 0;
+    slot.bleedTickTimer = 0;
+    slot.bleedDps = 0;
+    slot.bleedStacks = 0;
+    slot.markedTimer = 0;
+    slot.slowTimer = 0;
+    slot.aimX = 1;
+    slot.aimY = 0;
     return slot;
   }
 
@@ -629,22 +864,47 @@ export class World {
     this.activeEnemyCount--;
   }
 
+  acquireEnemyProjectile(): EnemyProjectile | null {
+    if (this.activeEnemyProjectileCount >= this.enemyProjectiles.length) return null;
+    const slot = this.enemyProjectiles[this.activeEnemyProjectileCount]!;
+    this.activeEnemyProjectileCount++;
+    slot.active = true;
+    return slot;
+  }
+
+  releaseEnemyProjectile(index: number): void {
+    const lastIdx = this.activeEnemyProjectileCount - 1;
+    if (index < 0 || index > lastIdx) return;
+    const removed = this.enemyProjectiles[index]!;
+    removed.active = false;
+    if (index !== lastIdx) {
+      const last = this.enemyProjectiles[lastIdx]!;
+      this.enemyProjectiles[index] = last;
+      this.enemyProjectiles[lastIdx] = removed;
+    }
+    this.activeEnemyProjectileCount--;
+  }
+
   acquireProjectile(): Projectile | null {
     if (this.activeProjectileCount >= this.projectiles.length) return null;
     const slot = this.projectiles[this.activeProjectileCount]!;
     this.activeProjectileCount++;
     slot.active = true;
     slot.id = this.nextEntityId++;
+    slot.kind = this.weapon.kind;
     slot.hitCount = 0;
     slot.trailCount = 0;
     slot.trailTimer = 0;
     slot.tags.length = 0;
+    slot.ricochetLeft = 0;
     slot.isEcho = false;
     slot.isSplitChild = false;
+    slot.isAbility = false;
     slot.hasSplit = false;
     slot.orbitActive = false;
     slot.vacuumMode = false;
     slot.impactPopMode = false;
+    slot.emberMode = false;
     return slot;
   }
 
@@ -668,7 +928,6 @@ export class World {
     slot.active = true;
     slot.spawnOrder = this.nextGemOrder++;
     slot.magnetized = false;
-    slot.isChest = false;
     return slot;
   }
 
@@ -685,14 +944,68 @@ export class World {
     this.activeGemCount--;
   }
 
+  acquireChest(x: number, y: number, rarity: ItemRarity, source: ChestSource): Chest | null {
+    if (this.activeChestCount >= this.chests.length) return null;
+    const slot = this.chests[this.activeChestCount]!;
+    this.activeChestCount++;
+    slot.active = true;
+    slot.x = x;
+    slot.y = y;
+    slot.z = source === 'kill_threshold' ? 180 : 28;
+    slot.vx = (Math.random() - 0.5) * 40;
+    slot.vy = (Math.random() - 0.5) * 40;
+    slot.vz = source === 'kill_threshold' ? -120 : 220;
+    slot.rarity = rarity;
+    slot.source = source;
+    slot.bobPhase = Math.random() * Math.PI * 2;
+    slot.spawnTime = this.elapsedSeconds;
+    return slot;
+  }
+
+  releaseChest(index: number): void {
+    const lastIdx = this.activeChestCount - 1;
+    if (index < 0 || index > lastIdx) return;
+    const removed = this.chests[index]!;
+    removed.active = false;
+    if (index !== lastIdx) {
+      const last = this.chests[lastIdx]!;
+      this.chests[index] = last;
+      this.chests[lastIdx] = removed;
+    }
+    this.activeChestCount--;
+  }
+
+  acquireSkyArrow(): SkyArrow | null {
+    if (this.activeSkyArrowCount >= this.skyArrows.length) return null;
+    const slot = this.skyArrows[this.activeSkyArrowCount]!;
+    this.activeSkyArrowCount++;
+    slot.active = true;
+    return slot;
+  }
+
+  releaseSkyArrow(index: number): void {
+    const lastIdx = this.activeSkyArrowCount - 1;
+    if (index < 0 || index > lastIdx) return;
+    const removed = this.skyArrows[index]!;
+    removed.active = false;
+    if (index !== lastIdx) {
+      const last = this.skyArrows[lastIdx]!;
+      this.skyArrows[index] = last;
+      this.skyArrows[lastIdx] = removed;
+    }
+    this.activeSkyArrowCount--;
+  }
+
   acquireParticle(): Particle | null {
     if (this.activeParticleCount >= this.particles.length) {
-      // Recycle oldest index 0 so bursts never silently fail
       return this.particles[0]!;
     }
     const slot = this.particles[this.activeParticleCount]!;
     this.activeParticleCount++;
     slot.active = true;
+    slot.tx = undefined;
+    slot.ty = undefined;
+    slot.tz = undefined;
     return slot;
   }
 
@@ -956,6 +1269,41 @@ export class World {
     p.drag = 1;
     p.kind = 'slashLine';
     p.angle = angle;
+    p.spin = 0;
+    p.additive = true;
+  }
+
+  spawnLightningBolt(
+    x1: number,
+    y1: number,
+    z1: number,
+    x2: number,
+    y2: number,
+    z2: number,
+    color = 0x7dd3fc,
+    life = 0.16,
+  ): void {
+    const p = this.acquireParticle();
+    if (!p) return;
+    p.x = x1;
+    p.y = y1;
+    p.z = z1;
+    p.tx = x2 - x1;
+    p.ty = y2 - y1;
+    p.tz = z2 - z1;
+    p.vx = 0;
+    p.vy = 0;
+    p.vz = 0;
+    p.gravity = 0;
+    p.life = life;
+    p.maxLife = life;
+    p.size = 2.6;
+    p.endSize = 0.8;
+    p.color = color;
+    p.alpha = 1;
+    p.drag = 1;
+    p.kind = 'lightning';
+    p.angle = 0;
     p.spin = 0;
     p.additive = true;
   }

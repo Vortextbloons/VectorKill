@@ -48,21 +48,34 @@
           </div>
         </div>
 
-        {#if hud.activeMutations.length > 0}
+        {#if hud.activeMutations.length > 0 || hud.activeItems.length > 0}
           <div class="mt-6 border-t border-white/10 pt-4">
             <div class="mb-2.5 text-[10px] font-bold tracking-[0.22em] text-zinc-500 uppercase">
-              Active Build ({hud.activeMutations.length})
+              Active Build ({hud.activeMutations.length + hud.activeItems.length})
             </div>
             <div class="flex flex-wrap gap-1.5">
               {#each hud.activeMutations as item (item.id)}
                 <div
-                  class="flex items-center gap-1.5 border border-white/10 bg-[#0d1017]/90 px-2 py-1"
-                  title={item.name}
+                  class="flex items-center gap-1.5 border border-red-400/25 bg-[#0d1017]/90 px-2 py-1"
+                  title={`${item.name} (Mutation)`}
                 >
                   <UpgradeIcon id={item.id} size={15} color={item.accentColor} />
                   <span class="text-[11px] font-semibold text-zinc-200">{item.name}</span>
                   {#if item.stacks > 1}
                     <span class="font-mono text-[10px] font-bold text-zinc-400 tabular-nums">×{item.stacks}</span>
+                  {/if}
+                </div>
+              {/each}
+              {#each hud.activeItems as item (item.id)}
+                <div
+                  class="flex items-center gap-1.5 border bg-[#0d1017]/90 px-2 py-1"
+                  style:border-color={`${item.accentColor}44`}
+                  title={`${item.name} (${item.rarity} Item)`}
+                >
+                  <UpgradeIcon id={item.id} size={15} color={item.accentColor} />
+                  <span class="text-[11px] font-semibold text-zinc-200">{item.name}</span>
+                  {#if item.stacks > 1}
+                    <span class="font-mono text-[10px] font-bold tabular-nums" style:color={item.accentColor}>×{item.stacks}</span>
                   {/if}
                 </div>
               {/each}
@@ -80,6 +93,24 @@
         >
           <span>Resume</span>
           <span class="border border-white/30 bg-black/20 px-1.5 py-0.5 font-mono text-[10px]">ESC</span>
+        </button>
+
+        <button
+          type="button"
+          class="vk-chamfer-sm flex cursor-pointer items-center justify-between border border-white/14 bg-[#10141e]/90 px-5 py-3 text-xs font-bold tracking-[0.2em] text-zinc-100 uppercase transition hover:border-white/35 hover:bg-[#19202f]"
+          onclick={() => hudStore.toggleCharacterSheet()}
+        >
+          <span>Character Sheet</span>
+          <span class="border border-white/20 bg-black/30 px-1.5 py-0.5 font-mono text-[10px]">C</span>
+        </button>
+
+        <button
+          type="button"
+          class="vk-chamfer-sm flex cursor-pointer items-center justify-between border border-white/14 bg-[#10141e]/90 px-5 py-3 text-xs font-bold tracking-[0.2em] text-zinc-100 uppercase transition hover:border-white/35 hover:bg-[#19202f]"
+          onclick={() => hudStore.toggleSkillTree()}
+        >
+          <span>Skill Tree {hud.skillPoints > 0 ? `(${hud.skillPoints})` : ''}</span>
+          <span class="border border-white/20 bg-black/30 px-1.5 py-0.5 font-mono text-[10px]">T</span>
         </button>
 
         <button

@@ -76,6 +76,10 @@ export class VfxRenderer {
             .lineTo(p.sx + Math.cos(ang) * rx * len, p.sy + Math.sin(ang) * ry * len)
             .stroke({ width: 2.0, color: 0x05060a, alpha: dc.alpha * fade * 0.95, cap: 'round' });
         }
+      } else if (dc.kind === 'snare') {
+        g.ellipse(p.sx, p.sy, rx, ry)
+          .fill({ color: dc.color, alpha: dc.alpha * fade * 0.24 })
+          .stroke({ width: 2.2, color: dc.color, alpha: dc.alpha * fade * 0.8 });
       } else {
         // Multi-droplet ink splatter decal
         g.ellipse(p.sx, p.sy, rx * 0.78, ry * 0.78).fill({ color: dc.color, alpha: dc.alpha * fade });
@@ -118,6 +122,23 @@ export class VfxRenderer {
         g.poly([p.sx, p.sy - ds * 0.5, p.sx + ds, p.sy, p.sx, p.sy + ds * 0.5, p.sx - ds, p.sy]).fill({
           color: tg.color,
           alpha: 0.16 + progress * 0.32,
+        });
+      } else if (tg.kind === 'starfall') {
+        const pulse = 0.72 + Math.sin(timeSec * 16) * 0.28;
+        g.ellipse(p.sx, p.sy, rx, ry)
+          .fill({ color: tg.color, alpha: 0.08 + (1 - progress) * 0.14 })
+          .stroke({ width: 2.4, color: tg.color, alpha: 0.65 * pulse });
+        g.ellipse(p.sx, p.sy, rx * 0.32, ry * 0.32).stroke({
+          width: 1.5,
+          color: 0xffffff,
+          alpha: 0.5 * (1 - progress),
+        });
+      } else if (tg.kind === 'snare_ring') {
+        const pulse = 0.78 + Math.sin(timeSec * 9) * 0.22;
+        g.ellipse(p.sx, p.sy, rx, ry).stroke({
+          width: 2.2,
+          color: tg.color,
+          alpha: (1 - progress * 0.6) * 0.78 * pulse,
         });
       } else {
         // Expanding danger ring (Brute slam / Explosive elite blast / Brazier blast)
@@ -206,6 +227,31 @@ export class VfxRenderer {
         }
       }
 
+      if (proj.kind === 'arrow') {
+        // Sleek glowing spirit arrow with tapered tip & twin fletching streaks
+        const tip = worldToScreen(
+          proj.x + Math.cos(proj.angle) * 20 * sScale,
+          proj.y + Math.sin(proj.angle) * 20 * sScale,
+          proj.z,
+        );
+        const tail = worldToScreen(
+          proj.x - Math.cos(proj.angle) * 24 * sScale,
+          proj.y - Math.sin(proj.angle) * 24 * sScale,
+          proj.z,
+        );
+        g.moveTo(tail.sx, tail.sy)
+          .lineTo(tip.sx, tip.sy)
+          .stroke({ width: 5.5 * Math.min(1.5, proj.scale), color: proj.color, alpha: alpha * 0.5, cap: 'round' })
+          .moveTo(tail.sx, tail.sy)
+          .lineTo(tip.sx, tip.sy)
+          .stroke({ width: 2.2 * Math.min(1.4, proj.scale), color: proj.coreColor, alpha: alpha * 0.98, cap: 'round' });
+        g.circle(tip.sx, tip.sy, 3.2 * Math.min(1.4, proj.scale)).fill({
+          color: proj.coreColor,
+          alpha: alpha * 0.95,
+        });
+        continue;
+      }
+
       const outerR = proj.radius * 0.82;
       // 1) Wide soft outer aura crescent
       this.renderCrescentPoly(
@@ -264,6 +310,29 @@ export class VfxRenderer {
           alpha * 0.45,
         );
       }
+    }
+    // Render Acolyte enemy projectiles (magenta/crimson glowing energy orbs)
+    for (let i = 0; i < world.activeEnemyProjectileCount; i++) {
+      const ep = world.enemyProjectiles[i]!;
+      if (!ep.active) continue;
+      const sp = this.proj(ep.x, ep.y, ep.z);
+      g.circle(sp.sx, sp.sy, ep.radius * 1.45).fill({ color: ep.color, alpha: 0.36 });
+      g.circle(sp.sx, sp.sy, ep.radius * 0.9).fill({ color: ep.color, alpha: 0.92 });
+      g.circle(sp.sx, sp.sy, ep.radius * 0.45).fill({ color: 0xffffff, alpha: 0.98 });
+    }
+
+    // Render Starfall Volley vertical plunging spirit arrows
+    for (let i = 0; i < world.activeSkyArrowCount; i++) {
+      const sa = world.skyArrows[i]!;
+      if (!sa.active || sa.delay > 0) continue;
+      const head = worldToScreen(sa.x, sa.y, sa.z);
+      const tail = worldToScreen(sa.x, sa.y, sa.z + (sa.isFinal ? 130 : 72));
+      g.moveTo(tail.sx, tail.sy)
+        .lineTo(head.sx, head.sy)
+        .stroke({ width: sa.isFinal ? 9 : 4.5, color: sa.color, alpha: 0.55, cap: 'round' })
+        .moveTo(tail.sx, tail.sy)
+        .lineTo(head.sx, head.sy)
+        .stroke({ width: sa.isFinal ? 3.5 : 2, color: 0xffffff, alpha: 0.98, cap: 'round' });
     }
   }
 
@@ -346,6 +415,25 @@ export class VfxRenderer {
           .lineTo(s.sx - r * 0.75, s.sy)
           .closePath()
           .fill({ color: pt.color, alpha: pt.alpha * flicker });
+      } else if (pt.kind === 'lightning') {
+        const ex = pt.tx ?? 0;
+        const ey = pt.ty ?? 0;
+        const ez = pt.tz ?? 0;
+        const end = worldToScreen(pt.x + ex, pt.y + ey, pt.z + ez);
+        const mx1 = s.sx + (end.sx - s.sx) * 0.33 + (Math.random() - 0.5) * 18;
+        const my1 = s.sy + (end.sy - s.sy) * 0.33 + (Math.random() - 0.5) * 18;
+        const mx2 = s.sx + (end.sx - s.sx) * 0.66 + (Math.random() - 0.5) * 18;
+        const my2 = s.sy + (end.sy - s.sy) * 0.66 + (Math.random() - 0.5) * 18;
+        g.moveTo(s.sx, s.sy)
+          .lineTo(mx1, my1)
+          .lineTo(mx2, my2)
+          .lineTo(end.sx, end.sy)
+          .stroke({ width: 4.8 * (1 - t * 0.4), color: pt.color, alpha: pt.alpha * 0.55, cap: 'round', join: 'round' })
+          .moveTo(s.sx, s.sy)
+          .lineTo(mx1, my1)
+          .lineTo(mx2, my2)
+          .lineTo(end.sx, end.sy)
+          .stroke({ width: 2.0 * (1 - t * 0.4), color: 0xffffff, alpha: pt.alpha, cap: 'round', join: 'round' });
       } else {
         // Velocity-stretched glowing spark
         const dx = (pt.vx - pt.vy) * 0.028;

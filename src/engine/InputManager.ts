@@ -17,15 +17,24 @@ export class InputManager {
 
   private onPauseToggle?: () => void;
   private onChoiceKey?: (index: number) => void;
+  private onAbilityKey?: (slot: 0 | 1) => void;
+  private onSkillTreeToggle?: () => void;
+  private onCharacterSheetToggle?: () => void;
   private onUserGesture?: () => void;
 
   constructor(callbacks?: {
     onPauseToggle?: () => void;
     onChoiceKey?: (index: number) => void;
+    onAbilityKey?: (slot: 0 | 1) => void;
+    onSkillTreeToggle?: () => void;
+    onCharacterSheetToggle?: () => void;
     onUserGesture?: () => void;
   }) {
     this.onPauseToggle = callbacks?.onPauseToggle;
     this.onChoiceKey = callbacks?.onChoiceKey;
+    this.onAbilityKey = callbacks?.onAbilityKey;
+    this.onSkillTreeToggle = callbacks?.onSkillTreeToggle;
+    this.onCharacterSheetToggle = callbacks?.onCharacterSheetToggle;
     this.onUserGesture = callbacks?.onUserGesture;
 
     this.keydownHandler = (e: KeyboardEvent) => {
@@ -37,7 +46,8 @@ export class InputManager {
         code === 'ArrowDown' ||
         code === 'ArrowLeft' ||
         code === 'ArrowRight' ||
-        code === 'Space'
+        code === 'Space' ||
+        code === 'Tab'
       ) {
         e.preventDefault();
       }
@@ -46,6 +56,20 @@ export class InputManager {
         if (code === 'Escape' || code === 'KeyP') {
           this.onPauseToggle?.();
           return;
+        }
+        if (code === 'KeyT' || code === 'Tab') {
+          this.onSkillTreeToggle?.();
+          return;
+        }
+        if (code === 'KeyC') {
+          this.onCharacterSheetToggle?.();
+          return;
+        }
+        if (code === 'Space') {
+          this.onAbilityKey?.(0);
+        }
+        if (code === 'KeyE' || code === 'ShiftLeft' || code === 'ShiftRight') {
+          this.onAbilityKey?.(1);
         }
         if (code === 'Digit1' || code === 'Numpad1') this.onChoiceKey?.(0);
         if (code === 'Digit2' || code === 'Numpad2') this.onChoiceKey?.(1);
