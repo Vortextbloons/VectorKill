@@ -46,6 +46,7 @@ export type SimEventType =
   | 'phoenix'
   | 'skill_unlock'
   | 'skill_denied'
+  | 'skill_point'
   | 'enemy_signal'
   | 'enemy_dash'
   | 'enemy_hazard'

@@ -398,7 +398,7 @@
               </div>
               {#if unlockedSkills.length === 0}
                 <div class="border border-dashed border-white/12 bg-black/25 px-4 py-4 text-xs text-zinc-400">
-                  No skills unlocked yet — press <strong class="text-zinc-200">T</strong> when you have Skill Points (every level &amp; elite kills).
+                  No skills unlocked yet — press <strong class="text-zinc-200">T</strong> when you have Skill Points (+1 every 3 levels).
                 </div>
               {:else}
                 <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">

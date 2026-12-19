@@ -52,7 +52,6 @@ const CHAIN_STACK_DMG = 0.15;
 const BLEED_BASE_DPS = 0.3;
 const BLEED_STACK_DPS = 0.14;
 const BLEED_DURATION = 4;
-const BLEED_MAX_STACKS = 5;
 const BLEED_PER_STACK_BONUS = 0.35;
 
 const STATIC_SPEED = 0.04;
@@ -109,7 +108,7 @@ export interface ItemHookContext {
   reduceWeaponCooldownRatio: (ratio: number) => void;
   reduceAbilityCooldownRatio: (ratio: number) => void;
   triggerChainLightning: (x: number, y: number, z: number, excludeId: number, damage: number, bounces: number) => void;
-  applyBleed: (enemy: Enemy, dps: number, duration: number, maxStacks: number, stackBonus: number) => void;
+  applyBleed: (enemy: Enemy, dps: number, duration: number, stackBonus: number) => void;
   applyBurn: (enemy: Enemy, dps: number, duration: number) => void;
   triggerShatterExplosion: (x: number, y: number, radius: number, damage: number, excludeId: number) => void;
   triggerStaticShock: (x: number, y: number, radius: number, damage: number) => void;
@@ -135,6 +134,7 @@ export interface ItemDefinition {
   synergyHint?: string;
   rarity: ItemRarity;
   maxStacks: number;
+  infinite: boolean;
   tags: WeaponTag[];
   accentColor: string;
   hasRevive?: boolean;
@@ -158,7 +158,8 @@ export const ITEM_REGISTRY = {
     name: 'Weighted Whetstone',
     description: `+${WHETSTONE_FLAT_DMG} damage, +${pct(WHETSTONE_PCT_DMG)} bonus weapon damage, and stronger knockback.`,
     rarity: 'common',
-    maxStacks: 5,
+    maxStacks: 999,
+    infinite: true,
     tags: ['item'],
     accentColor: '#94a3b8',
     modifyStatsFlat: (stats, stacks) => {
@@ -171,10 +172,11 @@ export const ITEM_REGISTRY = {
   },
   quicksilver_charm: {
     id: 'quicksilver_charm',
-    name: 'Quicksilver Charm',
+    name: 'Quicksilver Vial',
     description: `Attack ${pct(QUICKSILVER_RATE)} faster and launch projectiles ${pct(QUICKSILVER_SPEED)} faster.`,
     rarity: 'common',
-    maxStacks: 5,
+    maxStacks: 999,
+    infinite: true,
     tags: ['item'],
     accentColor: '#94a3b8',
     modifyStatsMult: (stats, stacks) => {
@@ -184,10 +186,11 @@ export const ITEM_REGISTRY = {
   },
   broadened_seal: {
     id: 'broadened_seal',
-    name: 'Broadened Seal',
+    name: 'Titan Signet',
     description: `Makes attacks ${pct(BROADENED_AREA)} larger and lets them pass through +${BROADENED_PIERCE} more enemy.`,
     rarity: 'common',
-    maxStacks: 5,
+    maxStacks: 999,
+    infinite: true,
     tags: ['item'],
     accentColor: '#94a3b8',
     modifyStatsFlat: (stats, stacks) => {
@@ -202,7 +205,8 @@ export const ITEM_REGISTRY = {
     name: 'Wind-Tread Sandals',
     description: `Move ${pct(SANDALS_SPEED)} faster and pull XP gems in from further away.`,
     rarity: 'common',
-    maxStacks: 5,
+    maxStacks: 999,
+    infinite: true,
     tags: ['item'],
     accentColor: '#94a3b8',
     modifyStatsFlat: (stats, stacks) => {
@@ -217,7 +221,8 @@ export const ITEM_REGISTRY = {
     name: 'Iron Bracer',
     description: `+${BRACER_HP} max HP and take ${pct(BRACER_DR)} less damage from hits.`,
     rarity: 'common',
-    maxStacks: 4,
+    maxStacks: 999,
+    infinite: true,
     tags: ['item', 'defense'],
     accentColor: '#94a3b8',
     modifyStatsFlat: (stats, stacks) => {
@@ -230,7 +235,8 @@ export const ITEM_REGISTRY = {
     name: 'Cracked Lens',
     description: `+${pct(LENS_CRIT)} critical hit chance and +${pct(LENS_CRIT_MULT)} critical hit damage.`,
     rarity: 'common',
-    maxStacks: 5,
+    maxStacks: 999,
+    infinite: true,
     tags: ['item', 'crit'],
     accentColor: '#94a3b8',
     modifyStatsFlat: (stats, stacks) => {
@@ -245,7 +251,8 @@ export const ITEM_REGISTRY = {
     name: "Reaper's Bell",
     description: `+${pct(REAPER_CRIT)} crit chance. Every kill speeds up your next attack and trims your ability cooldowns.`,
     rarity: 'rare',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['item', 'crit', 'ability'],
     accentColor: '#38bdf8',
     modifyStatsFlat: (stats, stacks) => {
@@ -260,10 +267,11 @@ export const ITEM_REGISTRY = {
   },
   chain_spark: {
     id: 'chain_spark',
-    name: 'Chain Spark',
+    name: 'Voltaic Battery',
     description: `Critical hits zap nearby enemies with chain lightning. Higher ranks add more jumps and stronger arcs.`,
     rarity: 'rare',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['item', 'lightning', 'crit'],
     accentColor: '#38bdf8',
     onHit: (_proj, enemy, ctx) => {
@@ -277,14 +285,15 @@ export const ITEM_REGISTRY = {
   crimson_needle: {
     id: 'crimson_needle',
     name: 'Crimson Needle',
-    description: `Hits make enemies bleed damage over ${BLEED_DURATION} seconds, stacking up to ${BLEED_MAX_STACKS} times.`,
+    description: `Hits make enemies bleed damage over ${BLEED_DURATION} seconds. Bleed stacks infinitely, each stack expiring on its own timer.`,
     rarity: 'rare',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['item', 'bleed'],
     accentColor: '#38bdf8',
     onHit: (proj, enemy, ctx) => {
       const dps = Math.max(4, proj.damage * (BLEED_BASE_DPS + (ctx.stacks - 1) * BLEED_STACK_DPS));
-      ctx.applyBleed(enemy, dps, BLEED_DURATION, BLEED_MAX_STACKS, BLEED_PER_STACK_BONUS);
+      ctx.applyBleed(enemy, dps, BLEED_DURATION, BLEED_PER_STACK_BONUS);
       return {};
     },
   },
@@ -293,7 +302,8 @@ export const ITEM_REGISTRY = {
     name: 'Static Anklet',
     description: `+${pct(STATIC_SPEED)} move speed. Moving builds a static charge; your next hit unleashes a shockwave lightning ring.`,
     rarity: 'rare',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['item', 'lightning'],
     accentColor: '#38bdf8',
     modifyStatsMult: (stats, stacks) => {
@@ -317,7 +327,8 @@ export const ITEM_REGISTRY = {
     name: 'Shatter Gauntlet',
     description: `Defeated enemies explode into shrapnel, damaging nearby foes. Higher ranks enlarge the blast.`,
     rarity: 'rare',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['item', 'ember'],
     accentColor: '#38bdf8',
     onKill: (proj, enemy, ctx) => {
@@ -334,7 +345,8 @@ export const ITEM_REGISTRY = {
     name: 'Vampiric Knot',
     description: `+${pct(VAMP_CRIT)} crit chance. Every few critical hits restores health. Higher ranks heal more and trigger sooner.`,
     rarity: 'rare',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['item', 'crit', 'defense'],
     accentColor: '#38bdf8',
     modifyStatsFlat: (stats, stacks) => {
@@ -355,7 +367,8 @@ export const ITEM_REGISTRY = {
     name: 'Seismic Anvil',
     description: `Hits launch enemies high into the air. When they slam back down, they send out an area shockwave.`,
     rarity: 'legendary',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['item', 'launch'],
     accentColor: '#fbbf24',
     modifyStatsFlat: (stats, stacks) => {
@@ -381,10 +394,11 @@ export const ITEM_REGISTRY = {
   },
   chrono_hourglass: {
     id: 'chrono_hourglass',
-    name: 'Chrono Hourglass',
+    name: 'Brass Hourglass',
     description: `Shortens ability cooldowns by ${pct(1 - CHRONO_CD_MULT)}. Casting an ability resets your weapon and fires a bonus echo shot.`,
     rarity: 'legendary',
-    maxStacks: 2,
+    maxStacks: 999,
+    infinite: true,
     tags: ['item', 'ability', 'echo'],
     accentColor: '#fbbf24',
     modifyStatsMult: (stats, stacks) => {
@@ -397,10 +411,11 @@ export const ITEM_REGISTRY = {
   },
   twin_mirror: {
     id: 'twin_mirror',
-    name: 'Twin Mirror',
+    name: 'Folding Mirror',
     description: `Every ${MIRROR_EVERY_N}th attack fires a mirrored copy behind you for ${pct(MIRROR_BASE_MULT)} damage.`,
     rarity: 'legendary',
-    maxStacks: 2,
+    maxStacks: 999,
+    infinite: true,
     tags: ['item', 'echo'],
     accentColor: '#fbbf24',
     onFire: (proj, ctx) => {
@@ -415,7 +430,8 @@ export const ITEM_REGISTRY = {
     name: 'Phoenix Ember',
     description: `+${PHOENIX_HP_BONUS} max HP. Once per recharge, a fatal hit revives you at ${pct(PHOENIX_REVIVE_RATIO)} HP and blasts enemies away.`,
     rarity: 'legendary',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['item', 'defense', 'ember'],
     accentColor: '#fbbf24',
     hasRevive: true,
@@ -434,7 +450,8 @@ export const ITEM_REGISTRY = {
     name: 'Jade Ward',
     description: `Grants a regenerating 16 HP barrier per rank. Recharges after 4.5 seconds without taking damage.`,
     rarity: 'common',
-    maxStacks: 4,
+    maxStacks: 999,
+    infinite: true,
     tags: ['item', 'defense'],
     accentColor: '#94a3b8',
     shieldPerStack: 16,
@@ -444,7 +461,8 @@ export const ITEM_REGISTRY = {
     name: "Hunter's Compass",
     description: `Deal 18% more damage per rank to enemies afflicted by slow, bleed, or burn.`,
     rarity: 'rare',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['item', 'crit'],
     accentColor: '#38bdf8',
     getTargetDamageMult: (enemy, stacks) => {
@@ -459,7 +477,8 @@ export const ITEM_REGISTRY = {
     name: 'Ashen Talisman',
     description: `Hits ignite enemies, burning them for 3.5 seconds. Defeating a burning enemy bursts sparks nearby.`,
     rarity: 'rare',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['item', 'ember'],
     accentColor: '#38bdf8',
     onHit: (proj, enemy, ctx) => {
@@ -479,7 +498,8 @@ export const ITEM_REGISTRY = {
     name: 'Storm Coil',
     description: `Every 4th ability cast drops a heavy lightning bolt onto a nearby enemy.`,
     rarity: 'rare',
-    maxStacks: 3,
+    maxStacks: 999,
+    infinite: true,
     tags: ['item', 'lightning', 'ability'],
     accentColor: '#38bdf8',
     onAbilityCast: (_slot, ctx) => {
@@ -494,7 +514,8 @@ export const ITEM_REGISTRY = {
     name: 'Rift Pendulum',
     description: `Every 8 seconds, releases a gravity pulse around you that pulls nearby enemies inward.`,
     rarity: 'legendary',
-    maxStacks: 2,
+    maxStacks: 999,
+    infinite: true,
     tags: ['item', 'vacuum'],
     accentColor: '#fbbf24',
     onMove: (dt, _moveMag, ctx) => {
@@ -515,6 +536,8 @@ export function getItemDefinition(id: string): ItemDefinition | undefined {
 }
 
 export function isItemEligible(def: ItemDefinition, activeItems: ActiveUpgrade[]): boolean {
+  // Items stack infinitely (like mutations), so an owned item is always eligible again.
+  if (def.infinite) return true;
   const existing = activeItems.find((i) => i.id === def.id);
   if (existing && existing.stacks >= def.maxStacks) return false;
   return true;
@@ -619,6 +642,7 @@ export function rollItemChoices(
       accentColor: RARITY_COLORS[def.rarity].hex,
       stacks: current,
       maxStacks: def.maxStacks,
+      infinite: def.infinite,
     };
   });
 }

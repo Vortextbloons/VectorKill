@@ -139,11 +139,13 @@ export class EntityPools {
     slot.id = this.nextEntityId++;
     slot.bleedTimer = 0;
     slot.bleedTickTimer = 0;
-    slot.bleedDps = 0;
+    slot.bleedBaseDps = 0;
+    slot.bleedStackBonus = 0;
     slot.bleedStacks = 0;
     slot.burnTimer = 0;
     slot.burnTickTimer = 0;
     slot.burnDps = 0;
+    slot.burnStacks = 0;
     slot.markedTimer = 0;
     slot.slowTimer = 0;
     slot.aimX = 1;

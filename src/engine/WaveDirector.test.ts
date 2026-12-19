@@ -42,6 +42,29 @@ describe('WaveDirector credit rate, rhythm, and scaling caps', () => {
     expect(enemyDamageMultiplier(120)).toBeGreaterThan(1);
     expect(enemyDamageMultiplier(3600)).toBe(2.1);
   });
+
+  it('uses the doubled base damage for contact and projectile hits at spawn', () => {
+    const waves = new WaveDirector();
+    const world = new World();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.elapsedSeconds = 0;
+    const combat = new CombatSystem();
+
+    const swarmer = waves.spawnEnemy(world, ENEMY_ARCHETYPES.swarmer, world.player.x, world.player.y, 'none')!;
+    expect(swarmer.damage).toBe(16);
+    combat.updateEnemyAttacksAndTelegraphs(world, 1 / 60);
+    expect(world.player.hp).toBe(world.player.maxHp - 16);
+
+    const brute = waves.spawnEnemy(world, ENEMY_ARCHETYPES.brute, -300, 0, 'none')!;
+    expect(brute.damage).toBe(44);
+
+    const fanweaver = waves.spawnEnemy(world, ENEMY_ARCHETYPES.fanweaver, 320, 0, 'none')!;
+    fanweaver.aiTimer = 0;
+    combat.updateEnemyAttacksAndTelegraphs(world, 0.01);
+    combat.updateEnemyAttacksAndTelegraphs(world, 0.9);
+    expect(world.enemyProjectiles[0]!.damage).toBe(18);
+  });
 });
 
 describe('Boss and elite encounters', () => {

@@ -127,7 +127,7 @@ export class DeathSystem {
 
     if (enemy.isElite || arch.boss) {
       if (enemy.isElite) world.eliteKills++;
-      world.player.skillPoints += arch.boss ? 2 : 1;
+      // No skill points here: levels divisible by 3 are the sole source.
       if (arch.boss) {
         world.spawnRingParticle(enemy.x, enemy.y, 9, 28, 260, accentColor, 0.72, true);
         world.addShake(19, dirX, dirY);

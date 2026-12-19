@@ -583,7 +583,7 @@ export class PhysicsSystem {
       const distP = Math.hypot(toPx, toPy);
       const dirX = distP > 0.001 ? toPx / distP : 1;
       const dirY = distP > 0.001 ? toPy / distP : 0;
-      const effSpeed = e.speed * (e.slowTimer > 0 ? 0.52 : 1);
+      const effSpeed = e.speed * (e.slowTimer > 0 ? 0.7 : 1);
 
       if (e.aiPhase === 'chase') {
         const accel = e.z > 4 ? 3 : 8;

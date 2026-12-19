@@ -11,6 +11,7 @@ import type {
   Telegraph,
   XpGem,
 } from '../../data/types';
+import { MAX_BLEED_STACKS } from '../../data/types';
 
 export const POOL_ENEMIES = 400;
 export const POOL_PROJECTILES = 520;
@@ -32,6 +33,13 @@ export const PROJ_TRAIL_LENGTH = 8;
  */
 export function xpToNextLevel(level: number): number {
   return Math.floor(18 + (level - 1) * 12 + Math.pow(level - 1, 1.62) * 6);
+}
+
+/** Skill points are awarded only on every 3rd level (3, 6, 9, ...) — the sole source. */
+export const SKILL_POINT_LEVEL_INTERVAL = 3;
+
+export function grantsSkillPoint(level: number): boolean {
+  return level > 0 && level % SKILL_POINT_LEVEL_INTERVAL === 0;
 }
 
 export function createEnemySlot(index: number): Enemy {
@@ -75,11 +83,14 @@ export function createEnemySlot(index: number): Enemy {
     launchAoeRadius: 0,
     bleedTimer: 0,
     bleedTickTimer: 0,
-    bleedDps: 0,
+    bleedBaseDps: 0,
+    bleedStackBonus: 0,
     bleedStacks: 0,
+    bleedDurations: new Float32Array(MAX_BLEED_STACKS),
     burnTimer: 0,
     burnTickTimer: 0,
     burnDps: 0,
+    burnStacks: 0,
     markedTimer: 0,
     slowTimer: 0,
     aiTimer: 0,
@@ -128,13 +139,13 @@ export function createProjectileSlot(index: number): Projectile {
     angle: 0,
     baseAngle: 0,
     speed: 0,
-    radius: 44,
-    collisionScale: 0.78,
+    radius: 45,
+    collisionScale: 0.8,
     trailInterval: 0.02,
     arcWidth: 1.5,
     damage: 10,
     critChance: 0.1,
-    critMultiplier: 1.75,
+    critMultiplier: 2.0,
     knockbackXY: 180,
     knockbackZ: 70,
     pierceLeft: 3,
@@ -312,7 +323,7 @@ export function createDelayedSlashSlot(): DelayedSlash {
     angle: 0,
     kind: 'slash',
     damage: 10,
-    radius: 44,
+    radius: 45,
     speed: 640,
     life: 0.5,
     area: 1,
@@ -320,7 +331,7 @@ export function createDelayedSlashSlot(): DelayedSlash {
     knockbackZ: 70,
     pierce: 3,
     critChance: 0.1,
-    critMultiplier: 1.75,
+    critMultiplier: 2.0,
     swingIndex: 0,
     vacuumMode: false,
     impactPopMode: false,

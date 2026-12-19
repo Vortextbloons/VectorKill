@@ -17,7 +17,7 @@ export const galeStepBehavior: AbilityBehavior = {
     p.dashSlot = ctx.slot;
     p.dashTrailTimer = 0;
     // I-frames cover the full dash window plus a brief grace tail (evade timing!)
-    p.invulnTimer = Math.max(p.invulnTimer, params.dashDuration + 0.04);
+    p.invulnTimer = Math.max(p.invulnTimer, params.dashDuration + 0.05);
     if (world.skillMechanics.coyoteFlow) {
       p.momentum = 1;
       p.passiveOverdriveTimer = Math.max(p.passiveOverdriveTimer, world.passiveParams.overdriveSustainDuration);
@@ -47,7 +47,7 @@ export const galeStepBehavior: AbilityBehavior = {
     if (params.dashWakeEcho) {
       const wake = world.acquireDelayedSlash();
       if (wake) {
-        wake.timer = 0.22;
+        wake.timer = 0.2;
         wake.x = x;
         wake.y = y;
         wake.z = 22;
@@ -71,7 +71,7 @@ export const galeStepBehavior: AbilityBehavior = {
     }
 
     // Wider slicing AoE corridor along the dash wake
-    const count = world.spatialHash.queryRadius(x, y, 72, world.queryScratch);
+    const count = world.spatialHash.queryRadius(x, y, 70, world.queryScratch);
     for (let i = 0; i < count; i++) {
       const e = world.queryScratch[i]!;
       if (e.state !== 'alive' || e.spawnDelay > 0) continue;
@@ -139,10 +139,10 @@ export const galeStepBehavior: AbilityBehavior = {
     // Tempest Reset (SPACE <-> E): dashing shortly after Tempest Draw echoes a crimson slash ring on arrival!
     if (mech.tempestDashEcho && world.player.tempestEchoWindowTimer > 0) {
       world.player.tempestEchoWindowTimer = 0;
-      const echoR = 148;
+      const echoR = 150;
       world.spawnRingParticle(x, y, 20, 14, echoR, 0xf43f5e, 0.32, true);
       world.events.push('tempest', x, y, 22, 0, 0, 0.85, 0xf43f5e);
-      ctx.dealRadialBurst(x, y, echoR, Math.round(stats.damage * 1.9), 0xf43f5e, -1, 200, 120, true);
+      ctx.dealRadialBurst(x, y, echoR, Math.round(stats.damage * 2.0), 0xf43f5e, -1, 200, 120, true);
     }
   },
 };

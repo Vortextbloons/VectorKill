@@ -7,7 +7,7 @@ export const ENEMY_ARCHETYPES = {
     maxHp: 22,
     speed: 152,
     radius: 15,
-    damage: 8,
+    damage: 16,
     knockbackResist: 0,
     movement: { kind: 'chase' },
     attack: { kind: 'none' },
@@ -43,7 +43,7 @@ export const ENEMY_ARCHETYPES = {
     maxHp: 46,
     speed: 170,
     radius: 18,
-    damage: 13,
+    damage: 26,
     knockbackResist: 0.2,
     movement: { kind: 'chase' },
     attack: {
@@ -87,7 +87,7 @@ export const ENEMY_ARCHETYPES = {
     maxHp: 38,
     speed: 122,
     radius: 17,
-    damage: 9,
+    damage: 18,
     knockbackResist: 0.15,
     movement: {
       kind: 'skirmish',
@@ -99,7 +99,7 @@ export const ENEMY_ARCHETYPES = {
       windup: 0.72,
       triggerRange: 540,
       projectileSpeed: 330,
-      projectileDamage: 12,
+      projectileDamage: 24,
       projectileColor: 0xf472b6,
     },
     appearance: {
@@ -134,7 +134,7 @@ export const ENEMY_ARCHETYPES = {
     maxHp: 145,
     speed: 96,
     radius: 28,
-    damage: 22,
+    damage: 44,
     knockbackResist: 0.58,
     movement: { kind: 'chase' },
     attack: {
@@ -178,7 +178,7 @@ export const ENEMY_ARCHETYPES = {
     maxHp: 56,
     speed: 173,
     radius: 17,
-    damage: 15,
+    damage: 30,
     knockbackResist: 0.18,
     movement: { kind: 'flank', preferredRange: 205 },
     attack: {
@@ -202,12 +202,12 @@ export const ENEMY_ARCHETYPES = {
     maxHp: 52,
     speed: 116,
     radius: 18,
-    damage: 10,
+    damage: 20,
     knockbackResist: 0.2,
     movement: { kind: 'skirmish', preferredRange: 340 },
     attack: {
       kind: 'ranged', cooldown: 3.55, windup: 0.88, triggerRange: 490,
-      projectileSpeed: 300, projectileDamage: 9, projectileCount: 3, spread: 0.32,
+      projectileSpeed: 300, projectileDamage: 18, projectileCount: 3, spread: 0.32,
     },
     appearance: {
       bodyColor: 0x17213a, accentColor: 0x818cf8, outlineColor: 0xc7d2fe,
@@ -232,7 +232,7 @@ export const BOSS_LIST: readonly EnemyArchetype[] = [
     maxHp: 650,
     speed: 138,
     radius: 36,
-    damage: 23,
+    damage: 46,
     knockbackResist: 0.88,
     appearance: {
       bodyColor: 0x2e1913, accentColor: 0xfb923c, outlineColor: 0xfed7aa,
@@ -269,7 +269,7 @@ export const BOSS_LIST: readonly EnemyArchetype[] = [
     maxHp: 790,
     speed: 147,
     radius: 32,
-    damage: 22,
+    damage: 44,
     knockbackResist: 0.82,
     movement: { kind: 'skirmish', preferredRange: 290 },
     appearance: {
@@ -283,12 +283,12 @@ export const BOSS_LIST: readonly EnemyArchetype[] = [
       phases: [
         { name: 'Gathering Storm', healthThreshold: 1, attacks: [
           { kind: 'ranged', windup: 0.92, cooldown: 1.35, projectileSpeed: 325,
-            projectileDamage: 12, projectileCount: 5, spread: 0.27 },
+            projectileDamage: 24, projectileCount: 5, spread: 0.27 },
           { kind: 'hazard', radius: 94, windup: 0.98, cooldown: 1.4, triggerRange: 540 },
         ] },
         { name: 'Thunderhead', healthThreshold: 0.65, attacks: [
           { kind: 'ranged', windup: 0.86, cooldown: 1.25, projectileSpeed: 284,
-            projectileDamage: 13, projectileCount: 12, spread: Math.PI * 2 / 12 },
+            projectileDamage: 26, projectileCount: 12, spread: Math.PI * 2 / 12 },
           { kind: 'hazard', radius: 83, windup: 0.96, cooldown: 0.88, triggerRange: 540,
             hazardCount: 3, hazardSpacing: 117, hazardStagger: 0.28 },
         ] },
@@ -296,9 +296,9 @@ export const BOSS_LIST: readonly EnemyArchetype[] = [
           { kind: 'hazard', radius: 85, windup: 0.85, cooldown: 0.66, triggerRange: 600,
             hazardCount: 5, hazardSpacing: 106, hazardStagger: 0.18 },
           { kind: 'ranged', windup: 0.78, cooldown: 0.82, projectileSpeed: 315,
-            projectileDamage: 14, projectileCount: 16, spread: Math.PI * 2 / 16 },
+            projectileDamage: 28, projectileCount: 16, spread: Math.PI * 2 / 16 },
           { kind: 'ranged', windup: 0.68, cooldown: 0.76, projectileSpeed: 390,
-            projectileDamage: 14, projectileCount: 7, spread: 0.21 },
+            projectileDamage: 28, projectileCount: 7, spread: 0.21 },
         ] },
       ],
     },
@@ -332,7 +332,7 @@ export const ELITE_MODIFIERS: Record<Exclude<EliteModifierId, 'none'>, EliteModi
     xpMult: 4,
     armorDamageReduction: 0,
     explosionRadius: 155,
-    explosionDamage: 26,
+    explosionDamage: 52,
     ringColor: 0xf97316,
   },
   warded: {
@@ -346,7 +346,7 @@ export const ELITE_MODIFIERS: Record<Exclude<EliteModifierId, 'none'>, EliteModi
     id: 'stormbound', name: 'Stormbound',
     hpMult: 2.25, speedMult: 1.06, scaleMult: 1.22, damageMult: 1.2, xpMult: 4,
     armorDamageReduction: 0, explosionRadius: 0, explosionDamage: 0, ringColor: 0xa78bfa,
-    storm: { cooldown: 4.25, windup: 0.91, radius: 82, damage: 16 },
+    storm: { cooldown: 4.25, windup: 0.91, radius: 82, damage: 32 },
   },
 };
 

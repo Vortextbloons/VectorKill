@@ -26,26 +26,27 @@ function spawnTestEnemy(world: World, x: number, y: number, hp = 100) {
 }
 
 describe('CombatSystem correctness & architectural regressions', () => {
-  it('P0.1: heals and returns to PLAYING when all chest rewards are exhausted and no mutation can be added', () => {
+  it('P0.1: uncapped items keep chest rewards available at any stack count', () => {
     const game = new Game();
     const w = game.world;
     w.reset('kensei');
     w.phase = 'PLAYING';
     w.player.hp = 20;
 
-    // Max out every item so chest pool is exhausted
+    // Stack every item well past its old cap; the chest pool must never exhaust.
     for (const item of ITEMS) {
-      for (let i = 0; i < item.maxStacks; i++) w.addItem(item.id);
+      for (let i = 0; i < 25; i++) w.addItem(item.id);
     }
 
     w.player.pendingChests.push('rare', 'legendary');
 
     const opened = game.checkPendingModals();
-    expect(opened).toBe(false);
-    expect(w.phase).toBe('PLAYING');
-    expect(w.pendingChoices).toEqual([]);
-    expect(w.player.pendingChests).toEqual([]);
-    expect(w.player.hp).toBeGreaterThan(20);
+    expect(opened).toBe(true);
+    expect(w.phase).toBe('CHEST');
+    expect(w.pendingChoices.length).toBe(3);
+    expect(w.pendingChoices.every((c) => c.infinite)).toBe(true);
+    // Remaining chest stays queued until this one is picked.
+    expect(w.player.pendingChests).toEqual(['legendary']);
   });
 
   it('P0.2: normalizes killEnemy knockback directions consistently across distances and zero vectors', () => {
@@ -107,22 +108,122 @@ describe('CombatSystem correctness & architectural regressions', () => {
     expect(world.kills).toBeGreaterThanOrEqual(2);
   });
 
+  it('regression: bleed-tick kill with Frost Edge shatters instead of dereferencing a null world', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.addMutation('frost_edge');
+
+    const victim = spawnTestEnemy(world, 0, 0, 10);
+    victim.slowTimer = 5; // chilled, so Frost Edge triggers on death
+    const bystander = spawnTestEnemy(world, 40, 0, 1000);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+
+    combat.statuses.applyBleed(victim, 1000, 5);
+    // Mirrors Game.handleTickBleed: damage applied directly, outside CombatSystem.withWorld.
+    const handleTickBleed = (enemy: typeof victim, dmg: number): void => {
+      combat.damage.applyDamage(world, {
+        source: 'dot',
+        target: enemy,
+        baseDamage: dmg,
+        dirX: -enemy.facingX,
+        dirY: -enemy.facingY,
+        fromPlayer: true,
+        canCrit: false,
+        applySourceModifiers: false,
+        applyTargetModifiers: false,
+        triggerOnHitHooks: false,
+        triggerOnKillHooks: true,
+        triggerPassiveHit: false,
+        showDamageNumber: true,
+      });
+    };
+
+    expect(() => combat.statuses.tickEnemyStatuses(world, victim, 0.6, handleTickBleed)).not.toThrow();
+    expect(world.kills).toBeGreaterThanOrEqual(1);
+    expect(bystander.hp).toBeLessThan(1000); // frost burst actually resolved
+  });
+
+  it('bleed stacks without a cap and each stack expires on its own timer', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+
+    const e = spawnTestEnemy(world, 0, 0, 100000);
+    combat.statuses.applyBleed(e, 20, 1.0);
+    combat.statuses.applyBleed(e, 20, 3.0);
+    combat.statuses.applyBleed(e, 20, 3.0);
+    expect(e.bleedStacks).toBe(3);
+
+    const uncapped = spawnTestEnemy(world, 100, 0, 100000);
+    for (let i = 0; i < 20; i++) combat.statuses.applyBleed(uncapped, 20, 4.0);
+    expect(uncapped.bleedStacks).toBe(20);
+
+    const ticks: number[] = [];
+    const onTick = (_enemy: typeof e, dmg: number): void => {
+      ticks.push(dmg);
+    };
+    // 20 base DPS, +35% per extra stack, ticks are 50% of aggregate DPS every 0.5s.
+    combat.statuses.tickEnemyStatuses(world, e, 0.6, onTick);
+    expect(ticks).toEqual([17]); // 3 stacks: 20 * 1.7 * 0.5
+    combat.statuses.tickEnemyStatuses(world, e, 0.6, onTick);
+    expect(ticks).toEqual([17, 14]); // short stack expired independently: 20 * 1.35 * 0.5
+    expect(e.bleedStacks).toBe(2);
+    for (let i = 0; i < 4; i++) combat.statuses.tickEnemyStatuses(world, e, 0.6, onTick);
+    expect(ticks).toEqual([17, 14, 14, 14, 14]);
+    expect(e.bleedStacks).toBe(0);
+    combat.statuses.tickEnemyStatuses(world, e, 0.6, onTick);
+    expect(ticks).toEqual([17, 14, 14, 14, 14]); // fully expired: no further ticks
+  });
+
+  it('burn stacks without a cap, refreshes its shared duration, and scales lower than bleed', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+
+    const e = spawnTestEnemy(world, 0, 0, 100000);
+    const ticks: number[] = [];
+    const onTick = (_enemy: typeof e, dmg: number): void => {
+      ticks.push(dmg);
+    };
+
+    combat.statuses.applyBurn(e, 20, 1.0);
+    combat.statuses.tickEnemyStatuses(world, e, 0.6, onTick);
+    expect(ticks).toEqual([10]); // 1 stack: 20 * 0.5
+
+    combat.statuses.applyBurn(e, 20, 1.0);
+    expect(e.burnStacks).toBe(2);
+    expect(e.burnTimer).toBe(1.0); // refreshed, not left at 0.4
+    combat.statuses.tickEnemyStatuses(world, e, 0.6, onTick);
+    // 2 stacks at burn's +15% scaling (bleed would deal 14 here): 20 * 1.15 * 0.5 = 11.5 -> 12
+    expect(ticks).toEqual([10, 12]);
+    combat.statuses.tickEnemyStatuses(world, e, 0.6, onTick);
+    expect(ticks).toEqual([10, 12, 12]);
+    expect(e.burnStacks).toBe(0);
+    expect(e.burnDps).toBe(0);
+  });
+
   it('P1.6/P1.9: drives ability params from skill nodes and revive from item hooks without hardcoded IDs', () => {
     const world = new World();
     const combat = new CombatSystem();
     world.reset('kensei');
     world.phase = 'PLAYING';
-    world.player.skillPoints = 5;
+    world.player.skillPoints = 7;
+    expect(world.unlockSkill('k_ab1_1')).toBe(true);
     expect(world.unlockSkill('k_ab1_1')).toBe(true);
     expect(world.unlockSkill('k_ab1_2a')).toBe(true);
     expect(world.unlockSkill('k_ab1_2b')).toBe(true);
     expect(world.unlockSkill('k_ab1_3')).toBe(true);
+    expect(world.unlockSkill('k_ab1_1')).toBe(true); // Tier 3 gate: 6 branch points
     expect(world.unlockSkill('k_ab1_key')).toBe(true);
 
     const galeParams = world.player.abilities[0].params;
-    expect(galeParams.dashDistanceMult).toBeCloseTo(1.08, 4);
+    expect(galeParams.dashDistanceMult).toBeCloseTo(1.24, 4);
     expect(galeParams.maxChargesBonus).toBe(1);
-    expect(galeParams.dashFinishBurstRadius).toBe(112 + 32);
+    expect(galeParams.dashFinishBurstRadius).toBe(110 + 32);
     expect(galeParams.cooldownMult).toBeCloseTo(0.9, 4);
     expect(galeParams.dashWakeEcho).toBe(true);
     expect(world.skillMechanics.blinkRefund).toBe(true);
@@ -360,6 +461,38 @@ describe('CombatSystem correctness & architectural regressions', () => {
     world.player.skillPoints = 3;
     game.toggleSkillTree();
     expect(world.phase).toBe('SKILL_TREE');
+    game.toggleSkillTree();
+    expect(world.phase).toBe('PLAYING');
+    // No game.destroy(): InputManager touches `window`, which node tests don't provide.
+  });
+
+  it('forces skill-tree spend after the granting level-up before resuming play', () => {
+    const game = new Game();
+    const world = game.world;
+    world.reset('kensei');
+    game.transitionTo('PLAYING', null);
+
+    // Reaching Lv3 granted a point; a second level-up is queued behind it.
+    world.player.skillPoints = 1;
+    world.player.pendingLevelUps = 2;
+
+    expect(game.checkPendingModals()).toBe(true);
+    expect(world.phase).toBe('LEVEL_UP');
+
+    world.levelUpInputGuardTimer = 0;
+    game.pickUpgradeByIndex(0);
+    expect(world.phase).toBe('LEVEL_UP'); // queued level-up claimed next
+
+    world.levelUpInputGuardTimer = 0;
+    game.pickUpgradeByIndex(0);
+    // All queued rewards claimed, but the held point forces the skill tree.
+    expect(world.phase).toBe('SKILL_TREE');
+    expect(world.player.pendingLevelUps).toBe(0);
+
+    game.toggleSkillTree(); // refused while the point is unspent
+    expect(world.phase).toBe('SKILL_TREE');
+
+    expect(world.unlockSkill('k_ab1_1')).toBe(true);
     game.toggleSkillTree();
     expect(world.phase).toBe('PLAYING');
     // No game.destroy(): InputManager touches `window`, which node tests don't provide.

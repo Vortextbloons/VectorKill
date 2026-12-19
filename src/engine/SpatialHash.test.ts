@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Enemy } from '../data/types';
+import { MAX_BLEED_STACKS, type Enemy } from '../data/types';
 import { SpatialHash } from './SpatialHash';
 
 function makeEnemy(id: number, x: number, y: number, radius = 15, state: Enemy['state'] = 'alive'): Enemy {
@@ -43,11 +43,14 @@ function makeEnemy(id: number, x: number, y: number, radius = 15, state: Enemy['
     launchAoeRadius: 0,
     bleedTimer: 0,
     bleedTickTimer: 0,
-    bleedDps: 0,
+    bleedBaseDps: 0,
+    bleedStackBonus: 0,
     bleedStacks: 0,
+    bleedDurations: new Float32Array(MAX_BLEED_STACKS),
     burnTimer: 0,
     burnTickTimer: 0,
     burnDps: 0,
+    burnStacks: 0,
     markedTimer: 0,
     slowTimer: 0,
     aiTimer: 0,

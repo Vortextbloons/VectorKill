@@ -2,6 +2,7 @@
   import { Flame, Gift, Pause, Sparkles, User, Volume2, VolumeX, Wind } from '@lucide/svelte';
   import { formatRunTime, hudStore } from '../state/hudStore.svelte';
   import Minimap from './Minimap.svelte';
+  import LootDisplay from './LootDisplay.svelte';
   import UpgradeIcon from './UpgradeIcon.svelte';
 
   const hud = $derived(hudStore.state);
@@ -284,13 +285,17 @@
         {#each hud.recentRewards as reward (reward.id + ':' + reward.stacks)}
           {@const rank = reward.stacks + 1}
           {@const maxed = !reward.infinite && rank >= reward.maxStacks}
-          <div class="reward vk-chamfer-sm flex w-max max-w-[36vw] items-center gap-3 overflow-hidden border-l-2 bg-[#080e19]/95 px-3 py-2"
+          <div class="reward {reward.isMutation ? 'vk-chamfer-sm' : 'rounded-xl border'} flex w-max max-w-[36vw] items-center gap-3 overflow-hidden border-l-2 bg-[#080e19]/95 px-3 py-2"
             style:color={reward.accentColor} style:border-color={reward.accentColor}
             style:animation-play-state={hud.phase === 'PLAYING' ? 'running' : 'paused'}>
-            <UpgradeIcon id={reward.id} size={25} color={reward.accentColor} />
+            {#if reward.isMutation}
+              <UpgradeIcon id={reward.id} size={25} color={reward.accentColor} />
+            {:else}
+              <LootDisplay id={reward.id} color={reward.accentColor} compact />
+            {/if}
             <div class="min-w-0">
               <div class="text-[9px] font-black tracking-[0.16em] uppercase">
-                {reward.isMutation ? 'Mutation' : reward.rarity + ' item'} &middot; {maxed ? 'Maxed' : rank === 1 ? 'New' : 'Stack ' + rank}
+                {reward.isMutation ? 'Mutation' : reward.rarity + ' item collected'} &middot; {maxed ? 'Maxed' : rank === 1 ? 'New' : 'Stack ' + rank}
               </div>
               <div class="truncate text-sm font-black text-white">{reward.name}</div>
             </div>

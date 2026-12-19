@@ -48,6 +48,8 @@ import {
   POOL_TELEGRAPHS,
   POOL_XP_GEMS,
   PROJ_TRAIL_LENGTH,
+  SKILL_POINT_LEVEL_INTERVAL,
+  grantsSkillPoint,
   xpToNextLevel,
 } from './EntityFactories';
 import { EntityPools } from './EntityPools';
@@ -70,6 +72,8 @@ export {
   POOL_TELEGRAPHS,
   POOL_XP_GEMS,
   PROJ_TRAIL_LENGTH,
+  SKILL_POINT_LEVEL_INTERVAL,
+  grantsSkillPoint,
   xpToNextLevel,
 };
 

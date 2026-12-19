@@ -34,35 +34,51 @@ export class CombatSystem {
     this.enemyAttacks = new EnemyAttackSystem(this.damage);
 
     this.hooks.bindDelegate({
-      spawnDelayedSlash: (opts) => this.weapons.spawnDelayedSlash(this.activeWorld!, opts),
-      spawnSplitChild: (parent, angleOffset, damageMult) =>
-        this.weapons.spawnSplitChild(this.activeWorld!, parent, angleOffset, damageMult),
-      spawnVolleyArrow: (angleOffset, damageMult) =>
-        this.weapons.spawnVolleyArrow(this.activeWorld!, angleOffset, damageMult),
-      spawnEmberBurst: (x, y, radius, damage) =>
-        this.damage.dealRadialBurst(this.activeWorld!, x, y, radius, damage, 0xf97316, -1, 140, 120),
+      spawnDelayedSlash: (opts) => {
+        const w = this.resolveWorld();
+        if (w) this.weapons.spawnDelayedSlash(w, opts);
+      },
+      spawnSplitChild: (parent, angleOffset, damageMult) => {
+        const w = this.resolveWorld();
+        if (w) this.weapons.spawnSplitChild(w, parent, angleOffset, damageMult);
+      },
+      spawnVolleyArrow: (angleOffset, damageMult) => {
+        const w = this.resolveWorld();
+        if (w) this.weapons.spawnVolleyArrow(w, angleOffset, damageMult);
+      },
+      spawnEmberBurst: (x, y, radius, damage) => {
+        const w = this.resolveWorld();
+        if (w) this.damage.dealRadialBurst(w, x, y, radius, damage, 0xf97316, -1, 140, 120);
+      },
       spawnFrostBurst: (x, y, radius, damage, excludeId) => {
-        const w = this.activeWorld!;
+        const w = this.resolveWorld();
+        if (!w) return;
         w.spawnRingParticle(x, y, 16, 10, radius, 0x67e8f9, 0.28, true);
         w.spawnParticleBurst(x, y, 18, 10, 0xbae6fd, 80, 240, 2, 5, 0.16, 0.34, 180, 'shard', true);
         w.events.push('frost_shatter', x, y, 18, 0, 0, 1, 0x67e8f9);
         this.damage.dealRadialBurst(w, x, y, radius, damage, 0x67e8f9, excludeId, 110, 75, true);
       },
-      spawnCrossCut: (parent, x, y, damageMult) =>
-        this.weapons.spawnCrossCut(this.activeWorld!, parent, x, y, damageMult),
-      spawnPrismShard: (x, y, z, excludeId, damage) =>
-        this.weapons.spawnPrismShard(this.activeWorld!, x, y, z, excludeId, damage),
+      spawnCrossCut: (parent, x, y, damageMult) => {
+        const w = this.resolveWorld();
+        if (w) this.weapons.spawnCrossCut(w, parent, x, y, damageMult);
+      },
+      spawnPrismShard: (x, y, z, excludeId, damage) => {
+        const w = this.resolveWorld();
+        if (w) this.weapons.spawnPrismShard(w, x, y, z, excludeId, damage);
+      },
       applySlow: (enemy, duration) => {
         enemy.slowTimer = Math.max(enemy.slowTimer, duration);
       },
       markEnemy: (enemy, duration) => this.statuses.markEnemy(enemy, duration),
       emitVacuumPulse: (x, y, z, radius) => {
-        const w = this.activeWorld!;
+        const w = this.resolveWorld();
+        if (!w) return;
         w.spawnRingParticle(x, y, z, radius, 6, 0xc084fc, 0.22, true);
         w.events.push('vacuum_pulse', x, y, z, 0, 0, 1, 0xa855f7);
       },
       triggerLightningStrikes: (count, damage) => {
-        const w = this.activeWorld!;
+        const w = this.resolveWorld();
+        if (!w) return;
         const found = w.spatialHash.queryRadius(w.player.x, w.player.y, 560, w.queryScratch);
         let struck = 0;
         for (let i = 0; i < found && struck < count; i++) {
@@ -76,7 +92,8 @@ export class CombatSystem {
         }
       },
       triggerShockwave: (x, y, radius, damage, color, eraseOrbs, slowDur, kbXY, kbZ) => {
-        const w = this.activeWorld!;
+        const w = this.resolveWorld();
+        if (!w) return;
         w.spawnRingParticle(x, y, 16, 12, radius, color, 0.3, true);
         if (eraseOrbs && w.activeEnemyProjectileCount > 0) {
           const rSq = radius * radius;
@@ -102,14 +119,17 @@ export class CombatSystem {
         }
         this.damage.dealRadialBurst(w, x, y, radius, damage, color, -1, kbXY, kbZ, true, 'radial_burst');
       },
-      triggerChainLightning: (x, y, z, excludeId, damage, bounces) =>
-        this.damage.chainLightning(this.activeWorld!, x, y, z, excludeId, damage, bounces),
-      applyBleed: (enemy, dps, duration, maxStacks, stackBonus) =>
-        this.statuses.applyBleed(enemy, dps, duration, maxStacks, stackBonus),
+      triggerChainLightning: (x, y, z, excludeId, damage, bounces) => {
+        const w = this.resolveWorld();
+        if (w) this.damage.chainLightning(w, x, y, z, excludeId, damage, bounces);
+      },
+      applyBleed: (enemy, dps, duration, stackBonus) =>
+        this.statuses.applyBleed(enemy, dps, duration, stackBonus),
       applyBurn: (enemy, dps, duration) =>
         this.statuses.applyBurn(enemy, dps, duration),
       triggerGravityPull: (x, y, radius, strength) => {
-        const w = this.activeWorld!;
+        const w = this.resolveWorld();
+        if (!w) return;
         w.spawnRingParticle(x, y, 16, radius, 18, 0xa855f7, 0.36, true);
         w.events.push('vacuum_pulse', x, y, 18, 0, 0, 1.3, 0xa855f7);
         const cnt = w.spatialHash.queryRadius(x, y, radius, w.queryScratch);
@@ -125,7 +145,8 @@ export class CombatSystem {
         }
       },
       callSkyBolt: (damage) => {
-        const w = this.activeWorld!;
+        const w = this.resolveWorld();
+        if (!w) return;
         const target = w.spatialHash.queryNearest(w.player.x, w.player.y, 640);
         if (!target) return;
         w.spawnLightningBolt(target.x, target.y, 380, target.x, target.y, target.z + 18, 0x38bdf8, 0.24);
@@ -133,19 +154,28 @@ export class CombatSystem {
         w.events.push('lightning', target.x, target.y, 20, 0, 0, 1.4, 0x38bdf8);
         this.damage.dealRadialBurst(w, target.x, target.y, 105, damage, 0x38bdf8, -1, 140, 120, true, 'chain_lightning');
       },
-      triggerShatterExplosion: (x, y, radius, damage, excludeId) =>
-        this.damage.dealRadialBurst(this.activeWorld!, x, y, radius, damage, 0xfb923c, excludeId, 175, 110),
+      triggerShatterExplosion: (x, y, radius, damage, excludeId) => {
+        const w = this.resolveWorld();
+        if (w) this.damage.dealRadialBurst(w, x, y, radius, damage, 0xfb923c, excludeId, 175, 110);
+      },
       triggerStaticShock: (x, y, radius, damage) => {
-        const w = this.activeWorld!;
+        const w = this.resolveWorld();
+        if (!w) return;
         w.events.push('lightning', x, y, 20, 0, 0, 1.3, 0x38bdf8);
         this.damage.dealRadialBurst(w, x, y, radius, damage, 0x38bdf8, -1, 140, 100);
       },
-      spawnMirrorAttack: (angleOffset, damageMult) =>
-        this.weapons.spawnMirrorAttack(this.activeWorld!, angleOffset, damageMult),
-      spawnEchoAttack: (damageMult) =>
-        this.weapons.spawnEchoAttack(this.activeWorld!, damageMult),
-      tryPhoenixRevive: (cooldown, reviveRatio, blastRadius, blastDamage) =>
-        this.damage.tryPhoenixRevive(this.activeWorld!, cooldown, reviveRatio, blastRadius, blastDamage),
+      spawnMirrorAttack: (angleOffset, damageMult) => {
+        const w = this.resolveWorld();
+        if (w) this.weapons.spawnMirrorAttack(w, angleOffset, damageMult);
+      },
+      spawnEchoAttack: (damageMult) => {
+        const w = this.resolveWorld();
+        if (w) this.weapons.spawnEchoAttack(w, damageMult);
+      },
+      tryPhoenixRevive: (cooldown, reviveRatio, blastRadius, blastDamage) => {
+        const w = this.resolveWorld();
+        return w ? this.damage.tryPhoenixRevive(w, cooldown, reviveRatio, blastRadius, blastDamage) : false;
+      },
     });
   }
 
@@ -156,14 +186,23 @@ export class CombatSystem {
     this.abilities.reset();
   }
 
+  // Hook runs (runOnKill, runOnHit, ...) publish their world on CombatHooks, so delegates
+  // resolve through it first — direct damage calls outside withWorld (bleed ticks, wall slams)
+  // would otherwise see a null activeWorld.
+  private resolveWorld(): World | null {
+    return this.hooks.getWorld() ?? this.activeWorld;
+  }
+
   private withWorld<T>(world: World, fn: () => T): T {
-    const prev = this.activeWorld;
-    this.activeWorld = world;
-    try {
-      return fn();
-    } finally {
-      this.activeWorld = prev;
-    }
+    return this.hooks.withWorld(world, () => {
+      const prev = this.activeWorld;
+      this.activeWorld = world;
+      try {
+        return fn();
+      } finally {
+        this.activeWorld = prev;
+      }
+    });
   }
 
   updateMoveHooks(world: World, dt: number, moveMagnitude: number): void {

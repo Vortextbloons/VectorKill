@@ -29,7 +29,7 @@ export interface CombatHookDelegate {
     kbZ: number,
   ) => void;
   triggerChainLightning: (x: number, y: number, z: number, excludeId: number, damage: number, bounces: number) => void;
-  applyBleed: (enemy: Enemy, dps: number, duration: number, maxStacks: number, stackBonus: number) => void;
+  applyBleed: (enemy: Enemy, dps: number, duration: number, stackBonus: number) => void;
   applyBurn: (enemy: Enemy, dps: number, duration: number) => void;
   triggerShatterExplosion: (x: number, y: number, radius: number, damage: number, excludeId: number) => void;
   triggerStaticShock: (x: number, y: number, radius: number, damage: number) => void;
@@ -185,10 +185,9 @@ export class CombatHooks {
     enemy: Enemy,
     dps: number,
     duration: number,
-    maxStacks: number,
     stackBonus: number,
   ): void => {
-    this.delegate.applyBleed(enemy, dps, duration, maxStacks, stackBonus);
+    this.delegate.applyBleed(enemy, dps, duration, stackBonus);
   };
   private readonly cbApplyBurn = (enemy: Enemy, dps: number, duration: number): void => {
     this.delegate.applyBurn(enemy, dps, duration);
@@ -351,6 +350,21 @@ export class CombatHooks {
 
   bindDelegate(delegate: CombatHookDelegate): void {
     this.delegate = delegate;
+  }
+
+  /** World of the hook run currently executing, if any. Single source of truth for delegate callbacks. */
+  getWorld(): World | null {
+    return this.currentWorld;
+  }
+
+  withWorld<T>(world: World, fn: () => T): T {
+    const prev = this.currentWorld;
+    this.currentWorld = world;
+    try {
+      return fn();
+    } finally {
+      this.currentWorld = prev;
+    }
   }
 
   reset(): void {

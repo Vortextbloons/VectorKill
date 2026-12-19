@@ -4,6 +4,7 @@ import { Game } from './Game';
 import {
   checkKillThresholdChest,
   GEM_MERGE_THRESHOLD,
+  grantsSkillPoint,
   LootSystem,
   mergeExcessGems,
   spawnChest,
@@ -17,6 +18,30 @@ describe('LootSystem XP curve, gem merging & kill-threshold chests', () => {
     expect(xpToNextLevel(1)).toBe(18);
     expect(xpToNextLevel(2)).toBe(Math.floor(18 + 12 + Math.pow(1, 1.62) * 6));
     expect(xpToNextLevel(10)).toBeGreaterThan(xpToNextLevel(5));
+  });
+
+  it('awards skill points only every 3rd level (3, 6, 9...)', () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9].map(grantsSkillPoint)).toEqual([
+      false, false, true, false, false, true, false, false, true,
+    ]);
+
+    const world = new World();
+    world.reset('kensei');
+    const loot = new LootSystem();
+    const gainLevels = (fromLevel: number, toLevel: number) => {
+      for (let lvl = fromLevel; lvl < toLevel; lvl++) {
+        spawnXpGem(world, world.player.x, world.player.y, xpToNextLevel(lvl));
+        loot.update(world, 1 / 60);
+      }
+    };
+
+    gainLevels(1, 3); // Lv2: no point; Lv3: +1
+    expect(world.player.level).toBe(3);
+    expect(world.player.skillPoints).toBe(1);
+
+    gainLevels(3, 6); // Lv4, Lv5: none; Lv6: +1
+    expect(world.player.level).toBe(6);
+    expect(world.player.skillPoints).toBe(2);
   });
 
   it('merges oldest unmagnetized gems outside magnet radius when count exceeds 140 without losing XP', () => {

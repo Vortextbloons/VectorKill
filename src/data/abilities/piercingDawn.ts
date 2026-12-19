@@ -24,8 +24,8 @@ export const piercingDawnBehavior: AbilityBehavior = {
   onChargeTick(ctx, dt, progress) {
     const { world, stats } = ctx;
     const p = world.player;
-    // Track nearest enemy gently during the first 82% of the charge, then lock in for crisp firing
-    if (progress < 0.82) {
+    // Track nearest enemy gently during the first 80% of the charge, then lock in for crisp firing
+    if (progress < 0.8) {
       const target = world.spatialHash.queryNearest(p.x, p.y, stats.range * 1.35);
       if (target) {
         const desired = Math.atan2(target.y - p.y, target.x - p.x);
@@ -42,8 +42,8 @@ export const piercingDawnBehavior: AbilityBehavior = {
 
     p.chargeTickTimer -= dt;
     if (p.chargeTickTimer <= 0) {
-      p.chargeTickTimer = 0.14;
-      const col = progress > 0.78 ? 0xfef08a : 0x34d399;
+      p.chargeTickTimer = 0.15;
+      const col = progress > 0.8 ? 0xfef08a : 0x34d399;
       world.spawnRingParticle(p.x, p.y, 22, 68 - progress * 24, 14, col, 0.2, true);
       world.spawnParticleBurst(
         p.x + p.facingX * 18,
@@ -83,7 +83,7 @@ export const piercingDawnBehavior: AbilityBehavior = {
       const oldY = p.y;
       p.vx = -dirX * 680;
       p.vy = -dirY * 680;
-      p.invulnTimer = Math.max(p.invulnTimer, 0.28);
+      p.invulnTimer = Math.max(p.invulnTimer, 0.3);
       for (let i = 0; i < 4; i++) {
         const sa = world.acquireSkyArrow();
         if (!sa) break;
@@ -93,12 +93,12 @@ export const piercingDawnBehavior: AbilityBehavior = {
         sa.z = 480;
         sa.vz = -1550;
         sa.radius = 60;
-        sa.damage = Math.round(stats.damage * 1.15);
+        sa.damage = Math.round(stats.damage * 1.0);
         sa.critChance = stats.critChance;
         sa.critMultiplier = stats.critMultiplier;
         sa.isFinal = false;
         sa.color = 0x2dd4bf;
-        sa.delay = 0.08 + i * 0.05;
+        sa.delay = 0.1 + i * 0.05;
         sa.slowDuration = 0;
         sa.burnDuration = 0;
         sa.implodePull = false;
@@ -114,12 +114,12 @@ export const piercingDawnBehavior: AbilityBehavior = {
       area: Math.max(stats.area, 1.85),
       radius: params.chargeArrowRadius * Math.max(1, stats.area * 0.9),
       speed: params.chargeArrowSpeed,
-      life: 0.72,
-      knockbackXY: stats.knockbackXY * 2.4,
+      life: 0.7,
+      knockbackXY: stats.knockbackXY * 2.5,
       knockbackZ: Math.max(stats.knockbackZ, 185),
       pierce: params.chargePierce,
-      critChance: Math.min(0.95, stats.critChance + 0.28),
-      critMultiplier: stats.critMultiplier + 0.35,
+      critChance: Math.min(0.95, stats.critChance + 0.3),
+      critMultiplier: stats.critMultiplier + 0.5,
       color: 0x34d399,
       coreColor: 0xfef9c3,
       isChargedShot: true,
@@ -130,17 +130,17 @@ export const piercingDawnBehavior: AbilityBehavior = {
     const pairs = Math.floor(params.chargeExtraSideArrows / 2);
     for (let k = 1; k <= pairs; k++) {
       for (const sign of [-1, 1]) {
-        ctx.fireProjectile(p.x, p.y, 26, ang + sign * 0.16 * k, k, false, true, {
-          damage: dmg * 0.62,
-          area: Math.max(stats.area * 0.9, 1.4),
-          radius: params.chargeArrowRadius * 0.72,
-          speed: params.chargeArrowSpeed * 0.96,
-          life: 0.66,
-          knockbackXY: stats.knockbackXY * 1.6,
+        ctx.fireProjectile(p.x, p.y, 26, ang + sign * 0.15 * k, k, false, true, {
+          damage: dmg * 0.6,
+          area: Math.max(stats.area * 0.9, 1.5),
+          radius: params.chargeArrowRadius * 0.7,
+          speed: params.chargeArrowSpeed * 0.95,
+          life: 0.65,
+          knockbackXY: stats.knockbackXY * 1.5,
           knockbackZ: Math.max(stats.knockbackZ, 120),
           pierce: Math.max(4, Math.floor(params.chargePierce * 0.6)),
           critChance: Math.min(0.95, stats.critChance + 0.2),
-          critMultiplier: stats.critMultiplier + 0.2,
+          critMultiplier: stats.critMultiplier + 0.5,
           color: 0x2dd4bf,
           coreColor: 0xecfdf5,
           isChargedShot: true,

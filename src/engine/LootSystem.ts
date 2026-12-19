@@ -1,7 +1,7 @@
 import { GEM_COLORS, getChestOpenDuration, getKillThresholdForChestIndex, rollChestRarity } from '../data/items';
-import { xpToNextLevel, type World } from './world/World';
+import { grantsSkillPoint, xpToNextLevel, type World } from './world/World';
 
-export { xpToNextLevel };
+export { grantsSkillPoint, xpToNextLevel };
 
 export const GEM_MERGE_THRESHOLD = 140;
 const GEM_GRAVITY = 560;
@@ -248,8 +248,11 @@ export class LootSystem {
           p.level++;
           p.xpToNext = xpToNextLevel(p.level);
           p.pendingLevelUps++;
-          // Award 1 Skill Point every level to fuel the deep multi-rank skill tree
-          p.skillPoints++;
+          // Skill points only every 3rd level; Game forces spending before play resumes.
+          if (grantsSkillPoint(p.level)) {
+            p.skillPoints++;
+            world.events.push('skill_point', p.x, p.y, 56, 0, 0, 1, 0xfbbf24);
+          }
           // Small heal pulse on level up feels rewarding
           p.hp = Math.min(p.maxHp, p.hp + 10);
           world.addScreenFlash(0x38bdf8, 0.2);

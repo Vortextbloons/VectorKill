@@ -32,9 +32,13 @@ describe('Item rarity system & chest thresholds', () => {
     expect(legChoices.every((c) => c.kind === 'item')).toBe(true);
   });
 
-  it('enforces maxStacks eligibility', () => {
+  it('uncaps all items so they stay eligible at any stack count', () => {
+    for (const def of ITEMS) {
+      expect(def.infinite).toBe(true);
+      expect(isItemEligible(def, [{ id: def.id, stacks: 999 }])).toBe(true);
+      expect(isItemEligible(def, [{ id: def.id, stacks: 10000 }])).toBe(true);
+    }
     const def = ITEM_MAP.phoenix_ember!;
-    expect(isItemEligible(def, [{ id: 'phoenix_ember', stacks: def.maxStacks }])).toBe(false);
-    expect(isItemEligible(def, [{ id: 'phoenix_ember', stacks: def.maxStacks - 1 }])).toBe(true);
+    expect(isItemEligible(def, [])).toBe(true);
   });
 });

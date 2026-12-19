@@ -1118,6 +1118,37 @@ export function getTotalInvestedPoints(skillRanks: Readonly<Record<string, numbe
   return total;
 }
 
+/**
+ * Branch-investment gate per tier: descending to Tier 1/2/3 requires 2/4/6
+ * points already invested in that same branch, so a keystone cannot be
+ * beelined with a single point per tier. Tier 0 (branch starters) is ungated.
+ */
+export const TIER_BRANCH_INVESTMENT_REQUIREMENTS: Record<0 | 1 | 2 | 3, number> = {
+  0: 0,
+  1: 2,
+  2: 4,
+  3: 6,
+};
+
+const BRANCH_NODE_IDS: Record<string, string[]> = {};
+for (const node of ALL_SKILL_NODES) {
+  const key = `${node.characterId}:${node.branchId}`;
+  (BRANCH_NODE_IDS[key] ??= []).push(node.id);
+}
+
+/** Points currently invested across one branch of one character's tree. */
+export function getBranchInvestedPoints(
+  characterId: string,
+  branchId: string,
+  skillRanks: Readonly<Record<string, number>>,
+): number {
+  const ids = BRANCH_NODE_IDS[`${characterId}:${branchId}`];
+  if (!ids) return 0;
+  let total = 0;
+  for (let i = 0; i < ids.length; i++) total += skillRanks[ids[i]!] ?? 0;
+  return total;
+}
+
 export function canUnlockSkillNode(
   characterId: string,
   nodeId: string,
@@ -1136,6 +1167,12 @@ export function canUnlockSkillNode(
     } else {
       if (!node.prereqIds.some((pid) => (skillRanks[pid] ?? 0) > 0)) return false;
     }
+  }
+
+  // Tier-descent gate: enough points must already sit in this branch.
+  const required = TIER_BRANCH_INVESTMENT_REQUIREMENTS[node.tier];
+  if (required > 0 && getBranchInvestedPoints(characterId, node.branchId, skillRanks) < required) {
+    return false;
   }
   return true;
 }

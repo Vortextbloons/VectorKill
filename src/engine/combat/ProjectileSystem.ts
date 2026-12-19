@@ -2,6 +2,7 @@ import type { Enemy, Projectile } from '../../data/types';
 import { damageBrazier, damagePillar } from '../PhysicsSystem';
 import { MAX_PROJ_HIT_IDS, PROJ_TRAIL_LENGTH, type World } from '../world/World';
 import type { CombatHooks } from './CombatHooks';
+import { applyBurnStack } from './StatusEffectSystem';
 import type { DamageSystem } from './DamageSystem';
 
 export class ProjectileSystem {
@@ -302,8 +303,7 @@ export class ProjectileSystem {
             if (e.state !== 'alive') continue;
             if (sa.slowDuration > 0) e.slowTimer = Math.max(e.slowTimer, sa.slowDuration);
             if (sa.burnDuration > 0) {
-              e.burnTimer = Math.max(e.burnTimer, sa.burnDuration);
-              e.burnDps = Math.max(e.burnDps, sa.damage * 0.35);
+              applyBurnStack(e, sa.damage * 0.35, sa.burnDuration);
             }
           }
         }

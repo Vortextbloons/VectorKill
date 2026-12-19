@@ -377,7 +377,8 @@ export class Game {
   /**
    * Drains pending chests & level-ups until a modal actually opens with choices.
    * When rewards are exhausted and fallback heals occur, continues processing the
-   * queue and returns false so the caller cleanly resumes PLAYING.
+   * queue and returns false so the caller cleanly resumes PLAYING. A held
+   * spendable skill point forces the skill tree open instead of resuming.
    */
   checkPendingModals(): boolean {
     const w = this.world;
@@ -407,8 +408,13 @@ export class Game {
       w.activeChestRarity = null;
       w.chestRevealStage = 'none';
       w.chestRevealCount = 0;
-      this.transitionTo('PLAYING');
+      // No internal PLAYING transition: callers resume (stepSimulation is
+      // already PLAYING; closeOverlay honours its remembered return phase).
     }
+
+    // Forced spend: queued rewards are claimed, but play cannot resume while
+    // a spendable skill point is uninvested — the skill tree opens instead.
+    if (this.openSkillTreeGateIfNeeded()) return true;
     return false;
   }
 
@@ -497,6 +503,19 @@ export class Game {
     return this.world.phase === 'SKILL_TREE' && this.hasSpendableSkillPoint();
   }
 
+  /**
+   * Opens the skill tree while a spendable point is held, so PLAYING cannot
+   * resume until it is invested. Returns true when the tree is (or already
+   * was) open. A maxed tree has no spendable node, so it never traps anyone.
+   */
+  private openSkillTreeGateIfNeeded(returnPhase: RunPhase = 'PLAYING'): boolean {
+    if (!this.hasSpendableSkillPoint()) return false;
+    if (this.world.phase !== 'SKILL_TREE') {
+      this.transitionTo('SKILL_TREE', returnPhase);
+    }
+    return true;
+  }
+
   private denySkillTreeExit(): void {
     const w = this.world;
     w.events.push('skill_denied', w.player.x, w.player.y, 24, 0, 0, w.player.skillPoints, 0xfbbf24);
@@ -508,6 +527,8 @@ export class Game {
       this.denySkillTreeExit();
       return;
     }
+    // Rewards queued behind the (forced) skill tree open before resuming.
+    if (this.checkPendingModals()) return;
     const next = this.world.returnPhase === 'PAUSED' ? 'PAUSED' : 'PLAYING';
     this.transitionTo(next, null);
   }
@@ -591,6 +612,8 @@ export class Game {
     if (this.world.phase === 'PLAYING') {
       this.transitionTo('PAUSED', null);
     } else if (this.world.phase === 'PAUSED') {
+      // Never resume into PLAYING holding a spendable skill point.
+      if (this.openSkillTreeGateIfNeeded('PAUSED')) return;
       this.transitionTo('PLAYING', null);
     }
   }
@@ -853,7 +876,8 @@ export class Game {
           description: def?.description ?? '',
           synergyHint: def?.synergyHint,
           stacks: u.stacks,
-          maxStacks: def?.maxStacks ?? 5,
+          maxStacks: def?.maxStacks ?? 999,
+          infinite: def?.infinite ?? true,
           tags: def ? [...def.tags] : [],
           isMutation: false,
           rarity: def?.rarity ?? 'common',

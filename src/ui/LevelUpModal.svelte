@@ -2,6 +2,7 @@
   import { Gift } from '@lucide/svelte';
   import { RARITY_COLORS } from '../data/items';
   import { hudStore } from '../state/hudStore.svelte';
+  import LootDisplay from './LootDisplay.svelte';
   import UpgradeIcon from './UpgradeIcon.svelte';
 
   const hud = $derived(hudStore.state);
@@ -98,9 +99,10 @@
         <button
           type="button"
           disabled={faceUp && !inputReady}
-          class="vk-chamfer vk-grid-surface vk-card-in group relative flex min-h-[304px] cursor-pointer flex-col justify-between overflow-hidden border bg-[#0d1017]/95 p-6 text-left transition duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:cursor-wait {faceUp
+          class="{faceUp && choice.kind === 'item' ? 'loot-card' : 'vk-chamfer vk-grid-surface'} vk-card-in group relative flex min-h-[304px] cursor-pointer flex-col justify-between overflow-hidden border bg-[#0d1017]/95 p-6 text-left transition duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:cursor-wait {faceUp
             ? 'hover:-translate-y-1.5 hover:bg-[#131823] disabled:opacity-80'
             : 'hover:brightness-110'}"
+          style:--metal={choice.accentColor}
           style:border-color={faceUp
             ? choice.rarity === 'legendary'
               ? 'rgba(251,191,36,0.45)'
@@ -146,34 +148,41 @@
                 </div>
 
                 <!-- Vector Emblem Frame -->
-                <div class="mt-5 flex items-center gap-4">
-                  <div
-                    class="vk-chamfer-sm relative flex h-16 w-16 shrink-0 items-center justify-center border bg-black/45 transition-transform duration-150 group-hover:scale-105"
-                    style:border-color={`${choice.accentColor}65`}
-                  >
-                    <span class="absolute top-0 left-0 h-2 w-2 border-t border-l" style:border-color={choice.accentColor}></span>
-                    <span class="absolute right-0 bottom-0 h-2 w-2 border-r border-b" style:border-color={choice.accentColor}></span>
-                    <UpgradeIcon id={choice.id} size={40} color={choice.accentColor} />
+                {#if choice.kind === 'item'}
+                  <div class="mt-2 text-center">
+                    <LootDisplay id={choice.id} color={choice.accentColor} />
+                    <h3 class="mt-3 text-xl font-black tracking-tight text-white">{choice.name}</h3>
                   </div>
+                {:else}
+                  <div class="mt-5 flex items-center gap-4">
+                    <div
+                      class="vk-chamfer-sm relative flex h-16 w-16 shrink-0 items-center justify-center border bg-black/45 transition-transform duration-150 group-hover:scale-105"
+                      style:border-color={`${choice.accentColor}65`}
+                    >
+                      <span class="absolute top-0 left-0 h-2 w-2 border-t border-l" style:border-color={choice.accentColor}></span>
+                      <span class="absolute right-0 bottom-0 h-2 w-2 border-r border-b" style:border-color={choice.accentColor}></span>
+                      <UpgradeIcon id={choice.id} size={40} color={choice.accentColor} />
+                    </div>
 
-                  <div>
-                    <h3 class="text-xl font-black tracking-tight text-white">
-                      {choice.name}
-                    </h3>
-                    <div class="mt-1 flex items-center gap-1.5">
-                      {#each choice.tags as tag, ti}
-                        {#if ti > 0}
-                          <span class="text-[9px] text-zinc-600">/</span>
-                        {/if}
-                        <span class="text-[10px] font-semibold tracking-[0.18em] text-zinc-400 uppercase">
-                          {tag}
-                        </span>
-                      {/each}
+                    <div>
+                      <h3 class="text-xl font-black tracking-tight text-white">
+                        {choice.name}
+                      </h3>
+                      <div class="mt-1 flex items-center gap-1.5">
+                        {#each choice.tags as tag, ti (tag)}
+                          {#if ti > 0}
+                            <span class="text-[9px] text-zinc-600">/</span>
+                          {/if}
+                          <span class="text-[10px] font-semibold tracking-[0.18em] text-zinc-400 uppercase">
+                            {tag}
+                          </span>
+                        {/each}
+                      </div>
                     </div>
                   </div>
-                </div>
+                {/if}
 
-                <p class="mt-5 text-[13.5px] leading-relaxed text-zinc-200">
+                <p class="{choice.kind === 'item' ? 'mt-2 text-center' : 'mt-5'} text-[13.5px] leading-relaxed text-zinc-200">
                   {choice.description}
                 </p>
 
@@ -199,7 +208,7 @@
                     <span class="text-[11px] font-bold text-zinc-500">∞</span>
                   {:else}
                     <div class="flex items-center gap-1">
-                      {#each Array.from({ length: choice.maxStacks }) as _, sIdx}
+                      {#each Array.from({ length: choice.maxStacks }) as _, sIdx (sIdx)}
                         <span
                           class="h-2.5 w-3.5 -skew-x-12 border transition"
                           style:border-color={sIdx <= choice.stacks ? choice.accentColor : 'rgba(255,255,255,0.18)'}
@@ -286,3 +295,12 @@
     {/if}
   </div>
 </div>
+
+<style>
+  .loot-card {
+    border-radius: 14px;
+    background-image: radial-gradient(ellipse at 50% 30%, color-mix(in srgb, var(--metal) 17%, transparent), transparent 65%);
+    outline: 1px solid color-mix(in srgb, var(--metal) 28%, transparent);
+    outline-offset: -6px;
+  }
+</style>

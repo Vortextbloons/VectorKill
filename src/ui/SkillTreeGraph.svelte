@@ -1,7 +1,9 @@
 <script lang="ts">
   import { Check, Lock, Sparkles, Zap } from '@lucide/svelte';
+  import { TIER_BRANCH_INVESTMENT_REQUIREMENTS } from '../data/skillTrees';
   import type { HudSkillBranch, HudSkillNode } from '../data/types';
   import { hudStore } from '../state/hudStore.svelte';
+  import SkillNodeIcon from './SkillNodeIcon.svelte';
 
   interface Props {
     branches: HudSkillBranch[];
@@ -43,6 +45,26 @@
   const activeBranch = $derived(
     activeNode ? branches.find((b) => b.id === activeNode.branchId) ?? null : null,
   );
+
+  // Tier-descent gate state for the inspected node (mirrors canUnlockSkillNode).
+  const activeTierRequirement = $derived(
+    activeNode ? TIER_BRANCH_INVESTMENT_REQUIREMENTS[activeNode.tier] : 0,
+  );
+  const activeBranchInvested = $derived(activeBranch?.investedPoints ?? 0);
+  const activeInvestmentMet = $derived(activeBranchInvested >= activeTierRequirement);
+  const activePrereqMet = $derived.by(() => {
+    if (!activeNode || activeNode.prereqIds.length === 0) return true;
+    const flags = activeNode.prereqIds.map((pid) => nodeById.get(pid)?.unlocked ?? false);
+    return activeNode.prereqMode === 'all' ? flags.every(Boolean) : flags.some(Boolean);
+  });
+  const activeLockedLabel = $derived.by(() => {
+    if (skillPoints <= 0) return 'No Skill Points';
+    if (!activePrereqMet) return 'Unlock Prerequisite';
+    if (!activeInvestmentMet) {
+      return `Invest ${activeTierRequirement - activeBranchInvested} more in ${activeBranch?.name ?? 'this branch'}`;
+    }
+    return 'Unlock Prerequisite';
+  });
 
   interface EdgeLine {
     key: string;
@@ -335,20 +357,50 @@
                     ? `0 0 14px ${node.accentHex}55`
                     : 'none'}
           >
-            <div class="flex flex-col items-center justify-center {node.isKeystone ? '-rotate-45' : ''}">
-              {#if node.maxed}
-                <Check size={node.isKeystone ? 20 : 17} style="color: {node.accentHex}" />
-              {:else if node.unlocked}
-                <span class="font-mono font-black text-white" style="font-size: clamp(9px, 1.6cqw, 14px)">{node.rank}/{node.maxRank}</span>
-              {:else if lit}
-                <Sparkles
-                  size={node.isKeystone ? 18 : 15}
-                  style="color: {node.canUnlock ? '#fcd34d' : node.accentHex}"
-                />
-              {:else}
-                <Lock size={14} class="text-zinc-500" />
-              {/if}
+            {#if node.canUnlock}
+              <span
+                class="vk-skill-pulse pointer-events-none absolute inset-0 border-2 border-amber-300 {node.isKeystone
+                  ? 'rotate-45'
+                  : node.shape === 'major'
+                    ? 'vk-chamfer-sm'
+                    : 'rounded-full'}"
+              ></span>
+            {/if}
+            <div
+              class="flex items-center justify-center {node.isKeystone ? '-rotate-45' : ''}"
+              style:width={size}
+              style:height={size}
+            >
+              <span
+                class="flex items-center justify-center transition {lit || node.unlocked
+                  ? ''
+                  : 'opacity-40 saturate-0'}"
+                style:width="84%"
+                style:height="84%"
+              >
+                <SkillNodeIcon id={node.id} size="100%" color={node.accentHex} />
+              </span>
             </div>
+            {#if node.maxed}
+              <span
+                class="absolute -top-1.5 -right-1.5 z-10 flex h-4 w-4 items-center justify-center rounded-full border border-black/60 shadow {node.isKeystone
+                  ? '-rotate-45'
+                  : ''}"
+                style:background-color={node.accentHex}
+                title="Maxed out"
+              >
+                <Check size={10} strokeWidth={3.5} class="text-[#0a0e17]" />
+              </span>
+            {:else if !lit && !node.unlocked}
+              <span
+                class="absolute -top-1.5 -right-1.5 z-10 flex h-4 w-4 items-center justify-center rounded-full border border-zinc-500/70 bg-[#111827] shadow {node.isKeystone
+                  ? '-rotate-45'
+                  : ''}"
+                title="Locked"
+              >
+                <Lock size={9} class="text-zinc-300" />
+              </span>
+            {/if}
           </div>
 
           <!-- Compact Rank Pips & Node Name -->
@@ -383,25 +435,37 @@
     {#if activeNode}
       <div class="flex flex-col gap-4">
         <div class="border-b border-white/10 pb-3.5">
-          <div class="flex items-center justify-between">
-            <span
-              class="text-[10px] font-black tracking-[0.22em] uppercase"
-              style:color={activeNode.accentHex}
+          <div class="flex items-start gap-3">
+            <div
+              class="vk-chamfer-sm flex h-14 w-14 shrink-0 items-center justify-center border-2"
+              style:border-color={activeNode.accentHex}
+              style:background="radial-gradient(circle, {activeNode.accentHex}38 0%, #0d1422 85%)"
+              style:box-shadow="0 0 18px {activeNode.accentHex}55"
             >
-              {shapeLabel(activeNode)}
-            </span>
-            <span class="font-mono text-xs font-black text-zinc-200">
-              RANK {activeNode.rank} / {activeNode.maxRank}
-            </span>
-          </div>
-          <h3 class="mt-1 text-xl font-black tracking-tight text-white">
-            {activeNode.name}
-          </h3>
-          {#if activeBranch}
-            <div class="mt-0.5 text-[11px] font-semibold text-zinc-400">
-              {activeBranch.name}
+              <SkillNodeIcon id={activeNode.id} size={40} color={activeNode.accentHex} />
             </div>
-          {/if}
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-2">
+                <span
+                  class="text-[10px] font-black tracking-[0.22em] uppercase"
+                  style:color={activeNode.accentHex}
+                >
+                  {shapeLabel(activeNode)}
+                </span>
+                <span class="font-mono text-xs font-black whitespace-nowrap text-zinc-200">
+                  RANK {activeNode.rank} / {activeNode.maxRank}
+                </span>
+              </div>
+              <h3 class="mt-1 text-xl leading-tight font-black tracking-tight text-white">
+                {activeNode.name}
+              </h3>
+              {#if activeBranch}
+                <div class="mt-0.5 text-[11px] font-semibold text-zinc-400">
+                  {activeBranch.name}
+                </div>
+              {/if}
+            </div>
+          </div>
         </div>
 
         <p class="text-xs leading-relaxed text-zinc-300">
@@ -440,16 +504,41 @@
                 {@const req = nodeById.get(pid)}
                 {#if req}
                   <div class="flex items-center gap-2 text-[11px]">
+                    <span class={req.unlocked ? '' : 'opacity-40 saturate-0'}>
+                      <SkillNodeIcon id={req.id} size={19} color={req.accentHex} />
+                    </span>
+                    <span class="flex-1 {req.unlocked ? 'font-semibold text-zinc-200' : 'text-zinc-400'}">
+                      {req.name}
+                    </span>
                     {#if req.unlocked}
                       <Check size={12} style="color: {req.accentHex}" />
-                      <span class="font-semibold text-zinc-200">{req.name}</span>
                     {:else}
-                      <Lock size={12} class="text-zinc-500" />
-                      <span class="text-zinc-400">{req.name}</span>
+                      <Lock size={11} class="text-zinc-500" />
                     {/if}
                   </div>
                 {/if}
               {/each}
+            </div>
+          </div>
+        {/if}
+
+        {#if activeNode.tier > 0 && activeBranch}
+          <div>
+            <div class="mb-1.5 text-[9px] font-bold tracking-[0.22em] text-zinc-400 uppercase">
+              {activeBranch.name} Investment · Tier {activeNode.tier} Gate
+            </div>
+            <div class="h-2 w-full overflow-hidden border border-white/12 bg-black/40">
+              <div
+                class="h-full transition-all duration-300"
+                style:width={`${Math.min(100, (activeBranchInvested / Math.max(1, activeTierRequirement)) * 100)}%`}
+                style:background-color={activeInvestmentMet ? activeNode.accentHex : '#f59e0b'}
+              ></div>
+            </div>
+            <div class="mt-1.5 font-mono text-[11px] font-bold tabular-nums" style:color={activeInvestmentMet ? activeNode.accentHex : '#fbbf24'}>
+              {Math.min(activeBranchInvested, activeTierRequirement)}/{activeTierRequirement} invested
+              {#if !activeInvestmentMet}
+                — {activeTierRequirement - activeBranchInvested} more to descend
+              {/if}
             </div>
           </div>
         {/if}
@@ -481,7 +570,7 @@
         {:else}
           <div class="vk-chamfer-sm flex items-center justify-center gap-2 border border-white/12 bg-black/40 py-2.5 text-xs font-bold tracking-[0.18em] text-zinc-500 uppercase">
             <Lock size={13} />
-            {skillPoints <= 0 ? 'No Skill Points' : 'Unlock Prerequisite'}
+            {activeLockedLabel}
           </div>
         {/if}
 
@@ -500,6 +589,18 @@
   .rank-wave {
     opacity: 0;
     box-shadow: 0 0 12px currentColor, inset 0 0 12px currentColor;
+  }
+  .vk-skill-pulse {
+    opacity: 0;
+    box-shadow: 0 0 14px rgba(251, 191, 36, 0.45);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .vk-skill-pulse { animation: vk-skill-pulse 1.5s ease-out infinite; }
+    @keyframes vk-skill-pulse {
+      0% { opacity: 0.9; transform: scale(1); }
+      70% { opacity: 0; transform: scale(1.35); }
+      100% { opacity: 0; transform: scale(1.35); }
+    }
   }
   @media (prefers-reduced-motion: no-preference) {
     .rank-wave { animation: invest 480ms ease-out; }

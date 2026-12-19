@@ -1,3 +1,30 @@
+<script module lang="ts">
+  // Silhouette, lit face, and engraved details in the shared 48-unit viewBox.
+  const gear: Record<string, [string, string, string]> = {
+    weighted_whetstone: ['M4 26 30 7 44 15V24L18 43 4 35Z', 'M4 26 30 7 44 15 18 34Z', 'M4 26 18 34 44 15M18 34V43M15 24 29 14'],
+    quicksilver_charm: ['M18 5H30V13Q47 33 32 40Q24 45 16 40Q1 33 18 13Z', 'M24 15Q7 34 22 38L28 32 21 31 29 22Z', 'M16 12H32M21 6H27'],
+    broadened_seal: ['M7 16 12 6H36L41 16 36 35 24 43 12 35Z', 'M7 16 12 6H36L41 16 24 25Z', 'M12 17 24 10 36 17 24 24ZM13 26 24 33 35 26'],
+    wind_sandals: ['M7 11 21 8 25 24 40 29 43 37 8 40 5 33Z', 'M6 13 21 10 22 17 8 22ZM8 34 42 31 43 37 8 40Z', 'M10 20 25 27M10 30 22 19M29 26 26 32'],
+    iron_bracer: ['M5 12 35 5 42 35 17 43Z', 'M5 12 16 9 26 40 17 43ZM28 7 35 5 42 35 35 37Z', 'M8 19 36 12M15 36 40 29M21 24 25 19 30 23 26 28Z'],
+    cracked_lens: ['M37 30 45 39 39 45 30 36A17 17 0 1 1 37 30Z', 'M9 22A13 13 0 0 1 29 11L12 28Z', 'M25 6 20 18 27 22 17 36M20 18 10 17M31 35 36 30'],
+    reapers_bell: ['M19 11V5H29V11Q38 14 38 27L44 35H4L10 27Q10 14 19 11ZM19 38H29Q24 48 19 38Z', 'M10 27Q11 12 24 12L19 27Z', 'M9 29H39M19 11H29'],
+    chain_spark: ['M14 5H34V12H38V36H34V43H14V36H10V12H14Z', 'M10 12H38V17H10ZM10 31H38V36H10Z', 'M20 6V11M28 6V11M27 15 19 25H28L21 34'],
+    crimson_needle: ['M4 44 31 8Q44 -2 43 12L39 17Z', 'M4 44 31 8 34 14Z', 'M34 14 39 9M36 11C12 0 3 15 14 21'],
+    static_anklet: ['M4 17C4 1 44 1 44 17V25C44 41 4 41 4 25ZM10 16C10 9 38 9 38 16S10 23 10 16Z', 'M6 21 18 26V33L6 27ZM42 21 30 26V33L42 27Z', 'M25 23 18 34H27L22 43 34 30H25Z'],
+    shatter_gauntlet: ['M9 42 11 31 4 21 9 16 15 22 12 9 18 7 21 16 20 5 27 4 29 15 30 7 36 8 36 17 40 12 44 16 36 32 37 42Z', 'M9 42 11 32H36L37 42ZM14 20 35 17 31 24 18 26Z', 'M12 32H36M25 19 22 24 27 25 23 31'],
+    vampiric_knot: ['M24 12C5 -7 -6 26 16 30L24 44 32 30C54 26 43 -7 24 12Z', 'M24 12 10 22 17 29 31 17ZM17 31 24 44 25 32Z', 'M15 13 33 28M33 13 15 28M19 33H29'],
+    seismic_anvil: ['M3 10H44V21H35Q25 32 39 35V41H12V35Q24 32 16 23Q6 21 3 10Z', 'M3 10H44V16H6ZM12 35H39V41H12Z', 'M16 22H34M16 35H35'],
+    chrono_hourglass: ['M9 5H39V12H35Q35 20 28 24Q35 28 35 36H39V43H9V36H13Q13 28 20 24Q13 20 13 12H9Z', 'M9 5H39V11H9ZM9 37H39V43H9ZM14 36 24 28 34 36Z', 'M14 12H34M18 18H30L24 24Z'],
+    twin_mirror: ['M6 7 24 12 42 7V37L24 43 6 37Z', 'M10 12 21 15V37L10 34ZM28 15 38 12V22L28 32Z', 'M24 12V43M12 25 18 19M31 33 37 27'],
+    phoenix_ember: ['M12 39Q4 30 15 20L18 26Q26 17 23 4Q42 15 35 24L41 21Q44 35 31 42H16Z', 'M17 39Q13 33 24 24L25 31 32 25Q36 37 26 41Z', 'M10 7 16 13M6 17 10 19'],
+    jade_ward: ['M24 4 41 12V28L24 44 7 28V12ZM24 15 16 20V26L24 33 32 26V20Z', 'M7 12 24 4 41 12 32 20 24 15 16 20Z', 'M24 4V15M7 28 16 26M32 26 41 28M24 33V44'],
+    hunters_compass: ['M20 9V4H28V9A18 18 0 1 1 20 9Z', 'M12 38 20 22 36 14 28 30Z', 'M20 22 28 30M11 26H14M34 26H37M24 13V16M24 36V39'],
+    ashen_talisman: ['M15 7 34 10 40 16 33 44 8 39Z', 'M15 7 34 10 40 16 13 12ZM10 33 34 38 33 44 8 39Z', 'M22 10Q18 1 28 4L27 11M24 17 19 25 25 23 24 32 31 22'],
+    storm_coil: ['M18 4H30V11L39 13V35L30 37V44H18V37L9 35V13L18 11Z', 'M18 4H30V11H18ZM18 37H30V44H18Z', 'M9 19 39 13M9 27 39 21M9 35 39 29'],
+    rift_pendulum: ['M21 4H27V21L39 30 24 45 9 30 21 21Z', 'M9 30 24 20V45Z', 'M9 30H39M24 20V43M6 11Q3 21 6 25M42 11Q45 21 42 25'],
+  };
+</script>
+
 <script lang="ts">
   interface Props {
     id: string;
@@ -65,55 +92,14 @@
     <path d="M24 7L39 24L24 41L9 24L24 7Z" stroke={color} stroke-width="2.8" />
     <circle cx="24" cy="24" r="5" fill={color} />
     <path d="M24 12V17M24 31V36" stroke={color} stroke-width="2" />
-  {:else if id === 'seismic_anvil'}
-    <path d="M24 31V9" stroke={color} stroke-width="3.4" stroke-linecap="square" />
-    <path d="M15 18L24 8L33 18" stroke={color} stroke-width="3.4" stroke-linecap="square" stroke-linejoin="miter" />
-    <ellipse cx="24" cy="36" rx="15" ry="4.5" stroke={color} stroke-width="2.4" />
-    <ellipse cx="24" cy="36" rx="8" ry="2.2" fill={color} opacity="0.55" />
-  {:else if id === 'reapers_bell'}
-    <path d="M9 39L39 9" stroke={color} stroke-width="3.6" stroke-linecap="square" />
-    <path d="M24 15L26.5 21.5L33 24L26.5 26.5L24 33L21.5 26.5L15 24L21.5 21.5L24 15Z" fill={color} />
-  {:else if id === 'chain_spark' || id === 'static_anklet'}
-    <path d="M28 6L12 26H24L20 42L36 22H24L28 6Z" fill={color} opacity="0.92" />
-  {:else if id === 'crimson_needle'}
-    <path d="M10 38L36 12" stroke={color} stroke-width="3.2" stroke-linecap="square" />
-    <path d="M31 12L38 10L36 17" fill={color} />
-    <circle cx="15" cy="18" r="3.5" fill={color} opacity="0.7" />
-    <circle cx="29" cy="35" r="4" fill={color} opacity="0.85" />
-  {:else if id === 'shatter_gauntlet'}
-    <path d="M24 24L10 10M24 24L38 12M24 24L40 34M24 24L10 38M24 24V7" stroke={color} stroke-width="2.6" stroke-linecap="square" />
-    <rect x="19" y="19" width="10" height="10" transform="rotate(45 24 24)" fill={color} />
-  {:else if id === 'vampiric_knot'}
-    <path d="M24 39C24 39 10 30 10 19C10 13 15 9 20 11C22 12 24 14 24 14C24 14 26 12 28 11C33 9 38 13 38 19C38 30 24 39 24 39Z" stroke={color} stroke-width="2.8" fill={color} fill-opacity="0.2" />
-  {:else if id === 'chrono_hourglass'}
-    <path d="M13 8H35M13 40H35M15 8L24 24L15 40M33 8L24 24L33 40" stroke={color} stroke-width="2.8" stroke-linecap="square" />
-    <path d="M19 36L24 29L29 36H19Z" fill={color} />
-  {:else if id === 'twin_mirror'}
-    <rect x="9" y="11" width="13" height="26" stroke={color} stroke-width="2.5" />
-    <rect x="26" y="11" width="13" height="26" stroke={color} stroke-width="2.5" fill={color} fill-opacity="0.2" />
-    <path d="M24 6V42" stroke={color} stroke-width="1.6" stroke-dasharray="3 3" opacity="0.6" />
-  {:else if id === 'phoenix_ember'}
-    <path d="M24 40C16 34 11 26 11 18C16 20 20 22 24 10C28 22 32 20 37 18C37 26 32 34 24 40Z" stroke={color} stroke-width="2.8" fill={color} fill-opacity="0.22" />
-  {:else if id === 'weighted_whetstone'}
-    <path d="M11 37L31 11L37 11L37 17L17 37H11Z" stroke={color} stroke-width="2.8" stroke-linejoin="miter" />
-    <path d="M17 31L33 15" stroke={color} stroke-width="2" opacity="0.7" />
-  {:else if id === 'quicksilver_charm'}
-    <path d="M8 34H15V22H8V34Z" fill={color} opacity="0.38" />
-    <path d="M19 34H26V15H19V34Z" fill={color} opacity="0.68" />
-    <path d="M30 34H37V8H30V34Z" fill={color} />
-  {:else if id === 'broadened_seal'}
-    <path d="M8 34C10 19 22 10 38 11" stroke={color} stroke-width="3.6" stroke-linecap="square" />
-    <path d="M16 37C18 27 26 20 38 20" stroke={color} stroke-width="2.2" stroke-linecap="square" opacity="0.55" />
-  {:else if id === 'wind_sandals'}
-    <path d="M9 12L21 24L9 36" stroke={color} stroke-width="2.6" stroke-linecap="square" opacity="0.35" />
-    <path d="M19 12L31 24L19 36" stroke={color} stroke-width="3" stroke-linecap="square" opacity="0.68" />
-    <path d="M29 12L41 24L29 36" stroke={color} stroke-width="3.6" stroke-linecap="square" />
-  {:else if id === 'iron_bracer'}
-    <path d="M24 7L39 14V25C39 33 32 39 24 42C16 39 9 33 9 25V14L24 7Z" stroke={color} stroke-width="2.8" fill={color} fill-opacity="0.16" />
-  {:else if id === 'cracked_lens'}
-    <circle cx="24" cy="24" r="14" stroke={color} stroke-width="2.6" />
-    <path d="M24 7V15M24 33V41M7 24H15M33 24H41" stroke={color} stroke-width="2.4" />
-    <circle cx="24" cy="24" r="4" fill={color} />
+  {:else if gear[id]}
+    {@const [outline, face, detail] = gear[id]}
+    <g stroke-linejoin="round" stroke-linecap="round">
+      <path d={outline} fill="#14121a" fill-rule="evenodd" stroke={color} stroke-width="2.6" />
+      <path d={outline} fill={color} fill-rule="evenodd" opacity=".32" />
+      <path d={face} fill={color} />
+      <path d={detail} stroke="#fff1d0" stroke-width="2.2" />
+    </g>
   {:else}
     <rect x="14" y="14" width="20" height="20" transform="rotate(45 24 24)" stroke={color} stroke-width="2.6" />
   {/if}

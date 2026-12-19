@@ -31,21 +31,33 @@ describe('Character Skill Trees (4 Dedicated Kit Paths)', () => {
     expect(canUnlockSkillNode('kensei', 'k_pas_1', {}, 1)).toBe(true);
     expect(canUnlockSkillNode('kensei', 'k_ab1_1', {}, 1)).toBe(true);
     expect(canUnlockSkillNode('kensei', 'k_ab2_1', {}, 1)).toBe(true);
+
+    // Tier-descent gates: a met prerequisite alone is not enough — the same
+    // branch must already hold 2 / 4 / 6 invested points for Tier 1 / 2 / 3.
+    expect(canUnlockSkillNode('kensei', 'k_wpn_2a', { k_wpn_1: 1 }, 5)).toBe(false);
+    expect(canUnlockSkillNode('kensei', 'k_wpn_2a', { k_wpn_1: 2 }, 5)).toBe(true);
+    expect(canUnlockSkillNode('kensei', 'k_wpn_3', { k_wpn_1: 2, k_wpn_2a: 1 }, 5)).toBe(false);
+    expect(canUnlockSkillNode('kensei', 'k_wpn_3', { k_wpn_1: 2, k_wpn_2a: 1, k_wpn_2b: 1 }, 5)).toBe(true);
+    expect(canUnlockSkillNode('kensei', 'k_wpn_key', { k_wpn_1: 2, k_wpn_2a: 1, k_wpn_2b: 1, k_wpn_3: 1 }, 5)).toBe(false);
+    expect(canUnlockSkillNode('kensei', 'k_wpn_key', { k_wpn_1: 2, k_wpn_2a: 1, k_wpn_2b: 1, k_wpn_3: 2 }, 5)).toBe(true);
+    // Investment in another branch does not count toward the gate.
+    expect(canUnlockSkillNode('kensei', 'k_wpn_2a', { k_wpn_1: 1, k_pas_1: 4 }, 5)).toBe(false);
   });
 
   it('updates world weapon stats, passive params, and ability charges across multiple ranks', () => {
     const world = new World();
     world.reset('kensei');
-    world.player.skillPoints = 4;
+    world.player.skillPoints = 5;
 
     expect(world.player.abilities[0].maxCharges).toBe(3);
     expect(world.unlockSkill('k_ab1_1')).toBe(true);
+    expect(world.unlockSkill('k_ab1_1')).toBe(true); // Tier 1 gate: 2 branch points
     expect(world.unlockSkill('k_ab1_2a')).toBe(true);
     expect(world.unlockSkill('k_ab1_2a')).toBe(true);
     expect(world.unlockSkill('k_pas_1')).toBe(true);
 
     expect(world.player.skillPoints).toBe(0);
-    expect(getTotalInvestedPoints(world.player.skillRanks)).toBe(4);
+    expect(getTotalInvestedPoints(world.player.skillRanks)).toBe(5);
     expect(world.player.abilities[0].maxCharges).toBe(5);
     expect(world.player.abilities[0].charges).toBe(5);
     expect(world.passiveParams.maxSpeedBonus).toBeGreaterThan(world.character.passive.maxSpeedBonus);
@@ -57,7 +69,10 @@ describe('Character Skill Trees (4 Dedicated Kit Paths)', () => {
     kWorld.reset('kensei');
     kWorld.player.skillPoints = 10;
     expect(kWorld.unlockSkill('k_wpn_1')).toBe(true);
+    expect(kWorld.unlockSkill('k_wpn_1')).toBe(true);
     expect(kWorld.unlockSkill('k_wpn_2a')).toBe(true);
+    expect(kWorld.unlockSkill('k_wpn_2b')).toBe(true);
+    expect(kWorld.unlockSkill('k_wpn_3')).toBe(true);
     expect(kWorld.unlockSkill('k_wpn_3')).toBe(true);
     expect(kWorld.unlockSkill('k_wpn_key')).toBe(true);
     expect(kWorld.skillMechanics.riposteParry).toBe(true);
@@ -68,7 +83,10 @@ describe('Character Skill Trees (4 Dedicated Kit Paths)', () => {
     yWorld.reset('yumi');
     yWorld.player.skillPoints = 10;
     expect(yWorld.unlockSkill('y_ab1_1')).toBe(true);
+    expect(yWorld.unlockSkill('y_ab1_1')).toBe(true);
     expect(yWorld.unlockSkill('y_ab1_2a')).toBe(true);
+    expect(yWorld.unlockSkill('y_ab1_2b')).toBe(true);
+    expect(yWorld.unlockSkill('y_ab1_3')).toBe(true);
     expect(yWorld.unlockSkill('y_ab1_3')).toBe(true);
     expect(yWorld.unlockSkill('y_ab1_key')).toBe(true);
     expect(yWorld.skillMechanics.railgunBeam).toBe(true);

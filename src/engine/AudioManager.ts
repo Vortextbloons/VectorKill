@@ -175,6 +175,9 @@ export class AudioManager {
       case 'skill_denied':
         this.playSkillDenied();
         break;
+      case 'skill_point':
+        this.playSkillPoint();
+        break;
       case 'enemy_shoot':
         this.playEnemyShoot();
         break;
@@ -526,6 +529,13 @@ export class AudioManager {
     const base = 523.25 * PENTATONIC_RATIOS[Math.min(rank - 1, 3)]!;
     this.tone(base, base, 0, 0.25, 0.12, 'triangle');
     this.tone(base * 1.5, base * 1.5, 0.06, 0.25, 0.12, 'triangle');
+  }
+
+  /** Bright double chime when a level grants a skill point (every 3rd level). */
+  playSkillPoint(): void {
+    if (!this.canPlay('skill_point', 150)) return;
+    this.tone(783.99, 783.99, 0, 0.18, 0.11, 'sine');
+    this.tone(1174.66, 1174.66, 0.07, 0.3, 0.1, 'sine');
   }
 
   private tone(startHz: number, endHz: number, delay: number, duration: number, volume: number, wave: OscillatorType = 'sine'): void {

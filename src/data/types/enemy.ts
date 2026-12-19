@@ -104,6 +104,9 @@ export interface EliteModifierConfig {
   storm?: { cooldown: number; windup: number; radius: number; damage: number };
 }
 
+/** Capacity of each enemy's pooled bleed ring buffer (practical infinity; overflow refreshes the soonest-expiring stack). */
+export const MAX_BLEED_STACKS = 64;
+
 export interface Enemy {
   id: number;
   active: boolean;
@@ -143,15 +146,18 @@ export interface Enemy {
   /** Used by onEnemyLaunch / onEnemyLanding hooks (e.g. Seismic Anvil) */
   launchAoeDamage: number;
   launchAoeRadius: number;
-  /** Bleed DoT state */
+  /** Bleed DoT state: max remaining stack duration (derived), tick cadence, strongest single application, per-stack bonus, packed per-stack remaining durations */
   bleedTimer: number;
   bleedTickTimer: number;
-  bleedDps: number;
+  bleedBaseDps: number;
+  bleedStackBonus: number;
   bleedStacks: number;
-  /** Burn DoT state */
+  bleedDurations: Float32Array;
+  /** Burn DoT state: shared timer refreshed on apply, tick cadence, strongest single application, stack count */
   burnTimer: number;
   burnTickTimer: number;
   burnDps: number;
+  burnStacks: number;
   /** Ruin Mark state */
   markedTimer: number;
   /** Slow state */

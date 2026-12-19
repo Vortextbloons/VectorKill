@@ -75,7 +75,7 @@ const TWIN_EVERY_N = 5;
 const TWIN_BASE_DMG = 0.52;
 const TWIN_STACK_DMG = 0.16;
 
-const RUIN_CRIT_BONUS = 0.18;
+const RUIN_CRIT_BONUS = 0.25;
 const RUIN_BASE_RAD = 64;
 const RUIN_BASE_DMG = 0.42;
 const RUIN_STACK_DMG = 0.16;

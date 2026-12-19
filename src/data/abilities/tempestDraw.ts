@@ -9,13 +9,13 @@ export const tempestDrawBehavior: AbilityBehavior = {
     const momScale = 1 + p.momentum * 0.45;
     const radius = params.radius * momScale * params.radiusMult;
     const lowHpBonus = mech.bloodLotus ? 1 + (1 - p.hp / Math.max(1, p.maxHp)) * 0.65 : 1;
-    const dmg = Math.round(stats.damage * (2.25 + p.momentum * 1.1) * params.damageMult * lowHpBonus);
+    const dmg = Math.round(stats.damage * (2.5 + p.momentum * 1.0) * params.damageMult * lowHpBonus);
     const kbSign = mech.stormEye ? -1 : ctx.getKnockbackSign();
     const color = ctx.getAbilityAccentColor(0xf43f5e);
     p.tempestEchoWindowTimer = 3.5;
 
     p.attackPoseTimer = 0.3;
-    p.invulnTimer = Math.max(p.invulnTimer, 0.22);
+    p.invulnTimer = Math.max(p.invulnTimer, 0.2);
     world.addHitStop(0.04);
     world.addShake(10.5, 0, -1);
     world.addScreenFlash(color, 0.22);
@@ -99,17 +99,17 @@ export const tempestDrawBehavior: AbilityBehavior = {
 
     // Judgment Cut Keystone: marks every hit foe and schedules a delayed second execution ring!
     if (mech.judgmentCut) {
-      p.judgmentTimer = 0.38;
+      p.judgmentTimer = 0.4;
       p.judgmentX = p.x;
       p.judgmentY = p.y;
       p.judgmentRadius = radius * 1.1;
       p.judgmentDamage = Math.round(dmg * 0.9);
-      world.spawnTelegraph(p.x, p.y, radius * 1.1, 0.38, 0xf43f5e, 'snare_ring');
+      world.spawnTelegraph(p.x, p.y, radius * 1.1, 0.4, 0xf43f5e, 'snare_ring');
     }
 
     if (params.tempestDoubleRing) {
-      const echoRadius = radius * 1.12;
-      const echoDmg = Math.round(dmg * 0.72);
+      const echoRadius = radius * 1.1;
+      const echoDmg = Math.round(dmg * 0.7);
       world.spawnRingParticle(p.x, p.y, 20, 20, echoRadius, 0xfef2f2, 0.44, true);
       world.spawnRingParticle(p.x, p.y, 16, echoRadius * 0.9, 18, color, 0.36, true);
       ctx.dealRadialBurst(p.x, p.y, echoRadius, echoDmg, color, -1, 240 * kbSign, 110, true);

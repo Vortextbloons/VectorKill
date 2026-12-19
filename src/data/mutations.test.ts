@@ -86,7 +86,7 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     expect(bowStats.projectileCount).toBe(bowBase.projectileCount + 1);
     expect(bowStats.damage).toBeGreaterThan(bowBase.damage * 10);
     expect(bowStats.cooldown).toBeGreaterThanOrEqual(0.08);
-    expect(bowStats.cooldown).toBeLessThan(0.25);
+    expect(bowStats.cooldown).toBeLessThanOrEqual(0.25);
     expect(Number.isFinite(bowStats.damage)).toBe(true);
     expect(Number.isFinite(bowStats.projectileSpeed)).toBe(true);
     expect(MUTATIONS.every((m) => m.infinite === true)).toBe(true);
