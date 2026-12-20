@@ -22,10 +22,24 @@ describe('Item rarity system & chest thresholds', () => {
     expect(getKillThresholdForChestIndex(3)).toBe(140);
   });
 
-  it('never drops Common chests from elites and guarantees at least 1 matching rarity card', () => {
-    for (let i = 0; i < 40; i++) {
-      expect(rollChestRarity('elite', 0)).not.toBe('common');
-    }
+  it('rolls chest rarities with common as the heavy favorite and guarantees at least 1 matching rarity card', () => {
+    // Minute 0: regular 4/22/74, shrine 9/39/52, elite 12/56/32 (legendary/rare/common %).
+    expect(rollChestRarity('kill_threshold', 0, () => 0.03)).toBe('legendary');
+    expect(rollChestRarity('kill_threshold', 0, () => 0.2)).toBe('rare');
+    expect(rollChestRarity('kill_threshold', 0, () => 0.5)).toBe('common');
+    expect(rollChestRarity('shrine', 0, () => 0.05)).toBe('legendary');
+    expect(rollChestRarity('shrine', 0, () => 0.3)).toBe('rare');
+    expect(rollChestRarity('shrine', 0, () => 0.9)).toBe('common');
+    expect(rollChestRarity('elite', 0, () => 0.05)).toBe('legendary');
+    expect(rollChestRarity('elite', 0, () => 0.5)).toBe('rare');
+    expect(rollChestRarity('elite', 0, () => 0.99)).toBe('common');
+    // Time boost caps at +0.22 (minute ~7.3+): regular 12.8/19.8/67.4, elite 23/51.6/25.4.
+    expect(rollChestRarity('kill_threshold', 10, () => 0.12)).toBe('legendary');
+    expect(rollChestRarity('kill_threshold', 10, () => 0.3)).toBe('rare');
+    expect(rollChestRarity('kill_threshold', 10, () => 0.9)).toBe('common');
+    expect(rollChestRarity('elite', 10, () => 0.22)).toBe('legendary');
+    expect(rollChestRarity('elite', 10, () => 0.74)).toBe('rare');
+    expect(rollChestRarity('elite', 10, () => 0.75)).toBe('common');
     const legChoices = rollItemChoices([], 'legendary', 3);
     expect(legChoices.length).toBe(3);
     expect(legChoices.some((c) => c.rarity === 'legendary')).toBe(true);

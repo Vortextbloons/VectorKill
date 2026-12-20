@@ -765,17 +765,19 @@ export function rollChestRarity(
 ): ItemRarity {
   const r = rng();
   const timeBoost = Math.min(0.22, elapsedMinutes * 0.03);
+  // Rates shifted toward common: legendary/rare roughly halved at run start, still rising with timeBoost.
   if (source === 'elite') {
-    if (r < 0.26 + timeBoost) return 'legendary';
-    return 'rare';
-  }
-  if (source === 'shrine') {
-    if (r < 0.22 + timeBoost) return 'legendary';
-    if (r < 0.72 + timeBoost * 0.5) return 'rare';
+    if (r < 0.12 + timeBoost * 0.5) return 'legendary';
+    if (r < 0.68 + timeBoost * 0.3) return 'rare';
     return 'common';
   }
-  if (r < 0.1 + timeBoost * 0.85) return 'legendary';
-  if (r < 0.45 + timeBoost) return 'rare';
+  if (source === 'shrine') {
+    if (r < 0.09 + timeBoost * 0.5) return 'legendary';
+    if (r < 0.48 + timeBoost * 0.3) return 'rare';
+    return 'common';
+  }
+  if (r < 0.04 + timeBoost * 0.4) return 'legendary';
+  if (r < 0.26 + timeBoost * 0.3) return 'rare';
   return 'common';
 }
 

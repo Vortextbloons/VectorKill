@@ -1,0 +1,220 @@
+<div align="center">
+
+# VECTOR KILL
+
+### ⚔️ Fast isometric stickman survival ⚔️
+
+*Your weapon fights on its own. Your positioning, your build, and your nerve do the rest.*
+
+[![▶ Play in your browser](https://img.shields.io/badge/%E2%96%B6%20Play%20in%20your%20browser-ef4444?style=for-the-badge)](https://vortextbloons.github.io/VectorKill/)
+[![Survivor-like](https://img.shields.io/badge/Genre-Survivor--like-1a1f2b?style=for-the-badge)](https://vortextbloons.github.io/VectorKill/)
+[![Keyboard · Touch](https://img.shields.io/badge/Keyboard%20%C2%B7%20Touch%20%C2%B7%20Gamepad-111827?style=for-the-badge)](https://vortextbloons.github.io/VectorKill/)
+
+**[▶ Play VectorKill now](https://vortextbloons.github.io/VectorKill/)** — no downloads, no installs. Just open it and survive.
+
+</div>
+
+---
+
+## What is VectorKill?
+
+**VectorKill** is a fast, top-down survival game in a 2.5D isometric dojo. You are a lone stickman fighter dropped into the **Grand Obsidian Compound**, and the arena wants you dead: waves of enemies pour in, grow stronger every minute, and bring bosses with them.
+
+Your signature weapon fires automatically, so the game is never about aiming a trigger — it's about **where you stand, when you dash, and what you build**. Cut through crowds, vacuum up experience gems, level up, crack open rarity chests, and mutate your weapon into something unrecognizable. Every run is a fresh build. Every run ends when the swarm finally wins — the question is how long you last, and how many you take with you.
+
+> Move non-stop. Spend cooldowns wisely. Don't get cornered by a Brute.
+
+### The loop
+
+1. **Move** — kite the swarm around the compound; your weapon auto-fires at the nearest threat.
+2. **Collect** — fallen enemies drop XP gems. Vacuum them up and level up.
+3. **Choose** — each level-up offers upgrades. Pick the ones that bend your build your way.
+4. **Loot** — elites and bosses drop chests. Rarer chests hide stronger items.
+5. **Survive** — shrines, explosive braziers, pillars, and slipstream pads are tools — use the arena, not just your weapon.
+6. **Beat your best** — your best survival time and KO count are remembered between runs.
+
+---
+
+## 🥷 Meet the fighters
+
+Each fighter carries **one signature weapon** and a passive that rewards a playstyle. Upgrades don't give you new weapons — they *mutate* the one you have.
+
+### Kensei — Wind-Blade Ronin 🔵
+
+> *"A fast sword fighter who cuts through whole crowds with wide slashes. Best played moving non-stop."*
+
+| | |
+|---|---|
+| **Weapon** | **Kinetic Slash** — a wave of sword energy that automatically flies toward the nearest enemy |
+| **Passive — Momentum** | Keep moving to build Momentum: move faster, attack faster, and at full Momentum enter **Flow State** — bonus crits and faster-recharging abilities |
+| **Ability 1 — Gale Step `SPACE`** | Dash through enemies (invulnerable while dashing), burst of wind on landing — up to 3 charges |
+| **Ability 2 — Tempest Draw `E`** | A ring of slashes all around you; bigger and stronger the more Momentum you hold |
+
+**Playstyle:** stay in motion, weave through crowds, cash Momentum in at the perfect moment.
+
+### Yumi — Spirit-Bow Warden 🟢
+
+> *"A patient archer who likes to stand still and shoot distant enemies for huge damage."*
+
+| | |
+|---|---|
+| **Weapon** | **Spirit Bow** — fast arrows that pass through enemies and hit hardest from far away |
+| **Passive — Keen Sight** | Crits and long shots build Focus: faster movement, faster shooting, more crits — and long shots hit even harder |
+| **Ability 1 — Piercing Dawn `SPACE`** | Stand still to charge, then loose one huge, blisteringly fast arrow that pierces through a whole line of enemies |
+| **Ability 2 — Starfall Volley `E`** | Call a ring of arrows down from the sky onto the nearest enemy |
+
+**Playstyle:** hold your ground at range, reward patience with devastating long shots, reposition before the swarm closes in.
+
+---
+
+## 🏯 The arena — Grand Obsidian Compound
+
+One sprawling dojo, five moods. Wander out of the central **Sovereign Courtyard** and the compound changes around you:
+
+| District | Vibe |
+|---|---|
+| 🔥 **Crimson Forge** (north) | Anvil buttresses, glowing magma channels, drifting embers |
+| 🌿 **Jade Garden** (south) | Lantern pillars, still reflecting pools, fireflies |
+| ⚡ **Storm Bastion** (east) | Conductive obelisks humming in the dark |
+| 🏆 **Gilded Ossuary** (west) | A grand colonnade of gold-lit pillars |
+| 🔮 **The Sanctums** (corners) | Four quiet, arcane corners watching the rest |
+
+### Toys in the arena
+
+- **Shrines** — stand in the circle to charge one up, but expect a fight for it:
+  - 🔥 **Forge Altar** — a fiery nova plus a damage buff
+  - 💚 **Jade Spring** — heals you and blasts nearby enemies away
+  - ⚡ **Storm Conduit** — a burst of speed that vacuums up every gem on screen
+  - 🎁 **Gilded Reliquary** — XP and a chest… and an ambush. Worth it?
+- **Slipstream pads** — ride the wind for a burst of speed across the map
+- **Explosive braziers** — kite a crowd into one and light it up
+- **Pillars** — 36 of them. Cover, chokepoints, and obstacles the swarm has to path around
+
+---
+
+## 👹 What hunts you
+
+The swarm starts as a trickle of **Swarmers** and never stops escalating. Before long you're dodging:
+
+- **Strikers** — telegraphed lunges that punish standing still
+- **Acolytes & Fanweavers** — ranged casters who keep their distance and throw projectiles at you
+- **Flank Lancers** — fast duelists that circle wide, then dart in
+- **Brutes** — huge, slow, and swinging a ground-shaking slam
+
+Watch for **elites**: bigger, tougher variants wrapped in a colored ring, each with a nasty twist —
+
+| Elite | Threat |
+|---|---|
+| 🟡 **Armored** | Damage-resistant and stubborn |
+| 🟠 **Explosive** | Detonates on death — don't stand in the ring |
+| 🟢 **Warded** | Guarded most of the time, vulnerable in brief openings |
+| 🟣 **Stormbound** | Periodically calls down lightning around itself |
+
+And every run, the compound sends its bosses:
+
+- **Iron Magistrate** — dashes, ground slams, and cracking hazard lines that escalate through three phases
+- **Storm Regent** — arrow storms, spreading hazard rings, and a very bad final phase
+
+---
+
+## 🧬 Build your fighter
+
+No two runs play the same. Three systems shape your build:
+
+- **Mutations** — equip up to **5** that completely change how your signature weapon behaves: ricochets, echoes, orbiting blades, gravity wells, boomerang arcs, marks that jump between enemies… Mutations stack and argue with each other in fun ways.
+- **Items from chests** — drops roll three rarities (silver, rare blue, legendary gold) and stack. Whetstones, voltaic batteries, phoenix embers, cursed bells — small passives that quietly warp a run.
+- **Skill Trees** — spend skill points across branching trees: **Ronin Mastery**, **Momentum**, and **Gale Step** for Kensei; **Warden Mastery**, **Keen Sight**, **Piercing Dawn**, and **Starfall Volley** for Yumi. Press `T` in-game to plan your next points.
+
+Your character sheet (`C`) shows everything your build has become.
+
+---
+
+## 🎮 Controls
+
+| Action | Keyboard | Touch / Gamepad |
+|---|---|---|
+| Move | `WASD` / Arrow keys | Thumb stick / left stick |
+| Ability 1 | `SPACE` | On-screen button |
+| Ability 2 | `E` / `Shift` | On-screen button |
+| Skill Tree | `T` / `Tab` | Menu button |
+| Character Sheet | `C` | Menu button |
+| Pause | `Esc` / `P` | `II` button |
+| Pick an upgrade | `1` `2` `3` | Tap the card |
+
+---
+
+## 💡 Tips for your first run
+
+- **Never stop moving as Kensei** — Momentum is your damage. Standing still is a death sentence.
+- **Yumi wants distance** — long shots crit harder. If they're touching you, something has gone wrong.
+- **XP gems magnetize toward you** — a quick lap past a pile of gems is rarely wasted.
+- **Save a dash for the telegraph** — lunges, slams, and boss hazards flash before they land. Dash *through* danger, not away from it.
+- **Legendary chests are worth the detour** — gold anything is run-defining.
+- **Charge shrines when you're healthy** — they hurt to claim, especially the Gilded Reliquary. That ambush is not decorative.
+
+---
+
+<div align="center">
+
+*&nbsp;╱&nbsp;* **VectorKill** *&nbsp;╱&nbsp;*
+
+**[▶ Play now](https://vortextbloons.github.io/VectorKill/)** · How long can you survive the Compound?
+
+</div>
+
+---
+---
+
+# For developers
+
+<details>
+<summary><b>Technical details, setup, and project structure</b> — click to expand</summary>
+
+VectorKill is a browser game: a 2.5D isometric stickman survivor-like where each character has one signature auto-firing weapon, and upgrades mutate that weapon instead of adding new ones.
+
+### Stack
+
+| Layer | Choice |
+|---|---|
+| Language | TypeScript |
+| UI | Svelte 5 + Tailwind CSS v4 |
+| Rendering | PixiJS v8 |
+| Build | Vite 8 |
+| Tests | Vitest |
+| Icons | Lucide |
+
+### Run it locally
+
+Requires **Node ≥ 20.18** and **pnpm** (v10 is used in CI).
+
+```bash
+pnpm install
+pnpm dev        # dev server with HMR
+pnpm check      # typecheck (svelte-check)
+pnpm test       # Vitest suite
+pnpm build      # production build into dist/
+pnpm preview    # preview the production build
+```
+
+Pushing to `main` deploys `dist/` to GitHub Pages via GitHub Actions (`.github/workflows/deploy.yml`); the typecheck runs as part of that pipeline.
+
+### Architecture
+
+- **`src/engine/`** — simulation only: game loop, combat systems (weapons, projectiles, damage, status effects, abilities, enemy attacks, death/loot), spatial hashing, physics, wave direction, audio. No rendering imports.
+- **`src/ecs/` / `src/engine/world/`** — world state, entity pools, factories, player/run/progression state, and stat resolution. Projectiles, enemies, particles, XP gems, and damage numbers are pooled — hot paths avoid per-frame allocations.
+- **`src/render/`** — PixiJS presentation: isometric projection (`(x, y, z)` world → depth-sorted screen), procedural stickman rigs, map/enemy rendering, VFX, and damage-text pools. Airborne entities always project a shadow at `z = 0`.
+- **`src/data/`** — data-driven registries for characters, weapons, mutations, items, enemies, skill trees, abilities, passives, weapon arts, and the map. Combat behavior is extended through weapon lifecycle hooks (`modifyStats`, `onFire`, `onUpdate`, `onHit`, `onKill`, `onExpire`) rather than character-specific branches in core systems.
+- **`src/state/`** — Svelte 5 reactive snapshots. UI components read state and dispatch intents (pause, pick upgrade, select character); no frame-loop logic lives in components.
+- **`src/ui/`** — Svelte screens and HUD: title, character select, level-up, pause, game-over, skill tree, character sheet, minimap, touch controls.
+
+### Content registries
+
+Everything gameplay-facing lives in `src/data/` and is sanity-checked by `validateRegistries` tests:
+
+- `characters.ts` — Kensei (Kinetic Slash) and Yumi (Spirit Bow), each with a passive and two abilities
+- `enemies.ts` — 6 regular archetypes, 4 elite modifiers, 2 multi-phase bosses (Iron Magistrate, Storm Regent)
+- `maps.ts` — the Grand Obsidian Compound: 9 zones, 36 pillars, 4 torii gates, 4 shrines, 8 slipstream pads, 12 explosive braziers
+- `mutations.ts`, `items.ts`, `skillTrees.ts`, `weaponArts.ts` — progression content
+- `abilities/`, `passives/` — per-character ability and passive definitions
+
+</details>
