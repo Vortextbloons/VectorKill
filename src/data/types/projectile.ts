@@ -70,6 +70,8 @@ export interface Projectile {
   /** Rolling Squall traveling tornado projectile. */
   isSquall: boolean;
   squallTickTimer: number;
+  /** Kills scored by this squall/cyclone cast (Chain Draw refunds at 3). */
+  squallKills: number;
   bindingMode: boolean;
   chargeBlastRadius: number;
   tags: WeaponTag[];

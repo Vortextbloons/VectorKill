@@ -169,6 +169,15 @@ export function validateRegistries(): ValidationIssue[] {
     if (e.attack.kind === 'ranged' && (!e.attack.projectileSpeed || !e.attack.projectileDamage || !e.attack.windup || !e.attack.cooldown)) {
       issues.push({ registry: 'enemies', id: e.id, message: 'Ranged attack requires projectileSpeed, projectileDamage, windup, and cooldown' });
     }
+    if (e.attack.kind === 'summon' && (!e.attack.windup || !e.attack.cooldown || !e.attack.summonCount || !e.attack.summonArchetype)) {
+      issues.push({ registry: 'enemies', id: e.id, message: 'Summon attack requires windup, cooldown, summonCount, and summonArchetype' });
+    }
+    if (e.attack.kind === 'charge' && (!e.attack.speedMult || !e.attack.windup || !e.attack.duration || !e.attack.cooldown || !e.attack.radius)) {
+      issues.push({ registry: 'enemies', id: e.id, message: 'Charge attack requires speedMult, windup, duration, cooldown, and radius' });
+    }
+    if (e.attack.kind === 'null_field' && (!e.attack.windup || !e.attack.cooldown || !e.attack.radius || !e.attack.fieldDuration)) {
+      issues.push({ registry: 'enemies', id: e.id, message: 'Null field attack requires windup, cooldown, radius, and fieldDuration' });
+    }
   }
 
   return issues;

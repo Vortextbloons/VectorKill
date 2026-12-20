@@ -1,6 +1,6 @@
 import type { Graphics } from 'pixi.js';
-import type { CharacterConfig, Enemy, PlayerState } from '../data/types';
-import { ELITE_MODIFIERS, getEnemyArchetype, getEnemyAttack, orbitAngle } from '../data/enemies';
+import type { CharacterConfig, EliteModifierId, Enemy, PlayerState } from '../data/types';
+import { ELITE_MODIFIERS, SUMMON_SPAWN_PAD, getEnemyArchetype, getEnemyAttack, orbitAngle, summonSpawnOffset } from '../data/enemies';
 import { getWeaponConfig } from '../data/weapons';
 import { isAirborne } from '../data/procScaling';
 import { ISO_SCALE_X, ISO_SCALE_Y } from './IsoMath';
@@ -12,6 +12,7 @@ const HEADBAND_DRAG = 0.87;
 
 // Shared scratch objects for zero-allocation two-bone joint and weapon pose solving
 const jointOut = { x: 0, y: 0 };
+const summonOffsetOut = { dx: 0, dy: 0 };
 const weaponHandOut: WeaponHandOut = { lHandX: 0, lHandY: 0, rHandX: 0, rHandY: 0, aimAngle: 0, pull: 0 };
 const weaponDrawCtx: WeaponDrawContext = {
   player: null!,
@@ -802,11 +803,17 @@ export function drawEnemyStickman(
   timeSec: number,
   showWildfireAura = false,
   showAirborneVuln = false,
+  // Renderer-supplied Summoner preview state: how many portals will actually open
+  // this cast, and the arena bounds used to clamp spawn points to the walls.
+  summonPortalCount?: number,
+  mapHalfWidth?: number,
+  mapHalfHeight?: number,
 ): void {
   g.clear();
   const arch = getEnemyArchetype(enemy.archetypeId);
   const attack = getEnemyAttack(arch, enemy.bossPhase, enemy.attackIndex);
   const elite = enemy.eliteModifier !== 'none' ? ELITE_MODIFIERS[enemy.eliteModifier] : undefined;
+  const elite2 = enemy.eliteModifier2 !== 'none' ? ELITE_MODIFIERS[enemy.eliteModifier2] : undefined;
   const flash = enemy.hitFlashTimer > 0;
   const alpha = enemy.alpha;
 
@@ -910,7 +917,7 @@ export function drawEnemyStickman(
 
   g.scale.set(scaleX, scaleY);
 
-  // Elite modifier floor aura ring
+  // Elite / Greater Elite floor aura rings, affix telegraphs and enrage flames
   if ((elite || arch.boss) && enemy.state === 'alive') {
     const pulse = 0.72 + Math.sin(timeSec * 8) * 0.28;
     const ringCol = elite?.ringColor ?? accentCol;
@@ -919,6 +926,22 @@ export function drawEnemyStickman(
       color: ringCol,
       alpha: 0.78 * pulse,
     });
+    // Greater Elite: counter-rotating dashed outer ring in the secondary affix color.
+    if (elite2) {
+      const rr = enemy.radius * 1.36;
+      for (let k = 0; k < 4; k++) {
+        const a0 = -timeSec * 1.3 + k * Math.PI * 0.5;
+        const a1 = a0 + 0.92;
+        for (let s = 0; s <= 6; s++) {
+          const ang = a0 + (a1 - a0) * s / 6;
+          const sx = Math.cos(ang) * rr;
+          const sy = Math.sin(ang) * rr * 0.5;
+          if (s === 0) g.moveTo(sx, sy);
+          else g.lineTo(sx, sy);
+        }
+        g.stroke({ width: 2.1, color: elite2.ringColor, alpha: 0.82 * pulse, cap: 'round' });
+      }
+    }
     if (arch.boss) {
       for (let i = 0; i <= enemy.bossPhase; i++) {
         const radius = enemy.radius * (1.24 + i * 0.2);
@@ -926,7 +949,9 @@ export function drawEnemyStickman(
           .stroke({ width: 1.7, color: ringCol, alpha: pulse * 0.54 });
       }
     }
-    if (elite?.guard && enemy.modifierTimer > elite.guard.opening) {
+    const guard = elite?.guard ? elite : elite2?.guard ? elite2 : undefined;
+    const guardTimer = elite?.guard ? enemy.modifierTimer : enemy.modifierTimer2;
+    if (guard?.guard && guardTimer > guard.guard.opening) {
       const radius = enemy.radius + 9;
       const start = enemy.guardAngle - 1.1;
       for (let i = 0; i <= 8; i++) {
@@ -938,7 +963,45 @@ export function drawEnemyStickman(
         if (i === 0) g.moveTo(sx, sy);
         else g.lineTo(sx, sy);
       }
-      g.stroke({ width: 5, color: ringCol, alpha: 0.86 * pulse, cap: 'round' });
+      g.stroke({ width: 5, color: guard.ringColor, alpha: 0.86 * pulse, cap: 'round' });
+    }
+    // Warbanner aura radius indicator on the ground.
+    const banner = elite?.banner ? elite : elite2?.banner ? elite2 : undefined;
+    if (banner?.banner) {
+      const brx = banner.banner.radius * Math.SQRT2 * ISO_SCALE_X / scaleX;
+      const bry = banner.banner.radius * Math.SQRT2 * ISO_SCALE_Y / scaleY;
+      const brPulse = 0.2 + Math.sin(timeSec * 3.2 + enemy.id) * 0.06;
+      g.ellipse(0, 0, brx, bry).stroke({ width: 1.7, color: banner.ringColor, alpha: brPulse });
+      for (let k = 0; k < 3; k++) {
+        const a0 = timeSec * 0.7 + k * (Math.PI * 2 / 3);
+        const a1 = a0 + 0.8;
+        for (let s = 0; s <= 5; s++) {
+          const ang = a0 + (a1 - a0) * s / 5;
+          const sx = Math.cos(ang) * brx;
+          const sy = Math.sin(ang) * bry;
+          if (s === 0) g.moveTo(sx, sy);
+          else g.lineTo(sx, sy);
+        }
+        g.stroke({ width: 2.2, color: banner.ringColor, alpha: 0.42, cap: 'round' });
+      }
+    }
+    // Frenzied enrage aura: flickering crimson ring + rising embers.
+    if (enemy.enraged) {
+      const ragePulse = 0.74 + Math.sin(timeSec * 15 + enemy.id) * 0.26;
+      g.ellipse(0, 0, enemy.radius * 1.42 * ragePulse, enemy.radius * 0.72 * ragePulse)
+        .stroke({ width: 2.6, color: 0xff3b5c, alpha: 0.82 });
+      for (let k = 0; k < 5; k++) {
+        const phase = (timeSec * 2.9 + k * 0.23 + enemy.id * 0.17) % 1;
+        const fx = Math.sin(k * 2.1 + enemy.id) * enemy.radius * 0.72;
+        const fy = -8 - phase * enemy.radius * 2.3;
+        const fr = Math.max(1.5, 5 - phase * 2.8);
+        g.moveTo(fx, fy - fr * 1.4)
+          .lineTo(fx + fr * 0.8, fy).lineTo(fx, fy + fr).lineTo(fx - fr * 0.8, fy)
+          .closePath().fill({
+            color: k % 2 === 0 ? 0xff3b5c : 0xff8fa3,
+            alpha: (1 - phase) * 0.85,
+          });
+      }
     }
   }
 
@@ -956,10 +1019,12 @@ export function drawEnemyStickman(
     g.moveTo(0, h).lineTo(tx, ty + h).stroke({ color: winding && !locked ? ap.accentColor : 0xfff1e6, width: winding ? 1.6 : 4, alpha: opacity });
   }
   if (enemy.state === 'alive' && ((attack.kind === 'leap' && (winding || acting)) ||
-      ((attack.kind === 'vortex' || attack.kind === 'rally') && winding))) {
+      ((attack.kind === 'vortex' || attack.kind === 'rally' || attack.kind === 'summon' ||
+        attack.kind === 'null_field') && winding))) {
     const beat = attack.kind === 'rally';
-    const dx = beat ? 0 : enemy.aimX - enemy.x;
-    const dy = beat ? 0 : enemy.aimY - enemy.y;
+    const selfCentered = beat || attack.kind === 'summon';
+    const dx = selfCentered ? 0 : enemy.aimX - enemy.x;
+    const dy = selfCentered ? 0 : enemy.aimY - enemy.y;
     const cx = (dx - dy) * ISO_SCALE_X / scaleX;
     const cy = ((dx + dy) * ISO_SCALE_Y + enemy.z) / scaleY;
     // A world-space circle projects to an ellipse with axes scaled by sqrt(2).
@@ -967,7 +1032,13 @@ export function drawEnemyStickman(
     const ry = attack.radius! * Math.SQRT2 * ISO_SCALE_Y / scaleY;
     const remaining = Math.max(0, enemy.aiTimer / (acting ? attack.duration! : attack.windup!));
     const t = attack.kind === 'leap' && winding ? 1 : remaining;
-    const tint = beat && enemy.attackIndex % 4 === 3 ? 0xff4628 : ap.accentColor;
+    const tint = beat && enemy.attackIndex % 4 === 3
+      ? 0xff4628
+      : attack.kind === 'null_field'
+        ? 0x8b5cf6
+        : attack.kind === 'summon'
+          ? 0xc084fc
+          : ap.accentColor;
     g.ellipse(cx, cy, rx, ry).fill({ color: tint, alpha: beat ? 0.035 : 0.14 })
       .stroke({ color: tint, width: 2.5, alpha: 0.86 });
     g.ellipse(cx, cy, rx * t, ry * t).stroke({ color: 0xffffff, width: 1.6, alpha: 0.72 });
@@ -981,17 +1052,77 @@ export function drawEnemyStickman(
         g.circle(cx + Math.cos(a) * rx * radius, cy + Math.sin(a) * ry * radius, 3.5 - radius)
           .fill({ color: outlineCol, alpha: 0.88 });
       }
+    } else if (attack.kind === 'summon') {
+      // Portal glyphs pinned to the exact minion spawn points (shared
+      // summonSpawnOffset formula + the same arena clamp EnemyAttackSystem
+      // applies at cast time), pulsing in place instead of orbiting away
+      // from where minions actually materialize.
+      const count = attack.summonCount ?? 2;
+      const portals = Math.max(0, Math.min(count, summonPortalCount ?? count));
+      const boundX = mapHalfWidth ? mapHalfWidth - SUMMON_SPAWN_PAD : Number.POSITIVE_INFINITY;
+      const boundY = mapHalfHeight ? mapHalfHeight - SUMMON_SPAWN_PAD : Number.POSITIVE_INFINITY;
+      for (let i = 0; i < portals; i++) {
+        summonSpawnOffset(attack, enemy.id, enemy.attackIndex, i, count, summonOffsetOut);
+        const relDx = Math.max(-boundX, Math.min(boundX, enemy.x + summonOffsetOut.dx)) - enemy.x;
+        const relDy = Math.max(-boundY, Math.min(boundY, enemy.y + summonOffsetOut.dy)) - enemy.y;
+        const px = cx + (relDx - relDy) * ISO_SCALE_X / scaleX;
+        const py = cy + (relDx + relDy) * ISO_SCALE_Y / scaleY;
+        const pulse = 1 + Math.sin(timeSec * 10 + i * 2.1) * 0.12;
+        g.ellipse(px, py, 16 * pulse, 8 * pulse).fill({ color: 0x1c1233, alpha: 0.72 })
+          .stroke({ color: 0xe9d5ff, width: 1.8, alpha: 0.9 });
+        g.ellipse(px, py, 8 * pulse, 4 * pulse).stroke({ color: tint, width: 1.4, alpha: 0.85 });
+        g.moveTo(px, py - 4).lineTo(px + 3.4, py).lineTo(px, py + 4).lineTo(px - 3.4, py)
+          .closePath().fill({ color: 0xf5d0fe, alpha: 0.9 });
+      }
+      g.ellipse(cx, cy, rx * 0.3, ry * 0.3).stroke({ color: tint, width: 1.6, alpha: 0.6 });
+    } else if (attack.kind === 'null_field') {
+      // Target lock rune circle where the null field will erupt.
+      const rot = timeSec * 2.1;
+      for (let k = 0; k < 8; k++) {
+        const a0 = rot + k * Math.PI * 0.25;
+        const a1 = a0 + 0.36;
+        for (let s = 0; s <= 3; s++) {
+          const ang = a0 + (a1 - a0) * s / 3;
+          const px = cx + Math.cos(ang) * rx * 0.72;
+          const py = cy + Math.sin(ang) * ry * 0.72;
+          if (s === 0) g.moveTo(px, py);
+          else g.lineTo(px, py);
+        }
+        g.stroke({ color: 0xd8b4fe, width: 2.0, alpha: 0.72, cap: 'round' });
+      }
+      g.ellipse(cx, cy, rx * 0.34, ry * 0.34).stroke({ color: tint, width: 1.8, alpha: 0.8 });
+      g.moveTo(cx - 10, cy).lineTo(cx + 10, cy).moveTo(cx, cy - 5).lineTo(cx, cy + 5)
+        .stroke({ color: 0xffffff, width: 1.6, alpha: 0.7, cap: 'round' });
     }
   }
 
-  // Dash attack ground telegraph line pointing along locked lunge vector
-  if (enemy.state === 'alive' && attack.kind === 'dash' && enemy.aiPhase === 'windup') {
-    const length = enemy.speed * (attack.speedMult ?? 3) * (attack.duration ?? 0.3);
+  // Dash / Juggernaut charge ground telegraph lane pointing along locked vector
+  if (enemy.state === 'alive' && (attack.kind === 'dash' || attack.kind === 'charge') && enemy.aiPhase === 'windup') {
+    const isCharge = attack.kind === 'charge';
+    const length = enemy.speed * (attack.speedMult ?? (isCharge ? 4 : 3)) * (attack.duration ?? (isCharge ? 0.8 : 0.3));
     const tx = (enemy.facingX - enemy.facingY) * ISO_SCALE_X * length / scaleX;
     const ty = (enemy.facingX + enemy.facingY) * ISO_SCALE_Y * length / scaleY;
+    const laneCol = isCharge ? 0xff7a45 : accentCol;
+    const laneAlpha = 0.54 + Math.sin(timeSec * 36) * 0.22;
     g.moveTo(0, 0)
       .lineTo(tx, ty)
-      .stroke({ width: arch.boss ? 5 : 3.5, color: accentCol, alpha: 0.54 + Math.sin(timeSec * 36) * 0.22, cap: 'round' });
+      .stroke({ width: isCharge ? 7 : (arch.boss ? 5 : 3.5), color: laneCol, alpha: laneAlpha * (isCharge ? 0.5 : 1), cap: 'round' });
+    if (isCharge) {
+      g.moveTo(0, 0).lineTo(tx, ty).stroke({ width: 2.4, color: 0xffe4c4, alpha: laneAlpha * 0.9, cap: 'round' });
+      // Forward chevrons along the charge lane
+      const len = Math.hypot(tx, ty) || 1;
+      const ux = tx / len;
+      const uy = ty / len;
+      for (let k = 1; k <= 4; k++) {
+        const d = len * (k / 4.6) * ((timeSec * 1.9) % 1 + 0.15);
+        const px = ux * Math.min(d, len * 0.92);
+        const py = uy * Math.min(d, len * 0.92);
+        g.moveTo(px - ux * 10 - uy * 8, py - uy * 10 + ux * 8)
+          .lineTo(px, py)
+          .lineTo(px - ux * 10 + uy * 8, py - uy * 10 - ux * 8)
+          .stroke({ width: 2.6, color: 0xffe4c4, alpha: laneAlpha, cap: 'round' });
+      }
+    }
   }
 
   const isDying = enemy.state === 'dying';
@@ -1014,9 +1145,10 @@ export function drawEnemyStickman(
   const recSX = enemy.hitRecoilDirX - enemy.hitRecoilDirY;
   const recPush = recT > 0 ? Math.sign(recSX || fDir) * recT * 8.5 : 0;
 
-  // Crouch low on dash windup & slam recovery
+  // Crouch low on dash/charge windup & slam recovery
   const crouch =
-    ((attack.kind === 'dash' || attack.kind === 'leap' || attack.kind === 'snipe') && winding) || (attack.kind === 'leap' && recovering)
+    ((attack.kind === 'dash' || attack.kind === 'charge' || attack.kind === 'leap' || attack.kind === 'snipe') && winding) ||
+      (attack.kind === 'leap' && recovering)
       ? 9
       : attack.kind === 'slam' && enemy.aiPhase === 'recover'
         ? 8
@@ -1046,7 +1178,8 @@ export function drawEnemyStickman(
 
   const raiseArms = (attack.kind === 'slam' || attack.kind === 'hazard' ||
     attack.kind === 'rally' || attack.kind === 'vortex' ||
-    (attack.kind !== 'burst' && (attack.projectileCount ?? 1) > 1)) && winding;
+    attack.kind === 'summon' || attack.kind === 'null_field' ||
+    (attack.kind !== 'burst' && attack.kind !== 'ranged' && (attack.projectileCount ?? 1) > 1)) && winding;
   const lHandX = isDying
     ? (neckX - 15 * ws - flail * 0.5)
     : (neckX - fDir * 9.5 + (raiseArms ? -6 : swing * 10)) * ws;
@@ -1181,6 +1314,44 @@ export function drawEnemyStickman(
     g.moveTo(lHandX, lHandY).lineTo(winding ? lHandX - 5 : x - 4, winding ? lHandY - 10 : y)
       .moveTo(rHandX, rHandY).lineTo(winding ? rHandX + 5 : x + 4, winding ? rHandY - 10 : y)
       .stroke({ color: outlineCol, width: 2.6 });
+  } else if (!isDying && attack.kind === 'summon') {
+    // Floating grimoire sigil hovering between raised hands
+    const sx = (lHandX + rHandX) * 0.5;
+    const sy = Math.min(lHandY, rHandY) - 8 + Math.sin(timeSec * 6 + enemy.id) * 2;
+    g.ellipse(sx, sy, 11, 6).stroke({ color: accentCol, width: 2.0, alpha: 0.9 });
+    g.ellipse(sx, sy, 6, 3).fill({ color: 0x2a1745, alpha: 0.9 }).stroke({ color: outlineCol, width: 1.4 });
+    for (let k = 0; k < 3; k++) {
+      const a = timeSec * (winding ? 5 : 2) + k * (Math.PI * 2 / 3);
+      const ox = sx + Math.cos(a) * 14;
+      const oy = sy + Math.sin(a) * 8;
+      g.moveTo(ox, oy - 3).lineTo(ox + 3, oy).lineTo(ox, oy + 3).lineTo(ox - 3, oy)
+        .closePath().fill({ color: k === 0 ? 0xf5d0fe : accentCol, alpha: 0.95 });
+    }
+  } else if (!isDying && attack.kind === 'null_field') {
+    // Compression void orb crackling between the hands
+    const sx = (lHandX + rHandX) * 0.5;
+    const sy = Math.min(lHandY, rHandY) - 6;
+    const orbR = winding ? 9 + Math.sin(timeSec * 14) * 1.5 : 6;
+    g.circle(sx, sy, orbR * 1.5).fill({ color: 0x8b5cf6, alpha: 0.22 });
+    g.circle(sx, sy, orbR).fill({ color: 0x0b0820, alpha: 0.95 }).stroke({ color: 0xd8b4fe, width: 2 });
+    g.circle(sx, sy, orbR * 0.4).fill({ color: 0xffffff, alpha: 0.85 });
+    for (let k = 0; k < 3; k++) {
+      const a = timeSec * 4 + k * 2.094;
+      g.moveTo(sx, sy).lineTo(sx + Math.cos(a) * (orbR + 6), sy + Math.sin(a) * (orbR + 4))
+        .stroke({ color: 0xc4b5fd, width: 1.4, alpha: 0.65 });
+    }
+  } else if (!isDying && attack.kind === 'charge') {
+    // Afterimage speed streaks trailing behind the charging bulk
+    if (acting) {
+      for (let k = 0; k < 4; k++) {
+        const y = neckY + 6 + k * 8;
+        g.moveTo(-fDir * (18 + k * 4), y).lineTo(-fDir * (54 + k * 10), y)
+          .stroke({ color: k % 2 === 0 ? 0xffe4c4 : accentCol, width: 2.4, alpha: 0.55 });
+      }
+    }
+    // Reinforced ram plating across the chest
+    g.moveTo(neckX - 10 * ws, neckY + 7).lineTo(neckX + 10 * ws, neckY + 7)
+      .stroke({ color: accentCol, width: 4.2, alpha: 0.85, cap: 'round' });
   } else if (!isDying && attack.kind === 'vortex') {
     for (let i = 0; i < 3; i++) {
       g.ellipse(headX, headY - 11 - i * 5, 13 - i * 3, 3).stroke({ color: accentCol, width: 2 });
@@ -1272,6 +1443,78 @@ export function drawEnemyStickman(
           .lineTo(orbX + ax, orbY + ay)
           .stroke({ width: 1.5, color: accentCol, alpha: 0.65 });
       }
+    } else if (ap.headAccessory === 'crown') {
+      // Void Summoner: three orbiting rune shards above a jagged hood crown.
+      const charging = enemy.aiPhase === 'windup' && !isDying;
+      g.moveTo(headX - headR * 0.95, headY - headR * 0.55)
+        .lineTo(headX - headR * 0.45, headY - headR * 1.35)
+        .lineTo(headX, headY - headR * 0.7)
+        .lineTo(headX + headR * 0.45, headY - headR * 1.35)
+        .lineTo(headX + headR * 0.95, headY - headR * 0.55)
+        .closePath()
+        .fill({ color: bodyCol, alpha }).stroke({ color: accentCol, width: 1.9, alpha: 0.95 });
+      const rot = timeSec * (charging ? 4.6 : 1.8) + enemy.id;
+      const orbitR = headR * (charging ? 1.85 : 1.5);
+      for (let k = 0; k < 3; k++) {
+        const a = rot + k * (Math.PI * 2 / 3);
+        const px = headX + Math.cos(a) * orbitR;
+        const py = headY - headR - 4 + Math.sin(a) * orbitR * 0.42;
+        const sz = charging ? 4.2 : 3;
+        g.moveTo(px, py - sz * 1.3)
+          .lineTo(px + sz * 0.8, py).lineTo(px, py + sz * 1.3).lineTo(px - sz * 0.8, py)
+          .closePath()
+          .fill({ color: k === 0 ? 0xf5d0fe : accentCol, alpha: 0.94 })
+          .stroke({ color: 0xffffff, width: 0.9, alpha: 0.65 });
+      }
+    } else if (ap.headAccessory === 'ram_horns') {
+      // Juggernaut: forward-swept reinforced ram horns + glowing brow slit.
+      const sweep = enemy.aiPhase === 'action' ? 1 : 0;
+      g.moveTo(headX - headR * 0.8, headY - headR * 0.35)
+        .lineTo(headX - headR * 1.9 - fDir * 2, headY - headR * 0.9 - sweep * 2)
+        .lineTo(headX - headR * 1.35, headY - headR * 1.55)
+        .stroke({ width: 4.4, color: outlineCol, alpha, cap: 'round', join: 'round' })
+        .moveTo(headX + fDir * headR * 0.7, headY - headR * 0.35)
+        .lineTo(headX + fDir * (headR * 2.1 + sweep * 4), headY - headR * 0.8 - sweep * 2)
+        .lineTo(headX + fDir * headR * 1.4, headY - headR * 1.45)
+        .stroke({ width: 4.4, color: accentCol, alpha, cap: 'round', join: 'round' });
+      g.moveTo(headX + fDir * headR * 0.15, headY - headR * 0.95)
+        .lineTo(headX + fDir * headR * 0.62, headY - headR * 0.75)
+        .stroke({ width: 2.4, color: 0xffe4c4, alpha: winding ? 1 : alpha * 0.8, cap: 'round' });
+      if (winding) {
+        // Fury glint between the horns during the charge telegraph
+        const gl = 5 + Math.sin(timeSec * 26) * 2;
+        g.moveTo(headX - gl, headY - headR - 2).lineTo(headX + gl, headY - headR - 2)
+          .moveTo(headX, headY - headR - 2 - gl * 0.6).lineTo(headX, headY - headR - 2 + gl * 0.6)
+          .stroke({ width: 2, color: 0xffe4c4, alpha: 0.92, cap: 'round' });
+      }
+    } else if (ap.headAccessory === 'null_ring') {
+      // Nullifier: fractured inverted halo with an orbiting shard.
+      const charging = enemy.aiPhase === 'windup' && !isDying;
+      const radius = headR * (charging ? 1.95 : 1.62);
+      const rot = timeSec * (charging ? 4.2 : 1.2) + enemy.id;
+      const gap = 0.72;
+      for (let seg = 0; seg < 2; seg++) {
+        const a0 = rot + seg * Math.PI + gap * 0.5;
+        const a1 = a0 + Math.PI - gap;
+        for (let s = 0; s <= 6; s++) {
+          const a = a0 + (a1 - a0) * s / 6;
+          const px = headX + Math.cos(a) * radius;
+          const py = headY - headR * 0.6 + Math.sin(a) * radius * 0.46;
+          if (s === 0) g.moveTo(px, py);
+          else g.lineTo(px, py);
+        }
+        g.stroke({ width: 2.3, color: accentCol, alpha: 0.9 * alpha, cap: 'round' });
+      }
+      const sa = -rot * 1.7;
+      const sx = headX + Math.cos(sa) * radius * 1.16;
+      const sy = headY - headR * 0.6 + Math.sin(sa) * radius * 0.52;
+      const ss = charging ? 4.4 : 3.2;
+      g.moveTo(sx, sy - ss * 1.4)
+        .lineTo(sx + ss * 0.7, sy).lineTo(sx, sy + ss * 1.4).lineTo(sx - ss * 0.7, sy)
+        .closePath()
+        .fill({ color: 0x0b0820, alpha: 0.95 }).stroke({ color: 0xd8b4fe, width: 1.2, alpha: 0.9 });
+      // Hollow eye socket
+      g.circle(headX + fDir * 2.2, headY - 0.5, 2.6).fill({ color: 0x0b0820, alpha }).stroke({ color: accentCol, width: 1.2, alpha });
     }
     // Glowing eye dot
     g.circle(headX + fDir * 2.5, headY - 0.5, 2.0).fill({ color: accentCol, alpha });
@@ -1287,9 +1530,30 @@ export function drawEnemyStatus(
   neckX: number, neckY: number, hs: number, ws: number,
 ): void {
   if (enemy.rallyTimer > 0 && enemy.state === 'alive') {
+    const rAlpha = Math.min(1, enemy.rallyTimer * 4);
     const y = headY - headR - 7 - (timeSec * 18 % 6);
     g.moveTo(headX - 5, y).lineTo(headX, y - 5).lineTo(headX + 5, y)
-      .stroke({ color: 0xff9a32, width: 2.5, alpha: Math.min(1, enemy.rallyTimer * 4) });
+      .stroke({ color: 0xff9a32, width: 2.5, alpha: rAlpha });
+    g.moveTo(headX - 6, y - 5).lineTo(headX, y - 10).lineTo(headX + 6, y - 5)
+      .stroke({ color: 0xffdc92, width: 1.8, alpha: rAlpha * 0.8 });
+    const ringPulse = 0.66 + Math.sin(timeSec * 10 + enemy.id) * 0.2;
+    g.ellipse(0, 0, enemy.radius * 1.08, enemy.radius * 0.54).stroke({
+      width: 1.8,
+      color: 0xff9a32,
+      alpha: 0.34 * rAlpha * ringPulse,
+    });
+  }
+  if (enemy.enraged && enemy.state === 'alive') {
+    // Rising crimson embers above an enraged Frenzied elite.
+    for (let k = 0; k < 3; k++) {
+      const phase = (timeSec * 3.2 + k * 0.31 + enemy.id * 0.2) % 1;
+      const fx = headX + (k - 1) * 7 + Math.sin(timeSec * 8 + k) * 2;
+      const fy = headY - headR - 6 - phase * 22;
+      const fr = Math.max(1.2, 3.4 - phase * 2.2);
+      g.moveTo(fx, fy - fr * 1.2)
+        .lineTo(fx + fr * 0.7, fy).lineTo(fx, fy + fr).lineTo(fx - fr * 0.7, fy)
+        .closePath().fill({ color: k % 2 === 0 ? 0xff3b5c : 0xffb4be, alpha: (1 - phase) * 0.85 });
+    }
   }
   // Status indicators (Ruin Mark diamond above head, Snare frost ring under feet)
   if (enemy.state === 'alive' && enemy.markedTimer > 0) {
@@ -1460,7 +1724,8 @@ export function drawEnemyStatus(
     !arch.boss && (enemy.isElite || (ap.showHpBarWhenDamaged && enemy.hp < enemy.maxHp))
   ) {
     const elite = enemy.eliteModifier !== 'none' ? ELITE_MODIFIERS[enemy.eliteModifier] : undefined;
-    const bw = enemy.isElite ? 44 : 32;
+    const elite2 = enemy.eliteModifier2 !== 'none' ? ELITE_MODIFIERS[enemy.eliteModifier2] : undefined;
+    const bw = enemy.isElite ? (elite2 ? 54 : 44) : 32;
     const bh = 4.2;
     const ratio = Math.max(0, enemy.hp / enemy.maxHp);
     const by = headY - headR - 14;
@@ -1469,5 +1734,100 @@ export function drawEnemyStatus(
       color: enemy.hitFlashTimer > 0 ? 0xffffff : elite?.ringColor ?? ap.accentColor,
       alpha: 0.96,
     });
+    if (elite2) {
+      // Greater Elite: secondary color strip under the health bar.
+      g.rect(-bw * 0.5, by + bh, bw * ratio, 1.8).fill({
+        color: enemy.hitFlashTimer > 0 ? 0xffffff : elite2.ringColor,
+        alpha: 0.94,
+      });
+    }
+    // Affix glyphs above the bar so players can read elite mechanics at a glance.
+    if (enemy.isElite) {
+      const iconY = by - 7;
+      const count = elite2 ? 2 : 1;
+      const primaryId = enemy.eliteModifier;
+      const secondaryId = enemy.eliteModifier2;
+      if (primaryId !== 'none') {
+        drawEliteAffixIcon(g, -count * 4.5 + 4.5, iconY, primaryId, enemy.hitFlashTimer > 0 ? 0xffffff : ELITE_MODIFIERS[primaryId].ringColor, timeSec);
+      }
+      if (secondaryId !== 'none' && elite2) {
+        drawEliteAffixIcon(g, count * 4.5 - 4.5, iconY, secondaryId, enemy.hitFlashTimer > 0 ? 0xffffff : elite2.ringColor, timeSec);
+      }
+    }
+  }
+}
+
+function drawEliteAffixIcon(
+  g: Graphics, x: number, y: number, id: Exclude<EliteModifierId, 'none'>, color: number, timeSec: number,
+): void {
+  const s = 4.2 + Math.sin(timeSec * 4 + x) * 0.4;
+  switch (id) {
+    case 'armored':
+      g.moveTo(x - s, y - s * 0.9)
+        .lineTo(x + s, y - s * 0.9).lineTo(x + s * 0.75, y + s * 0.5)
+        .lineTo(x, y + s * 1.1).lineTo(x - s * 0.75, y + s * 0.5)
+        .closePath()
+        .fill({ color: 0x1f1a10, alpha: 0.9 }).stroke({ color, width: 1.4 });
+      break;
+    case 'explosive':
+      for (let k = 0; k < 4; k++) {
+        const a = k * Math.PI * 0.25 + Math.PI * 0.25;
+        g.moveTo(x - Math.cos(a) * s, y - Math.sin(a) * s).lineTo(x + Math.cos(a) * s, y + Math.sin(a) * s)
+          .stroke({ color, width: 1.5, cap: 'round' });
+      }
+      g.circle(x, y, 1.8).fill({ color: 0xfef08a, alpha: 0.95 });
+      break;
+    case 'warded':
+      g.moveTo(x - s * 0.8, y + s * 0.7)
+        .lineTo(x - s * 0.8, y - s * 0.3)
+        .lineTo(x, y - s)
+        .lineTo(x + s * 0.8, y - s * 0.3)
+        .lineTo(x + s * 0.8, y + s * 0.7)
+        .stroke({ color, width: 1.6, cap: 'round', join: 'round' });
+      break;
+    case 'stormbound':
+      g.moveTo(x + s * 0.3, y - s * 1.1)
+        .lineTo(x - s * 0.5, y)
+        .lineTo(x + s * 0.35, y)
+        .lineTo(x - s * 0.3, y + s * 1.1)
+        .stroke({ color, width: 1.6, cap: 'round', join: 'round' });
+      break;
+    case 'frenzied':
+      g.moveTo(x - s * 0.85, y - s * 0.7).lineTo(x - s * 0.3, y + s * 0.8)
+        .moveTo(x + s * 0.85, y - s * 0.7).lineTo(x + s * 0.3, y + s * 0.8)
+        .stroke({ color, width: 1.7, cap: 'round' });
+      break;
+    case 'warbanner':
+      g.moveTo(x - s * 0.55, y + s * 1.05).lineTo(x - s * 0.55, y - s * 1.05)
+        .stroke({ color, width: 1.6, cap: 'round' });
+      g.moveTo(x - s * 0.55, y - s * 1.0)
+        .lineTo(x + s * 0.9, y - s * 0.45).lineTo(x - s * 0.55, y + s * 0.1)
+        .closePath().fill({ color, alpha: 0.92 });
+      break;
+    case 'mitotic':
+      g.circle(x - s * 0.55, y, s * 0.62).stroke({ color, width: 1.4 });
+      g.circle(x + s * 0.55, y, s * 0.62).stroke({ color, width: 1.4 });
+      g.circle(x, y, 1.1).fill({ color, alpha: 0.9 });
+      break;
+    case 'volatile':
+      g.moveTo(x, y - s * 1.15)
+        .lineTo(x + s * 0.34, y - s * 0.34).lineTo(x + s * 1.1, y)
+        .lineTo(x + s * 0.34, y + s * 0.34).lineTo(x, y + s * 1.15)
+        .lineTo(x - s * 0.34, y + s * 0.34).lineTo(x - s * 1.1, y)
+        .lineTo(x - s * 0.34, y - s * 0.34)
+        .closePath().fill({ color, alpha: 0.9 });
+      break;
+    case 'chilling':
+      g.moveTo(x - s, y).lineTo(x + s, y).moveTo(x, y - s).lineTo(x, y + s)
+        .moveTo(x - s * 0.72, y - s * 0.72).lineTo(x + s * 0.72, y + s * 0.72)
+        .moveTo(x + s * 0.72, y - s * 0.72).lineTo(x - s * 0.72, y + s * 0.72)
+        .stroke({ color, width: 1.35, cap: 'round' });
+      g.circle(x, y, 1.3).fill({ color: 0xf0fdff, alpha: 0.95 });
+      break;
+    default: {
+      const exhaustive: never = id;
+      void exhaustive;
+      break;
+    }
   }
 }

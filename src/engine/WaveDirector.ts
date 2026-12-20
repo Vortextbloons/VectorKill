@@ -1,4 +1,4 @@
-import { BOSS_LIST, ELITE_MODIFIERS, ELITE_ROTATION, ENEMY_LIST, getEnemyArchetype } from '../data/enemies';
+import { BOSS_LIST, ELITE_MODIFIERS, ENEMY_LIST, getEnemyArchetype, rollEliteAffixes } from '../data/enemies';
 import type { BossEncounter, EliteModifierId, Enemy, EnemyArchetype } from '../data/types';
 import type { World } from './world/World';
 
@@ -8,28 +8,28 @@ export const WAVE_CYCLE_DURATION = LULL_DURATION + BURST_DURATION;
 export const ELITE_INTERVAL_SECONDS = 65;
 
 function pressureMinutes(elapsedSeconds: number, playerLevel: number): number {
-  return Math.max(0, elapsedSeconds / 60) + Math.min(1.8, Math.max(0, playerLevel - 1) * 0.09);
+  return Math.max(0, elapsedSeconds / 60) + Math.min(2, Math.max(0, playerLevel - 1) * 0.1);
 }
 
 // Exponential scaling: every multiplier compounds per pressure-minute instead of
 // growing linearly/quadratically, so difficulty eventually walls off any build.
 // Early pacing stays close to the old curves, then the exponentials diverge.
-export const HP_GROWTH_PER_MIN = 1.28;
-export const HP_MULT_CAP = 1_000_000; // overflow guard for marathon runs, reached ~56 min
-export const CREDIT_GROWTH_PER_MIN = 1.14;
-export const DAMAGE_GROWTH_PER_MIN = 1.09;
-export const DAMAGE_MULT_CAP = 2.8;
-export const SPEED_GROWTH_PER_MIN = 1.028;
-export const SPEED_MULT_CAP = 1.45;
+export const HP_GROWTH_PER_MIN = 1.3;
+export const HP_MULT_CAP = 1_000_000; // overflow guard for marathon runs, reached ~53 min
+export const CREDIT_GROWTH_PER_MIN = 1.15;
+export const DAMAGE_GROWTH_PER_MIN = 1.1;
+export const DAMAGE_MULT_CAP = 3;
+export const SPEED_GROWTH_PER_MIN = 1.03;
+export const SPEED_MULT_CAP = 1.5;
 // Bosses layer a second exponential on top of the global one (see bossHpMultiplier).
 export const BOSS_HP_BASE_MULT = 1.5;
 export const BOSS_HP_GROWTH_PER_MIN = 1.1;
-export const BOSS_DAMAGE_BASE_MULT = 1.12;
+export const BOSS_DAMAGE_BASE_MULT = 1.1;
 export const BOSS_DAMAGE_GROWTH_PER_MIN = 1.02;
 
 export function creditsPerSecond(elapsedSeconds: number, playerLevel = 1): number {
   const minutes = pressureMinutes(elapsedSeconds, playerLevel);
-  return (1.65 + minutes * 1.3) * Math.pow(CREDIT_GROWTH_PER_MIN, minutes);
+  return (1.5 + minutes * 1.3) * Math.pow(CREDIT_GROWTH_PER_MIN, minutes);
 }
 
 export function enemyHpMultiplier(elapsedSeconds: number, playerLevel = 1): number {
@@ -82,6 +82,104 @@ export function computeSpawnWeight(archetype: EnemyArchetype, minutes: number): 
       ? Math.min(sp.weightRampCap, Math.max(0, minutes - sp.weightRampDelayMin) * sp.weightRampPerMin)
       : 0;
   return sp.baseWeight + ramp;
+}
+
+/**
+ * Shared enemy spawn initializer used by the WaveDirector, Summoners and Mitotic splits.
+ * Applies global time/level scaling plus up to two elite affixes.
+ */
+export function spawnEnemyInWorld(
+  world: World,
+  archetype: EnemyArchetype,
+  x: number,
+  y: number,
+  eliteModifier: EliteModifierId,
+  telegraphDelay = 0,
+  eliteModifier2: EliteModifierId = 'none',
+): Enemy | null {
+  const slot = world.acquireEnemy();
+  if (!slot) return null;
+
+  const level = world.player.level;
+  const isBoss = Boolean(archetype.boss);
+  const hpMult = enemyHpMultiplier(world.elapsedSeconds, level) *
+    (isBoss ? bossHpMultiplier(world.elapsedSeconds, level) : 1);
+  const dmgMult = enemyDamageMultiplier(world.elapsedSeconds, level) *
+    (isBoss ? bossDamageMultiplier(world.elapsedSeconds, level) : 1);
+  const spdMult = enemySpeedMultiplier(world.elapsedSeconds, level);
+  const primary: EliteModifierId = !isBoss && eliteModifier !== 'none' ? eliteModifier : 'none';
+  const secondary: EliteModifierId =
+    !isBoss && eliteModifier2 !== 'none' && eliteModifier2 !== primary ? eliteModifier2 : 'none';
+  const cfg1 = primary !== 'none' ? ELITE_MODIFIERS[primary] : undefined;
+  const cfg2 = secondary !== 'none' ? ELITE_MODIFIERS[secondary] : undefined;
+  const greater = Boolean(cfg2);
+
+  slot.archetypeId = archetype.id;
+  slot.x = x;
+  slot.y = y;
+  slot.z = 0;
+  slot.vx = 0;
+  slot.vy = 0;
+  slot.vz = 0;
+  slot.maxHp = Math.round(archetype.maxHp * hpMult * (cfg1?.hpMult ?? 1) * (greater ? 1.35 : 1));
+  slot.hp = slot.maxHp;
+  slot.radius = archetype.radius * (cfg1?.scaleMult ?? 1) * (greater ? 1.06 : 1);
+  slot.speed = archetype.speed * spdMult * (cfg1?.speedMult ?? 1) * (greater ? 1.02 : 1);
+  slot.damage = Math.round(archetype.damage * dmgMult * (cfg1?.damageMult ?? 1) * (greater ? 1.12 : 1));
+  slot.xpValue = Math.round(archetype.loot.xpValue * (cfg1?.xpMult ?? 1) * (greater ? 1.75 : 1));
+  slot.displacementResist = Math.min(0.92, archetype.displacementResist + (cfg1 ? 0.35 : 0));
+  slot.isElite = Boolean(cfg1);
+  slot.eliteModifier = primary;
+  slot.eliteModifier2 = secondary;
+  slot.hitFlashTimer = 0;
+  slot.state = 'alive';
+  slot.deathTimer = 0;
+  slot.deathMaxTime = archetype.death.baseDuration;
+  slot.deathKind = archetype.death.preferredKind;
+  slot.deathSplitAngle = 0;
+  slot.hitRecoilTimer = 0;
+  slot.hitRecoilDirX = 0;
+  slot.hitRecoilDirY = 0;
+  slot.squash = 0.35;
+  slot.spawnPopTimer = 0.26;
+  slot.bounced = false;
+  slot.spinAngle = 0;
+  slot.spinSpeed = 0;
+  slot.facingX = 1;
+  slot.facingY = 0;
+  slot.stridePhase = Math.random() * Math.PI * 2;
+  slot.launchAoeDamage = 0;
+  slot.launchAoeRadius = 0;
+  slot.skyImpactDamage = 0;
+  slot.aiPhase = 'chase';
+  slot.aiTimer = 1 + Math.random() * 1.4;
+  slot.shotsLeft = 0;
+  slot.rallyTimer = 0;
+  slot.attackIndex = 0;
+  slot.bossPhase = 0;
+  slot.modifierTimer = cfg1?.guard ? cfg1.guard.duration + cfg1.guard.opening : 1.6;
+  slot.modifierTimer2 = cfg2?.guard ? cfg2.guard.duration + cfg2.guard.opening : 1.6;
+  slot.affixCounter = 0;
+  slot.enraged = false;
+  slot.summonedBy = 0;
+  slot.guardAngle = Math.atan2(world.player.y - y, world.player.x - x);
+  slot.spawnDelay = telegraphDelay;
+  slot.lastHitByPlayer = false;
+  slot.wallSlamCooldown = 0;
+  slot.alpha = 1;
+
+  if (telegraphDelay > 0) {
+    world.spawnTelegraph(
+      x,
+      y,
+      Math.max(26, slot.radius * 1.65),
+      telegraphDelay,
+      cfg1 ? cfg1.ringColor : archetype.appearance.accentColor,
+      'enemy_spawn',
+    );
+  }
+
+  return slot;
 }
 
 export class WaveDirector {
@@ -182,14 +280,27 @@ export class WaveDirector {
 
     if (!bossActive) this.eliteTimer -= dt;
     if (this.eliteTimer <= 0 && !bossActive) {
-      const entry = ELITE_ROTATION[this.eliteCountSpawned % ELITE_ROTATION.length]!;
-      const eliteBase = getEnemyArchetype(entry.archetypes[Number(minutes >= 2.2)]!);
-      const pos = this.pickSpawnPosition(world, 390, 510);
-      if (this.spawnEnemy(world, eliteBase, pos.x, pos.y, entry.modifier, 0.68)) {
-        this.eliteCountSpawned++;
-        this.eliteTimer = Math.max(38, ELITE_INTERVAL_SECONDS - minutes * 3);
-        world.events.push('enemy_signal', pos.x, pos.y, 0, 0, 0, 0.65, ELITE_MODIFIERS[entry.modifier].ringColor);
+      // Weighted random affix roll (Greater Elites add a second affix from minute 4).
+      const { primary, secondary } = rollEliteAffixes(minutes);
+      this.eligibleBuf.length = 0;
+      for (let i = 0; i < ENEMY_LIST.length; i++) {
+        const a = ENEMY_LIST[i]!;
+        if (minutes >= a.spawn.minMinutes) this.eligibleBuf.push(a);
       }
+      if (this.eligibleBuf.length > 0) {
+        const eliteBase = this.pickWeightedArchetype(this.eligibleBuf, minutes);
+        const pos = this.pickSpawnPosition(world, 390, 510);
+        if (this.spawnEnemy(world, eliteBase, pos.x, pos.y, primary, 0.68, secondary)) {
+          this.eliteCountSpawned++;
+          this.eliteTimer = Math.max(38, ELITE_INTERVAL_SECONDS - minutes * 3);
+          const color = ELITE_MODIFIERS[primary === 'none' ? (secondary as Exclude<EliteModifierId, 'none'>) : (primary as Exclude<EliteModifierId, 'none'>)].ringColor;
+          world.events.push('enemy_signal', pos.x, pos.y, 0, 0, 0, secondary !== 'none' ? 1.4 : 0.75, color);
+          if (secondary !== 'none') {
+            world.events.push('elite_greater_spawn', pos.x, pos.y, 24, 0, 0, 1, color);
+          }
+        }
+      }
+      this.eligibleBuf.length = 0;
     }
     world.nextEliteSeconds = Math.max(0, this.eliteTimer);
 
@@ -313,79 +424,8 @@ export class WaveDirector {
     y: number,
     eliteModifier: EliteModifierId,
     telegraphDelay = 0,
+    eliteModifier2: EliteModifierId = 'none',
   ): Enemy | null {
-    const slot = world.acquireEnemy();
-    if (!slot) return null;
-
-    const level = world.player.level;
-    const isBoss = Boolean(archetype.boss);
-    const hpMult = enemyHpMultiplier(world.elapsedSeconds, level) *
-      (isBoss ? bossHpMultiplier(world.elapsedSeconds, level) : 1);
-    const dmgMult = enemyDamageMultiplier(world.elapsedSeconds, level) *
-      (isBoss ? bossDamageMultiplier(world.elapsedSeconds, level) : 1);
-    const spdMult = enemySpeedMultiplier(world.elapsedSeconds, level);
-    const eliteCfg = eliteModifier !== 'none' ? ELITE_MODIFIERS[eliteModifier] : undefined;
-
-    slot.archetypeId = archetype.id;
-    slot.x = x;
-    slot.y = y;
-    slot.z = 0;
-    slot.vx = 0;
-    slot.vy = 0;
-    slot.vz = 0;
-    slot.maxHp = Math.round(archetype.maxHp * hpMult * (eliteCfg?.hpMult ?? 1));
-    slot.hp = slot.maxHp;
-    slot.radius = archetype.radius * (eliteCfg?.scaleMult ?? 1);
-    slot.speed = archetype.speed * spdMult * (eliteCfg?.speedMult ?? 1);
-    slot.damage = Math.round(archetype.damage * dmgMult * (eliteCfg?.damageMult ?? 1));
-    slot.xpValue = Math.round(archetype.loot.xpValue * (eliteCfg?.xpMult ?? 1));
-    slot.displacementResist = Math.min(0.92, archetype.displacementResist + (eliteCfg ? 0.35 : 0));
-    slot.isElite = Boolean(eliteCfg);
-    slot.eliteModifier = eliteModifier;
-    slot.hitFlashTimer = 0;
-    slot.state = 'alive';
-    slot.deathTimer = 0;
-    slot.deathMaxTime = archetype.death.baseDuration;
-    slot.deathKind = archetype.death.preferredKind;
-    slot.deathSplitAngle = 0;
-    slot.hitRecoilTimer = 0;
-    slot.hitRecoilDirX = 0;
-    slot.hitRecoilDirY = 0;
-    slot.squash = 0.35;
-    slot.spawnPopTimer = 0.26;
-    slot.bounced = false;
-    slot.spinAngle = 0;
-    slot.spinSpeed = 0;
-    slot.facingX = 1;
-    slot.facingY = 0;
-    slot.stridePhase = Math.random() * Math.PI * 2;
-    slot.launchAoeDamage = 0;
-    slot.launchAoeRadius = 0;
-    slot.skyImpactDamage = 0;
-    slot.aiPhase = 'chase';
-    slot.aiTimer = 1 + Math.random() * 1.4;
-    slot.shotsLeft = 0;
-    slot.rallyTimer = 0;
-    slot.attackIndex = 0;
-    slot.bossPhase = 0;
-    slot.modifierTimer = eliteCfg?.guard ? eliteCfg.guard.duration + eliteCfg.guard.opening : 1.6;
-    slot.guardAngle = Math.atan2(world.player.y - y, world.player.x - x);
-    slot.spawnDelay = telegraphDelay;
-    slot.lastHitByPlayer = false;
-    slot.wallSlamCooldown = 0;
-    slot.alpha = 1;
-
-    if (telegraphDelay > 0) {
-      world.spawnTelegraph(
-        x,
-        y,
-        Math.max(26, slot.radius * 1.65),
-        telegraphDelay,
-        eliteCfg ? eliteCfg.ringColor : archetype.appearance.accentColor,
-        'enemy_spawn',
-      );
-    }
-
-    return slot;
+    return spawnEnemyInWorld(world, archetype, x, y, eliteModifier, telegraphDelay, eliteModifier2);
   }
 }

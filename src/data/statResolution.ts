@@ -28,7 +28,7 @@ export function copyWeaponStatsInto(out: WeaponStats, src: WeaponStats): WeaponS
 
 export function clampWeaponStats(stats: WeaponStats): WeaponStats {
   stats.damage = Math.max(1, stats.damage);
-  stats.cooldown = Math.max(0.08, Math.min(2.5, stats.cooldown));
+  stats.cooldown = Math.max(0.1, Math.min(2.5, stats.cooldown));
   stats.area = Math.max(0.5, Math.min(3.5, stats.area));
   stats.duration = Math.max(0.15, Math.min(2.8, stats.duration));
   stats.pierce = Math.max(1, Math.min(40, Math.floor(stats.pierce)));

@@ -64,7 +64,7 @@ export function resolveMaulCollision(host: MaulCollisionHost, w: WeaponWorld, e:
     host.detonateChargeOn(w, e, true);
 
     if (other) {
-      const bowlMult = isHomeRun ? 0.6 + 0.25 * homeRun : ball ? 0.35 + ball * 0.25 : 0.32;
+      const bowlMult = isHomeRun ? 0.6 + 0.25 * homeRun : ball ? 0.3 + ball * 0.18 : 0.3;
       host.hit(other, damage * bowlMult, dx, dy, isHomeRun ? 340 : ball ? 425 : 165, isHomeRun ? 95 : 120);
       host.detonateChargeOn(w, other, true);
       if (ball >= 3 && (e.maulChain ?? 0) < 3 && !other.maulFlight) {
@@ -85,7 +85,7 @@ export function resolveMaulCollision(host: MaulCollisionHost, w: WeaponWorld, e:
     }
 
     // Ricochet Maul: reflect velocity off walls, pillars, and other enemies like a pinball!
-    const maxBounces = ricochet ? 2 + ricochet : 0;
+    const maxBounces = ricochet ? 1 + ricochet : 0;
     if (ricochet && bounceCount < maxBounces) {
       const len = Math.hypot(dx, dy) || 1;
       const nx = dx / len;
@@ -100,7 +100,7 @@ export function resolveMaulCollision(host: MaulCollisionHost, w: WeaponWorld, e:
         e.vy = -ny * Math.max(420, speedBefore);
       }
       const speedAfter = Math.hypot(e.vx, e.vy) || 1;
-      const boost = Math.max(460, Math.min(920, speedBefore * 1.12));
+      const boost = Math.max(460, Math.min(920, speedBefore * 1.1));
       e.vx = (e.vx / speedAfter) * boost;
       e.vy = (e.vy / speedAfter) * boost;
       e.vz = Math.max(e.vz, 130);

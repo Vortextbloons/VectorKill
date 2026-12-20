@@ -397,7 +397,7 @@ describe('Rare & Legendary Item Reworks', () => {
     expect(combat.damage.applyDamage(world, { ...req, target: airborne }).finalDamage).toBe(115);
   });
 
-  it('Tempo Metronome cuts ability cooldowns by 5% and grants +10% attack speed for 2s on cast', () => {
+  it('Tempo Metronome cuts ability cooldowns by 5% and grants +12% attack speed for 2.5s on cast', () => {
     const world = new World();
     const combat = new CombatSystem();
     world.reset('kensei');
@@ -408,8 +408,8 @@ describe('Rare & Legendary Item Reworks', () => {
     expect(world.player.abilities[1].cooldownMax).toBeCloseTo(baseAbCd * 0.95, 2);
 
     expect(combat.triggerAbility(world, 1)).toBe(true);
-    expect(world.player.metronomeTimer).toBeCloseTo(2.0, 2);
-    expect(world.computedWeaponStats.cooldown).toBeCloseTo(baseAtkCd / 1.1, 3);
+    expect(world.player.metronomeTimer).toBeCloseTo(2.5, 2);
+    expect(world.computedWeaponStats.cooldown).toBeCloseTo(baseAtkCd / 1.12, 3);
   });
 
   it('Spiked Pauldron grants 5% DR and knocks back + slows attackers on HP or barrier hit', () => {

@@ -80,7 +80,7 @@ export class RelicItems {
 
   rarity(w: World, base: ItemRarity, x: number, y: number): ItemRarity {
     const n = w.getItemStacks('smugglers_coin');
-    if (!n || base === 'legendary' || Math.random() >= Math.min(0.4, 0.06 * (n + 1))) return base;
+    if (!n || base === 'legendary' || Math.random() >= Math.min(0.35, 0.05 * (n + 1))) return base;
     this.cue(w, gold, 1175, 105, x, y);
     return base === 'rare' ? 'legendary' : 'rare';
   }
@@ -125,7 +125,7 @@ export class RelicItems {
     this.cue(w, 0x67e8f9, 247, 92);
     while (this.arcs > 0) {
       this.arcs--;
-      damage.chainLightning(w, w.player.x, w.player.y, 25, -1, w.computedWeaponStats.damage * 0.3 * (1 + n), 1 + n, 1, 0, true);
+      damage.chainLightning(w, w.player.x, w.player.y, 25, -1, w.computedWeaponStats.damage * (0.6 + 0.2 * (n - 1)), 1 + n, 0.8, 0, true);
     }
   }
 
@@ -210,12 +210,13 @@ export class RelicItems {
     const stats = w.computedWeaponStats;
     const silk = this.threads * (0.02 + w.getItemStacks('silk_bobbin') * 0.01);
     p.moveSpeed *= 1 + this.ailments * 0.02;
-    const ledger = this.ailments * 0.015 * (1 + w.getItemStacks('ailment_ledger'));
-    if (silk || ledger) stats.cooldown = Math.max(0.08, stats.cooldown / (1 + silk + ledger));
+    const ledgerStacks = w.getItemStacks('ailment_ledger');
+    const ledger = ledgerStacks ? this.ailments * (0.03 + Math.floor((ledgerStacks - 1) / 2) * 0.03) : 0;
+    if (silk || ledger) stats.cooldown = Math.max(0.1, stats.cooldown / (1 + silk + ledger));
     const compass = w.getItemStacks('mercury_compass');
-    const speed = compass ? Math.max(0, p.moveSpeed / w.character.moveSpeed - 1) * (1 + compass) * 0.25 : 0;
+    const speed = compass ? Math.max(0, p.moveSpeed / w.character.moveSpeed - 1) * (1 + Math.floor((compass - 1) / 2)) * 0.5 : 0;
     const abacus = w.getItemStacks('ironclad_abacus');
-    const mass = abacus ? Math.floor((p.maxHp + p.shieldMax) / 10) * (1 + abacus) * 0.005 : 0;
+    const mass = abacus ? Math.floor((p.maxHp + p.shieldMax) / 10) * 0.01 * (1 + Math.floor((abacus - 1) / 2)) : 0;
     stats.damage *= (1 + speed) * (1 + mass);
     stats.area *= 1 + speed;
     stats.knockbackXY *= 1 + silk + mass;

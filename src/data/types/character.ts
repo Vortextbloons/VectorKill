@@ -6,7 +6,6 @@ export interface CharacterPassiveConfig {
   id: PassiveBehaviorId;
   baseShield?: number;
   name: string;
-  shortLabel: string;
   description: string;
   accentHex: string;
   accentColor: number;
@@ -201,6 +200,10 @@ export interface PlayerState {
   haloTickInterval?: number;
   haloNodeCount?: number;
   wrathBuffTimer: number;
+  /** Nullifier field feedback cadence while the player stands inside a null field. */
+  nullFieldPulseTimer: number;
+  /** Chilling elite slow remaining (movement reduced while > 0). */
+  chillTimer: number;
   currentZoneId: string;
   abilities: [AbilityRuntimeState, AbilityRuntimeState];
 }

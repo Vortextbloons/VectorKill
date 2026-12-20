@@ -84,7 +84,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
       ]),
       forgeBranch('ability1', 'ab1', 'Jet Ram', 'SPACE', '#fb923c', 622, [
         { name: 'Afterburner Trail', description: 'Each rank lets Jet Ram become ready again 6% sooner and leaves a rocket slipstream behind you. It boosts your move speed and slows chasing enemies.',
-          modifyAbility(id, p, r) { if (id === 'jet_ram') { p.cooldownMult *= 1 - 0.06 * r; } } },
+          modifyAbility(id, p, r) { if (id === 'jet_ram') { p.cooldownMult *= 1 - 0.05 * r; } } },
         { name: 'Cowcatcher', description: 'Scoop and pin up to 2 enemies per rank onto your hammer during the charge. Crashing into a wall, pillar, or Brute slams all pinned enemies together and stuns them.' },
         { name: 'Thruster Drift', description: 'Steer mid-charge. Grazing enemy shots pulls them into your thruster to extend your charge and enlarge your crash blast. Each rank tightens your turns and lengthens the boost.' },
         { name: 'Piledriver Bounce', description: 'Crashing into an Elite, Boss, or pillar launches you upward off the impact so you slam down a second time on the same spot. Second slam damage and shield gain grow per rank.' },
@@ -253,10 +253,10 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 378,
             y: 175,
             accentHex: '#a78bfa',
-            formatRank: (r) => `Momentum builds ${pct(0.1 * r)} faster, and your top speed is ${pct(0.06 * r)} higher`,
+            formatRank: (r) => `Momentum builds ${pct(0.1 * r)} faster, and your top speed is ${pct(0.05 * r)} higher`,
             modifyPassive: (p, r) => {
               p.buildTime = Math.max(0.7, p.buildTime * (1 - 0.1 * r));
-              p.maxSpeedBonus += 0.06 * r;
+              p.maxSpeedBonus += 0.05 * r;
             },
           },
           {
@@ -274,9 +274,9 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 325,
             y: 300,
             accentHex: '#a78bfa',
-            formatRank: (r) => `Kills fill ${pct(0.08 * r)} more Momentum, and kills in Flow State can heal you`,
+            formatRank: (r) => `Kills fill ${pct(0.1 * r)} more Momentum, and kills in Flow State can heal you`,
             modifyPassive: (p, r) => {
-              p.momentumOnKill += 0.08 * r;
+              p.momentumOnKill += 0.1 * r;
             },
             modifyMechanics: (m) => {
               m.relentlessFlow = true;
@@ -374,10 +374,10 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 622,
             y: 175,
             accentHex: '#22d3ee',
-            formatRank: (r) => `${pct(0.08 * r)} farther dashes, and ${pct(0.2 * r)} more dash damage`,
+            formatRank: (r) => `${pct(0.1 * r)} farther dashes, and ${pct(0.2 * r)} more dash damage`,
             modifyAbility: (id, params, r) => {
               if (id === 'gale_step') {
-                params.dashDistanceMult *= 1 + 0.08 * r;
+                params.dashDistanceMult *= 1 + 0.1 * r;
                 params.dashDamageMult *= 1 + 0.2 * r;
               }
             },
@@ -388,7 +388,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'ability1',
             tier: 1,
             name: 'Stored Kinetic',
-            description: 'You can save 1 extra Gale Step dash per rank. For every saved dash you are holding, you attack 18% faster. Dashing makes your next slash always land a critical hit.',
+            description: 'You can save 1 extra Gale Step dash per rank. For every saved dash you are holding, you attack 20% faster. Dashing makes your next slash always land a critical hit.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -397,7 +397,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 569,
             y: 300,
             accentHex: '#22d3ee',
-            formatRank: (r) => `${r} extra saved dash${r > 1 ? 'es' : ''}, 18% faster attacks for each saved dash, and your next slash after dashing always lands a critical hit`,
+            formatRank: (r) => `${r} extra saved dash${r > 1 ? 'es' : ''}, 20% faster attacks for each saved dash, and your next slash after dashing always lands a critical hit`,
             modifyAbility: (id, params, r) => {
               if (id === 'gale_step') {
                 params.maxChargesBonus += r;
@@ -505,11 +505,11 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 865,
             y: 175,
             accentHex: '#f43f5e',
-            formatRank: (r) => `Tempest Draw reaches ${pct(0.1 * r)} farther and deals ${pct(0.18 * r)} more damage`,
+            formatRank: (r) => `Tempest Draw reaches ${pct(0.1 * r)} farther and deals ${pct(0.2 * r)} more damage`,
             modifyAbility: (id, params, r) => {
               if (id === 'tempest_draw') {
                 params.radiusMult *= 1 + 0.1 * r;
-                params.damageMult *= 1 + 0.18 * r;
+                params.damageMult *= 1 + 0.2 * r;
               }
             },
           },
@@ -580,10 +580,10 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 865,
             y: 422,
             accentHex: '#f43f5e',
-            formatRank: (r) => `Kill 3 or more enemies with Tempest Draw to make it ready again 25% sooner and regain 1 dash, and Tempest Draw deals ${pct(0.14 * r)} more damage`,
+            formatRank: (r) => `Kill 3 or more enemies with Tempest Draw to make it ready again 25% sooner and regain 1 dash, and Tempest Draw deals ${pct(0.15 * r)} more damage`,
             modifyAbility: (id, params, r) => {
               if (id === 'tempest_draw') {
-                params.damageMult *= 1 + 0.14 * r;
+                params.damageMult *= 1 + 0.15 * r;
               }
             },
             modifyMechanics: (m) => {
@@ -696,9 +696,9 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 188,
             y: 300,
             accentHex: '#34d399',
-            formatRank: (r) => `${1 + r} extra angled arrows every 3rd shot, and you shoot ${pct(0.12 * r)} faster`,
+            formatRank: (r) => `${1 + r} extra angled arrows every 3rd shot, and you shoot ${pct(0.1 * r)} faster`,
             modifyStatsMult: (s, r) => {
-              s.cooldown /= 1 + 0.12 * r;
+              s.cooldown /= 1 + 0.1 * r;
             },
             modifyMechanics: (m, r) => {
               m.volleyCadence = true;
@@ -796,12 +796,12 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 325,
             y: 300,
             accentHex: '#a78bfa',
-            formatRank: (r) => `Standing still builds Focus ${pct(0.22 * r)} faster each second, you take ${pct(0.08 * r)} less damage, and damage reduction also speeds up Piercing Dawn charging and strengthens critical hits`,
+            formatRank: (r) => `Standing still builds Focus ${pct(0.2 * r)} faster each second, you take ${pct(0.1 * r)} less damage, and damage reduction also speeds up Piercing Dawn charging and strengthens critical hits`,
             modifyStatsFlat: (s, r) => {
-              s.damageReduction += 0.08 * r;
+              s.damageReduction += 0.1 * r;
             },
             modifyPassive: (p, r) => {
-              p.standStillFocusRate += 0.22 * r;
+              p.standStillFocusRate += 0.2 * r;
             },
             modifyMechanics: (m) => {
               m.bastionDraw = true;
@@ -813,7 +813,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'passive',
             tier: 1,
             name: "Skirmisher's Eye",
-            description: 'Every critical hit refills your Focus and gives you a burst of speed (22% faster for 1.8 seconds).',
+            description: 'Every critical hit refills your Focus and gives you a burst of speed (20% faster for 1.8 seconds).',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -825,7 +825,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             formatRank: (r) => `Critical hits refill Focus and give a burst of speed, and Focus can grant ${pct(0.05 * r)} more critical-hit chance`,
             modifyPassive: (p, r) => {
               p.maxCritBonus += 0.05 * r;
-              p.maxSpeedBonus += 0.06 * r;
+              p.maxSpeedBonus += 0.05 * r;
             },
             modifyMechanics: (m, r) => {
               m.skirmisherEye = true;
@@ -904,11 +904,11 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 622,
             y: 175,
             accentHex: '#2dd4bf',
-            formatRank: (r) => `Piercing Dawn charges ${(0.2 * r).toFixed(2)} seconds faster and deals ${pct(0.16 * r)} more damage`,
+            formatRank: (r) => `Piercing Dawn charges ${(0.2 * r).toFixed(2)} seconds faster and deals ${pct(0.15 * r)} more damage`,
             modifyAbility: (id, params, r) => {
               if (id === 'piercing_dawn') {
                 params.chargeDuration = Math.max(0.35, params.chargeDuration - 0.2 * r);
-                params.damageMult *= 1 + 0.16 * r;
+                params.damageMult *= 1 + 0.15 * r;
               }
             },
           },
@@ -970,10 +970,10 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 622,
             y: 422,
             accentHex: '#2dd4bf',
-            formatRank: (r) => `Leaping back after Piercing Dawn leaves falling arrows where you stood, you keep your standing-still bonuses for 1.5 seconds, and you take ${pct(0.12 * r)} less damage while charging`,
+            formatRank: (r) => `Leaping back after Piercing Dawn leaves falling arrows where you stood, you keep your standing-still bonuses for 1.5 seconds, and you take ${pct(0.1 * r)} less damage while charging`,
             modifyAbility: (id, params, r) => {
               if (id === 'piercing_dawn') {
-                params.chargeArmorBonus += 0.12 * r;
+                params.chargeArmorBonus += 0.1 * r;
                 params.cooldownMult *= Math.pow(0.9, r);
               }
             },
@@ -1168,6 +1168,26 @@ export function getTotalInvestedPoints(skillRanks: Readonly<Record<string, numbe
     total += skillRanks[key] ?? 0;
   }
   return total;
+}
+
+export function getTotalMaxSkillPoints(characterId: string): number {
+  const tree = getSkillTreeForCharacter(characterId);
+  let total = 0;
+  for (let i = 0; i < tree.branches.length; i++) {
+    const nodes = tree.branches[i]!.nodes;
+    for (let j = 0; j < nodes.length; j++) {
+      total += nodes[j]!.maxRank;
+    }
+  }
+  return total;
+}
+
+export function hasRemainingSkillTreeCapacity(
+  characterId: string,
+  skillRanks: Readonly<Record<string, number>>,
+  unspentPoints: number,
+): boolean {
+  return getTotalInvestedPoints(skillRanks) + unspentPoints < getTotalMaxSkillPoints(characterId);
 }
 
 /**

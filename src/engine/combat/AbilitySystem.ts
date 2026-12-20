@@ -68,7 +68,7 @@ export class AbilitySystem {
         this.ctx.aimAngle = aimAngle;
         this.ctx.nearest = nearest;
         if (behavior.tryRecast(this.ctx)) {
-          world.relics.cast(world, slot);
+          // A recast (e.g. Bastion collapse) spends no charge, so cast-reaction items must not fire.
           return true;
         }
       } finally {

@@ -40,7 +40,8 @@ export class WeaponSystem {
         kbXY?: number,
         kbZ?: number,
         skipRing?: boolean,
-      ) => this.damage.dealRadialBurst(this.activeWorld ?? (this.updateCtx.world as World), x, y, radius, damage, color, excludeId, kbXY, kbZ, skipRing),
+        procCoeff?: number,
+      ) => this.damage.dealRadialBurst(this.activeWorld ?? (this.updateCtx.world as World), x, y, radius, damage, color, excludeId, kbXY, kbZ, skipRing, 'radial_burst', procCoeff),
       clearSwing: (projId: number) => this.damage.clearSwing(projId),
       commitAttack: (angle: number) => this.commitAttack(this.activeWorld!, angle),
     };
@@ -123,7 +124,7 @@ export class WeaponSystem {
     child.alpha = 0.95;
     child.isSplitChild = true;
     child.hasSplit = true;
-    child.procCoeff = parent.procCoeff * 0.5;
+    child.procCoeff = parent.procCoeff * 0.4;
     child.vacuumMode = parent.vacuumMode;
     child.impactPopMode = parent.impactPopMode;
     child.swingIndex = parent.swingIndex;
@@ -521,7 +522,7 @@ export class WeaponSystem {
         dIdx++;
       }
 
-      if (world.activeMutations.length && world.arts.update(world, this.damage, this, dt)) return;
+      if (world.activeMutations.length) world.arts.update(world, this.damage, this, dt);
 
       // Pause auto-fire while standing still to charge a heavy ability shot
       if (p.chargeTimer > 0) return;

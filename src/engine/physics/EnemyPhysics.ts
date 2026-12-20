@@ -1,8 +1,8 @@
 import { HANG_TIME_DURATION, HANG_TIME_GRAVITY_MULT, HANG_TIME_TRIGGER_Z } from '../../data/mutations';
 import { RICOCHET_SLAM_BONUS } from '../../data/items';
 import { SOURCE_PROC_COEFF, childProcCoeff } from '../../data/procScaling';
-import { getEnemyArchetype } from '../../data/enemies';
-import { getEnemySlowFraction } from '../combat/StatusEffectSystem';
+import { ELITE_MODIFIERS, getEnemyArchetype } from '../../data/enemies';
+import { RALLY_SPEED_MULT, getEnemySlowFraction } from '../combat/StatusEffectSystem';
 import type { Enemy } from '../../data/types';
 import type { World } from '../world/World';
 import { damageBrazier, damagePillar, notifyWeaponCollision } from './WorldObstacles';
@@ -142,8 +142,11 @@ export function updateEnemies(
       }
     } else if (e.z > 0 || e.vz > 0) {
       const hangStacks = world.getMutationStacks('hang_time_anchor');
+      // Hangfire already suspends maul-launched enemies at their apex; don't double-freeze them.
+      const hangfireOwnsFlight = (e.maulFlight ?? 0) > 0 && world.getMutationStacks('hangfire') > 0;
       if (
         hangStacks > 0 &&
+        !hangfireOwnsFlight &&
         e.hangTimeArmed &&
         !e.hangTimeSlamming &&
         e.z >= HANG_TIME_TRIGGER_Z &&
@@ -231,7 +234,18 @@ export function updateEnemies(
     const dirX = distP > 0.001 ? toPx / distP : 1;
     const dirY = distP > 0.001 ? toPy / distP : 0;
     e.rallyTimer = Math.max(0, e.rallyTimer - dt);
-    const effSpeed = e.speed * (1 - getEnemySlowFraction(e)) * (e.rallyTimer > 0 ? 1.42 : 1);
+    let frenzySpeedMult = 1;
+    if (e.enraged) {
+      if (e.eliteModifier !== 'none') {
+        const f = ELITE_MODIFIERS[e.eliteModifier].frenzy;
+        if (f) frenzySpeedMult = f.speedMult;
+      }
+      if (e.eliteModifier2 !== 'none') {
+        const f = ELITE_MODIFIERS[e.eliteModifier2].frenzy;
+        if (f) frenzySpeedMult = f.speedMult;
+      }
+    }
+    const effSpeed = e.speed * (1 - getEnemySlowFraction(e)) * (e.rallyTimer > 0 ? RALLY_SPEED_MULT : 1) * frenzySpeedMult;
 
     if (e.floatTime !== 0) {
       const angle = Math.atan2(e.y - p.y, e.x - p.x);
@@ -244,8 +258,19 @@ export function updateEnemies(
       const accel = e.z > 4 ? 3 : 8;
       const blend = 1 - Math.exp(-accel * dt);
       const arch = getEnemyArchetype(e.archetypeId);
-      let desiredX = dirX * effSpeed;
-      let desiredY = dirY * effSpeed;
+      let moveDirX = dirX;
+      let moveDirY = dirY;
+      // Swarmers fan their heading by a stable per-id angle so packs encircle instead of stacking.
+      if (arch.movement.kind === 'chase' && arch.movement.packSpread && distP > 84) {
+        const hash = ((e.id * 2654435761) >>> 0) % 1000 / 999;
+        const ang = (hash * 2 - 1) * arch.movement.packSpread;
+        const ca = Math.cos(ang);
+        const sa = Math.sin(ang);
+        moveDirX = dirX * ca - dirY * sa;
+        moveDirY = dirX * sa + dirY * ca;
+      }
+      let desiredX = moveDirX * effSpeed;
+      let desiredY = moveDirY * effSpeed;
       if (arch.movement.kind === 'skirmish' && arch.movement.preferredRange) {
         const pref = arch.movement.preferredRange;
         if (distP < pref * 0.78) {

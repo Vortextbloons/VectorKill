@@ -148,13 +148,13 @@ export function updateBastion(host: BastionHost, w: WeaponWorld, dt: number): vo
       if (d <= r) {
         if (isPit) {
           // Sinking heat pit: slow and continuously scorch enemies caught inside.
-          const sinkDps = base * (0.18 + 0.09 * host.pitRank);
+          const sinkDps = base * (0.2 + 0.1 * host.pitRank);
           applyBurnStack(e, sinkDps, 0.9);
           e.vx *= Math.pow(0.45, dt);
           e.vy *= Math.pow(0.45, dt);
         }
         if (!e.bastionInside && d > r - 45) {
-          applyBurnStack(e, base * 0.18, 2);
+          applyBurnStack(e, base * 0.2, 2);
           w.events.pushOnce('ignite', e.x, e.y);
           if (mobile && d > 0.001) {
             e.vx += (ux / d) * 340 * (1 - e.displacementResist);

@@ -3,6 +3,7 @@ import { getZoneAt } from '../../data/maps';
 import { getAbilityBehavior } from '../../data/abilities';
 import { getPassiveBehavior, type PassiveContext } from '../../data/passives';
 import { isForgeWeapon } from '../../data/weaponBehavior';
+import { CHILL_MOVE_MULT, NULL_FIELD_COOLDOWN_MULT, NULL_FIELD_MOVE_MULT, isInsideNullField } from '../combat/StatusEffectSystem';
 import type { MoveVector } from '../InputManager';
 import type { World } from '../world/World';
 import { GRAVITY_Z, type PhysicsCallbacks } from './types';
@@ -49,6 +50,18 @@ export function updatePlayer(
   if (p.ghostAnchorTimer > 0) p.ghostAnchorTimer = Math.max(0, p.ghostAnchorTimer - dt);
   if (p.guidingStarCd > 0) p.guidingStarCd = Math.max(0, p.guidingStarCd - dt);
   if (p.markedPreyCd > 0) p.markedPreyCd = Math.max(0, p.markedPreyCd - dt);
+  if (p.chillTimer > 0) p.chillTimer = Math.max(0, p.chillTimer - dt);
+  const inNullField = isInsideNullField(world, p.x, p.y);
+  if (inNullField) {
+    p.nullFieldPulseTimer -= dt;
+    if (p.nullFieldPulseTimer <= 0) {
+      p.nullFieldPulseTimer = 0.9;
+      world.events.push('null_pulse', p.x, p.y, 24, 0, 0, 1, 0x8b5cf6);
+      world.spawnRingParticle(p.x, p.y, 4, 8, 42, 0x8b5cf6, 0.24, true);
+    }
+  } else {
+    p.nullFieldPulseTimer = 0;
+  }
   if (move.magnitude < 0.08 && p.dashTimer <= 0) {
     p.standStillTimer += dt;
   } else {
@@ -119,7 +132,8 @@ export function updatePlayer(
     const rt = p.abilities[s]!;
     if (rt.flashTimer > 0) rt.flashTimer = Math.max(0, rt.flashTimer - dt);
     if (rt.charges < rt.maxCharges) {
-      rt.cooldownLeft -= dt * cdRate * (s === 0 && world.travel.inside(p.x, p.y) ? 2 : 1);
+      rt.cooldownLeft -= dt * cdRate * (s === 0 && world.travel.inside(p.x, p.y) ? 2 : 1) *
+        (inNullField ? NULL_FIELD_COOLDOWN_MULT : 1);
       if (rt.cooldownLeft <= 0) {
         rt.charges++;
         rt.cooldownLeft = rt.charges < rt.maxCharges ? rt.cooldownMax : 0;
@@ -198,7 +212,7 @@ export function updatePlayer(
       for (let i = 0; i < cnt; i++) {
         const e = world.queryScratch[i]!;
         if (e.state !== 'alive' || e.spawnDelay > 0) continue;
-        callbacks?.onEnemyDamage?.(e, Math.round(world.computedWeaponStats.damage * 1.15), e.x - p.x, e.y - p.y, 'ability');
+        callbacks?.onEnemyDamage?.(e, Math.round(world.computedWeaponStats.damage * 0.85), e.x - p.x, e.y - p.y, 'ability', false, 0.35);
       }
     }
   }
@@ -266,8 +280,9 @@ export function updatePlayer(
     }
   } else {
     // Crisp accel/decel for responsive feel
-    const targetVx = move.x * p.moveSpeed;
-    const targetVy = move.y * p.moveSpeed;
+    const moveScale = (inNullField ? NULL_FIELD_MOVE_MULT : 1) * (p.chillTimer > 0 ? CHILL_MOVE_MULT : 1);
+    const targetVx = move.x * p.moveSpeed * moveScale;
+    const targetVy = move.y * p.moveSpeed * moveScale;
     const accel = move.magnitude > 0.05 ? 20 : 16;
     const blend = 1 - Math.exp(-accel * dt);
     p.vx += (targetVx - p.vx) * blend;

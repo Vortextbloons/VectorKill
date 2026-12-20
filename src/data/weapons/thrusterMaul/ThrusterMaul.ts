@@ -75,6 +75,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
   private parryAngle = 0;
   private parryRank = 0;
   private thrownMaulOut = false;
+  private throwProj: Projectile | null = null;
   private harpoonOut = false;
   private overpressure = 0;
   private overpressureTimer = 0;
@@ -407,6 +408,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
 
   finishThrownMaul(w: WeaponWorld): void {
     this.thrownMaulOut = false;
+    this.throwProj = null;
     w.spawnRingParticle(w.player.x, w.player.y, 20, 44, 14, gold, 0.2, true);
     w.events.pushOnce('maul_reel', w.player.x, w.player.y, 20);
   }
@@ -430,7 +432,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
     const blastR = 145 + Math.round(amount * 115);
     const blastDmg = w.computedWeaponStats.damage * (0.8 + amount * 2.2 * rank);
     if (this.combat) {
-      this.combat.dealRadialBurst(p.x, p.y, blastR, blastDmg, 0xff5252, -1, 420, 210);
+      this.combat.dealRadialBurst(p.x, p.y, blastR, blastDmg, 0xff5252, -1, 420, 210, undefined, 0.85);
     } else {
       this.place('blast', p.x, p.y, 0.08, blastR, blastDmg);
     }
@@ -600,7 +602,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
       }
       return;
     }
-    p.momentum = Math.min(1, p.momentum + (n * (1 + w.getSkillRank('r_pas_1') * 0.06)) / 100);
+    p.momentum = Math.min(1, p.momentum + (n * (1 + w.getSkillRank('r_pas_1') * 0.05)) / 100);
     if (p.momentum < 0.999999) return;
     this.hot = true;
     p.momentum = 1;
@@ -651,7 +653,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
 
   reach(w: WeaponWorld): number {
     const s = w.computedWeaponStats;
-    const redlineMult = 1 + this.redlineHeat * 0.38;
+    const redlineMult = 1 + this.redlineHeat * 0.4;
     return s.range * s.area * (this.hot ? 1.3 : w.player.momentum >= 0.25 ? 1.1 : 1) * redlineMult;
   }
 
@@ -759,22 +761,24 @@ export class ThrusterMaul implements ForgeWeaponPort {
     guaranteedCrit = false,
   ): boolean {
     if (!this.combat) return false;
+    // Thrown-maul hits carry the throw's swing context so on-hit hooks (Verdant, Ruin, ...) fire like local swings.
+    const proj = q ?? (this.thrownMaulOut ? this.throwProj : null);
     const req = this.request;
     req.target = e;
     req.baseDamage = amount;
     req.dirX = dx;
     req.dirY = dy;
     req.preferredDeathKind = 'launch';
-    req.source = q ? 'projectile' : 'wall_slam';
+    req.source = proj ? 'projectile' : 'wall_slam';
     // Swing hits carry the swing projectile's coefficient (1.0 primary, 0.5 echo); batted-body slams are child procs.
-    req.procCoeff = q ? q.procCoeff : childProcCoeff(e.lastProcCoeff, SOURCE_PROC_COEFF.wall_slam);
-    req.inheritedCritTier = q ? undefined : e.lastCritTier || undefined;
-    req.canCrit = !!q || guaranteedCrit;
-    req.critChance = guaranteedCrit ? 1 : q?.critChance ?? 0;
-    req.critMultiplier = q?.critMultiplier ?? this.throwCritMultiplier;
+    req.procCoeff = proj ? proj.procCoeff : childProcCoeff(e.lastProcCoeff, SOURCE_PROC_COEFF.wall_slam);
+    req.inheritedCritTier = proj ? undefined : e.lastCritTier || undefined;
+    req.canCrit = !!proj || guaranteedCrit;
+    req.critChance = guaranteedCrit ? 1 : proj?.critChance ?? 0;
+    req.critMultiplier = proj?.critMultiplier ?? this.throwCritMultiplier;
     req.knockbackXY = push;
     req.knockbackZ = lift;
-    this.combat.applyDamage(req, q, this.result);
+    this.combat.applyDamage(req, proj, this.result);
     return this.result.killed;
   }
 
@@ -807,7 +811,37 @@ export class ThrusterMaul implements ForgeWeaponPort {
       this.throwCritMultiplier = stats.critMultiplier;
       this.throwCrit = w.relics.guaranteedCrit;
       this.throwPush = w.relics.attackPush;
-      const dmg = stats.damage * w.relics.attackPower * this.swingPower * (this.hot || p.momentum >= 0.75 ? 1.2 : 1) * (1 + 0.22 * (throwRank - 1));
+      // Run fire hooks on an instantaneous strike exactly like a local swing (Verdant Cadence, Gambler's Dice).
+      const throwIndex = w.activeProjectileCount;
+      const q = combat.fireProjectile(p.x, p.y, 25, angle, 0, false, false, undefined, true);
+      const baseDmg = q?.damage ?? stats.damage;
+      if (q) {
+        combat.clearSwing(q.id);
+        w.releaseProjectile(throwIndex);
+      }
+      // Lightweight swing context for thrown hits while the real projectile is already released:
+      // carries Verdant/proc/crit state into DamageSystem so on-hit and on-kill hooks fire normally.
+      this.throwProj = {
+        id: -1,
+        kind: 'slash',
+        x: p.x, y: p.y, z: 25, startX: p.x, startY: p.y,
+        angle, baseAngle: angle,
+        speed: stats.projectileSpeed,
+        damage: baseDmg,
+        critChance: q?.critChance ?? stats.critChance,
+        critMultiplier: q?.critMultiplier ?? stats.critMultiplier,
+        knockbackXY: q?.knockbackXY ?? stats.knockbackXY,
+        knockbackZ: q?.knockbackZ ?? stats.knockbackZ,
+        procCoeff: q?.procCoeff ?? 1,
+        verdant: q?.verdant ?? false,
+        emberMode: false, bindingMode: false, vacuumMode: false, impactPopMode: false,
+        isEcho: false, isAbility: false, isChargedShot: false, isSplitChild: false,
+        homing: false, orbitActive: false, boomerangMode: false, boomerangState: 0, boomerangReturnCritBonus: 0,
+        swingIndex: 0, tags: [...w.weapon.tags],
+        color: q?.color ?? w.weapon.color, coreColor: q?.coreColor ?? w.weapon.coreColor,
+        radius: q?.radius ?? w.weapon.projectile.radius * stats.area, scale: stats.area,
+      } as unknown as Projectile;
+      const dmg = baseDmg * this.swingPower * (this.hot || p.momentum >= 0.75 ? 1.2 : 1) * (1 + 0.2 * (throwRank - 1));
       const maxDur = 0.72 + Math.min(0.45, (throwRank - 1) * 0.08);
       this.place('thrown_maul', p.x + dx * 28, p.y + dy * 28, maxDur, 36 * w.relics.attackSize, dmg, angle, null, 0);
       w.spawnParticleBurst(p.x + dx * 24, p.y + dy * 24, 22, 12, fire, 90, 280, 2, 5, 0.12, 0.3, 140, 'ember', true);
@@ -956,7 +990,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
       const bdx = -dx;
       const bdy = -dy;
       const bHalf = 0.68;
-      const bDmg = stats.damage * (0.28 + 0.12 * backblast);
+      const bDmg = stats.damage * (0.3 + 0.1 * backblast);
       const bPush = 280 + 70 * backblast;
       for (let i = 0; i < w.activeEnemyCount; i++) {
         const e = w.enemies[i]!;
@@ -1037,7 +1071,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
       if (meltdown) {
         const killsBefore = w.kills;
         const novaR = 285 + 115 * heat;
-        const novaDmg = base * (1.8 + 3.2 * heat) + Math.min(base * 6, storedDamage * 0.12);
+        const novaDmg = base * (1.8 + 3.2 * heat) + Math.min(base * 3, storedDamage * 0.1);
         ctx.dealRadialBurst(p.x, p.y, novaR, novaDmg, gold, -1, 620, 290);
         this.place('flame', p.x, p.y, 3, 225, base * 0.35);
         this.repair(w, 4 * (w.kills - killsBefore));
@@ -1107,7 +1141,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
         this.piledriverWasAirborne = false;
         const slamR = 125 + 22 * rank;
         const slamDmg = base * (1.2 + 0.8 * rank);
-        ctx.dealRadialBurst(sx, sy, slamR, slamDmg, gold, -1, 220, 290);
+        ctx.dealRadialBurst(sx, sy, slamR, slamDmg, gold, -1, 220, 290, undefined, 0.8);
         this.repair(w, 8 + 6 * rank);
         for (let i = 0; i < w.activeEnemyCount; i++) {
           const e = w.enemies[i]!;
@@ -1215,9 +1249,9 @@ export class ThrusterMaul implements ForgeWeaponPort {
           w.addShake(7, 0, 1);
           w.events.pushOnce('meteor_spike_slam', e.x, e.y);
         } else {
-          this.place('blast', e.x, e.y, 0.025, 55, base * 0.16);
+          this.place('blast', e.x, e.y, 0.025, 55, base * 0.15);
         }
-      } else if (e.vz <= 0 && e.z > 5) {
+      } else if (e.vz <= 0 && e.z > 5 && e.hangTimeTimer <= 0 && !e.hangTimeSlamming) {
         const hangTime = Math.min(0.65, 0.3 + 0.08 * (hang - 1));
         if (hang && (e.maulHang ?? 0) < hangTime) {
           e.vz = 0;
@@ -1225,7 +1259,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
           if (e.maulHang >= hangTime) {
             w.spawnParticleBurst(e.x, e.y, e.z, 14, gold, 55, 240, 2, 4, 0.14, 0.3, 160, 'spark', true);
             w.events.pushOnce('forge_blast', e.x, e.y);
-            ctx.dealRadialBurst(e.x, e.y, 86, base * 0.7 * hang, fire, -1, 150, 0);
+            ctx.dealRadialBurst(e.x, e.y, 86, base * (0.55 + 0.25 * (hang - 1)), fire, -1, 150, 0);
           }
         }
       }

@@ -20,7 +20,7 @@ import { World } from './world/World';
 
 describe('WaveDirector credit rate, rhythm, and scaling caps', () => {
   it('ramps spawn income with time and gives player levels a capped influence', () => {
-    expect(creditsPerSecond(0)).toBe(1.65);
+    expect(creditsPerSecond(0)).toBe(1.5);
     expect(creditsPerSecond(120)).toBeGreaterThan(creditsPerSecond(60));
     expect(creditsPerSecond(120, 8)).toBeGreaterThan(creditsPerSecond(120, 1));
     expect(creditsPerSecond(120, 50)).toBe(creditsPerSecond(120, 21));
@@ -41,19 +41,19 @@ describe('WaveDirector credit rate, rhythm, and scaling caps', () => {
     expect(enemyHpMultiplier(120, 7)).toBeGreaterThan(enemyHpMultiplier(120, 1));
     expect(getEnemyLevel(120, 7)).toBeGreaterThan(getEnemyLevel(120, 1));
     expect(enemySpeedMultiplier(0)).toBe(1);
-    expect(enemySpeedMultiplier(3600)).toBe(1.45);
+    expect(enemySpeedMultiplier(3600)).toBe(1.5);
     expect(enemyDamageMultiplier(120)).toBeGreaterThan(1);
-    expect(enemyDamageMultiplier(3600)).toBe(2.8);
+    expect(enemyDamageMultiplier(3600)).toBe(3);
   });
 
   it('compounds HP, damage, speed, and spawn income exponentially per pressure-minute', () => {
-    // HP: +28%/min compounding — matches the old quadratic early, then diverges hard.
-    expect(enemyHpMultiplier(600)).toBeCloseTo(Math.pow(1.28, 10), 6);
+    // HP: +30%/min compounding — matches the old quadratic early, then diverges hard.
+    expect(enemyHpMultiplier(600)).toBeCloseTo(Math.pow(1.3, 10), 6);
     expect(enemyHpMultiplier(600)).toBeGreaterThan(8.4); // old quadratic value at 10 min
     expect(enemyHpMultiplier(1200)).toBeGreaterThan(100); // old quadratic value was 24.8 at 20 min
     expect(enemyHpMultiplier(36000 * 24)).toBe(HP_MULT_CAP); // overflow guard stays finite
     // Damage and speed compound too, until their raised caps.
-    expect(enemyDamageMultiplier(600)).toBeCloseTo(Math.pow(1.09, 10), 6);
+    expect(enemyDamageMultiplier(600)).toBeCloseTo(Math.pow(1.1, 10), 6);
     expect(enemySpeedMultiplier(600)).toBeGreaterThan(enemySpeedMultiplier(300));
     // Spawn income compounds on top of its linear base.
     expect(creditsPerSecond(600)).toBeGreaterThan(50);
@@ -74,7 +74,7 @@ describe('WaveDirector credit rate, rhythm, and scaling caps', () => {
     expect(world.player.hp).toBe(world.player.maxHp - 16);
 
     const brute = waves.spawnEnemy(world, ENEMY_ARCHETYPES.brute, -300, 0, 'none')!;
-    expect(brute.damage).toBe(44);
+    expect(brute.damage).toBe(46);
 
     const fanweaver = waves.spawnEnemy(world, ENEMY_ARCHETYPES.fanweaver, 320, 0, 'none')!;
     fanweaver.aiTimer = 0;

@@ -92,7 +92,7 @@ export const WEAPONS = {
     stats: {
       damage: 35, cooldown: 1.15, range: 80, projectileSpeed: 620, projectileCount: 1,
       spreadAngle: 0.24, area: 1, duration: 0.48, pierce: 3, knockbackXY: 620, knockbackZ: 255,
-      critChance: 0.08, critMultiplier: 2, magnetRadius: 135, moveSpeedMult: 1,
+      critChance: 0.1, critMultiplier: 2, magnetRadius: 135, moveSpeedMult: 1,
       damageReduction: 0, displacementResist: 0.75, maxHpBonus: 0, abilityCooldownMult: 1,
     },
     projectile: { radius: 34, collisionScale: 0.85, trailInterval: 0.02, arcWidth: 70 * Math.PI / 180,

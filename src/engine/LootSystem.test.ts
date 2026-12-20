@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { getChestOpenDuration } from '../data/items';
+import { getSkillTreeForCharacter } from '../data/skillTrees';
 import { Game } from './Game';
 import {
   checkKillThresholdChest,
   GEM_MERGE_THRESHOLD,
+  grantsMutation,
   grantsSkillPoint,
   LootSystem,
   mergeExcessGems,
@@ -16,13 +18,16 @@ import { World } from './world/World';
 describe('LootSystem XP curve, gem merging & kill-threshold chests', () => {
   it('matches the steeper Mutation XP progression curve', () => {
     expect(xpToNextLevel(1)).toBe(18);
-    expect(xpToNextLevel(2)).toBe(Math.floor(18 + 12 + Math.pow(1, 1.62) * 6));
+    expect(xpToNextLevel(2)).toBe(Math.floor(18 + 12 + Math.pow(1, 1.6) * 6));
     expect(xpToNextLevel(10)).toBeGreaterThan(xpToNextLevel(5));
   });
 
-  it('awards skill points only every 2nd level (2, 4, 6...)', () => {
-    expect([1, 2, 3, 4, 5, 6, 7, 8, 9].map(grantsSkillPoint)).toEqual([
-      false, true, false, true, false, true, false, true, false,
+  it('alternates mutations (even levels) and skill points (odd levels) including past level 15', () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16, 17, 18].map(grantsMutation)).toEqual([
+      false, true, false, true, false, true, false, true, false, false, true, false, true,
+    ]);
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16, 17, 18].map(grantsSkillPoint)).toEqual([
+      false, false, true, false, true, false, true, false, true, true, false, true, false,
     ]);
 
     const world = new World();
@@ -35,13 +40,64 @@ describe('LootSystem XP curve, gem merging & kill-threshold chests', () => {
       }
     };
 
-    gainLevels(1, 2); // Lv2: +1
+    gainLevels(1, 2); // Lv2: mutation #1, no skill point
     expect(world.player.level).toBe(2);
+    expect(world.player.pendingLevelUps).toBe(1);
+    expect(world.player.skillPoints).toBe(0);
+
+    gainLevels(2, 3); // Lv3: skill point #1, no extra mutation
+    expect(world.player.level).toBe(3);
+    expect(world.player.pendingLevelUps).toBe(1);
     expect(world.player.skillPoints).toBe(1);
 
-    gainLevels(2, 6); // Lv3: none; Lv4: +1; Lv5: none; Lv6: +1
-    expect(world.player.level).toBe(6);
-    expect(world.player.skillPoints).toBe(3);
+    gainLevels(3, 18); // Through Lv18: even levels (2..18 = 9) mutations, odd levels (3..17 = 8) skill points
+    expect(world.player.level).toBe(18);
+    expect(world.player.pendingLevelUps).toBe(9);
+    expect(world.player.skillPoints).toBe(8);
+  });
+
+  it('falls back to mutation rank-ups on odd levels once the skill tree is maxed out', () => {
+    const world = new World();
+    world.reset('kensei');
+    for (const branch of getSkillTreeForCharacter('kensei').branches) {
+      for (const node of branch.nodes) world.player.skillRanks[node.id] = node.maxRank;
+    }
+    const loot = new LootSystem();
+    spawnXpGem(world, world.player.x, world.player.y, xpToNextLevel(1) + xpToNextLevel(2));
+    loot.update(world, 1 / 60);
+
+    expect(world.player.level).toBe(3);
+    expect(world.player.skillPoints).toBe(0);
+    expect(world.player.pendingLevelUps).toBe(2);
+  });
+
+  it('paces mutation modals as new x3, upgrade, new, upgrade, new, then upgrades forever', () => {
+    const game = new Game();
+    const w = game.world;
+    w.reset('kensei');
+    game.transitionTo('PLAYING', null);
+
+    const observedModes: Array<'new' | 'upgrade' | null> = [];
+    for (let i = 0; i < 9; i++) {
+      w.player.pendingLevelUps = 1;
+      game.checkPendingModals();
+      observedModes.push(w.progression.activeMutationRollMode);
+      w.levelUpInputGuardTimer = 0;
+      game.pickUpgradeByIndex(0);
+    }
+
+    expect(observedModes).toEqual([
+      'new',
+      'new',
+      'new',
+      'upgrade',
+      'new',
+      'upgrade',
+      'new',
+      'upgrade',
+      'upgrade',
+    ]);
+    expect(w.activeMutations).toHaveLength(5);
   });
 
   it('merges oldest unmagnetized gems outside magnet radius when count exceeds 140 without losing XP', () => {

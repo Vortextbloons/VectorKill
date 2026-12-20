@@ -18,22 +18,28 @@ export const PROC_COEFF_FULL_PASSIVE_BONUS = 1.5;
 /** Per-jump decay inside one chain-lightning cast. */
 export const CHAIN_HOP_DECAY = 0.85;
 
-/** This source's own coefficient factor when spawned by a parent proc. */
+/**
+ * This source's own coefficient factor when spawned by a parent proc.
+ * Tuned by trigger frequency: wall slams and generic radial bursts fire
+ * constantly in launch/AoE builds so they sit low; the Phoenix revive blast
+ * (once per hundreds of kills, while dying) is the rarest damage event in a
+ * run and earns a stronger-than-primary cascade.
+ */
 export const SOURCE_PROC_COEFF: Record<DamageSource, number> = {
   projectile: 1.0,
-  ability: 0.8,
+  ability: 0.7,
   shatter: 0.6,
   chain_lightning: 0.5,
   landing_aoe: 0.5,
   brazier: 0.5,
   shrine: 0.5,
-  wall_slam: 0.7,
-  radial_burst: 0.6,
+  wall_slam: 0.55,
+  radial_burst: 0.5,
   elite_blast: 0.6,
   crossfire: 0,
   snare: 0.5,
   dot: 0.35,
-  revive: 0,
+  revive: 1.1,
 };
 
 /** Normalize any stored coefficient: undefined/NaN -> 1.0, clamped to [0, 1.5]. */
@@ -70,6 +76,9 @@ export function rollProc(coeff: number | undefined, roll = Math.random()): boole
 export function boostedProcCoeff(coeff: number | undefined, isFullPassive: boolean): number {
   const base = normalizeProcCoeff(coeff);
   if (!isFullPassive || base <= 0) return base;
+  // Primaries and rare >1.0 procs keep their coefficient; the boost only lifts
+  // diminished secondaries toward (never past) primary strength.
+  if (base >= PROC_COEFF_DEFAULT) return base;
   return Math.min(PROC_COEFF_DEFAULT, base * PROC_COEFF_FULL_PASSIVE_BONUS);
 }
 

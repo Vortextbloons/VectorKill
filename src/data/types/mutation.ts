@@ -1,6 +1,8 @@
 import type { ActiveUpgrade } from './item';
 import type { WeaponStats } from './weapon';
 
+export type MutationRollMode = 'any' | 'new' | 'upgrade';
+
 export interface UpgradeHookBase {
   id: string;
   name: string;

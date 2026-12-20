@@ -5,9 +5,10 @@ import {
   getChestOpenDuration,
   rollChestRarity,
 } from '../data/items';
-import { grantsSkillPoint, xpToNextLevel, type World } from './world/World';
+import { hasRemainingSkillTreeCapacity } from '../data/skillTrees';
+import { grantsMutation, grantsSkillPoint, xpToNextLevel, type World } from './world/World';
 
-export { grantsSkillPoint, xpToNextLevel };
+export { grantsMutation, grantsSkillPoint, xpToNextLevel };
 
 export const GEM_MERGE_THRESHOLD = 140;
 const GEM_GRAVITY = 560;
@@ -264,11 +265,17 @@ export class LootSystem {
           p.level++;
           world.relics.level(world);
           p.xpToNext = xpToNextLevel(p.level);
-          p.pendingLevelUps++;
-          // Skill points only every 2nd level; Game forces spending before play resumes.
+          // Alternate rewards so no level pops both modals: even levels grant a mutation,
+          // odd levels grant a skill point (falling back to a mutation rank-up once the tree is full).
           if (grantsSkillPoint(p.level)) {
-            p.skillPoints++;
-            world.events.push('skill_point', p.x, p.y, 56, 0, 0, 1, 0xfbbf24);
+            if (hasRemainingSkillTreeCapacity(world.character.id, p.skillRanks, p.skillPoints)) {
+              p.skillPoints++;
+              world.events.push('skill_point', p.x, p.y, 56, 0, 0, 1, 0xfbbf24);
+            } else {
+              p.pendingLevelUps++;
+            }
+          } else if (grantsMutation(p.level)) {
+            p.pendingLevelUps++;
           }
           // Small heal pulse on level up feels rewarding
           world.healPlayer(10);

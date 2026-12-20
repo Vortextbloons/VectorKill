@@ -4,6 +4,8 @@ export interface AbilityConfig {
   id: string;
   slot: 0 | 1;
   name: string;
+  /** Skill-node icon glyph id shown on the ability pad. */
+  iconId: string;
   keyLabel: string;
   description: string;
   cooldown: number;
@@ -35,11 +37,6 @@ export interface AbilityParams {
   executeThreshold: number;
   healPerKill: number;
   healCap: number;
-  fanCount: number;
-  fanSpread: number;
-  leaveSnare: boolean;
-  snareDuration: number;
-  snareRadius: number;
   arrowCount: number;
   finalSupernova: boolean;
   chargeDuration: number;
@@ -219,11 +216,6 @@ export function createDefaultAbilityParams(): AbilityParams {
     executeThreshold: 0,
     healPerKill: 0,
     healCap: 20,
-    fanCount: 3,
-    fanSpread: 0.15,
-    leaveSnare: false,
-    snareDuration: 4,
-    snareRadius: 120,
     arrowCount: 10,
     finalSupernova: false,
     chargeDuration: 1.0,

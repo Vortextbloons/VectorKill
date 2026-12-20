@@ -6,6 +6,7 @@ export * from './character';
 export * from './enemy';
 export * from './item';
 export * from './progression';
+export * from './mutation';
 export * from './effects';
 export * from './map';
 export * from './hud';

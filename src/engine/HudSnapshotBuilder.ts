@@ -1,11 +1,15 @@
+import { HUD_BUFF_DEFS } from '../data/buffs';
 import { getCharacterConfig } from '../data/characters';
 import { getEnemyArchetype } from '../data/enemies';
 import { getItemDefinition } from '../data/items';
 import { DOJO_MAP, getZoneAt } from '../data/maps';
 import { getMutationDefinition } from '../data/mutations';
+import { getPassiveHudSpec } from '../data/passiveHud';
 import { canUnlockSkillNode, getSkillTreeForCharacter } from '../data/skillTrees';
 import type {
   HudAbilityState,
+  HudBuff,
+  HudBuffDefinition,
   HudChoice,
   HudMinimapPoint,
   HudSkillBranch,
@@ -14,9 +18,108 @@ import type {
 import { getWeaponConfig } from '../data/weapons';
 import { deriveCombatSummary } from '../data/weaponStats';
 import { getDifficultyLabel, getEnemyLevel, type WaveDirector } from './WaveDirector';
+import { getNullFieldRemaining } from './combat/StatusEffectSystem';
 import type { World } from './world/World';
 
 const NO_REWARDS: readonly HudChoice[] = [];
+const NO_BUFFS: readonly HudBuff[] = [];
+
+function pushTimedBuff(out: HudBuff[], def: HudBuffDefinition, seconds: number): void {
+  if (seconds <= 0) return;
+  out.push({
+    id: def.id,
+    name: def.name,
+    icon: def.icon,
+    accentHex: def.accentHex,
+    kind: def.kind,
+    secondsLeft: seconds,
+    fraction: Math.min(1, Math.max(0, seconds / Math.max(0.01, def.duration))),
+  });
+}
+
+function pushReadyBuff(out: HudBuff[], def: HudBuffDefinition): void {
+  out.push({
+    id: def.id,
+    name: def.name,
+    icon: def.icon,
+    accentHex: def.accentHex,
+    kind: def.kind,
+    secondsLeft: null,
+    fraction: 1,
+  });
+}
+
+const nullFieldScratch = { remaining: 0, duration: 0 };
+
+function buildHudBuffs(w: World): readonly HudBuff[] {
+  const p = w.player;
+  const out: HudBuff[] = [];
+  pushTimedBuff(out, HUD_BUFF_DEFS.chill, p.chillTimer);
+  // Null Field suppression is positional (no player timer): surface it as a debuff
+  // for exactly as long as the player stands inside a field, draining with the field.
+  if (getNullFieldRemaining(w, p.x, p.y, nullFieldScratch)) {
+    const def = HUD_BUFF_DEFS.null_field;
+    const secondsLeft = Math.max(0, nullFieldScratch.remaining);
+    out.push({
+      id: def.id,
+      name: def.name,
+      icon: def.icon,
+      accentHex: def.accentHex,
+      kind: def.kind,
+      secondsLeft,
+      fraction: Math.min(1, Math.max(0, secondsLeft / Math.max(0.01, nullFieldScratch.duration))),
+    });
+  }
+  pushTimedBuff(out, HUD_BUFF_DEFS.wrath, p.wrathBuffTimer);
+  pushTimedBuff(out, HUD_BUFF_DEFS.slipstream, p.slipstreamTimer);
+  pushTimedBuff(out, HUD_BUFF_DEFS.adrenaline, p.adrenalineTimer);
+  pushTimedBuff(out, HUD_BUFF_DEFS.riposte, p.riposteBuffTimer);
+  pushTimedBuff(out, HUD_BUFF_DEFS.skirmisher, p.skirmisherBuffTimer);
+  pushTimedBuff(out, HUD_BUFF_DEFS.metronome, p.metronomeTimer);
+  pushTimedBuff(out, HUD_BUFF_DEFS.crimson_price, p.crimsonPriceTimer);
+  pushTimedBuff(out, HUD_BUFF_DEFS.tempest_echo, p.tempestEchoWindowTimer);
+  pushTimedBuff(out, HUD_BUFF_DEFS.ghost_anchor, p.ghostAnchorTimer);
+  if (p.kineticCritReady) pushReadyBuff(out, HUD_BUFF_DEFS.kinetic_crit);
+  if (p.staticCharge >= 1) pushReadyBuff(out, HUD_BUFF_DEFS.static_ready);
+  if (w.statResolver.hasReviveItem && p.phoenixKillsLeft <= 0) {
+    pushReadyBuff(out, HUD_BUFF_DEFS.phoenix_ready);
+  }
+  return out.length > 0 ? out : NO_BUFFS;
+}
+
+// PlayerState is replaced on reset, so keying by player gives a free baseline reset.
+interface PassiveTrendState {
+  momentum: number;
+  trend: 1 | 0 | -1;
+  /** Hold the last direction briefly so rapid snapshot pushes don't flicker the HUD. */
+  holdUntil: number;
+}
+const lastPlayerMomentum = new WeakMap<object, PassiveTrendState>();
+
+function passiveTrendFor(w: World): 1 | 0 | -1 {
+  const p = w.player;
+  const now = w.elapsedSeconds;
+  const prev = lastPlayerMomentum.get(p);
+  if (prev === undefined) {
+    lastPlayerMomentum.set(p, { momentum: p.momentum, trend: 0, holdUntil: 0 });
+    return 0;
+  }
+  const delta = p.momentum - prev.momentum;
+  prev.momentum = p.momentum;
+  if (delta > 0.002) {
+    prev.trend = 1;
+    prev.holdUntil = now + 0.3;
+    return 1;
+  }
+  if (delta < -0.002) {
+    prev.trend = -1;
+    prev.holdUntil = now + 0.3;
+    return -1;
+  }
+  if (now <= prev.holdUntil) return prev.trend;
+  prev.trend = 0;
+  return 0;
+}
 
 function buildSkillBranches(world: World): {
   branches: HudSkillBranch[];
@@ -83,6 +186,7 @@ function buildAbilityHud(
     id: ab.id,
     slot,
     name: ab.name,
+    iconId: ab.iconId,
     keyLabel: ab.keyLabel,
     description: ab.description,
     flashing: rt.flashTimer > 0,
@@ -111,16 +215,20 @@ export function createInitialHudSnapshot(characterId = 'kensei'): HudSnapshot {
   );
   const ab0 = char.abilities[0];
   const ab1 = char.abilities[1];
+  const passiveHud = getPassiveHudSpec(char.passive.id);
 
   return {
     phase: 'TITLE',
     characterId: char.id,
     characterName: char.name,
     weaponName: weapon.name,
+    passiveId: char.passive.id,
     passiveName: char.passive.name,
-    passiveShortLabel: char.passive.shortLabel,
     passiveAccentHex: char.passive.accentHex,
+    passiveActiveTitle: passiveHud.activeTitle,
     passiveOverdrive: false,
+    passiveOverdriveSeconds: 0,
+    passiveTrend: 0,
     hp: char.maxHp,
     maxHp: char.maxHp,
     xp: 0,
@@ -129,6 +237,10 @@ export function createInitialHudSnapshot(characterId = 'kensei'): HudSnapshot {
     recentRewards: NO_REWARDS,
     shieldHp: char.passive.baseShield ?? 0,
     shieldMax: char.passive.baseShield ?? 0,
+    shieldRecharging: false,
+    shieldDelaySeconds: 0,
+    redlineHeat: 0,
+    buffs: NO_BUFFS,
     elapsedSeconds: 0,
     kills: 0,
     eliteKills: 0,
@@ -148,6 +260,7 @@ export function createInitialHudSnapshot(characterId = 'kensei'): HudSnapshot {
         id: ab0.id,
         slot: 0,
         name: ab0.name,
+        iconId: ab0.iconId,
         keyLabel: ab0.keyLabel,
         description: ab0.description,
         charges: ab0.maxCharges,
@@ -161,6 +274,7 @@ export function createInitialHudSnapshot(characterId = 'kensei'): HudSnapshot {
         id: ab1.id,
         slot: 1,
         name: ab1.name,
+        iconId: ab1.iconId,
         keyLabel: ab1.keyLabel,
         description: ab1.description,
         charges: ab1.maxCharges,
@@ -172,6 +286,7 @@ export function createInitialHudSnapshot(characterId = 'kensei'): HudSnapshot {
       },
     ],
     isItemChest: false,
+    mutationRollMode: null,
     activeChestRarity: null,
     chestRevealStage: 'none',
     chestRevealCount: 0,
@@ -213,8 +328,6 @@ export function createInitialHudSnapshot(characterId = 'kensei'): HudSnapshot {
     zoneId: zone.id,
     zoneName: zone.name,
     zoneAccentHex: zone.accentHex,
-    wrathBuffSeconds: 0,
-    slipstreamSeconds: 0,
     mapHalfWidth: DOJO_MAP.halfWidth,
     mapHalfHeight: DOJO_MAP.halfHeight,
     playerX: 0,
@@ -328,16 +441,20 @@ export function buildHudSnapshot(
 
   const cs = w.computedWeaponStats;
   const summary = deriveCombatSummary(cs);
+  const passiveHud = getPassiveHudSpec(w.character.passive.id);
 
   return {
     phase: w.phase,
     characterId: w.character.id,
     characterName: w.character.name,
     weaponName: w.weapon.name,
+    passiveId: w.character.passive.id,
     passiveName: w.character.passive.name,
-    passiveShortLabel: w.character.passive.shortLabel,
     passiveAccentHex: w.character.passive.accentHex,
+    passiveActiveTitle: passiveHud.activeTitle,
     passiveOverdrive: p.momentum >= 0.99 || p.passiveOverdriveTimer > 0,
+    passiveOverdriveSeconds: p.passiveOverdriveTimer,
+    passiveTrend: passiveTrendFor(w),
     hp: Math.ceil(p.hp),
     maxHp: p.maxHp,
     xp: Math.floor(p.xp),
@@ -346,6 +463,11 @@ export function buildHudSnapshot(
     recentRewards: w.elapsedSeconds < rewardsUntil ? recentRewards : NO_REWARDS,
     shieldHp: p.shieldHp,
     shieldMax: p.shieldMax,
+    shieldRecharging:
+      p.shieldMax > 0 && p.shieldHp < p.shieldMax && p.shieldDelayTimer <= 0,
+    shieldDelaySeconds: p.shieldDelayTimer,
+    redlineHeat: p.redlineHeat,
+    buffs: buildHudBuffs(w),
     elapsedSeconds: w.elapsedSeconds,
     kills: w.kills,
     eliteKills: w.eliteKills,
@@ -362,6 +484,7 @@ export function buildHudSnapshot(
     skillBranches,
     abilities: [buildAbilityHud(w, 0), buildAbilityHud(w, 1)],
     isItemChest: w.isItemChestOpen,
+    mutationRollMode: w.isItemChestOpen ? null : w.progression.activeMutationRollMode,
     activeChestRarity: w.activeChestRarity,
     chestRevealStage: w.chestRevealStage,
     chestRevealCount: w.chestRevealCount,
@@ -422,8 +545,6 @@ export function buildHudSnapshot(
     zoneId: zone.id,
     zoneName: zone.name,
     zoneAccentHex: zone.accentHex,
-    wrathBuffSeconds: p.wrathBuffTimer,
-    slipstreamSeconds: p.slipstreamTimer,
     mapHalfWidth: w.map.halfWidth,
     mapHalfHeight: w.map.halfHeight,
     playerX: p.x,

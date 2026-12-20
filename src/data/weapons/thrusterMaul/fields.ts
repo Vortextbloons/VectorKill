@@ -77,7 +77,7 @@ export function updateForgeFields(host: ForgeFieldHost, w: WeaponWorld, combat: 
             w.spawnParticleBurst(e.x, e.y, e.z + 18, 9, gold, 70, 240, 2, 4.5, 0.14, 0.3, 180, 'spark', true);
             w.spawnRingParticle(f.x, f.y, 18, r, r + 32, slagColor, 0.2, true);
             if (ricochet && (e.maulBounces ?? 0) < 2 + ricochet) {
-              const spd = Math.max(460, Math.min(900, Math.hypot(e.vx, e.vy) * 1.12));
+              const spd = Math.max(460, Math.min(900, Math.hypot(e.vx, e.vy) * 1.1));
               const dot = e.vx * nx + e.vy * ny;
               if (dot < 0) {
                 e.vx -= 2 * dot * nx;
@@ -231,6 +231,9 @@ export function updateForgeFields(host: ForgeFieldHost, w: WeaponWorld, combat: 
 
           let crashed = false;
           let pinned = 0;
+          // Cowcatcher raises the harpoon's pin cap exactly like a manned ram (base harpoon holds 3).
+          const scoop = w.getSkillRank('r_ab1_2a');
+          const pinCap = scoop > 0 ? 2 * scoop : 3;
           for (let j = 0; j < w.activeEnemyCount; j++) {
             const e = w.enemies[j]!;
             if (e.state !== 'alive' || e.spawnDelay > 0) continue;
@@ -242,7 +245,7 @@ export function updateForgeFields(host: ForgeFieldHost, w: WeaponWorld, combat: 
             if ((e.x - f.x) ** 2 + (e.y - f.y) ** 2 > (e.radius + 32) ** 2) continue;
             e.ramId = f.id;
             const boss = !!getEnemyArchetype(e.archetypeId).boss;
-            if (!boss && pinned < 3) {
+            if (!boss && pinned < pinCap) {
               e.ramSlot = pinned++;
               w.events.pushOnce('jet_pin', e.x, e.y, 18);
               w.spawnRingParticle(e.x, e.y, 18, 42, 12, gold, 0.2, true);
@@ -257,9 +260,10 @@ export function updateForgeFields(host: ForgeFieldHost, w: WeaponWorld, combat: 
           for (let j = 0; j < w.activeEnemyCount; j++) {
             const e = w.enemies[j]!;
             if (e.state !== 'alive' || e.ramId !== f.id || (e.ramSlot ?? -1) < 0) continue;
-            const side = slot === 0 ? 0 : slot === 1 ? 26 : -26;
-            e.x = f.x + dx * (e.radius + 12) - dy * side;
-            e.y = f.y + dy * (e.radius + 12) + dx * side;
+            const side = slot === 0 ? 0 : slot % 2 === 1 ? 26 : -26;
+            const fwd = e.radius + 12 + (slot >= 3 ? 34 : 0);
+            e.x = f.x + dx * fwd - dy * side;
+            e.y = f.y + dy * fwd + dx * side;
             e.vx = e.vy = e.vz = e.z = 0;
             e.stunTimer = Math.max(e.stunTimer, 0.16);
             slot++;
@@ -419,7 +423,7 @@ export function updateForgeFields(host: ForgeFieldHost, w: WeaponWorld, combat: 
         f.tick -= dt;
         if (f.tick <= 0) {
           f.tick = 0.2;
-          const slowStrength = 0.34 + 0.07 * f.aux;
+          const slowStrength = 0.35 + 0.05 * f.aux;
           for (let j = 0; j < w.activeEnemyCount; j++) {
             const e = w.enemies[j]!;
             if (e.state === 'alive' && e.spawnDelay <= 0 && (e.x - f.x) ** 2 + (e.y - f.y) ** 2 <= rSq) {
@@ -435,7 +439,7 @@ export function updateForgeFields(host: ForgeFieldHost, w: WeaponWorld, combat: 
         if (f.tick <= 0) {
           f.tick = 0.28;
           const rSq = f.radius * f.radius;
-          const slowStrength = 0.35 + 0.08 * f.aux;
+          const slowStrength = 0.35 + 0.05 * f.aux;
           w.spawnParticleBurst(f.x, f.y, 4, 2, slagColor, 18, 65, 2, 4.5, 0.18, 0.38, -90, 'ember', true);
           for (let j = 0; j < w.activeEnemyCount; j++) {
             const e = w.enemies[j]!;

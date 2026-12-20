@@ -189,7 +189,16 @@ export class CombatSystem {
             if (e.state === 'alive') applySlowEffect(e, slowDur);
           }
         }
-        this.damage.dealRadialBurst(w, x, y, radius, damage, color, -1, kbXY, kbZ, skipBaseRing, 'radial_burst', childProcCoeff(this.hooks.currentProcCoeff(), SOURCE_PROC_COEFF.radial_burst), this.hooks.currentProcCritTier());
+        // Own factor by trigger frequency: auto-periodic pulses cascade weakest,
+        // the reactive Titan blast (gated by player i-frames) cascades strongest.
+        const shockOwn =
+          style === 'phase_pulse' || style === 'slipstream_boom' ? 0.35 :
+          style === 'blood_tempo_whip' || style === 'resonant_ping' ? 0.4 :
+          style === 'still_eye_shutter' || style === 'echo_rhythm_beat' ? 0.5 :
+          style === 'adrenaline_pulse' ? 0.55 :
+          style === 'titan_retaliate' ? 0.65 :
+          SOURCE_PROC_COEFF.radial_burst;
+        this.damage.dealRadialBurst(w, x, y, radius, damage, color, -1, kbXY, kbZ, skipBaseRing, 'radial_burst', childProcCoeff(this.hooks.currentProcCoeff(), shockOwn), this.hooks.currentProcCritTier());
       },
       triggerChainLightning: (x, y, z, excludeId, damage, bounces, procCoeff, critTier) => {
         const w = this.resolveWorld();
@@ -373,7 +382,7 @@ export class CombatSystem {
           const a = (k / 7) * Math.PI * 2 + Math.random() * 0.35;
           w.spawnLightningBolt(x, y, 24, x + Math.cos(a) * radius * 0.92, y + Math.sin(a) * radius * 0.92, 16, k % 2 === 0 ? 0x7dd3fc : 0xffffff, 0.2);
         }
-        this.damage.dealRadialBurst(w, x, y, radius, damage, 0x38bdf8, -1, 140, 100, true, 'chain_lightning', childProcCoeff(this.hooks.currentProcCoeff(), SOURCE_PROC_COEFF.radial_burst), this.hooks.currentProcCritTier());
+        this.damage.dealRadialBurst(w, x, y, radius, damage, 0x38bdf8, -1, 140, 100, true, 'chain_lightning', childProcCoeff(this.hooks.currentProcCoeff(), 0.4), this.hooks.currentProcCritTier());
       },
       tryPhoenixRevive: (killsToRecharge, reviveRatio, blastRadius, blastDamage) => {
         const w = this.resolveWorld();
@@ -813,6 +822,7 @@ export class CombatSystem {
         150,
         true,
         'ability',
+        1.0,
       );
     });
   }

@@ -38,9 +38,11 @@ const SANDALS_MAGNET = 30;
 
 const BRACER_HP = 25;
 const BRACER_DR = 0.05;
-const BRACER_DISP = 0.04;
+const BRACER_DISP = 0.05;
+const BRACER_KB = 6;
+const BRACER_KB_CAP = 120;
 
-const LENS_CRIT = 0.06;
+const LENS_CRIT = 0.05;
 const LENS_CRIT_MULT = 0.2;
 
 const REAPER_CRIT = 0.05;
@@ -50,21 +52,21 @@ const REAPER_MAX_CUT = 0.5;
 const REAPER_ABILITY_RATIO = 0.5;
 
 const CHAIN_BASE_DMG = 0.25;
-const CHAIN_STACK_DMG = 0.07;
+const CHAIN_STACK_DMG = 0.05;
 
-const BLEED_BASE_DPS = 0.2;
-const BLEED_STACK_DPS = 0.1;
+const BLEED_BASE_DPS = 0.15;
+const BLEED_STACK_DPS = 0.07;
 const BLEED_DURATION = 4;
-const BLEED_PER_STACK_BONUS = 0.35;
+const BLEED_PER_STACK_BONUS = 0.25;
 
 const STATIC_SPEED = 0.05;
-const STATIC_BASE_DMG = 1.2;
-const STATIC_STACK_DMG = 0.45;
+const STATIC_BASE_DMG = 0.85;
+const STATIC_STACK_DMG = 0.3;
 const STATIC_BASE_RADIUS = 115;
 const STATIC_STACK_RADIUS = 25;
 
 const SHATTER_BASE_DMG = 0.25;
-const SHATTER_STACK_DMG = 0.11;
+const SHATTER_STACK_DMG = 0.1;
 const SHATTER_BASE_RADIUS = 90;
 const SHATTER_STACK_RADIUS = 20;
 
@@ -78,8 +80,8 @@ export const BLOOD_OVERCHARGE_SIZE_PER_STACK = 0.3;
 const SEISMIC_BASE_Z = 175;
 const SEISMIC_STACK_Z = 50;
 const SEISMIC_FLAT_XY = 40;
-const SEISMIC_BASE_AOE_DMG = 0.7;
-const SEISMIC_STACK_AOE_DMG = 0.3;
+const SEISMIC_BASE_AOE_DMG = 0.55;
+const SEISMIC_STACK_AOE_DMG = 0.2;
 const SEISMIC_BASE_RADIUS = 90;
 const SEISMIC_STACK_RADIUS = 20;
 const SEISMIC_ABILITY_LAUNCH_BONUS = 120;
@@ -117,8 +119,8 @@ export const CATALYST_MIN_CONDITIONS = 2;
 export const CATALYST_COOLDOWN = 1.0;
 export const CATALYST_BASE_RADIUS = 135;
 export const CATALYST_STACK_RADIUS = 24;
-export const CATALYST_BASE_DMG_MULT = 1.5;
-export const CATALYST_STACK_DMG_MULT = 0.55;
+export const CATALYST_BASE_DMG_MULT = 1.0;
+export const CATALYST_STACK_DMG_MULT = 0.35;
 
 const WARD_HP = 20;
 export const WARD_RECHARGE_DELAY = 5;
@@ -128,15 +130,15 @@ export const WILDFIRE_SPREAD_BONUS_RANGE = 24;
 export const WILDFIRE_SPREAD_STACK_RANGE = 6;
 export const WILDFIRE_REFRESH_BASE_RADIUS = 175;
 export const WILDFIRE_REFRESH_STACK_RADIUS = 28;
-const WILDFIRE_BASE_DPS = 0.2;
-const WILDFIRE_STACK_DPS = 0.1;
+const WILDFIRE_BASE_DPS = 0.15;
+const WILDFIRE_STACK_DPS = 0.07;
 
 export const STORM_COIL_DURATION = 6;
 export const STORM_COIL_MAX_ACTIVE = 2;
 export const STORM_COIL_BASE_RADIUS = 148;
 export const STORM_COIL_STACK_RADIUS = 24;
-const STORM_COIL_BASE_DMG = 0.6;
-const STORM_COIL_STACK_DMG = 0.2;
+const STORM_COIL_BASE_DMG = 0.45;
+const STORM_COIL_STACK_DMG = 0.15;
 
 const RIFT_BASE_INTERVAL = 6;
 const RIFT_INTERVAL_CUT = 0.5;
@@ -153,8 +155,8 @@ export const LEAD_WEIGHT_Z_MULT = 0.2;
 export const LEAD_WEIGHT_AIR_DMG = 0.15;
 
 export const METRONOME_CD_MULT = 0.95;
-export const METRONOME_ASPD_BONUS = 0.1;
-export const METRONOME_DURATION = 2.0;
+export const METRONOME_ASPD_BONUS = 0.12;
+export const METRONOME_DURATION = 2.5;
 
 export const SPIKED_DR = 0.05;
 export const SPIKED_SLOW_DURATION = 1.5;
@@ -226,7 +228,6 @@ export interface ItemHookContext {
   markBountyTarget: (duration: number) => void;
   triggerMetronome: (duration: number) => void;
   isPhoenixReady: () => boolean;
-  addShieldMax: (amount: number) => void;
   tickRiftTimer: (dt: number, interval: number) => boolean;
   healPlayer: (amount: number) => void;
   addStaticCharge: (amount: number) => void;
@@ -288,17 +289,17 @@ export const ITEM_REGISTRY = {
   },
   static_loom: {
     id: 'static_loom', name: "Static Loom", rarity: 'rare',
-    description: "Every 4 experience gems send lightning for 60% weapon damage to 2 enemies (+30% and 1 target per extra stack). Each kill drops a mini-gem.",
+    description: "Every 4 experience gems send lightning for 60% weapon damage to 2 enemies (+20% and 1 target per extra stack). Each kill drops a mini-gem.",
     maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#67e8f9',
   },
   mercury_compass: {
     id: 'mercury_compass', name: "Mercury Compass", rarity: 'common',
-    description: "Each 1% bonus move speed, including temporary boosts, grants +0.5% weapon damage and size (+0.25% per extra stack).",
+    description: "Each 1% bonus move speed, including temporary boosts, grants +0.5% weapon damage and size (+0.5% per 2 extra stacks).",
     maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#2dd4bf',
   },
   ironclad_abacus: {
     id: 'ironclad_abacus', name: "Ironclad Abacus", rarity: 'rare',
-    description: "Every 10 combined maximum health and shield grants +1% weapon damage and knockback (+0.5% per extra stack).",
+    description: "Every 10 combined maximum health and shield grants +1% weapon damage and knockback (+1% per 2 extra stacks).",
     maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#93c5fd',
   },
   collectors_rack: {
@@ -308,12 +309,12 @@ export const ITEM_REGISTRY = {
   },
   ailment_ledger: {
     id: 'ailment_ledger', name: "Ailment Ledger", rarity: 'rare',
-    description: "Each bleed, burn, slow or airborne stack on nearby enemies grants +3% attack speed (+1.5% per extra stack) and +2% move speed. Counts up to 30 stacks (+15 per extra stack).",
+    description: "Each bleed, burn, slow or airborne stack on nearby enemies grants +3% attack speed (+3% per 2 extra stacks) and +2% move speed. Counts up to 30 stacks (+15 per extra stack).",
     maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#d8b4fe',
   },
   smugglers_coin: {
     id: 'smugglers_coin', name: "Smuggler's Coin", rarity: 'common',
-    description: "12% chance to upgrade a chest by one rarity tier (+6% per extra stack, up to 40%).",
+    description: "10% chance to upgrade a chest by one rarity tier (+5% per extra stack, up to 35%).",
     maxStacks: 6, infinite: false, tags: ['item'], accentColor: '#facc15',
   },
   scholars_inkpot: {
@@ -443,14 +444,15 @@ export const ITEM_REGISTRY = {
     },
     modifyStatsMult: (stats, stacks) => {
       stats.moveSpeedMult *= 1 + Math.min(stacks * SANDALS_SPEED, 1.5);
-      // Overflow past speed/magnet caps converts to ability haste.
-      stats.abilityCooldownMult *= Math.pow(0.97, Math.max(0, stacks - 15));
+      // Overflow past speed/magnet caps converts to ability haste: -15% ability
+      // cooldown per 5 stacks past the cap (tracks the old 0.97^overflow curve).
+      stats.abilityCooldownMult *= Math.pow(0.85, Math.floor(Math.max(0, stacks - 15) / 5));
     },
   },
   iron_bracer: {
     id: 'iron_bracer',
     name: 'Iron Bracer',
-    description: `You gain ${BRACER_HP} more health, every hit you take deals ${pct(BRACER_DR)} less damage, and enemy shoves, pulls, and launches displace you ${pct(BRACER_DISP)} less per rank.`,
+    description: `You gain ${BRACER_HP} more health, every hit you take deals ${pct(BRACER_DR)} less damage, and enemy shoves, pulls, and launches displace you ${pct(BRACER_DISP)} less per rank. Your hits also knock enemies ${BRACER_KB} farther back per rank, up to ${BRACER_KB_CAP} farther.`,
     rarity: 'common',
     maxStacks: 999,
     infinite: true,
@@ -463,6 +465,7 @@ export const ITEM_REGISTRY = {
       stats.maxHpBonus += stacks * BRACER_HP + drOverflow * 240 + dispOverflow * 200;
       stats.damageReduction += Math.min(stacks * BRACER_DR, 0.35);
       stats.displacementResist += Math.min(stacks * BRACER_DISP, 0.3);
+      stats.knockbackXY += Math.min(stacks * BRACER_KB, BRACER_KB_CAP);
     },
   },
   cracked_lens: {
@@ -530,7 +533,7 @@ export const ITEM_REGISTRY = {
     tags: ['item', 'bleed'],
     accentColor: '#38bdf8',
     onHit: (proj, enemy, ctx) => {
-      const dps = Math.max(4, proj.damage * (BLEED_BASE_DPS + (ctx.stacks - 1) * BLEED_STACK_DPS));
+      const dps = Math.max(4, proj.damage * (BLEED_BASE_DPS + (ctx.stacks - 1) * BLEED_STACK_DPS) * ctx.procCoeff);
       // Higher crit tiers tear twice (tier 2 = two bleed stacks, tier 3 = three...).
       const stacks = critProcScale(ctx.procCritTier);
       for (let i = 0; i < stacks; i++) ctx.applyBleed(enemy, dps, BLEED_DURATION, BLEED_PER_STACK_BONUS);
@@ -645,7 +648,7 @@ export const ITEM_REGISTRY = {
       return { overrideKnockbackZ: proj.knockbackZ };
     },
     onEnemyLaunch: (enemy, baseDamage, ctx) => {
-      const aoeDmg = Math.max(15, baseDamage * (0.85 + (ctx.stacks - 1) * 0.25));
+      const aoeDmg = Math.max(15, baseDamage * (0.7 + (ctx.stacks - 1) * 0.2));
       enemy.launchAoeDamage = Math.max(enemy.launchAoeDamage, aoeDmg);
       enemy.launchAoeRadius = Math.max(enemy.launchAoeRadius, 100 + (ctx.stacks - 1) * 20);
       enemy.seismicChainDepth = 0;
@@ -783,7 +786,7 @@ export const ITEM_REGISTRY = {
     tags: ['item', 'ember'],
     accentColor: '#38bdf8',
     onHit: (proj, enemy, ctx) => {
-      const dps = Math.max(6, proj.damage * (WILDFIRE_BASE_DPS + (ctx.stacks - 1) * WILDFIRE_STACK_DPS));
+      const dps = Math.max(6, proj.damage * (WILDFIRE_BASE_DPS + (ctx.stacks - 1) * WILDFIRE_STACK_DPS) * ctx.procCoeff);
       const burnStacks = critProcScale(ctx.procCritTier);
       for (let i = 0; i < burnStacks; i++) ctx.applyBurn(enemy, dps, Math.min(6, BURN_DURATION + (ctx.stacks - 1) * 0.25));
       return {};
@@ -923,7 +926,7 @@ export const ITEM_REGISTRY = {
   bounty_seal: {
     id: 'bounty_seal',
     name: 'Bounty Seal',
-    description: `Every ${BOUNTY_BASE_INTERVAL} seconds, the enemy with the most health on screen is marked. Kill it to instantly make SPACE ready again and drop a big experience gem.`,
+    description: `Every ${BOUNTY_BASE_INTERVAL} seconds, the enemy with the most health on screen is marked. Kill it to instantly make SPACE ready again, make E ready again 25% sooner, and drop a big experience gem.`,
     rarity: 'rare',
     maxStacks: 999,
     infinite: true,
@@ -956,7 +959,7 @@ export function isItemEligible(def: ItemDefinition, activeItems: ActiveUpgrade[]
 
 /** Seconds the in-world chest-opening cinematic plays before the loot reveal. Rarer chests savor it longer. */
 export function getChestOpenDuration(rarity: ItemRarity): number {
-  return rarity === 'legendary' ? 1.25 : rarity === 'rare' ? 0.98 : 0.78;
+  return rarity === 'legendary' ? 1.2 : rarity === 'rare' ? 1.0 : 0.8;
 }
 
 export function chestKillInterval(index: number): number {
@@ -977,21 +980,14 @@ export function rollChestRarity(
   rng: () => number = Math.random,
 ): ItemRarity {
   const r = rng();
-  const timeBoost = Math.min(0.22, elapsedMinutes * 0.03);
-  // Common chests a few points likelier across every source (and at every minute,
-  // since only the base thresholds moved); rare/legendary correspondingly rarer.
-  if (source === 'elite') {
-    if (r < 0.1 + timeBoost * 0.5) return 'legendary';
-    if (r < 0.62 + timeBoost * 0.3) return 'rare';
-    return 'common';
-  }
-  if (source === 'shrine') {
-    if (r < 0.075 + timeBoost * 0.5) return 'legendary';
-    if (r < 0.435 + timeBoost * 0.3) return 'rare';
-    return 'common';
-  }
-  if (r < 0.035 + timeBoost * 0.4) return 'legendary';
-  if (r < 0.23 + timeBoost * 0.3) return 'rare';
+  // Clean odds table: legendary chance grows +1%/min (capped at minute 10) on a
+  // fixed rare share per source. Minute 0 -> cap: regular 5/20/75 -> 15/20/65,
+  // shrine 5/35/60 -> 15/35/50, elite 10/50/40 -> 20/50/30 (legendary/rare/common %).
+  const boost = Math.min(10, Math.max(0, elapsedMinutes)) * 0.01;
+  const legendary = (source === 'elite' ? 0.1 : 0.05) + boost;
+  const rareShare = source === 'elite' ? 0.5 : source === 'shrine' ? 0.35 : 0.2;
+  if (r < legendary) return 'legendary';
+  if (r < legendary + rareShare) return 'rare';
   return 'common';
 }
 

@@ -152,6 +152,29 @@ export const piercingDawnBehavior: AbilityBehavior = {
       world.addScreenFlash(0x10b981, 0.22);
       world.spawnRingParticle(p.x, p.y, 20, 14, 110, 0x10b981, 0.28, true);
       world.events.push('horizon_sweep', p.x, p.y, 26, dirX, dirY, 1.35, 0x10b981);
+      // Triple Dawn / Dawnbreaker side lances still fan out alongside the sweep.
+      const sweepPairs = Math.floor(params.chargeExtraSideArrows / 2);
+      for (let k = 1; k <= sweepPairs; k++) {
+        for (const sign of [-1, 1]) {
+          ctx.fireProjectile(p.x, p.y, 26, ang + sign * 0.15 * k, k, false, true, {
+            damage: dmg * 0.6,
+            area: Math.max(stats.area * 0.9, 1.5),
+            radius: params.chargeArrowRadius * 0.7,
+            speed: params.chargeArrowSpeed * 0.95,
+            life: 0.65,
+            knockbackXY: stats.knockbackXY * 1.5,
+            knockbackZ: Math.max(stats.knockbackZ, 120),
+            pierce: Math.max(4, Math.floor(params.chargePierce * 0.6)),
+            critChance: stats.critChance + 0.2,
+            critMultiplier: stats.critMultiplier + 0.5,
+            procCoeff: 0.85,
+            color: 0x2dd4bf,
+            coreColor: 0xecfdf5,
+            isChargedShot: true,
+            chargeBlastRadius: params.chargeExplosionRadius * 0.6,
+          });
+        }
+      }
       return;
     }
 
@@ -166,6 +189,7 @@ export const piercingDawnBehavior: AbilityBehavior = {
       pierce: params.chargePierce,
       critChance: stats.critChance + 0.3,
       critMultiplier: stats.critMultiplier + 0.5,
+      procCoeff: 1.15,
       color: 0x34d399,
       coreColor: 0xfef9c3,
       isChargedShot: true,
@@ -190,6 +214,7 @@ export const piercingDawnBehavior: AbilityBehavior = {
           pierce: Math.max(4, Math.floor(params.chargePierce * 0.6)),
           critChance: stats.critChance + 0.2,
           critMultiplier: stats.critMultiplier + 0.5,
+          procCoeff: 0.85,
           color: 0x2dd4bf,
           coreColor: 0xecfdf5,
           isChargedShot: true,
@@ -243,7 +268,7 @@ export const piercingDawnBehavior: AbilityBehavior = {
       damage: Math.max(24, Math.round(stats.damage * params.chargeDamageMult * powerMult)),
       area: stats.area * 1.15,
       radius: params.chargeArrowRadius,
-      speed: params.chargeArrowSpeed * 0.96,
+      speed: params.chargeArrowSpeed * 0.95,
       life: 0.9,
       knockbackXY: 260,
       knockbackZ: 120,

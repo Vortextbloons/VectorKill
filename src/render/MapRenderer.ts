@@ -560,8 +560,8 @@ export class MapRenderer {
       const ws = world.windstreams[i]!;
       const sp = worldToScreen(ws.x, ws.y, 0);
       const ready = ws.cooldownLeft <= 0;
-      const rx = ws.radius * ISO_SCALE_X;
-      const ry = ws.radius * ISO_SCALE_Y;
+      const rx = ws.radius * ISO_SCALE_X * Math.SQRT2;
+      const ry = ws.radius * ISO_SCALE_Y * Math.SQRT2;
       const pulse = ready ? 0.65 + Math.sin(timeSec * 5 + i) * 0.3 : 0.18;
 
       g.ellipse(sp.sx, sp.sy, rx, ry)
@@ -585,8 +585,8 @@ export class MapRenderer {
       const s = world.shrines[i]!;
       const sp = worldToScreen(s.x, s.y, 0);
       const ready = s.cooldownLeft <= 0;
-      const rx = s.radius * ISO_SCALE_X * 1.06;
-      const ry = s.radius * ISO_SCALE_Y * 1.06;
+      const rx = s.radius * ISO_SCALE_X * Math.SQRT2;
+      const ry = s.radius * ISO_SCALE_Y * Math.SQRT2;
       const pulse = 0.6 + Math.sin(s.pulseTimer) * 0.3;
 
       g.ellipse(sp.sx, sp.sy, rx, ry)

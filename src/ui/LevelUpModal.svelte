@@ -20,8 +20,13 @@
       ? 'Revealing…'
       : hud.isItemChest
         ? 'Choose an item'
-        : 'Select a mutation',
+        : hud.mutationRollMode === 'upgrade'
+          ? 'Rank up a mutation'
+          : hud.mutationRollMode === 'new'
+            ? 'New mutation'
+            : 'Select a mutation',
   );
+  const isMutationUpgrade = $derived(!hud.isItemChest && hud.mutationRollMode === 'upgrade');
   const headerAccent = $derived(hud.isItemChest ? chestColor : '#ef4444');
   let inputReady = $state(false);
 
@@ -53,6 +58,10 @@
           >
             {#if hud.isItemChest}
               {chestLabel}
+            {:else if hud.mutationRollMode === 'new'}
+              Level {hud.level} · New mutation · Slot {Math.min(MAX_EQUIPPED_MUTATIONS, hud.activeMutations.length + 1)}/{MAX_EQUIPPED_MUTATIONS}
+            {:else if isMutationUpgrade}
+              Level {hud.level} · Mutation rank-up · {hud.activeMutations.length}/{MAX_EQUIPPED_MUTATIONS} slots
             {:else}
               Level {hud.level} · Mutation slots {hud.activeMutations.length}/{MAX_EQUIPPED_MUTATIONS}
             {/if}
@@ -65,6 +74,8 @@
               Tap a sealed card to reveal the item sooner.
             {:else if hud.isItemChest}
               Tap a card to take the item. It stays for the rest of the run.
+            {:else if isMutationUpgrade}
+              Tap a card to strengthen a mutation you already carry.
             {:else}
               Tap a card to take the mutation. It changes how your {hud.weaponName} behaves.
             {/if}
@@ -258,7 +269,7 @@
                     class="shrink-0 text-[10px] font-black tracking-[0.2em] uppercase transition group-hover:brightness-150"
                     style:color={choice.accentColor}
                   >
-                    {choice.kind === 'item' ? 'Take item →' : 'Take mutation →'}
+                    {choice.kind === 'item' ? 'Take item →' : isMutationUpgrade ? 'Rank up →' : 'Take mutation →'}
                   </span>
                 </div>
               </div>

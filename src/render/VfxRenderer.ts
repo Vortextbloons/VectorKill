@@ -4,7 +4,7 @@ import { drawWeaponArts } from './WeaponArtsRenderer';
 import { Graphics, type Container } from 'pixi.js';
 import { SpritePool, type EffectTextures } from './SpritePool';
 import { POOL_PARTICLES, PROJ_TRAIL_LENGTH, type World } from '../engine/world/World';
-import { ISO_SCALE_X, ISO_SCALE_Y, type ViewBounds, worldToScreen, worldToScreenInto } from './IsoMath';
+import { ISO_SCALE_X, ISO_SCALE_Y, type ViewBounds, worldToScreenInto } from './IsoMath';
 
 const SLASH_SEGS = 12;
 const SLASH_VERTS = (SLASH_SEGS + 1) * 2;
@@ -18,6 +18,11 @@ export class VfxRenderer {
   private readonly particleG = new Graphics();
   private readonly endpoint = { sx: 0, sy: 0 };
   private readonly tmpScreen = { sx: 0, sy: 0 };
+  // Reusable screen-space scratch points (worldToScreen allocates a fresh object per call)
+  private readonly scr0 = { sx: 0, sy: 0 };
+  private readonly scr1 = { sx: 0, sy: 0 };
+  private readonly scr2 = { sx: 0, sy: 0 };
+  private readonly scr3 = { sx: 0, sy: 0 };
 
   // Pre-allocated flat vertex buffer for tapered crescent slashes (zero per-frame alloc)
   private readonly slashPoly = new Float32Array(SLASH_VERTS * 2);
@@ -114,8 +119,10 @@ export class VfxRenderer {
       if (!tg.active) continue;
       const progress = Math.min(1, tg.timer / Math.max(0.01, tg.duration));
       const p = this.proj(tg.x, tg.y, 0);
-      const rx = tg.radius * ISO_SCALE_X * 1.16;
-      const ry = tg.radius * ISO_SCALE_Y * 1.16;
+      // A world-space circle projects to an ellipse with axes scaled by sqrt(2);
+      // any smaller factor draws the hazard inside its true radius (1.16 was 18% small).
+      const rx = tg.radius * ISO_SCALE_X * Math.SQRT2;
+      const ry = tg.radius * ISO_SCALE_Y * Math.SQRT2;
 
       if (tg.kind === 'enemy_spawn') {
         // Shrinking arrival ring + crisp inner rotating reticle diamond
@@ -126,10 +133,12 @@ export class VfxRenderer {
           alpha: 0.28 + progress * 0.68,
         });
         const ds = rx * 0.26 * (0.7 + progress * 0.35);
-        g.poly([p.sx, p.sy - ds * 0.5, p.sx + ds, p.sy, p.sx, p.sy + ds * 0.5, p.sx - ds, p.sy]).fill({
-          color: tg.color,
-          alpha: 0.16 + progress * 0.32,
-        });
+        g.moveTo(p.sx, p.sy - ds * 0.5)
+          .lineTo(p.sx + ds, p.sy).lineTo(p.sx, p.sy + ds * 0.5).lineTo(p.sx - ds, p.sy)
+          .closePath().fill({
+            color: tg.color,
+            alpha: 0.16 + progress * 0.32,
+          });
       } else if (tg.kind === 'enemy_hazard') {
         if (tg.damage > 0) {
           const pulse = 0.64 + Math.sin(timeSec * 26) * 0.21;
@@ -205,6 +214,72 @@ export class VfxRenderer {
           color: tg.color,
           alpha: (1 - progress * 0.6) * 0.78 * pulse,
         });
+      } else if (tg.kind === 'null_field') {
+        // Persistent Null Field: inky core, counter-rotating rune arcs and orbiting void shards.
+        const remain = Math.max(0, tg.duration - tg.timer);
+        const presence = Math.min(1, tg.timer / 0.35) * Math.min(1, remain / 0.35);
+        const pulse = 0.7 + Math.sin(timeSec * 5.5) * 0.3;
+        const rot = timeSec * 1.15;
+        g.ellipse(p.sx, p.sy, rx, ry).fill({ color: 0x1e1b4b, alpha: 0.26 * presence });
+        g.ellipse(p.sx, p.sy, rx * 0.62, ry * 0.62).fill({ color: 0x0b0820, alpha: 0.22 * presence });
+        g.ellipse(p.sx, p.sy, rx, ry).stroke({ width: 3, color: tg.color, alpha: 0.8 * presence * pulse });
+        g.ellipse(p.sx, p.sy, rx * 0.84, ry * 0.84).stroke({ width: 1.4, color: 0xc4b5fd, alpha: 0.46 * presence });
+        for (let k = 0; k < 4; k++) {
+          const a0 = rot + k * Math.PI * 0.5;
+          const a1 = a0 + 0.95;
+          let first = true;
+          for (let s = 0; s <= 6; s++) {
+            const ang = a0 + (a1 - a0) * s / 6;
+            const px = p.sx + Math.cos(ang) * rx * 0.94;
+            const py = p.sy + Math.sin(ang) * ry * 0.94;
+            if (first) {
+              g.moveTo(px, py);
+              first = false;
+            } else {
+              g.lineTo(px, py);
+            }
+          }
+          g.stroke({ width: 2.2, color: 0xd8b4fe, alpha: 0.7 * presence, cap: 'round' });
+        }
+        for (let k = 0; k < 6; k++) {
+          const ang = -rot * 1.4 + k * Math.PI / 3;
+          const ox = p.sx + Math.cos(ang) * rx * 0.72;
+          const oy = p.sy + Math.sin(ang) * ry * 0.72;
+          const sz = 5 + Math.sin(timeSec * 7 + k) * 1.6;
+          g.moveTo(ox, oy - sz)
+            .lineTo(ox + sz * 0.62, oy).lineTo(ox, oy + sz).lineTo(ox - sz * 0.62, oy)
+            .closePath()
+            .fill({ color: 0x0f0b26, alpha: 0.86 * presence })
+            .stroke({ width: 1.3, color: 0xd8b4fe, alpha: 0.88 * presence });
+        }
+        const core = Math.min(rx, ry) * 0.3 + Math.sin(timeSec * 8) * 1.6;
+        g.ellipse(p.sx, p.sy, core * 1.9, core).stroke({ width: 1.9, color: 0xffffff, alpha: 0.46 * presence });
+        g.ellipse(p.sx, p.sy, core * 0.62, core * 0.62).fill({ color: 0x05030f, alpha: 0.62 * presence });
+        g.moveTo(p.sx - core * 1.2, p.sy).lineTo(p.sx + core * 1.2, p.sy)
+          .moveTo(p.sx, p.sy - core * 0.6).lineTo(p.sx, p.sy + core * 0.6)
+          .stroke({ width: 1.4, color: 0xd8b4fe, alpha: 0.6 * presence });
+      } else if (tg.kind === 'elite_chill') {
+        // Chilling elite frost nova: icy warning rings with rotating snowflake spokes.
+        const pulse = 0.7 + Math.sin(timeSec * 18) * 0.3;
+        g.ellipse(p.sx, p.sy, rx, ry)
+          .fill({ color: 0x67e8f9, alpha: 0.08 + progress * 0.14 })
+          .stroke({ width: 2.6, color: tg.color, alpha: 0.55 + 0.35 * pulse });
+        g.ellipse(p.sx, p.sy, rx * progress, ry * progress).fill({ color: 0x67e8f9, alpha: 0.16 + progress * 0.2 });
+        const rot = timeSec * 1.6;
+        for (let k = 0; k < 6; k++) {
+          const ang = rot + k * Math.PI / 3;
+          const ex = p.sx + Math.cos(ang) * rx * 0.66;
+          const ey = p.sy + Math.sin(ang) * ry * 0.66;
+          g.moveTo(p.sx, p.sy).lineTo(ex, ey)
+            .stroke({ width: 1.7, color: 0xe0f7ff, alpha: 0.62, cap: 'round' });
+          const bx = p.sx + Math.cos(ang) * rx * 0.45;
+          const by = p.sy + Math.sin(ang) * ry * 0.45;
+          g.moveTo(bx, by)
+            .lineTo(bx + Math.cos(ang + 0.9) * 9, by + Math.sin(ang + 0.9) * 5)
+            .moveTo(bx, by)
+            .lineTo(bx + Math.cos(ang - 0.9) * 9, by + Math.sin(ang - 0.9) * 5)
+            .stroke({ width: 1.4, color: 0xbae6fd, alpha: 0.7, cap: 'round' });
+        }
       } else {
         // Expanding danger ring (Brute slam / Explosive elite blast / Brazier blast)
         const pulse = 0.72 + Math.sin(timeSec * 24) * 0.28;
@@ -224,10 +299,12 @@ export class VfxRenderer {
       const progress = Math.min(1, 1 - p.chargeTimer / p.chargeDuration);
       const col = progress > 0.76 ? 0xfef08a : 0x34d399;
       const start = this.proj(p.x + Math.cos(p.chargeAngle) * 26, p.y + Math.sin(p.chargeAngle) * 26, 22);
-      const endPt = worldToScreen(
+      const endPt = this.scr0;
+      worldToScreenInto(
         p.x + Math.cos(p.chargeAngle) * 620,
         p.y + Math.sin(p.chargeAngle) * 620,
         22,
+        endPt,
       );
       const spread = (1 - progress) * 28;
       const nx = -(endPt.sy - start.sy);
@@ -278,11 +355,16 @@ export class VfxRenderer {
       const perpY = p.curtainDirX;
       const hw = p.curtainWidth * 0.5;
       const depth = 46;
-      const c0 = worldToScreen(p.curtainX - perpX * hw - p.curtainDirX * depth, p.curtainY - perpY * hw - p.curtainDirY * depth, 2);
-      const c1 = worldToScreen(p.curtainX + perpX * hw - p.curtainDirX * depth, p.curtainY + perpY * hw - p.curtainDirY * depth, 2);
-      const c2 = worldToScreen(p.curtainX + perpX * hw + p.curtainDirX * depth, p.curtainY + perpY * hw + p.curtainDirY * depth, 2);
-      const c3 = worldToScreen(p.curtainX - perpX * hw + p.curtainDirX * depth, p.curtainY - perpY * hw + p.curtainDirY * depth, 2);
-      g.poly([c0.sx, c0.sy, c1.sx, c1.sy, c2.sx, c2.sy, c3.sx, c3.sy])
+      const c0 = this.scr0;
+      const c1 = this.scr1;
+      const c2 = this.scr2;
+      const c3 = this.scr3;
+      worldToScreenInto(p.curtainX - perpX * hw - p.curtainDirX * depth, p.curtainY - perpY * hw - p.curtainDirY * depth, 2, c0);
+      worldToScreenInto(p.curtainX + perpX * hw - p.curtainDirX * depth, p.curtainY + perpY * hw - p.curtainDirY * depth, 2, c1);
+      worldToScreenInto(p.curtainX + perpX * hw + p.curtainDirX * depth, p.curtainY + perpY * hw + p.curtainDirY * depth, 2, c2);
+      worldToScreenInto(p.curtainX - perpX * hw + p.curtainDirX * depth, p.curtainY - perpY * hw + p.curtainDirY * depth, 2, c3);
+      g.moveTo(c0.sx, c0.sy).lineTo(c1.sx, c1.sy).lineTo(c2.sx, c2.sy).lineTo(c3.sx, c3.sy)
+        .closePath()
         .fill({ color: 0xfacc15, alpha: 0.12 * fade })
         .stroke({ width: 2.6, color: 0xfef08a, alpha: 0.72 * fade });
     }
@@ -291,13 +373,14 @@ export class VfxRenderer {
     if (p.orbitalHaloTimer > 0) {
       const fade = Math.min(1, p.orbitalHaloTimer * 1.2);
       const pp = this.proj(p.x, p.y, 4);
-      const rx = p.orbitalHaloRadius * ISO_SCALE_X * 1.16;
-      const ry = p.orbitalHaloRadius * ISO_SCALE_Y * 1.16;
+      const rx = p.orbitalHaloRadius * ISO_SCALE_X * Math.SQRT2;
+      const ry = p.orbitalHaloRadius * ISO_SCALE_Y * Math.SQRT2;
       g.ellipse(pp.sx, pp.sy, rx, ry).stroke({ width: 2.4, color: 0xfbbf24, alpha: 0.55 * fade });
       g.ellipse(pp.sx, pp.sy, rx * 0.92, ry * 0.92).stroke({ width: 1.4, color: 0x34d399, alpha: 0.42 * fade });
       for (let k = 0; k < 2; k++) {
         const a = p.orbitalHaloAngle + k * Math.PI;
-        const node = worldToScreen(p.x + Math.cos(a) * p.orbitalHaloRadius, p.y + Math.sin(a) * p.orbitalHaloRadius, 6);
+        const node = this.scr0;
+        worldToScreenInto(p.x + Math.cos(a) * p.orbitalHaloRadius, p.y + Math.sin(a) * p.orbitalHaloRadius, 6, node);
         g.circle(node.sx, node.sy, 7).fill({ color: 0xfef08a, alpha: 0.85 * fade });
       }
     }
@@ -318,11 +401,12 @@ export class VfxRenderer {
     const halfArc = arcWidth * 0.5;
     const verts = this.slashPoly;
 
+    const pt = this.tmpScreen;
     // Outer curve forward (index 0..SLASH_SEGS)
     for (let s = 0; s <= SLASH_SEGS; s++) {
       const u = s / SLASH_SEGS;
       const ang = angle - halfArc + u * arcWidth;
-      const pt = worldToScreen(wx + Math.cos(ang) * outerR, wy + Math.sin(ang) * outerR, wz);
+      worldToScreenInto(wx + Math.cos(ang) * outerR, wy + Math.sin(ang) * outerR, wz, pt);
       const idx = s * 2;
       verts[idx] = pt.sx;
       verts[idx + 1] = pt.sy;
@@ -333,7 +417,7 @@ export class VfxRenderer {
       const taper = Math.sin(u * Math.PI);
       const innerR = Math.max(4, outerR - thickness * taper * taper);
       const ang = angle - halfArc + u * arcWidth;
-      const pt = worldToScreen(wx + Math.cos(ang) * innerR, wy + Math.sin(ang) * innerR, wz);
+      worldToScreenInto(wx + Math.cos(ang) * innerR, wy + Math.sin(ang) * innerR, wz, pt);
       const revIdx = (SLASH_SEGS + 1 + (SLASH_SEGS - s)) * 2;
       verts[revIdx] = pt.sx;
       verts[revIdx + 1] = pt.sy;
@@ -357,12 +441,15 @@ export class VfxRenderer {
     const pl = world.player;
     if (pl.beamSweepTimer > 0 && pl.beamSweepDuration > 0) {
       const fade = Math.min(1, pl.beamSweepTimer / Math.max(0.01, pl.beamSweepDuration) + 0.25);
-      const start = worldToScreen(pl.x, pl.y, 26);
+      const start = this.scr0;
+      worldToScreenInto(pl.x, pl.y, 26, start);
       const curA = pl.beamSweepLastAngle;
-      const end = worldToScreen(
+      const end = this.scr1;
+      worldToScreenInto(
         pl.x + Math.cos(curA) * pl.beamSweepRange,
         pl.y + Math.sin(curA) * pl.beamSweepRange,
         26,
+        end,
       );
       g.moveTo(start.sx, start.sy)
         .lineTo(end.sx, end.sy)
@@ -421,7 +508,8 @@ export class VfxRenderer {
           const zOff = 8 + tier * 20;
           const r = proj.radius * (0.42 + tier * 0.16);
           const wobble = Math.sin(proj.angle * 1.4 + tier * 1.2) * 8;
-          const sp = worldToScreen(proj.x + wobble, proj.y, zOff);
+          const sp = this.scr0;
+          worldToScreenInto(proj.x + wobble, proj.y, zOff, sp);
           g.ellipse(sp.sx, sp.sy, r * ISO_SCALE_X, r * ISO_SCALE_Y).stroke({
             width: 3.4 - tier * 0.3,
             color: tier % 2 === 0 ? proj.color : 0xfef2f2,
@@ -434,15 +522,19 @@ export class VfxRenderer {
       if (proj.kind === 'arrow') {
         if (proj.isOverkillBolt) {
           // Soul Reaper Overkill Conduit: thick crimson-white piercing spirit bolt
-          const tip = worldToScreen(
+          const tip = this.scr0;
+          const tail = this.scr1;
+          worldToScreenInto(
             proj.x + Math.cos(proj.angle) * 28,
             proj.y + Math.sin(proj.angle) * 28,
             proj.z,
+            tip,
           );
-          const tail = worldToScreen(
+          worldToScreenInto(
             proj.x - Math.cos(proj.angle) * 42,
             proj.y - Math.sin(proj.angle) * 42,
             proj.z,
+            tail,
           );
           g.moveTo(tail.sx, tail.sy)
             .lineTo(tip.sx, tip.sy)
@@ -469,16 +561,11 @@ export class VfxRenderer {
             .lineTo(sp.sx, sp.sy)
             .stroke({ width: size * 0.9, color: 0x34d399, alpha: alpha * 0.32, cap: 'round' });
           g.circle(sp.sx, sp.sy, size * 2.1).fill({ color: proj.color, alpha: alpha * 0.18 });
-          g.poly([
-            sp.sx + cs * size * 1.45,
-            sp.sy + sn * size * 1.45,
-            sp.sx - sn * size * 0.95,
-            sp.sy + cs * size * 0.62,
-            sp.sx - cs * size * 1.45,
-            sp.sy - sn * size * 1.45,
-            sp.sx + sn * size * 0.95,
-            sp.sy - cs * size * 0.62,
-          ]).fill({ color: proj.color, alpha: alpha * 0.92 });
+          g.moveTo(sp.sx + cs * size * 1.45, sp.sy + sn * size * 1.45)
+            .lineTo(sp.sx - sn * size * 0.95, sp.sy + cs * size * 0.62)
+            .lineTo(sp.sx - cs * size * 1.45, sp.sy - sn * size * 1.45)
+            .lineTo(sp.sx + sn * size * 0.95, sp.sy - cs * size * 0.62)
+            .closePath().fill({ color: proj.color, alpha: alpha * 0.92 });
           g.circle(sp.sx, sp.sy, size * 0.42).fill({ color: 0xffffff, alpha: alpha * 0.98 });
           continue;
         }
@@ -488,8 +575,10 @@ export class VfxRenderer {
           const headY = proj.y + Math.sin(proj.angle) * 34;
           const tailX = proj.x - Math.cos(proj.angle) * 68;
           const tailY = proj.y - Math.sin(proj.angle) * 68;
-          const tip = worldToScreen(headX, headY, proj.z);
-          const tail = worldToScreen(tailX, tailY, proj.z);
+          const tip = this.scr0;
+          const tail = this.scr1;
+          worldToScreenInto(headX, headY, proj.z, tip);
+          worldToScreenInto(tailX, tailY, proj.z, tail);
           const dx = tip.sx - tail.sx;
           const dy = tip.sy - tail.sy;
           const len = Math.hypot(dx, dy) || 1;
@@ -504,16 +593,11 @@ export class VfxRenderer {
             .moveTo(tail.sx, tail.sy)
             .lineTo(tip.sx, tip.sy)
             .stroke({ width: 4.5, color: 0xffffff, alpha: alpha * 0.99, cap: 'round' });
-          g.poly([
-            tip.sx + (dx / len) * 14,
-            tip.sy + (dy / len) * 14,
-            tip.sx + px,
-            tip.sy + py,
-            tip.sx - (dx / len) * 8,
-            tip.sy - (dy / len) * 8,
-            tip.sx - px,
-            tip.sy - py,
-          ]).fill({ color: 0xfef9c3, alpha: alpha * 0.95 });
+          g.moveTo(tip.sx + (dx / len) * 14, tip.sy + (dy / len) * 14)
+            .lineTo(tip.sx + px, tip.sy + py)
+            .lineTo(tip.sx - (dx / len) * 8, tip.sy - (dy / len) * 8)
+            .lineTo(tip.sx - px, tip.sy - py)
+            .closePath().fill({ color: 0xfef9c3, alpha: alpha * 0.95 });
           continue;
         }
         // Sleek glowing spirit arrow with tapered tip & longshot golden-emerald flare
@@ -522,15 +606,19 @@ export class VfxRenderer {
           !proj.isSplitChild &&
           (proj.x - proj.startX) ** 2 + (proj.y - proj.startY) ** 2 >=
             world.passiveParams.longshotRange * world.passiveParams.longshotRange;
-        const tip = worldToScreen(
+        const tip = this.scr0;
+        const tail = this.scr1;
+        worldToScreenInto(
           proj.x + Math.cos(proj.angle) * (isLongshot ? 24 : 20) * sScale,
           proj.y + Math.sin(proj.angle) * (isLongshot ? 24 : 20) * sScale,
           proj.z,
+          tip,
         );
-        const tail = worldToScreen(
+        worldToScreenInto(
           proj.x - Math.cos(proj.angle) * (isLongshot ? 34 : 24) * sScale,
           proj.y - Math.sin(proj.angle) * (isLongshot ? 34 : 24) * sScale,
           proj.z,
+          tail,
         );
         g.moveTo(tail.sx, tail.sy)
           .lineTo(tip.sx, tip.sy)
@@ -632,7 +720,9 @@ export class VfxRenderer {
       // Shutter Freeze & Rift-stalled bolts sit frozen inside distinct containment rings.
       if (stalled && ep.frozenByShutter) {
         const cr = ep.radius * 2.5;
-        g.poly([sp.sx, sp.sy - cr, sp.sx + cr, sp.sy, sp.sx, sp.sy + cr, sp.sx - cr, sp.sy])
+        g.moveTo(sp.sx, sp.sy - cr)
+          .lineTo(sp.sx + cr, sp.sy).lineTo(sp.sx, sp.sy + cr).lineTo(sp.sx - cr, sp.sy)
+          .closePath()
           .fill({ color: 0x38bdf8, alpha: 0.16 })
           .stroke({ width: 2.4, color: 0x7dd3fc, alpha: 0.96 });
         g.circle(sp.sx, sp.sy, ep.radius * 1.9).stroke({ width: 1.4, color: 0xe0f2fe, alpha: 0.85 });
@@ -653,17 +743,21 @@ export class VfxRenderer {
         // Subtle vertical warning beam shaft right before the arrow drops
         if (sa.delay < 0.42) {
           const beamAlpha = (1 - sa.delay / 0.42) * (sa.isFinal ? 0.38 : 0.22);
-          const ground = worldToScreen(sa.x, sa.y, 0);
-          const sky = worldToScreen(sa.x, sa.y, 320);
+          const ground = this.scr0;
+          const sky = this.scr1;
+          worldToScreenInto(sa.x, sa.y, 0, ground);
+          worldToScreenInto(sa.x, sa.y, 320, sky);
           g.moveTo(ground.sx, ground.sy)
             .lineTo(sky.sx, sky.sy)
             .stroke({ width: sa.isFinal ? 22 : 6, color: sa.color, alpha: beamAlpha, cap: 'round' });
         }
         continue;
       }
-      const head = worldToScreen(sa.x, sa.y, sa.z);
+      const head = this.scr0;
       const tailLen = sa.isFinal ? 165 : 88;
-      const tail = worldToScreen(sa.x, sa.y, sa.z + tailLen);
+      const tail = this.scr1;
+      worldToScreenInto(sa.x, sa.y, sa.z, head);
+      worldToScreenInto(sa.x, sa.y, sa.z + tailLen, tail);
       const wings = sa.isFinal ? 15 : 7;
       g.moveTo(tail.sx, tail.sy)
         .lineTo(head.sx, head.sy)
@@ -672,16 +766,11 @@ export class VfxRenderer {
         .lineTo(head.sx, head.sy)
         .stroke({ width: sa.isFinal ? 5.5 : 2.5, color: 0xffffff, alpha: 0.98, cap: 'round' });
       // Arrowhead diamond + feathered fletching wings
-      g.poly([
-        head.sx,
-        head.sy + wings * 0.9,
-        head.sx + wings * 0.72,
-        head.sy - wings * 0.6,
-        head.sx,
-        head.sy - wings * 0.15,
-        head.sx - wings * 0.72,
-        head.sy - wings * 0.6,
-      ]).fill({ color: 0xffffff, alpha: 0.95 });
+      g.moveTo(head.sx, head.sy + wings * 0.9)
+        .lineTo(head.sx + wings * 0.72, head.sy - wings * 0.6)
+        .lineTo(head.sx, head.sy - wings * 0.15)
+        .lineTo(head.sx - wings * 0.72, head.sy - wings * 0.6)
+        .closePath().fill({ color: 0xffffff, alpha: 0.95 });
       g.moveTo(tail.sx - wings, tail.sy - 6)
         .lineTo(tail.sx, tail.sy + 4)
         .lineTo(tail.sx + wings, tail.sy - 6)

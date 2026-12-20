@@ -40,14 +40,18 @@ export const PROJ_TRAIL_LENGTH = 8;
  * and build-defining, while Chests & Skill Points supply steady pacing.
  */
 export function xpToNextLevel(level: number): number {
-  return Math.floor(18 + (level - 1) * 12 + Math.pow(level - 1, 1.62) * 6);
+  return Math.floor(18 + (level - 1) * 12 + Math.pow(level - 1, 1.6) * 6);
 }
 
-/** Skill points are awarded only on every 2nd level (2, 4, 6, ...) — the sole source. */
+/** Level cadence: even levels (2, 4, 6...) grant a mutation; odd levels (3, 5, 7...) grant a skill point. */
 export const SKILL_POINT_LEVEL_INTERVAL = 2;
 
 export function grantsSkillPoint(level: number): boolean {
-  return level > 0 && level % SKILL_POINT_LEVEL_INTERVAL === 0;
+  return level >= 3 && level % SKILL_POINT_LEVEL_INTERVAL === 1;
+}
+
+export function grantsMutation(level: number): boolean {
+  return level >= 2 && level % SKILL_POINT_LEVEL_INTERVAL === 0;
 }
 
 export function createEnemySlot(index: number): Enemy {
@@ -70,6 +74,7 @@ export function createEnemySlot(index: number): Enemy {
     displacementResist: 0,
     isElite: false,
     eliteModifier: 'none',
+    eliteModifier2: 'none',
     hitFlashTimer: 0,
     state: 'alive',
     deathTimer: 0,
@@ -117,6 +122,7 @@ export function createEnemySlot(index: number): Enemy {
     slowStrength: 0,
     weakenStacks: 0,
     weakenTimer: 0,
+    weakenPower: 0,
     vitalityTimer: 0,
     floatTime: 0,
     impulseTime: 0,
@@ -132,6 +138,10 @@ export function createEnemySlot(index: number): Enemy {
     attackIndex: 0,
     bossPhase: 0,
     modifierTimer: 0,
+    modifierTimer2: 0,
+    affixCounter: 0,
+    enraged: false,
+    summonedBy: 0,
     guardAngle: 0,
     aimX: 1,
     aimY: 0,
@@ -224,6 +234,7 @@ export function createProjectileSlot(index: number): Projectile {
     isDawnLance: false,
     isSquall: false,
     squallTickTimer: 0,
+    squallKills: 0,
     bindingMode: false,
     chargeBlastRadius: 0,
     tags: [],

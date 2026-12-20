@@ -215,6 +215,7 @@ export class EntityPools {
     slot.slowStrength = 0;
     slot.weakenStacks = 0;
     slot.weakenTimer = 0;
+    slot.weakenPower = 0;
     slot.vitalityTimer = 0;
     slot.floatTime = slot.impulseTime = 0;
     slot.stunTimer = 0;
@@ -224,6 +225,14 @@ export class EntityPools {
     slot.pinDamage = 0;
     slot.aimX = 1;
     slot.aimY = 0;
+    slot.eliteModifier = 'none';
+    slot.eliteModifier2 = 'none';
+    slot.modifierTimer = 0;
+    slot.modifierTimer2 = 0;
+    slot.affixCounter = 0;
+    slot.enraged = false;
+    slot.summonedBy = 0;
+    slot.rallyTimer = 0;
     return slot;
   }
 
@@ -284,6 +293,7 @@ export class EntityPools {
     slot.isDawnLance = false;
     slot.isSquall = false;
     slot.squallTickTimer = 0;
+    slot.squallKills = 0;
     slot.bindingMode = false;
     slot.chargeBlastRadius = 0;
     return slot;

@@ -1,7 +1,8 @@
 import { outgoingDamage } from './StatusEffectSystem';
 import { ELITE_MODIFIERS, getEnemyArchetype } from '../../data/enemies';
-import type { DamageSource, Enemy, EnemyDeathKind, Projectile } from '../../data/types';
+import type { DamageSource, EliteModifierConfig, Enemy, EnemyArchetype, EnemyDeathKind, Projectile } from '../../data/types';
 import { checkKillThresholdChest, spawnChest, spawnXpGem } from '../LootSystem';
+import { spawnEnemyInWorld } from '../WaveDirector';
 import type { World } from '../world/World';
 import type { CombatHooks } from './CombatHooks';
 
@@ -140,6 +141,11 @@ export class DeathSystem {
       ab0.charges = ab0.maxCharges;
       ab0.cooldownLeft = 0;
       ab0.flashTimer = 0.35;
+      const ab1 = world.player.abilities[1];
+      if (ab1.charges < ab1.maxCharges) {
+        ab1.cooldownLeft = Math.max(0.05, ab1.cooldownLeft * 0.75);
+        ab1.flashTimer = 0.25;
+      }
       const bountyStacks = Math.max(1, world.getItemStacks('bounty_seal'));
       const mergedXp = Math.max(24, Math.round(enemy.xpValue * (3 + bountyStacks)));
       spawnXpGem(world, enemy.x, enemy.y, mergedXp, true);
@@ -171,12 +177,18 @@ export class DeathSystem {
         world.addShake(19, dirX, dirY);
         world.addHitStop(0.09);
       }
-      world.addHitStop(0.055);
-      world.addShake(11.5, dirX, dirY);
-      world.addScreenFlash(0xfbbf24, 0.22);
-      world.events.push('elite_death', enemy.x, enemy.y, enemy.z + 28, dirX, dirY, 1, 0xfbbf24);
+      const greater = enemy.eliteModifier2 !== 'none';
+      const secondCfg = greater && enemy.eliteModifier2 !== 'none' ? ELITE_MODIFIERS[enemy.eliteModifier2] : undefined;
+      world.addHitStop(greater ? 0.075 : 0.055);
+      world.addShake(greater ? 13 : 11.5, dirX, dirY);
+      world.addScreenFlash(greater ? 0xffd166 : 0xfbbf24, greater ? 0.28 : 0.22);
+      world.events.push('elite_death', enemy.x, enemy.y, enemy.z + 28, dirX, dirY, greater ? 2 : 1, 0xfbbf24);
       world.spawnRingParticle(enemy.x, enemy.y, 12, 14, 86, 0xfbbf24, 0.36, true);
       world.spawnRingParticle(enemy.x, enemy.y, 10, 8, 50, 0xfef08a, 0.24, true);
+      if (secondCfg) {
+        world.spawnRingParticle(enemy.x, enemy.y, 16, 10, 118, secondCfg.ringColor, 0.42, true);
+        world.spawnParticleBurst(enemy.x, enemy.y, 30, 16, secondCfg.ringColor, 110, 330, 3, 7, 0.24, 0.55, 320, 'spark', true);
+      }
       world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 28, enemy.deathSplitAngle, 52, 0xfef08a, 0.24);
       world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 28, enemy.deathSplitAngle + 1.57, 40, 0xfbbf24, 0.2);
       world.spawnParticleBurst(enemy.x, enemy.y, 26, 20, 0xfbbf24, 130, 350, 3, 7, 0.25, 0.58, 280, 'spark', true);
@@ -184,15 +196,25 @@ export class DeathSystem {
       world.spawnParticleBurst(enemy.x, enemy.y, 8, 6, 0x1e293b, 50, 140, 6, 12, 0.3, 0.55, 30, 'dust', false);
 
       spawnXpGem(world, enemy.x, enemy.y, enemy.xpValue);
+      if (world.getItemStacks('static_loom') > 0) spawnXpGem(world, enemy.x, enemy.y, 1);
       spawnChest(world, enemy.x, enemy.y, 'elite');
 
-      if (enemy.eliteModifier === 'explosive') {
-        const cfg = ELITE_MODIFIERS.explosive;
-        const damage = Math.round(cfg.explosionDamage * outgoingDamage(enemy) / (arch.damage * cfg.damageMult));
-        world.spawnTelegraph(enemy.x, enemy.y, cfg.explosionRadius, 0.72, cfg.ringColor, 'elite_blast', damage);
+      for (let slot = 0; slot < 2; slot++) {
+        const modId = slot === 0 ? enemy.eliteModifier : enemy.eliteModifier2;
+        if (modId === 'none') continue;
+        const cfg = ELITE_MODIFIERS[modId];
+        if (cfg.explosionRadius > 0) {
+          const damage = Math.round(cfg.explosionDamage * outgoingDamage(enemy) / (arch.damage * cfg.damageMult));
+          world.spawnTelegraph(enemy.x, enemy.y, cfg.explosionRadius, 0.72, cfg.ringColor, 'elite_blast', damage, enemy.id);
+        }
+        if (cfg.mitotic) {
+          this.splitMitotic(world, enemy, arch, cfg, dirX, dirY);
+        }
       }
     } else {
       spawnXpGem(world, enemy.x, enemy.y, enemy.xpValue);
+      // Static Loom: every kill also drops a mini-gem that feeds its lightning arcs.
+      if (world.getItemStacks('static_loom') > 0) spawnXpGem(world, enemy.x, enemy.y, 1);
       if (fromPlayer) {
         world.events.push('death', enemy.x, enemy.y, enemy.z + 18, dirX, dirY, kind === 'bisect' ? 2 : 1, accentColor);
       }
@@ -218,5 +240,45 @@ export class DeathSystem {
         this.killDepth--;
       }
     }
+  }
+
+  private splitMitotic(
+    world: World,
+    enemy: Enemy,
+    arch: EnemyArchetype,
+    cfg: EliteModifierConfig,
+    dirX: number,
+    dirY: number,
+  ): void {
+    const mit = cfg.mitotic!;
+    const pad = 52;
+    const maxX = world.map.halfWidth - pad;
+    const maxY = world.map.halfHeight - pad;
+    const perpX = -dirY;
+    const perpY = dirX;
+    for (let i = 0; i < mit.clones; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const x = Math.max(-maxX, Math.min(maxX, enemy.x + perpX * side * enemy.radius * 0.85));
+      const y = Math.max(-maxY, Math.min(maxY, enemy.y + perpY * side * enemy.radius * 0.85));
+      const clone = spawnEnemyInWorld(world, arch, x, y, 'none', 0);
+      if (!clone) break;
+      const cloneHp = Math.max(1, Math.round(enemy.maxHp * mit.hpMult));
+      clone.maxHp = cloneHp;
+      clone.hp = cloneHp;
+      clone.radius = enemy.radius * mit.scaleMult;
+      clone.speed = enemy.speed * mit.speedMult;
+      clone.damage = Math.round(enemy.damage * 0.72);
+      clone.xpValue = Math.max(1, Math.round(enemy.xpValue * 0.18));
+      clone.deathKind = arch.death.preferredKind;
+      clone.summonedBy = enemy.id;
+      clone.vx = perpX * side * 210;
+      clone.vy = perpY * side * 210;
+      clone.squash = 0.7;
+      world.spawnRingParticle(x, y, 8, 8, 52, cfg.ringColor, 0.3, true);
+      world.spawnParticleBurst(x, y, 20, 10, cfg.ringColor, 70, 230, 2, 4.6, 0.18, 0.4, 90, 'spark', true);
+    }
+    world.spawnRingParticle(enemy.x, enemy.y, 10, 16, 104, cfg.ringColor, 0.38, true);
+    world.spawnParticleBurst(enemy.x, enemy.y, 24, 18, cfg.ringColor, 90, 280, 2.4, 5.4, 0.2, 0.46, 160, 'shard', true);
+    world.events.push('elite_split', enemy.x, enemy.y, 24, dirX, dirY, 1, cfg.ringColor);
   }
 }

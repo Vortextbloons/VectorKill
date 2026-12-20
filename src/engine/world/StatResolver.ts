@@ -281,14 +281,14 @@ export class StatResolver {
       this.finalStats.damage *= 1.4;
     }
     if (player.riposteBuffTimer > 0) {
-      this.finalStats.cooldown /= 1.28 + Math.max(0, this.skillMechanics.riposteParryRank - 1) * 0.08;
+      this.finalStats.cooldown /= 1.3 + Math.max(0, this.skillMechanics.riposteParryRank - 1) * 0.1;
     }
     if (player.skirmisherBuffTimer > 0) {
-      this.finalStats.moveSpeedMult *= 1.22 + Math.max(0, this.skillMechanics.skirmisherEyeRank - 1) * 0.04;
+      this.finalStats.moveSpeedMult *= 1.2 + Math.max(0, this.skillMechanics.skirmisherEyeRank - 1) * 0.04;
     }
     if (player.adrenalineTimer > 0) {
-      this.finalStats.cooldown /= player.adrenalineAtkMult ?? 1.26;
-      this.finalStats.moveSpeedMult *= player.adrenalineSpeedMult ?? 1.18;
+      this.finalStats.cooldown /= player.adrenalineAtkMult ?? 1.25;
+      this.finalStats.moveSpeedMult *= player.adrenalineSpeedMult ?? 1.2;
       this.finalStats.critChance += player.adrenalineCritBonus ?? 0.1;
     }
 
@@ -312,11 +312,11 @@ export class StatResolver {
         }
       }
       if (phoenixStacks > 0) {
-        this.finalStats.cooldown = Math.max(0.08, this.finalStats.cooldown / (1 + PHOENIX_AURA_ASPD * phoenixStacks));
+        this.finalStats.cooldown = Math.max(0.1, this.finalStats.cooldown / (1 + PHOENIX_AURA_ASPD * phoenixStacks));
       }
     }
 
-    // Tempo Metronome: +10% attack speed per stack for 2s after casting SPACE or E
+    // Tempo Metronome: +12% attack speed per stack for 2.5s after casting SPACE or E
     if (player.metronomeTimer > 0) {
       let metroStacks = 0;
       for (let i = 0; i < activeItems.length; i++) {
@@ -326,15 +326,15 @@ export class StatResolver {
         }
       }
       if (metroStacks > 0) {
-        this.finalStats.cooldown = Math.max(0.08, this.finalStats.cooldown / (1 + METRONOME_ASPD_BONUS * metroStacks));
+        this.finalStats.cooldown = Math.max(0.1, this.finalStats.cooldown / (1 + METRONOME_ASPD_BONUS * metroStacks));
       }
     }
 
-    // Stored Kinetic: +18% attack speed for every unused Gale Step charge banked.
+    // Stored Kinetic: +20% attack speed for every unused Gale Step charge banked.
     if (this.skillMechanics.storedKinetic) {
       const banked = player.abilities[0].charges;
       if (banked > 0) {
-        this.finalStats.cooldown = Math.max(0.08, this.finalStats.cooldown / (1 + 0.18 * banked));
+        this.finalStats.cooldown = Math.max(0.1, this.finalStats.cooldown / (1 + 0.2 * banked));
       }
     }
 
@@ -358,7 +358,7 @@ export class StatResolver {
 
     // Meltdown Redline heat steadily boosts swing speed while engaged in Overdrive
     if (player.redlineHeat > 0) {
-      this.finalStats.cooldown = Math.max(0.08, this.finalStats.cooldown / (1 + player.redlineHeat * 0.45));
+      this.finalStats.cooldown = Math.max(0.1, this.finalStats.cooldown / (1 + player.redlineHeat * 0.45));
     }
 
     const slipstreamMult = player.slipstreamTimer > 0 ? (player.slipstreamPower ?? 1.55) : 1;

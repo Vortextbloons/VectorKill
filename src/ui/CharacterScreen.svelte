@@ -6,8 +6,22 @@
   import CharacterPortrait from './CharacterPortrait.svelte';
   import SkillTreeGraph from './SkillTreeGraph.svelte';
   import UpgradeIcon from './UpgradeIcon.svelte';
+  import { getPassiveHudSpec, getPassiveStateLabel, getPassiveValueLabel } from '../data/passiveHud';
 
   const hud = $derived(hudStore.state);
+  const passiveSpec = $derived(getPassiveHudSpec(hud.passiveId));
+  const passiveStateLabel = $derived(
+    getPassiveStateLabel(
+      passiveSpec,
+      hud.passiveOverdrive,
+      hud.passiveOverdriveSeconds,
+      hud.momentum,
+      hud.passiveTrend,
+    ),
+  );
+  const passiveValueLabel = $derived(
+    getPassiveValueLabel(hud.passiveOverdrive, hud.passiveOverdriveSeconds, hud.momentum),
+  );
   let filter = $state<'all' | 'items' | 'mutations' | 'skills'>('all');
 
   const rarityRank: Record<string, number> = { legendary: 0, rare: 1, common: 2 };
@@ -115,19 +129,35 @@
           {/if}
 
           <div>
-            <div class="flex justify-between text-[10px] font-bold tracking-[0.2em] uppercase">
-              <span style:color={hud.passiveAccentHex}>
-                {hud.passiveName} {hud.passiveOverdrive ? '· ACTIVE' : ''}
+            <div class="flex justify-between gap-2 text-[10px] font-bold tracking-[0.2em] uppercase">
+              <span class="min-w-0 truncate" style:color={hud.passiveAccentHex}>
+                {hud.passiveOverdrive ? hud.passiveActiveTitle : hud.passiveName}
+                <span class="text-zinc-400"> · {passiveStateLabel}</span>
               </span>
-              <span class="font-mono text-zinc-200 tabular-nums">{momPct}%</span>
+              <span class="shrink-0 font-mono text-zinc-200 tabular-nums">{passiveValueLabel}</span>
             </div>
             <div class="mt-1 h-1.5 overflow-hidden bg-zinc-900">
               <div
-                class="h-full"
+                class="h-full transition-[width] duration-150"
                 style:width={`${momPct}%`}
                 style:background-color={hud.passiveAccentHex}
+                style:box-shadow={hud.passiveOverdrive ? `0 0 8px ${hud.passiveAccentHex}` : undefined}
               ></div>
             </div>
+            <p class="mt-1.5 text-[10px] leading-snug text-zinc-400">{passiveSpec.tip}</p>
+            {#if hud.buffs.length > 0}
+              <div class="mt-2 flex flex-wrap gap-1">
+                {#each hud.buffs as buff (buff.id)}
+                  <span
+                    class="border bg-black/30 px-1.5 py-0.5 font-mono text-[9px] font-bold tabular-nums"
+                    style:border-color={`${buff.accentHex}66`}
+                    style:color={buff.accentHex}
+                  >
+                    {buff.name}{buff.secondsLeft !== null ? ` ${buff.secondsLeft.toFixed(1)}s` : ' · Ready'}
+                  </span>
+                {/each}
+              </div>
+            {/if}
           </div>
         </div>
 

@@ -55,7 +55,7 @@ export function applySwingEffects(
         p.y + Math.sin(a) * r * 0.76,
         slagLife,
         slagR,
-        stats.damage * (0.12 + 0.06 * moltenWake),
+        stats.damage * (0.1 + 0.05 * moltenWake),
         a,
         null,
         moltenWake,
@@ -88,7 +88,7 @@ export function applySwingEffects(
       const fx = p.x + Math.cos(a) * r * 0.85;
       const fy = p.y + Math.sin(a) * r * 0.85;
       w.spawnSlashLine(fx, fy, 2, a, r * 0.95, gold, 0.55);
-      host.place('slag', fx, fy, 2.8, r * 0.3, stats.damage * 0.22, a, null, Math.max(1, moltenWake));
+      host.place('slag', fx, fy, 2.8, r * 0.3, stats.damage * 0.2, a, null, Math.max(1, moltenWake));
       host.place('blast', fx + Math.cos(a) * r * 0.45, fy + Math.sin(a) * r * 0.45, 0.12 + i * 0.03, 72, stats.damage * 0.85);
     }
     w.spawnDecal(p.x, p.y, r * 1.15, 0x461908, 'scorch', 4.5, 0.68);

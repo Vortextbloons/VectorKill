@@ -1,5 +1,5 @@
 import { rollItemChoices } from '../data/items';
-import { rollMutationChoices } from '../data/mutations';
+import { getNextMutationRollMode, rollMutationChoices } from '../data/mutations';
 import { canUnlockSkillNode, getSkillTreeForCharacter } from '../data/skillTrees';
 import type { ItemRarity, RunPhase } from '../data/types';
 import type { World } from './world/World';
@@ -118,6 +118,7 @@ export class RunFlowController {
     if (healed) {
       w.pendingChoices = [];
       w.isItemChestOpen = false;
+      w.progression.activeMutationRollMode = null;
       w.activeChestRarity = null;
       w.chestRevealStage = 'none';
       w.chestRevealCount = 0;
@@ -137,6 +138,7 @@ export class RunFlowController {
     }
     w.pendingChoices = choices;
     w.isItemChestOpen = true;
+    w.progression.activeMutationRollMode = null;
     w.activeChestRarity = rarity;
     w.chestRevealStage = 'sealed';
     w.chestRevealCount = 0;
@@ -148,12 +150,22 @@ export class RunFlowController {
 
   private openMutationModal(): boolean {
     const w = this.host.world;
-    const choices = rollMutationChoices(w.activeMutations, w.weapon.id, 3, Math.random, w.character.id);
+    const preferredMode = getNextMutationRollMode(
+      w.activeMutations.length,
+      w.progression.lastMutationWasNew,
+    );
+    let mode: 'new' | 'upgrade' = preferredMode;
+    let choices = rollMutationChoices(w.activeMutations, w.weapon.id, 3, Math.random, w.character.id, mode);
+    if (choices.length === 0) {
+      mode = preferredMode === 'new' ? 'upgrade' : 'new';
+      choices = rollMutationChoices(w.activeMutations, w.weapon.id, 3, Math.random, w.character.id, mode);
+    }
     if (choices.length === 0) {
       return this.openChestModal('rare');
     }
     w.pendingChoices = choices;
     w.isItemChestOpen = false;
+    w.progression.activeMutationRollMode = mode;
     w.activeChestRarity = null;
     w.chestRevealStage = 'none';
     w.chestRevealCount = 0;

@@ -23,12 +23,13 @@ describe('Item rarity system & chest thresholds', () => {
   });
 
   it('rolls chest rarities with common as the heavy favorite and guarantees at least 1 matching rarity card', () => {
-    // Minute 0: regular 3.5/19.5/77, shrine 7.5/36/56.5, elite 10/52/38 (legendary/rare/common %).
+    // Minute 0: regular 5/20/75, shrine 5/35/60, elite 10/50/40 (legendary/rare/common %).
     expect(rollChestRarity('kill_threshold', 0, () => 0.03)).toBe('legendary');
     expect(rollChestRarity('kill_threshold', 0, () => 0.2)).toBe('rare');
-    expect(rollChestRarity('kill_threshold', 0, () => 0.24)).toBe('common');
+    expect(rollChestRarity('kill_threshold', 0, () => 0.24)).toBe('rare');
+    expect(rollChestRarity('kill_threshold', 0, () => 0.3)).toBe('common');
     expect(rollChestRarity('kill_threshold', 0, () => 0.5)).toBe('common');
-    expect(rollChestRarity('shrine', 0, () => 0.05)).toBe('legendary');
+    expect(rollChestRarity('shrine', 0, () => 0.04)).toBe('legendary');
     expect(rollChestRarity('shrine', 0, () => 0.08)).toBe('rare');
     expect(rollChestRarity('shrine', 0, () => 0.3)).toBe('rare');
     expect(rollChestRarity('shrine', 0, () => 0.9)).toBe('common');
@@ -36,12 +37,12 @@ describe('Item rarity system & chest thresholds', () => {
     expect(rollChestRarity('elite', 0, () => 0.5)).toBe('rare');
     expect(rollChestRarity('elite', 0, () => 0.65)).toBe('common');
     expect(rollChestRarity('elite', 0, () => 0.99)).toBe('common');
-    // Time boost caps at +0.22 (minute ~7.3+): regular 12.3/17.3/70.4, elite 21/47.6/31.4.
+    // Legendary boost caps at +10pp (minute 10+): regular 15/20/65, elite 20/50/30.
     expect(rollChestRarity('kill_threshold', 10, () => 0.12)).toBe('legendary');
     expect(rollChestRarity('kill_threshold', 10, () => 0.25)).toBe('rare');
-    expect(rollChestRarity('kill_threshold', 10, () => 0.3)).toBe('common');
+    expect(rollChestRarity('kill_threshold', 10, () => 0.4)).toBe('common');
     expect(rollChestRarity('kill_threshold', 10, () => 0.9)).toBe('common');
-    expect(rollChestRarity('elite', 10, () => 0.2)).toBe('legendary');
+    expect(rollChestRarity('elite', 10, () => 0.19)).toBe('legendary');
     expect(rollChestRarity('elite', 10, () => 0.22)).toBe('rare');
     expect(rollChestRarity('elite', 10, () => 0.6)).toBe('rare');
     expect(rollChestRarity('elite', 10, () => 0.74)).toBe('common');

@@ -250,7 +250,7 @@ export const jetRam: AbilityBehavior = {
     const hasFreightTrain = w.hasSkill('r_ab1_key');
     const willCarryPins = hasFreightTrain && crashed && p.abilities[0].charges > 0 && !chained;
 
-    const r = params.dashFinishBurstRadius * (1 + driftStacks * 0.12 + (crashed ? 0.35 : 0));
+    const r = params.dashFinishBurstRadius * (1 + driftStacks * 0.1 + (crashed ? 0.35 : 0));
 
     // World Breaker synergy: first swing after Jet Ram is empowered!
     if (w.hasSkill('r_wpn_key')) {

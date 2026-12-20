@@ -115,9 +115,9 @@ export class CombatHooks {
     const w = this.currentWorld;
     if (!w) return;
     const stacks = Math.max(1, w.getMutationStacks('frenzy_tempo'));
-    w.player.adrenalineAtkMult = Math.min(1.45, 1.26 + (stacks - 1) * 0.03);
+    w.player.adrenalineAtkMult = Math.min(1.45, 1.25 + (stacks - 1) * 0.03);
     w.player.adrenalineCritBonus = Math.min(0.25, 0.1 + (stacks - 1) * 0.02);
-    w.player.adrenalineSpeedMult = Math.min(1.32, 1.18 + (stacks - 1) * 0.02);
+    w.player.adrenalineSpeedMult = Math.min(1.3, 1.2 + (stacks - 1) * 0.02);
     w.player.adrenalineTimer = Math.max(w.player.adrenalineTimer, duration);
     w.recomputeStats();
   };
@@ -297,7 +297,6 @@ export class CombatHooks {
     if (!w) return false;
     return w.player.phoenixKillsLeft <= 0;
   };
-  private readonly cbAddShieldMax = (_amount: number): void => {};
   private readonly cbTickRiftTimer = (dt: number, interval: number): boolean => {
     const w = this.currentWorld;
     if (!w) return false;
@@ -478,7 +477,6 @@ export class CombatHooks {
       markBountyTarget: this.cbMarkBountyTarget,
       triggerMetronome: this.cbTriggerMetronome,
       isPhoenixReady: this.cbIsPhoenixReady,
-      addShieldMax: this.cbAddShieldMax,
       tickRiftTimer: this.cbTickRiftTimer,
       healPlayer: this.cbHealPlayer,
       addStaticCharge: this.cbAddStaticCharge,

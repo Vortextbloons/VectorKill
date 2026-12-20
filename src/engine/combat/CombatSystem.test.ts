@@ -108,7 +108,7 @@ describe('CombatSystem correctness & architectural regressions', () => {
       combat.hooks.runOnHit(world, shot, enemy, 0, 100, { xy: 0, z: 0 });
     }
     expect(world.player.staticCharge).toBe(0);
-    expect(enemy.hp).toBe(380);
+    expect(enemy.hp).toBe(415); // 500 - 85 (one Static Anklet shock at 85% weapon damage)
     const events: string[] = [];
     world.events.drain(ev => events.push(ev.type));
     expect(events.filter(type => type.startsWith('static_'))).toEqual(['static_ready', 'static_release']);
@@ -246,10 +246,10 @@ describe('CombatSystem correctness & architectural regressions', () => {
     expect(e.burnStacks).toBe(2);
     expect(e.burnTimer).toBe(1.0); // refreshed, not left at 0.4
     combat.statuses.tickEnemyStatuses(world, e, 0.6, onTick);
-    // 2 stacks at burn's +15% scaling (bleed would deal 14 here): 20 * 1.15 * 0.5 = 11.5 -> 12
-    expect(ticks).toEqual([10, 12]);
+    // 2 stacks at burn's +8% scaling (bleed would deal 14 here): 20 * 1.08 * 0.5 = 10.8 -> 11
+    expect(ticks).toEqual([10, 11]);
     combat.statuses.tickEnemyStatuses(world, e, 0.6, onTick);
-    expect(ticks).toEqual([10, 12, 12]);
+    expect(ticks).toEqual([10, 11, 11]);
     expect(e.burnStacks).toBe(0);
     expect(e.burnDps).toBe(0);
   });
@@ -269,7 +269,7 @@ describe('CombatSystem correctness & architectural regressions', () => {
     expect(world.unlockSkill('k_ab1_key')).toBe(true);
 
     const galeParams = world.player.abilities[0].params;
-    expect(galeParams.dashDistanceMult).toBeCloseTo(1.24, 4);
+    expect(galeParams.dashDistanceMult).toBeCloseTo(1.3, 4);
     expect(galeParams.maxChargesBonus).toBe(1);
     expect(galeParams.dashFinishBurstRadius).toBe(110 + 32);
     expect(galeParams.cooldownMult).toBeCloseTo(0.9, 4);
@@ -1071,7 +1071,7 @@ describe('Signature weapon mutations', () => {
     w.arts.pillar(w, q, -1, 0, c.weapons);
     expect(w.activeProjectileCount).toBe(8);
     expect(w.projectiles[1]!.critChance).toBe(1);
-    expect(w.projectiles[1]!.procCoeff).toBeCloseTo(0.5); // splinters inherit parent coeff x 0.5
+    expect(w.projectiles[1]!.procCoeff).toBeCloseTo(0.4); // splinters inherit parent coeff x 0.4
   });
   it('pulls enemies and curves other arrows toward a well', () => {
     const { world: w, combat: c } = setup('gravity_well', true);

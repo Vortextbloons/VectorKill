@@ -468,6 +468,7 @@ export class Game {
     if (choice.kind === 'item') {
       w.addItem(id);
     } else {
+      w.progression.lastMutationWasNew = choice.stacks === 0;
       w.addMutation(id);
     }
     const { x, y } = w.player;
@@ -501,6 +502,7 @@ export class Game {
 
     w.pendingChoices = [];
     w.isItemChestOpen = false;
+    w.progression.activeMutationRollMode = null;
     w.activeChestRarity = null;
     w.chestRevealStage = 'none';
     w.chestRevealCount = 0;

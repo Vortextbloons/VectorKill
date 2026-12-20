@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  getNextMutationRollMode,
   isMutationEligible,
   MAX_EQUIPPED_MUTATIONS,
   MUTATION_MAP,
@@ -30,7 +31,7 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     ];
     const stats = resolveWeaponStats(slashBase, [], extremeItems, {}, 1, 1, 0.2);
     // Quicksilver attack-rate contribution caps at +120% (cooldown 0.5 / 2.2 / passive 2);
-    // the overflow converts to projectile speed instead of pinning at the 0.08 floor.
+    // the overflow converts to projectile speed instead of pinning at the 0.1 floor.
     expect(stats.cooldown).toBeCloseTo(slashBase.cooldown / 2.2 / 2, 5);
     expect(stats.projectileSpeed).toBeGreaterThan(slashBase.projectileSpeed * 3);
     expect(stats.area).toBe(3.5);
@@ -71,6 +72,17 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     }
   });
 
+  it('Boomerang Arc conflicts with orbit/well/loom and never rolls for the maul', () => {
+    expect(isMutationEligible(MUTATION_MAP.boomerang_arc!, [], 'thruster_maul', 'raigo')).toBe(false);
+    expect(isMutationEligible(MUTATION_MAP.boomerang_arc!, [], 'kinetic_slash', 'kensei')).toBe(true);
+    expect(isMutationEligible(MUTATION_MAP.boomerang_arc!, [{ id: 'orbiting_edge', stacks: 1 }], 'kinetic_slash')).toBe(false);
+    expect(isMutationEligible(MUTATION_MAP.orbiting_edge!, [{ id: 'boomerang_arc', stacks: 1 }], 'kinetic_slash')).toBe(false);
+    expect(isMutationEligible(MUTATION_MAP.boomerang_arc!, [{ id: 'gravity_well', stacks: 1 }], 'spirit_bow', 'yumi')).toBe(false);
+    expect(isMutationEligible(MUTATION_MAP.gravity_well!, [{ id: 'boomerang_arc', stacks: 1 }], 'spirit_bow', 'yumi')).toBe(false);
+    expect(isMutationEligible(MUTATION_MAP.boomerang_arc!, [{ id: 'spirit_loom', stacks: 1 }], 'spirit_bow', 'yumi')).toBe(false);
+    expect(isMutationEligible(MUTATION_MAP.spirit_loom!, [{ id: 'boomerang_arc', stacks: 1 }], 'spirit_bow', 'yumi')).toBe(false);
+  });
+
   it('caps distinct mutations at 5 per run while allowing infinite stacking on owned ones', () => {
     const ownedFive = [
       { id: 'ricochet_fletching', stacks: 2 },
@@ -109,7 +121,7 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     );
     expect(bowStats.projectileCount).toBe(bowBase.projectileCount + 1);
     expect(bowStats.damage).toBeGreaterThan(bowBase.damage * 10);
-    expect(bowStats.cooldown).toBeGreaterThanOrEqual(0.08);
+    expect(bowStats.cooldown).toBeGreaterThanOrEqual(0.1);
     // Gravity Well's attack-speed penalty heals to -20% and Quicksilver overflows to speed,
     // so the cooldown settles higher than the old uncapped-stacking floor.
     expect(bowStats.cooldown).toBeLessThanOrEqual(0.6);
@@ -142,20 +154,20 @@ describe('Weapon mutations & decoupled stat resolution', () => {
 
   it('Far Crescent applies its trade-off only while owned, and only to Kinetic Slash', () => {
     const owned = resolveWeaponStats(slashBase, [{ id: 'far_crescent', stacks: 1 }]);
-    // Base attack speed reduced by 0.2 (20%): 2.0/s -> 1.6/s (0.5s -> 0.625s cooldown).
-    expect(owned.cooldown).toBeCloseTo(slashBase.cooldown / 0.8, 5);
-    expect(1 / owned.cooldown).toBeCloseTo(1.6, 5);
+    // Base attack speed reduced by 0.15 (15%): 2.0/s -> 1.7/s (0.5s -> ~0.588s cooldown).
+    expect(owned.cooldown).toBeCloseTo(slashBase.cooldown / 0.85, 5);
+    expect(1 / owned.cooldown).toBeCloseTo(1.7, 5);
     expect(owned.range).toBeCloseTo(slashBase.range * 1.5, 5);
     // Finite lifespan tripled: 0.3s -> 0.9s (still expires, never infinite).
     expect(owned.duration).toBeCloseTo(slashBase.duration * 3, 5);
     expect(Number.isFinite(owned.duration)).toBe(true);
     expect(owned.damage).toBe(slashBase.damage);
 
-    // Extra ranks heal the trade-off and extend reach/lifespan: -20% -> -16% attack speed,
+    // Extra ranks heal the trade-off and extend reach/lifespan: -15% -> -11% attack speed,
     // range 1.5x -> 1.65x, duration 3x -> 3.3x, damage 1.2x at rank 3.
     const ranked = resolveWeaponStats(slashBase, [{ id: 'far_crescent', stacks: 3 }]);
     expect(ranked.damage).toBeCloseTo(slashBase.damage * 1.2, 5);
-    expect(ranked.cooldown).toBeCloseTo(slashBase.cooldown / 0.84, 5);
+    expect(ranked.cooldown).toBeCloseTo(slashBase.cooldown / 0.89, 5);
     expect(ranked.range).toBeCloseTo(slashBase.range * 1.65, 5);
     expect(ranked.duration).toBeCloseTo(slashBase.duration * 3.3, 5);
 
@@ -187,7 +199,7 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     expect(params.squallSpeed).toBe(285);
     expect(params.squallLife).toBeCloseTo(4.0, 5);
     expect(params.squallRadiusBonus).toBe(40);
-    expect(params.damageMult).toBeCloseTo(1.6, 5);
+    expect(params.damageMult).toBeCloseTo(1.5, 5);
 
     MUTATION_MAP.orbital_halo!.modifyAbility!('starfall_volley', params, 5);
     expect(params.haloRadius).toBe(268);
@@ -198,10 +210,10 @@ describe('Weapon mutations & decoupled stat resolution', () => {
 
   it('Cracked Lens stacks crit chance past 100% into higher tiers instead of going dead', () => {
     const stats = resolveWeaponStats(slashBase, [], [{ id: 'cracked_lens', stacks: 30 }]);
-    // 0.1 base + 30*0.06 = 1.9 total chance (tier 1 guaranteed, 90% at tier 2).
+    // 0.1 base + 30*0.05 = 1.6 total chance (tier 1 guaranteed, 60% at tier 2).
     // Crit mult would be 2.0 + 30*0.2 = 8.0, still clamped to the 5.0 stat cap;
     // the chance itself is never capped, so tiers keep scaling.
-    expect(stats.critChance).toBeCloseTo(1.9, 5);
+    expect(stats.critChance).toBeCloseTo(1.6, 5);
     expect(stats.critMultiplier).toBeCloseTo(5, 5);
   });
 });
@@ -374,5 +386,30 @@ describe('Pruned generic mutation patterns', () => {
     const abilityCrit = makeCtx({ isCrit: true, critTier: 1 });
     def.onHit!(fakeProj({ isAbility: true }), fakeEnemy(), abilityCrit.ctx);
     expect(abilityCrit.calls.shockwaves).toBe(0);
+  });
+
+  it('alternates new mutation slots and rank-ups once 3 mutations are owned', () => {
+    expect(getNextMutationRollMode(0, false)).toBe('new');
+    expect(getNextMutationRollMode(1, true)).toBe('new');
+    expect(getNextMutationRollMode(2, true)).toBe('new');
+    expect(getNextMutationRollMode(3, true)).toBe('upgrade');
+    expect(getNextMutationRollMode(3, false)).toBe('new');
+    expect(getNextMutationRollMode(4, true)).toBe('upgrade');
+    expect(getNextMutationRollMode(4, false)).toBe('new');
+    expect(getNextMutationRollMode(5, true)).toBe('upgrade');
+    expect(getNextMutationRollMode(5, false)).toBe('upgrade');
+
+    const ownedThree = [
+      { id: 'ricochet_fletching', stacks: 1 },
+      { id: 'echo_archer', stacks: 1 },
+      { id: 'still_eye', stacks: 1 },
+    ];
+    const newChoices = rollMutationChoices(ownedThree, 'spirit_bow', 3, Math.random, 'yumi', 'new');
+    expect(newChoices).toHaveLength(3);
+    expect(newChoices.every((c) => c.stacks === 0)).toBe(true);
+
+    const upgradeChoices = rollMutationChoices(ownedThree, 'spirit_bow', 3, Math.random, 'yumi', 'upgrade');
+    expect(upgradeChoices).toHaveLength(3);
+    expect(upgradeChoices.every((c) => c.stacks > 0)).toBe(true);
   });
 });

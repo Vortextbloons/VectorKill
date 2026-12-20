@@ -62,6 +62,7 @@ export interface HudAbilityState {
   id: string;
   slot: 0 | 1;
   name: string;
+  iconId: string;
   keyLabel: string;
   description: string;
   charges: number;
@@ -70,6 +71,61 @@ export interface HudAbilityState {
   cooldownLeft: number;
   cooldownMax: number;
   accentHex: string;
+}
+
+export type HudBuffIcon =
+  | 'flame'
+  | 'wind'
+  | 'zap'
+  | 'swords'
+  | 'crosshair'
+  | 'timer'
+  | 'sparkles'
+  | 'shield'
+  | 'snowflake'
+  | 'anchor'
+  | 'activity'
+  | 'ban';
+
+export interface HudBuffDefinition {
+  id: string;
+  name: string;
+  icon: HudBuffIcon;
+  accentHex: string;
+  kind: 'buff' | 'ready' | 'debuff';
+  /** Nominal duration used to scale the drain bar; 0 for untimed ready procs. */
+  duration: number;
+}
+
+export interface HudBuff {
+  id: string;
+  name: string;
+  icon: HudBuffIcon;
+  accentHex: string;
+  kind: 'buff' | 'ready' | 'debuff';
+  /** Remaining seconds for timed effects, null for binary ready procs. */
+  secondsLeft: number | null;
+  /** 0..1 remaining fraction for the drain bar (1 for ready procs). */
+  fraction: number;
+}
+
+export type PassiveGaugeKind = 'chevrons' | 'reticle' | 'furnace';
+
+export interface PassiveHudSpec {
+  title: string;
+  activeTitle: string;
+  /** Skill-node icon glyph id reused for the passive signet. */
+  icon: string;
+  gauge: PassiveGaugeKind;
+  states: {
+    building: string;
+    holding: string;
+    decaying: string;
+    idle: string;
+    active: string;
+  };
+  /** One-line explanation shown in the character sheet. */
+  tip: string;
 }
 
 export interface HudSkillNode {
@@ -126,13 +182,23 @@ export interface HudSnapshot {
   characterId: string;
   characterName: string;
   weaponName: string;
+  passiveId: string;
   passiveName: string;
-  passiveShortLabel: string;
   passiveAccentHex: string;
+  passiveActiveTitle: string;
   passiveOverdrive: boolean;
+  /** Remaining timed overdrive seconds (0 when Flow State is sustained by movement/standing). */
+  passiveOverdriveSeconds: number;
+  /** 1 = filling, -1 = decaying, 0 = holding. */
+  passiveTrend: 1 | 0 | -1;
   recentRewards: readonly HudChoice[];
   shieldHp: number;
   shieldMax: number;
+  shieldRecharging: boolean;
+  shieldDelaySeconds: number;
+  /** Raigo Meltdown redline heat (0..1). */
+  redlineHeat: number;
+  buffs: readonly HudBuff[];
   hp: number;
   maxHp: number;
   xp: number;
@@ -154,6 +220,7 @@ export interface HudSnapshot {
   skillBranches: HudSkillBranch[];
   abilities: [HudAbilityState, HudAbilityState];
   isItemChest: boolean;
+  mutationRollMode: 'new' | 'upgrade' | null;
   activeChestRarity: ItemRarity | null;
   chestRevealStage: ChestRevealStage;
   /** How many chest cards are face-up so far (0 while sealed). */
@@ -190,8 +257,6 @@ export interface HudSnapshot {
   zoneId: string;
   zoneName: string;
   zoneAccentHex: string;
-  wrathBuffSeconds: number;
-  slipstreamSeconds: number;
   mapHalfWidth: number;
   mapHalfHeight: number;
   playerX: number;

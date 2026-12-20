@@ -89,13 +89,13 @@ export class WeaponArts {
     f.charge = f.id = 0;
     return f;
   }
-  private strike(w: World, d: DamageSystem, e: Enemy, power: number, color: number, q?: Projectile) {
+  private strike(w: World, d: DamageSystem, e: Enemy, power: number, color: number, q?: Projectile, ownCoeff?: number) {
     const r = this.req;
     r.target = e;
     r.baseDamage = power;
     r.color = color;
     r.source = q ? 'projectile' : 'radial_burst';
-    r.procCoeff = q ? q.procCoeff : SOURCE_PROC_COEFF.radial_burst;
+    r.procCoeff = q ? q.procCoeff : ownCoeff ?? SOURCE_PROC_COEFF.radial_burst;
     r.inheritedCritTier = undefined;
     r.canCrit = r.applySourceModifiers = r.applyTargetModifiers = r.triggerOnHitHooks = r.triggerPassiveHit = !!q;
     r.critChance = q?.critChance ?? 0;
@@ -131,7 +131,7 @@ export class WeaponArts {
     e.ink = 0;
     pulse(w, e.x, e.y, rose, 58);
     w.spawnSlashLine(e.x, e.y, e.z + 24, -0.85, 68, rose, 0.21);
-    this.strike(w, d, e, power, rose);
+    this.strike(w, d, e, power, rose, undefined, 0.8);
     if (stacks >= 2) {
       d.dealRadialBurst(w, e.x, e.y, 40 + (stacks - 1) * 8, Math.max(6, Math.round(power * 0.25)), rose, e.id, 120, 40, true);
     }
@@ -190,6 +190,8 @@ export class WeaponArts {
       if (w.getMutationStacks('orbiting_edge')) {
         const orbitStacks = w.getMutationStacks('orbiting_edge');
         q.orbitActive = true;
+        // Orbiting owns the slash's later life; a boomerang return would fight the orbit anchor.
+        q.boomerangMode = false;
         q.pierceLeft = 999;
         q.maxLife = q.life =
           Math.max(0, (w.computedWeaponStats.range - Math.hypot(q.x - q.startX, q.y - q.startY)) / q.speed) +
@@ -272,7 +274,7 @@ export class WeaponArts {
         this.snap(w, d, e);
       if (e.launched && e.z <= 0 && e.vz <= 0) {
         const skyStacks = Math.max(1, w.getMutationStacks('sky_juggler'));
-        const r = 82 * (1 + e.airHits * 0.4) * (1 + (skyStacks - 1) * 0.08);
+        const r = 82 * (1 + e.airHits * 0.4) * (1 + (skyStacks - 1) * 0.1);
         const slamDmg = Math.round(s.damage * (1 + e.airHits * 0.4 + (skyStacks - 1) * 0.15));
         e.launched = false;
         e.airHits = 0;
@@ -365,7 +367,7 @@ export class WeaponArts {
       child.emberMode = q.emberMode || !!q.body?.burnTimer;
       child.bindingMode = q.bindingMode || !!q.body?.slowTimer;
       child.color = rose;
-      child.damage *= 1 + (skewerStacks - 1) * 0.08;
+      child.damage *= 1 + (skewerStacks - 1) * 0.1;
       child.life = child.maxLife = Math.min(0.5, 0.28 + (skewerStacks - 1) * 0.02);
       child.pierceLeft = 1;
     }
@@ -397,6 +399,8 @@ export class WeaponArts {
     const well = w.getMutationStacks('gravity_well');
     if (well) {
       this.add('well', q.x, q.y, Math.min(4, 2 + (well - 1) * 0.3));
+      // The arrow stops to anchor the well, so a boomerang return can never trigger.
+      q.boomerangMode = false;
       pulse(w, q.x, q.y, violet, Math.min(280, 172 + (well - 1) * 12));
     }
     const skewerStacks = w.getMutationStacks('skewer_volley');
@@ -418,7 +422,7 @@ export class WeaponArts {
       q.body.deathTimer = 0.22;
       q.body = null;
     }
-    if (q.kind === 'arrow' && !q.isChargedShot && !q.homing && w.getMutationStacks('spirit_loom')) {
+    if (q.kind === 'arrow' && !q.isChargedShot && !q.homing && !q.boomerangMode && w.getMutationStacks('spirit_loom')) {
       const loomStacks = w.getMutationStacks('spirit_loom');
       const x = Math.max(-w.map.halfWidth, Math.min(w.map.halfWidth, q.x)),
         y = Math.max(-w.map.halfHeight, Math.min(w.map.halfHeight, q.y));
@@ -542,7 +546,7 @@ export class WeaponArts {
         const width = e.radius + 5 + spin * dt * Math.hypot(p.x - e.x, p.y - e.y) * 0.5;
         if (near(e.x, e.y, p.x, p.y, q.x, q.y, width)) {
           e.wireCd = 0.23;
-          this.strike(w, d, e, q.damage * (0.48 + (Math.max(1, w.getMutationStacks('orbiting_edge')) - 1) * 0.06), ice, q);
+          this.strike(w, d, e, q.damage * (0.5 + (Math.max(1, w.getMutationStacks('orbiting_edge')) - 1) * 0.05), ice, q);
         }
       }
     }

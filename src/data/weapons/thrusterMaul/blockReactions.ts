@@ -70,7 +70,7 @@ export function resolveMaulBlock(host: MaulBlockHost, ctx: WeaponBlockContext): 
     const steamR = 95 + 15 * hull;
     const sx = p.x - (dx * 32) / len;
     const sy = p.y - (dy * 32) / len;
-    dealRadialBurst(sx, sy, steamR, base * (0.18 * hull), steamColor, -1, 280 + 70 * hull, 90);
+    dealRadialBurst(sx, sy, steamR, base * (0.2 * hull), steamColor, -1, 280 + 70 * hull, 90);
     w.spawnParticleBurst(sx, sy, 22, 10, steamColor, 70, 210, 3, 6, 0.18, 0.36, -60, 'dust', true);
     w.events.pushOnce('forge_vent', p.x, p.y);
   }
@@ -82,7 +82,7 @@ export function resolveMaulBlock(host: MaulBlockHost, ctx: WeaponBlockContext): 
     const atkY = -dy / len;
     host.armParryCounter(w, atkX, atkY, parry);
     const blastR = 105 + Math.min(95, (parry - 1) * 18);
-    dealRadialBurst(p.x + atkX * 42, p.y + atkY * 42, blastR, base * (0.75 + 0.35 * parry), 0x5eead4, -1, 340, 175);
+    dealRadialBurst(p.x + atkX * 42, p.y + atkY * 42, blastR, base * (0.75 + 0.35 * parry), 0x5eead4, -1, 340, 175, undefined, 1.0);
     w.spawnRingParticle(p.x, p.y, 20, 16, blastR, 0x5eead4, 0.28, true);
     w.spawnParticleBurst(p.x + atkX * 26, p.y + atkY * 26, 22, 14, gold, 110, 340, 2, 5, 0.14, 0.32, 180, 'spark', true);
     w.addHitStop(0.055);

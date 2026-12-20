@@ -184,7 +184,7 @@ describe('Raigo Skill Tree Reworks', () => {
   });
 
   // ---- Branch 2: Furnace Pressure ----
-  it('Pressurized Hull (r_pas_1) adds 10 shield/rank, 6% faster Pressure, and steam-bursts attackers on shield hit', () => {
+  it('Pressurized Hull (r_pas_1) adds 10 shield/rank, 5% faster Pressure, and steam-bursts attackers on shield hit', () => {
     const { w, p, combat, enemy } = setup();
     p.skillRanks.r_pas_1 = 2;
     w.recomputeStats(true);
@@ -192,7 +192,7 @@ describe('Raigo Skill Tree Reworks', () => {
 
     const attacker = enemy(40, 0);
     combat.hurtPlayer(w, 10, 1, 0);
-    expect(p.momentum).toBeCloseTo(10 * (1 + 2 * 0.06) / 100, 5);
+    expect(p.momentum).toBeCloseTo(10 * (1 + 2 * 0.05) / 100, 5);
     expect(attacker.vx).toBeGreaterThan(0);
     expect(attacker.hp).toBeLessThan(1000);
   });
@@ -271,11 +271,11 @@ describe('Raigo Skill Tree Reworks', () => {
   });
 
   // ---- Branch 3: Jet Ram ----
-  it('Afterburner Trail (r_ab1_1) cuts cooldown 6%/rank and leaves a slipstream slowing foes', () => {
+  it('Afterburner Trail (r_ab1_1) cuts cooldown 5%/rank and leaves a slipstream slowing foes', () => {
     const { w, p, combat, maul, enemy, step } = setup();
     p.skillRanks.r_ab1_1 = 2;
     w.recomputeStats(true);
-    expect(p.abilities[0].cooldownMax).toBeCloseTo(7 * 0.88, 3);
+    expect(p.abilities[0].cooldownMax).toBeCloseTo(7 * 0.9, 3);
 
     combat.triggerAbility(w, 0);
     step(30);

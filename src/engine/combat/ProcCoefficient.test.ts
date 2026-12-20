@@ -102,7 +102,7 @@ describe('DamagePolicies carry coefficients', () => {
     expect(at('dot')).toBe(0.35);
     expect(at('brazier')).toBe(0.5);
     expect(at('shrine')).toBe(0.5);
-    expect(at('wall_slam')).toBe(0.7);
+    expect(at('wall_slam')).toBe(0.55);
     expect(at('crossfire')).toBe(0);
     // Explicit per-hit overrides still win over the source table.
     expect(createDamageRequest('explosion', { ...baseReq(e, 10), procCoeff: 0.3 }).procCoeff).toBe(0.3);

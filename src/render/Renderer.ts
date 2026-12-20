@@ -1,6 +1,6 @@
 import { BloomFilter } from 'pixi-filters';
 import { Application, Container, Graphics, Sprite } from 'pixi.js';
-import { getEnemyArchetype } from '../data/enemies';
+import { getEnemyArchetype, getEnemyAttack } from '../data/enemies';
 import { RenderQuality } from './RenderQuality';
 import { EnemyAtlas } from './EnemyAtlas';
 import { EffectTextures, SpritePool } from './SpritePool';
@@ -20,6 +20,7 @@ import { DamageTextPool } from './DamageTextPool';
 import { FLASK_RADIUS } from '../data/relicItems';
 import { DOME_RADIUS, PAD_RADIUS } from '../data/travelItems';
 import { isAirborne } from '../data/procScaling';
+import { isInsideNullField } from '../engine/combat/StatusEffectSystem';
 import { depthKey, fitCameraZoom, ISO_SCALE_X, ISO_SCALE_Y, shadowScaleForHeight, ViewBounds, worldToScreen } from './IsoMath';
 import { MapRenderer } from './MapRenderer';
 import {
@@ -526,7 +527,22 @@ export class Renderer implements GameRenderHost {
       }
       this.poseIds[i] = -1;
       this.showEntity(g, true);
-      drawEnemyStickman(g, e, this.timeSec, showWildfire, showAirborneVuln);
+      // Summoner windup previews only the portals that will open this cast
+      // (living-cap aware, mirroring EnemyAttackSystem.summon).
+      let summonPortals: number | undefined;
+      if (e.aiPhase === 'windup') {
+        const atk = getEnemyAttack(arch, e.bossPhase, e.attackIndex);
+        if (atk.kind === 'summon') {
+          let living = 0;
+          for (let k = 0; k < activeE; k++) {
+            const other = world.enemies[k]!;
+            if (other.active && other.state === 'alive' && other.summonedBy === e.id) living++;
+          }
+          summonPortals = Math.min(atk.summonCount ?? 2, Math.max(0, (atk.summonMaxActive ?? 5) - living));
+        }
+      }
+      drawEnemyStickman(g, e, this.timeSec, showWildfire, showAirborneVuln,
+        summonPortals, world.map.halfWidth, world.map.halfHeight);
     }
     for (let i = activeE; i < this.previousEnemies; i++) {
       this.showEntity(this.enemyGraphics[i]!, false);
@@ -558,6 +574,28 @@ export class Renderer implements GameRenderHost {
         .rect(0, 0, edge, viewH).fill({ color: 0xef4444, alpha: danger * 0.45 })
         .rect(viewW - edge, 0, edge, viewH).fill({ color: 0xef4444, alpha: danger * 0.45 });
     }
+    if (world.phase === 'PLAYING' && p.hp > 0) {
+      if (isInsideNullField(world, p.x, p.y)) {
+        // Nullified: violet interference vignette + flickering scan edges.
+        const pulse = 0.55 + Math.sin(this.timeSec * 9) * 0.45;
+        const edge = 44;
+        const alpha = 0.16 + pulse * 0.12;
+        this.flashOverlay
+          .rect(0, 0, viewW, edge).fill({ color: 0x8b5cf6, alpha })
+          .rect(0, viewH - edge, viewW, edge).fill({ color: 0x8b5cf6, alpha })
+          .rect(0, 0, edge, viewH).fill({ color: 0x8b5cf6, alpha })
+          .rect(viewW - edge, 0, edge, viewH).fill({ color: 0x8b5cf6, alpha });
+      }
+      if (p.chillTimer > 0) {
+        const frost = Math.min(1, p.chillTimer / 1.2) * (0.12 + Math.sin(this.timeSec * 14) * 0.03);
+        const edge = 30;
+        this.flashOverlay
+          .rect(0, 0, viewW, edge).fill({ color: 0x67e8f9, alpha: frost })
+          .rect(0, viewH - edge, viewW, edge).fill({ color: 0x67e8f9, alpha: frost })
+          .rect(0, 0, edge, viewH).fill({ color: 0x67e8f9, alpha: frost })
+          .rect(viewW - edge, 0, edge, viewH).fill({ color: 0x67e8f9, alpha: frost });
+      }
+    }
   }
 
   private renderShadows(world: World): void {
@@ -568,6 +606,26 @@ export class Renderer implements GameRenderHost {
     const pp = worldToScreen(world.player.x, world.player.y, 0);
     const ps = shadowScaleForHeight(world.player.z);
     g.ellipse(pp.sx, pp.sy, 17 * ps, 8.5 * ps).fill({ color: 0x05060a, alpha: 0.48 * ps });
+    if (world.player.chillTimer > 0 && world.phase === 'PLAYING') {
+      const cPulse = 0.7 + Math.sin(this.timeSec * 12) * 0.25;
+      g.ellipse(pp.sx, pp.sy, 27, 13.5).stroke({ width: 2.2, color: 0x67e8f9, alpha: 0.62 * cPulse });
+      g.ellipse(pp.sx, pp.sy, 20, 10).stroke({ width: 1.2, color: 0xe0f7ff, alpha: 0.5 * cPulse });
+      for (let k = 0; k < 4; k++) {
+        const a = this.timeSec * 1.8 + k * Math.PI * 0.5;
+        g.circle(pp.sx + Math.cos(a) * 27, pp.sy + Math.sin(a) * 13.5, 2.2).fill({ color: 0xe0f7ff, alpha: 0.8 });
+      }
+    }
+    if (world.phase === 'PLAYING' && isInsideNullField(world, world.player.x, world.player.y)) {
+      const nPulse = 0.6 + Math.sin(this.timeSec * 7) * 0.3;
+      g.ellipse(pp.sx, pp.sy, 30, 15).stroke({ width: 2.2, color: 0x8b5cf6, alpha: 0.7 * nPulse });
+      for (let k = 0; k < 4; k++) {
+        const a = -this.timeSec * 2.1 + k * Math.PI * 0.5;
+        const sx = pp.sx + Math.cos(a) * 30;
+        const sy = pp.sy + Math.sin(a) * 15;
+        g.moveTo(sx, sy - 4).lineTo(sx + 3.4, sy).lineTo(sx, sy + 4).lineTo(sx - 3.4, sy)
+          .closePath().fill({ color: 0xd8b4fe, alpha: 0.85 });
+      }
+    }
     if (world.player.wrathBuffTimer > 0) {
       const pPulse = 0.65 + Math.sin(this.timeSec * 12) * 0.25;
       g.ellipse(pp.sx, pp.sy, 32 * pPulse, 16 * pPulse).stroke({
@@ -1029,8 +1087,8 @@ export class Renderer implements GameRenderHost {
       const lifeRatio = Math.max(0, c.life / Math.max(0.01, c.maxLife));
       const flash = c.pulseFlashTimer > 0;
       const pulse = 0.78 + Math.sin(this.timeSec * 12 + c.bobPhase) * 0.22;
-      const rx = c.blastRadius * ISO_SCALE_X * 1.0;
-      const ry = c.blastRadius * ISO_SCALE_Y * 1.0;
+      const rx = c.blastRadius * ISO_SCALE_X * Math.SQRT2;
+      const ry = c.blastRadius * ISO_SCALE_Y * Math.SQRT2;
 
       // Subtle floor thunderclap radius ring + duration sweep
       g.ellipse(0, 0, rx, ry).stroke({
@@ -1101,8 +1159,8 @@ export class Renderer implements GameRenderHost {
 
       const prog = 1 - Math.max(0, tg.timer / Math.max(0.01, tg.duration));
       const pulse = 0.72 + Math.sin(this.timeSec * 16 + i) * 0.28;
-      const rx = tg.slowRadius * ISO_SCALE_X;
-      const ry = tg.slowRadius * ISO_SCALE_Y;
+      const rx = tg.slowRadius * ISO_SCALE_X * Math.SQRT2;
+      const ry = tg.slowRadius * ISO_SCALE_Y * Math.SQRT2;
 
       // Temporal dilation bubble ring
       g.ellipse(0, 0, rx, ry).stroke({ width: 1.8, color: 0xfbbf24, alpha: 0.22 * (1 - prog * 0.4) });

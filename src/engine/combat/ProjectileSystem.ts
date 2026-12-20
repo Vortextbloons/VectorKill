@@ -88,7 +88,7 @@ export class ProjectileSystem {
           e.vy += ((pdy / pd) * 520 + proj.vy * 1.65) * res * Math.min(1, dt * 8);
           e.lastHitByPlayer = true;
           if (doTick) {
-            this.damage.applyDamage(world, applyDamagePolicyInto(this.hitReq, 'ability', {
+            const res = this.damage.applyDamage(world, applyDamagePolicyInto(this.hitReq, 'ability', {
               source: 'ability',
               target: e,
               baseDamage: proj.damage,
@@ -104,6 +104,23 @@ export class ProjectileSystem {
               emitHitVfx: true,
               emitHitEvent: false,
             }), proj);
+            if (res.killed) {
+              const prevKills = proj.squallKills;
+              proj.squallKills++;
+              // Chain Draw: crossing 3 kills on one Tempest cast refunds E and restores a dash.
+              if (prevKills < 3 && proj.squallKills >= 3 && world.skillMechanics.chainDraw) {
+                const ab0 = world.player.abilities[0];
+                const ab1 = world.player.abilities[1];
+                if (ab0.charges < ab0.maxCharges) {
+                  ab0.charges++;
+                  ab0.cooldownLeft = ab0.charges < ab0.maxCharges ? ab0.cooldownMax : 0;
+                }
+                if (ab1.charges < ab1.maxCharges) {
+                  ab1.cooldownLeft = Math.max(0.1, ab1.cooldownLeft * 0.75);
+                }
+                world.events.pushOnce('chain_draw_reset', world.player.x, world.player.y, 24);
+              }
+            }
           }
         }
         if (doTick) {

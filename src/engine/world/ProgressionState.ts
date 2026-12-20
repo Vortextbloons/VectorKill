@@ -7,6 +7,8 @@ export class ProgressionState {
   activeItems: ActiveUpgrade[] = [];
   pendingChoices: HudChoice[] = [];
   isItemChestOpen = false;
+  activeMutationRollMode: 'new' | 'upgrade' | null = null;
+  lastMutationWasNew = false;
   activeChestRarity: ItemRarity | null = null;
   chestRevealStage: ChestRevealStage = 'none';
   chestRevealCount = 0;
@@ -21,6 +23,8 @@ export class ProgressionState {
     this.activeItems = [];
     this.pendingChoices = [];
     this.isItemChestOpen = false;
+    this.activeMutationRollMode = null;
+    this.lastMutationWasNew = false;
     this.activeChestRarity = null;
     this.chestRevealStage = 'none';
     this.chestRevealCount = 0;

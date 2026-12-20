@@ -123,7 +123,8 @@ describe('Relic item interactions', () => {
     new LootSystem().update(w, 0.01);
     w.relics.discharge(w, c.damage);
     expect(w.kills).toBe(2);
-    expect(w.activeGemCount).toBe(4);
+    // 2 normal kill gems + Static Loom's mini-gem per kill, on top of the 2 gems left from setup.
+    expect(w.activeGemCount).toBe(6);
     expect(w.relics.echoCount).toBe(1);
     w.player.weaponCooldownTimer = 1;
     w.player.facingAngle = Math.PI;
@@ -207,7 +208,7 @@ describe('Relic item interactions', () => {
     expect(w.getItemStacks('smugglers_coin')).toBe(2);
     w.relics.chestOpened(w);
     expect(w.getItemStacks('smugglers_coin')).toBe(3);
-    const random = vi.spyOn(Math, 'random').mockReturnValue(0.23);
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.18);
     try {
       expect(w.relics.rarity(w, 'common', 0, 0)).toBe('rare');
       expect(w.relics.rarity(w, 'rare', 0, 0)).toBe('legendary');

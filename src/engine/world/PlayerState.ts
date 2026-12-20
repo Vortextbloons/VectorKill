@@ -25,11 +25,6 @@ export function resetAbilityParamsFromConfig(out: AbilityParams, cfg: AbilityCon
   out.executeThreshold = cfg.params?.executeThreshold ?? def.executeThreshold;
   out.healPerKill = cfg.params?.healPerKill ?? def.healPerKill;
   out.healCap = cfg.params?.healCap ?? def.healCap;
-  out.fanCount = cfg.params?.fanCount ?? def.fanCount;
-  out.fanSpread = cfg.params?.fanSpread ?? def.fanSpread;
-  out.leaveSnare = cfg.params?.leaveSnare ?? def.leaveSnare;
-  out.snareDuration = cfg.params?.snareDuration ?? def.snareDuration;
-  out.snareRadius = cfg.params?.snareRadius ?? def.snareRadius;
   out.arrowCount = cfg.params?.arrowCount ?? def.arrowCount;
   out.finalSupernova = cfg.params?.finalSupernova ?? def.finalSupernova;
   out.chargeDuration = cfg.params?.chargeDuration ?? def.chargeDuration;
@@ -198,13 +193,15 @@ export function createInitialPlayerState(char: CharacterConfig, map: MapConfig):
     moveSpeed: char.moveSpeed,
     slipstreamTimer: 0,
     slipstreamPower: 1.55,
-    adrenalineAtkMult: 1.26,
+    adrenalineAtkMult: 1.25,
     adrenalineCritBonus: 0.1,
-    adrenalineSpeedMult: 1.18,
+    adrenalineSpeedMult: 1.2,
     curtainTickInterval: 0.24,
     haloTickInterval: 0.22,
     haloNodeCount: 2,
     wrathBuffTimer: 0,
+    nullFieldPulseTimer: 0,
+    chillTimer: 0,
     currentZoneId: getZoneAt(map, 0, 0).id,
     abilities: [
       {

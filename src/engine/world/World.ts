@@ -62,6 +62,7 @@ import {
   POOL_XP_GEMS,
   PROJ_TRAIL_LENGTH,
   SKILL_POINT_LEVEL_INTERVAL,
+  grantsMutation,
   grantsSkillPoint,
   xpToNextLevel,
 } from './EntityFactories';
@@ -90,6 +91,7 @@ export {
   POOL_XP_GEMS,
   PROJ_TRAIL_LENGTH,
   SKILL_POINT_LEVEL_INTERVAL,
+  grantsMutation,
   grantsSkillPoint,
   xpToNextLevel,
 };

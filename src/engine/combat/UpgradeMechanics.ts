@@ -111,7 +111,7 @@ export class UpgradeMechanics {
       ctx.bonusCrit += 1;
     }
 
-    // Bouncing Brand: marked enemies transferred via hits amplify all incoming damage by +12% per jump (up to 6 jumps).
+    // Bouncing Brand: marked enemies transferred via hits amplify all incoming damage by +10% per jump (up to 6 jumps).
     if (ctx.req.applyTargetModifiers && ctx.enemy.markedTimer > 0 && ctx.enemy.markedJumps > 0) {
       ctx.dmgMult *= 1 + ctx.enemy.markedJumps * RUIN_BRAND_AMP_PER_JUMP;
     }
@@ -124,7 +124,8 @@ export class UpgradeMechanics {
     if (proj && proj.boomerangState === 2 && proj.boomerangReturnCritBonus > 0) {
       ctx.critMult += proj.boomerangReturnCritBonus;
     }
-    if (req.applyTargetModifiers && enemy.markedTimer > 0) {
+    // The marked-target crit bonus belongs to Mark of Ruin; other mark sources (Hunter's Sight) don't grant it.
+    if (req.applyTargetModifiers && enemy.markedTimer > 0 && world.getMutationStacks('mark_of_ruin') > 0) {
       ctx.critMult += RUIN_MARK_CRIT_BONUS;
     }
     // Bastion Draw: while planted, every 1% DR grants +1.5% crit multiplier (additive).
@@ -184,7 +185,7 @@ export class UpgradeMechanics {
         sa.z = 520;
         sa.vz = -1600;
         sa.radius = 68;
-        sa.damage = Math.round(world.computedWeaponStats.damage * 1.45);
+        sa.damage = Math.round(world.computedWeaponStats.damage * 1.1);
         sa.critChance = world.computedWeaponStats.critChance;
         sa.critMultiplier = world.computedWeaponStats.critMultiplier;
         sa.isFinal = false;
@@ -218,7 +219,7 @@ export class UpgradeMechanics {
         sa.z = 500;
         sa.vz = -1550;
         sa.radius = 62;
-        sa.damage = Math.round(world.computedWeaponStats.damage * 1.25);
+        sa.damage = Math.round(world.computedWeaponStats.damage * 0.95);
         sa.critChance = world.computedWeaponStats.critChance;
         sa.critMultiplier = world.computedWeaponStats.critMultiplier;
         sa.isFinal = false;
@@ -291,7 +292,10 @@ export class UpgradeMechanics {
     if (mech.skybreaker && req.source === 'ability' && enemy.vz > 30) {
       const peak = (enemy.vz * enemy.vz) / (2 * 720);
       const pct = 0.07 + Math.min(0.13, peak * 0.0018);
-      const impact = Math.round(enemy.maxHp * pct + world.computedWeaponStats.damage * 0.6);
+      const impact = Math.min(
+        Math.round(enemy.maxHp * pct + world.computedWeaponStats.damage * 0.6),
+        Math.round(world.computedWeaponStats.damage * 5),
+      );
       enemy.skyImpactDamage = Math.max(enemy.skyImpactDamage ?? 0, impact);
     }
   }
@@ -402,7 +406,7 @@ export class UpgradeMechanics {
     world.addShake(5 + stacks * 0.8, 0, 1);
     world.run.addImpactStop();
     world.events.push('tether_detonate', enemy.x, enemy.y, enemy.z + 22, 0, 0, stacks, 0x5eead4);
-    this.damage.dealRadialBurst(world, enemy.x, enemy.y, radius, dmg, 0x5eead4, -1, 150, 95, true, 'ability', childProcCoeff(enemy.lastProcCoeff, 0.6), enemy.lastCritTier);
+    this.damage.dealRadialBurst(world, enemy.x, enemy.y, radius, dmg, 0x5eead4, -1, 150, 95, true, 'ability', childProcCoeff(enemy.lastProcCoeff, 0.7), enemy.lastCritTier);
   }
 
   handleLandingAoe(world: World, source: Enemy): void {

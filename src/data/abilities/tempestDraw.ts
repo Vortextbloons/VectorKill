@@ -1,5 +1,8 @@
 import { createDamageRequest } from '../../engine/combat/DamagePolicies';
+import type { Enemy } from '../types';
 import type { AbilityBehavior } from './types';
+
+const chainScratch: Enemy[] = new Array<Enemy>(128);
 
 export const tempestDrawBehavior: AbilityBehavior = {
   id: 'tempest_draw',
@@ -30,13 +33,43 @@ export const tempestDrawBehavior: AbilityBehavior = {
     const color = ctx.getAbilityAccentColor(0xf43f5e);
     p.tempestEchoWindowTimer = 3.5;
 
+    // Shared by the base ring and both reshapes so skill refunds/second cuts survive reshaping.
+    const applyChainDraw = () => {
+      if (!mech.chainDraw) return;
+      const ab0 = p.abilities[0];
+      const ab1 = p.abilities[1];
+      if (ab0.charges < ab0.maxCharges) {
+        ab0.charges++;
+        ab0.cooldownLeft = ab0.charges < ab0.maxCharges ? ab0.cooldownMax : 0;
+      }
+      if (ab1.charges < ab1.maxCharges) {
+        ab1.cooldownLeft = Math.max(0.1, ab1.cooldownLeft * 0.75);
+      }
+      world.spawnRingParticle(p.x, p.y, 20, 14, 78, 0x38bdf8, 0.28, true);
+      world.spawnLightningBolt(p.x, p.y, 120, p.x, p.y, 26, 0x7dd3fc, 0.2);
+      world.events.pushOnce('chain_draw_reset', p.x, p.y, 24);
+    };
+    const scheduleJudgment = () => {
+      if (!mech.judgmentCut) return;
+      p.judgmentTimer = 0.4;
+      p.judgmentX = p.x;
+      p.judgmentY = p.y;
+      p.judgmentRadius = radius * 1.1;
+      p.judgmentDamage = Math.round(dmg * 0.9);
+      world.spawnTelegraph(p.x, p.y, radius * 1.1, 0.4, 0xf43f5e, 'snare_ring');
+    };
+
     p.attackPoseTimer = 0.3;
     p.invulnTimer = Math.max(p.invulnTimer, 0.2);
 
     // Anchored Cyclone: instant cut around you, then a stationary cyclone keeps dragging and cutting enemies in.
     if (params.anchoredCyclone) {
       const cycloneR = Math.max(135, Math.min(230 + params.cycloneRadiusBonus, radius * 0.85 + params.cycloneRadiusBonus));
+      // Snapshot the instant cut's victims so Chain Draw can count its kills like the base ring.
+      const snapCnt = world.spatialHash.queryRadius(p.x, p.y, radius, chainScratch);
       ctx.dealRadialBurst(p.x, p.y, radius, Math.round(dmg * 0.7), color, -1, 320 * kbSign, 160, true);
+      let instantKills = 0;
+      for (let i = 0; i < snapCnt; i++) if (chainScratch[i]!.state !== 'alive') instantKills++;
       const proj = ctx.fireProjectile(p.x, p.y, 26, ctx.aimAngle, 0, false, true, {
         damage: Math.max(14, Math.round(dmg * 0.5)),
         area: cycloneR / Math.max(1, world.weapon.projectile.radius),
@@ -55,6 +88,17 @@ export const tempestDrawBehavior: AbilityBehavior = {
         proj.isSquall = true;
         proj.squallTickTimer = 0.05;
         proj.collisionScale = 1.25;
+        proj.squallKills = instantKills;
+      }
+      if (instantKills >= 3) applyChainDraw();
+      scheduleJudgment();
+      // Twin Tempest: extra instant rings at growing radius, like the base cast.
+      if (params.tempestDoubleRing) {
+        const ringCount = Math.max(2, params.tempestRingCount);
+        for (let ring = 1; ring < ringCount; ring++) {
+          const echoRadius = radius * (1.1 + 0.1 * (ring - 1));
+          ctx.dealRadialBurst(p.x, p.y, echoRadius, Math.round(dmg * 0.7), color, -1, 240 * kbSign, 110, true);
+        }
       }
       world.addHitStop(0.04);
       world.addShake(9, 0, -1);
@@ -69,26 +113,32 @@ export const tempestDrawBehavior: AbilityBehavior = {
       const ang = ctx.aimAngle;
       const dirX = Math.cos(ang);
       const dirY = Math.sin(ang);
-      const squallR = Math.max(105, Math.min(200 + params.squallRadiusBonus, radius * 0.62 + params.squallRadiusBonus));
-      const proj = ctx.fireProjectile(p.x, p.y, 26, ang, 0, false, true, {
-        damage: Math.max(18, Math.round(dmg * 0.58)),
-        area: squallR / Math.max(1, world.weapon.projectile.radius),
-        radius: squallR,
-        speed: params.squallSpeed,
-        life: params.squallLife,
-        knockbackXY: 360,
-        knockbackZ: 120,
-        pierce: 999,
-        critChance: stats.critChance,
-        critMultiplier: stats.critMultiplier,
-        color,
-        coreColor: 0xfef2f2,
-      });
-      if (proj) {
-        proj.isSquall = true;
-        proj.squallTickTimer = 0.05;
-        proj.collisionScale = 1.25;
+      const squallR = Math.max(105, Math.min(200 + params.squallRadiusBonus, radius * 0.6 + params.squallRadiusBonus));
+      // Twin Tempest fans extra tornadoes alongside the first instead of extra rings.
+      const squallCount = params.tempestDoubleRing ? Math.max(2, params.tempestRingCount) : 1;
+      for (let i = 0; i < squallCount; i++) {
+        const off = (i - (squallCount - 1) / 2) * 0.18;
+        const proj = ctx.fireProjectile(p.x, p.y, 26, ang + off, 0, false, true, {
+          damage: Math.max(18, Math.round(dmg * 0.6 * (i === 0 ? 1 : 0.7))),
+          area: squallR / Math.max(1, world.weapon.projectile.radius),
+          radius: squallR,
+          speed: params.squallSpeed,
+          life: params.squallLife,
+          knockbackXY: 360,
+          knockbackZ: 120,
+          pierce: 999,
+          critChance: stats.critChance,
+          critMultiplier: stats.critMultiplier,
+          color,
+          coreColor: 0xfef2f2,
+        });
+        if (proj) {
+          proj.isSquall = true;
+          proj.squallTickTimer = 0.05;
+          proj.collisionScale = 1.25;
+        }
       }
+      scheduleJudgment();
       world.addHitStop(0.035);
       world.addShake(8, dirX, dirY);
       world.spawnRingParticle(p.x, p.y, 18, 22, squallR * 1.15, color, 0.34, true);
@@ -161,34 +211,14 @@ export const tempestDrawBehavior: AbilityBehavior = {
     }
 
     // Chain Draw (E <-> SPACE): 3+ kills inside Tempest refunds 25% E CD & restores 1 Gale Step charge!
-    if (mech.chainDraw && killHeals >= 3) {
-      const ab0 = p.abilities[0];
-      const ab1 = p.abilities[1];
-      if (ab0.charges < ab0.maxCharges) {
-        ab0.charges++;
-        ab0.cooldownLeft = ab0.charges < ab0.maxCharges ? ab0.cooldownMax : 0;
-      }
-      if (ab1.charges < ab1.maxCharges) {
-        ab1.cooldownLeft = Math.max(0.1, ab1.cooldownLeft * 0.75);
-      }
-      world.spawnRingParticle(p.x, p.y, 20, 14, 78, 0x38bdf8, 0.28, true);
-      world.spawnLightningBolt(p.x, p.y, 120, p.x, p.y, 26, 0x7dd3fc, 0.2);
-      world.events.pushOnce('chain_draw_reset', p.x, p.y, 24);
-    }
+    if (killHeals >= 3) applyChainDraw();
 
     // Judgment Cut Keystone: marks every hit foe and schedules a delayed second execution ring!
-    if (mech.judgmentCut) {
-      p.judgmentTimer = 0.4;
-      p.judgmentX = p.x;
-      p.judgmentY = p.y;
-      p.judgmentRadius = radius * 1.1;
-      p.judgmentDamage = Math.round(dmg * 0.9);
-      world.spawnTelegraph(p.x, p.y, radius * 1.1, 0.4, 0xf43f5e, 'snare_ring');
-    }
+    scheduleJudgment();
 
     const ringCount = params.tempestDoubleRing ? Math.max(2, params.tempestRingCount) : 1;
     for (let ring = 1; ring < ringCount; ring++) {
-      const echoRadius = radius * (1.1 + 0.08 * (ring - 1));
+      const echoRadius = radius * (1.1 + 0.1 * (ring - 1));
       const echoDmg = Math.round(dmg * 0.7);
       world.spawnRingParticle(p.x, p.y, 20, 20, echoRadius, 0xfef2f2, 0.44, true);
       world.spawnRingParticle(p.x, p.y, 16, echoRadius * 0.9, 18, color, 0.36, true);

@@ -141,7 +141,17 @@ export interface Telegraph {
   duration: number;
   color: number;
   damage: number;
-  kind: 'brute_slam' | 'enemy_spawn' | 'elite_blast' | 'enemy_hazard' | 'player_slam' | 'brazier_blast' | 'starfall' | 'snare_ring';
+  kind:
+    | 'brute_slam'
+    | 'enemy_spawn'
+    | 'elite_blast'
+    | 'elite_chill'
+    | 'null_field'
+    | 'enemy_hazard'
+    | 'player_slam'
+    | 'brazier_blast'
+    | 'starfall'
+    | 'snare_ring';
 }
 
 export interface StormCoil {

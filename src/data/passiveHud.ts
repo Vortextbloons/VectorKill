@@ -1,0 +1,81 @@
+import type { PassiveBehaviorId, PassiveHudSpec } from './types';
+
+/**
+ * HUD presentation for each character's signature passive. Content lives here so the
+ * HUD never branches on character ids; adding a passive is one registry entry.
+ */
+export const PASSIVE_HUD_SPECS = {
+  momentum: {
+    title: 'Momentum',
+    activeTitle: 'Flow State',
+    icon: 'k_pas_key',
+    gauge: 'chevrons',
+    states: {
+      building: 'Moving',
+      holding: 'Cruising',
+      decaying: 'Keep moving',
+      idle: 'Keep moving',
+      active: 'Flowing',
+    },
+    tip: 'Keep moving to build Momentum. At 100% you enter Flow State.',
+  },
+  keen_sight: {
+    title: 'Keen Sight',
+    activeTitle: 'Focus Locked',
+    icon: 'y_pas_key',
+    gauge: 'reticle',
+    states: {
+      building: 'Building',
+      holding: 'Steady',
+      decaying: 'Losing focus',
+      idle: 'Crits & long shots',
+      active: 'Locked in',
+    },
+    tip: 'Critical hits and long shots build Focus. At 100% you enter Focus Locked.',
+  },
+  furnace_pressure: {
+    title: 'Pressure',
+    activeTitle: 'Overdrive',
+    icon: 'r_pas_key',
+    gauge: 'furnace',
+    states: {
+      building: 'Building',
+      holding: 'Pressurized',
+      decaying: 'Cooling',
+      idle: 'Hit · block · ram',
+      active: 'Venting',
+    },
+    tip: 'Hits, blocks and collisions build Pressure. At 100% you enter Overdrive.',
+  },
+} as const satisfies Record<PassiveBehaviorId, PassiveHudSpec>;
+
+export function getPassiveHudSpec(id: string): PassiveHudSpec {
+  return (PASSIVE_HUD_SPECS as Record<string, PassiveHudSpec>)[id] ?? PASSIVE_HUD_SPECS.momentum;
+}
+
+export function getPassivePercent(momentum: number): number {
+  return Math.round(Math.max(0, Math.min(1, momentum)) * 100);
+}
+
+export function getPassiveStateLabel(
+  spec: PassiveHudSpec,
+  overdrive: boolean,
+  overdriveSeconds: number,
+  momentum: number,
+  trend: 1 | 0 | -1,
+): string {
+  if (overdrive) return overdriveSeconds > 0 ? 'Active' : spec.states.active;
+  if (momentum <= 0.001) return spec.states.idle;
+  if (trend > 0) return spec.states.building;
+  if (trend < 0) return spec.states.decaying;
+  return spec.states.holding;
+}
+
+export function getPassiveValueLabel(
+  overdrive: boolean,
+  overdriveSeconds: number,
+  momentum: number,
+): string {
+  if (overdrive && overdriveSeconds > 0) return `${overdriveSeconds.toFixed(1)}s`;
+  return `${getPassivePercent(momentum)}%`;
+}

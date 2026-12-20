@@ -1,6 +1,7 @@
 import type { SimEvent } from './Events';
 import { AudioCore } from './audio/AudioCore';
 import { playArrowShot, playCritOrBreak, playDash, playDeathPop, playEnemyShoot, playHeavySlam, playHit, playPlayerDefeat, playPlayerHurt, playSlash } from './audio/CombatSfx';
+import { playEliteBanner, playEliteChill, playEliteFrenzy, playEliteNova, playEliteSplit, playGreaterEliteSpawn, playJuggernautCharge, playJuggernautCrash, playNullCast, playNullCollapse, playNullPulse, playSummonCast, playSummonSpawn } from './audio/EnemySfx';
 import { playChestCardFlip, playChestCharge, playChestOpen, playChestRattle, playChestReveal, playChestSpawn, playGemPickup, playLevelUp, playSkillDenied, playSkillPoint, playSkillUnlock } from './audio/RewardSfx';
 import { playBastionDraw, playBrittleFrost, playChargeStart, playChargeTick, playChargedShot, playCinderProc, playCinderTick, playCrossCut, playFrostShatter, playGaleBurst, playGhostAnchor, playOverPierce, playTempestDraw, playTetherDetonate, playTetherPin } from './audio/WeaponSfx';
 import {
@@ -855,6 +856,45 @@ export class AudioManager {
       break;
     case 'enemy_hazard':
       playHeavySlam(this.core);
+      break;
+    case 'summon_cast':
+      playSummonCast(this.core);
+      break;
+    case 'summon_spawn':
+      playSummonSpawn(this.core);
+      break;
+    case 'juggernaut_charge':
+      playJuggernautCharge(this.core);
+      break;
+    case 'juggernaut_crash':
+      playJuggernautCrash(this.core);
+      break;
+    case 'null_cast':
+      playNullCast(this.core);
+      break;
+    case 'null_pulse':
+      playNullPulse(this.core);
+      break;
+    case 'null_collapse':
+      playNullCollapse(this.core);
+      break;
+    case 'elite_frenzy':
+      playEliteFrenzy(this.core);
+      break;
+    case 'elite_banner':
+      playEliteBanner(this.core);
+      break;
+    case 'elite_chill':
+      playEliteChill(this.core);
+      break;
+    case 'elite_nova':
+      playEliteNova(this.core);
+      break;
+    case 'elite_split':
+      playEliteSplit(this.core);
+      break;
+    case 'elite_greater_spawn':
+      playGreaterEliteSpawn(this.core);
       break;
     case 'hit':
       playHit(this.core);

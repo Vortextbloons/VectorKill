@@ -1,6 +1,6 @@
 import { spawnXpGem } from '../LootSystem';
 import { WARD_RECHARGE_DELAY } from '../../data/items';
-import { ELITE_MODIFIERS } from '../../data/enemies';
+import { ELITE_MODIFIERS, getEnemyArchetype } from '../../data/enemies';
 import { getPassiveBehavior, type PassiveContext, type PassiveHitModifier } from '../../data/passives';
 import type { WeaponBlockContext, WeaponDamageContext } from '../../data/weaponBehavior';
 import type { DamageRequest, DamageResult, DamageSource, Enemy, EnemyDeathKind, Projectile, StormCoil } from '../../data/types';
@@ -18,7 +18,7 @@ import type { World } from '../world/World';
 import type { CombatHooks } from './CombatHooks';
 import { applyDamagePolicyInto, createDamageRequest } from './DamagePolicies';
 import { normalizeDirection, type DeathSystem } from './DeathSystem';
-import { getEnemySlowFraction, type StatusEffectSystem } from './StatusEffectSystem';
+import { getEnemySlowFraction, outgoingDamage, type StatusEffectSystem } from './StatusEffectSystem';
 import { UpgradeMechanics, type DamageStageContext } from './UpgradeMechanics';
 
 const MAX_CHAIN_BOUNCES = 16;
@@ -70,8 +70,8 @@ export class DamageSystem {
     broken: false,
     dx: 0,
     dy: 0,
-    dealRadialBurst: (x, y, radius, damage, color, excludeId, kbXY, kbZ, skipRing) =>
-      this.dealRadialBurst(this.blockCtxScratch.world as World, x, y, radius, damage, color, excludeId ?? -1, kbXY, kbZ, skipRing),
+    dealRadialBurst: (x, y, radius, damage, color, excludeId, kbXY, kbZ, skipRing, procCoeff) =>
+      this.dealRadialBurst(this.blockCtxScratch.world as World, x, y, radius, damage, color, excludeId ?? -1, kbXY, kbZ, skipRing, 'radial_burst', procCoeff),
   };
   // Depth-indexed scratch buffers prevent hostile AoE queries from corrupting outer hit loops.
   private readonly scratchPool: Enemy[][] = Array.from({ length: 8 }, () => new Array<Enemy>(128));
@@ -269,17 +269,23 @@ export class DamageSystem {
     dmg *= this.hooks.runGetIncomingDamageMult(world, enemy);
     dmg *= world.relics.incoming(world, enemy, req.fromPlayer);
 
-    // Stage 3: Target modifiers (armor)
-    if (req.applyTargetModifiers && !req.isExecute && enemy.eliteModifier !== 'none') {
-      const elite = ELITE_MODIFIERS[enemy.eliteModifier];
-      dmg *= 1 - elite.armorDamageReduction;
-      // Damage direction points into the target, so frontal hits oppose the shield's heading.
-      if (elite.guard && enemy.modifierTimer > elite.guard.opening &&
-          dirX * Math.cos(enemy.guardAngle) + dirY * Math.sin(enemy.guardAngle) < -0.45) {
-        dmg *= 1 - elite.guard.reduction;
-        if (enemy.hitFlashTimer <= 0) {
-          world.spawnParticleBurst(enemy.x, enemy.y, 27, 7, elite.ringColor, 85, 200, 2, 4, 0.1, 0.23, 90, 'spark', true);
-          world.events.push('enemy_signal', enemy.x, enemy.y, 20, -dirX, -dirY, 0.28, elite.ringColor);
+    // Stage 3: Target modifiers (armor) — Greater Elites resolve both affix slots.
+    const targetMods = req.applyTargetModifiers && !req.isExecute;
+    if (targetMods) {
+      for (let slot = 0; slot < 2; slot++) {
+        const modId = slot === 0 ? enemy.eliteModifier : enemy.eliteModifier2;
+        if (modId === 'none') continue;
+        const elite = ELITE_MODIFIERS[modId];
+        dmg *= 1 - elite.armorDamageReduction;
+        // Damage direction points into the target, so frontal hits oppose the shield's heading.
+        const timer = slot === 0 ? enemy.modifierTimer : enemy.modifierTimer2;
+        if (elite.guard && timer > elite.guard.opening &&
+            dirX * Math.cos(enemy.guardAngle) + dirY * Math.sin(enemy.guardAngle) < -0.45) {
+          dmg *= 1 - elite.guard.reduction;
+          if (enemy.hitFlashTimer <= 0) {
+            world.spawnParticleBurst(enemy.x, enemy.y, 27, 7, elite.ringColor, 85, 200, 2, 4, 0.1, 0.23, 90, 'spark', true);
+            world.events.push('enemy_signal', enemy.x, enemy.y, 20, -dirX, -dirY, 0.28, elite.ringColor);
+          }
         }
       }
     }
@@ -293,6 +299,25 @@ export class DamageSystem {
     if (req.fromPlayer) {
       enemy.lastHitByPlayer = true;
       world.damageDealt += finalDmg;
+    }
+
+    // Volatile elite: absorbs N player hits, then primes a telegraphed retaliation blast.
+    if (targetMods && req.fromPlayer && enemy.hp > 0 && enemy.isElite) {
+      const v1 = enemy.eliteModifier !== 'none' ? ELITE_MODIFIERS[enemy.eliteModifier].volatile : undefined;
+      const v2 = enemy.eliteModifier2 !== 'none' ? ELITE_MODIFIERS[enemy.eliteModifier2].volatile : undefined;
+      const volatile = v1 ?? v2;
+      if (volatile) {
+        enemy.affixCounter++;
+        if (enemy.affixCounter >= volatile.hits) {
+          enemy.affixCounter = 0;
+          const arch = ELITE_MODIFIERS[v1 ? enemy.eliteModifier as Exclude<Enemy['eliteModifier'], 'none'> : enemy.eliteModifier2 as Exclude<Enemy['eliteModifier'], 'none'>];
+          const volDmg = Math.round(volatile.damage * outgoingDamage(enemy) / (getEnemyArchetype(enemy.archetypeId).damage * arch.damageMult));
+          world.spawnTelegraph(enemy.x, enemy.y, volatile.radius, volatile.windup, arch.ringColor, 'elite_blast', volDmg, enemy.id);
+          world.spawnRingParticle(enemy.x, enemy.y, 8, 14, volatile.radius * 0.6, arch.ringColor, 0.3, true);
+          world.spawnParticleBurst(enemy.x, enemy.y, 24, 12, arch.ringColor, 80, 240, 2, 4.5, 0.16, 0.34, 40, 'spark', true);
+          world.events.push('elite_nova', enemy.x, enemy.y, 24, 0, 0, 1, arch.ringColor);
+        }
+      }
     }
 
     stage.finalDamage = finalDmg;
@@ -745,6 +770,8 @@ export class DamageSystem {
         }
         world.travel.hurt(world, fromX, fromY, false);
         this.hooks.runOnPlayerDamaged(world);
+        // Shield-absorbed hits still count as being hit for mutation reactions (Titan/Adrenaline).
+        this.hooks.runOnPlayerHurt(world);
         p.invulnTimer = 0.65;
         world.addShake(broken ? 6 : 3, fromX, fromY);
         world.addHitStop(0.032);

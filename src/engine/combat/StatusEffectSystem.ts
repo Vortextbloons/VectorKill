@@ -10,11 +10,12 @@ import {
   WILDFIRE_SPREAD_STACK_RANGE,
 } from '../../data/items';
 import type { Enemy } from '../../data/types';
+import { RUIN_BRAND_MAX_JUMPS } from '../../data/mutations';
 import { isAirborne } from '../../data/procScaling';
 import type { World } from '../world/World';
 
-/** Burn gains +15% damage per stack (bleed's per-stack bonus comes from its source and is higher). */
-export const BURN_STACK_BONUS = 0.15;
+/** Burn gains +8% damage per stack (bleed's per-stack bonus comes from its source and is higher). */
+export const BURN_STACK_BONUS = 0.08;
 
 const TICK_INTERVAL = 0.5;
 
@@ -22,17 +23,68 @@ export const BASE_SLOW_STRENGTH = 0.3;
 export const TETHER_PIN_MAX_STACKS = 5;
 export const TETHER_PIN_SLOW_PER_STACK = 0.08;
 export const TETHER_PIN_STORE_RATIO = 0.2;
+/** War Drummer / Warbanner rally buff: movement, damage and attack tempo. */
+export const RALLY_SPEED_MULT = 1.42;
+export const RALLY_DAMAGE_MULT = 1.18;
+export const RALLY_HASTE_MULT = 1.35;
 
 /** Effective movement slow fraction (0..0.85): strongest active slow. */
 export function getEnemySlowFraction(enemy: Enemy): number {
   const generic = enemy.slowTimer > 0 ? Math.max(BASE_SLOW_STRENGTH, enemy.slowStrength) : 0;
   const pin = Math.min(8, Math.max(0, enemy.pinStacks)) * TETHER_PIN_SLOW_PER_STACK;
-  return Math.min(0.85, Math.max(generic, pin, enemy.weakenStacks * 0.1));
+  return Math.min(0.85, Math.max(generic, pin, enemy.weakenPower * 0.1));
 }
 
 export function outgoingDamage(enemy: Enemy): number {
-  return enemy.damage * (1 - enemy.weakenStacks * 0.1);
+  return enemy.damage * (1 - enemy.weakenPower * 0.1) * (enemy.rallyTimer > 0 ? RALLY_DAMAGE_MULT : 1);
 }
+
+/** True while the point lies inside any active Nullifier field. */
+export function isInsideNullField(world: World, x: number, y: number): boolean {
+  for (let i = 0; i < world.activeTelegraphCount; i++) {
+    const tg = world.telegraphs[i]!;
+    if (!tg.active || tg.kind !== 'null_field') continue;
+    const dx = x - tg.x;
+    const dy = y - tg.y;
+    if (dx * dx + dy * dy <= tg.radius * tg.radius) return true;
+  }
+  return false;
+}
+
+/**
+ * Remaining/total lifetime of the Nullifier field containing the point (the one
+ * expiring last when fields overlap). Writes into `out` and returns true when the
+ * point is suppressed; callers reuse a scratch object to stay allocation-free.
+ */
+export function getNullFieldRemaining(
+  world: World, x: number, y: number, out: { remaining: number; duration: number },
+): boolean {
+  let found = false;
+  let bestRemaining = 0;
+  let bestDuration = 0;
+  for (let i = 0; i < world.activeTelegraphCount; i++) {
+    const tg = world.telegraphs[i]!;
+    if (!tg.active || tg.kind !== 'null_field') continue;
+    const dx = x - tg.x;
+    const dy = y - tg.y;
+    if (dx * dx + dy * dy > tg.radius * tg.radius) continue;
+    const remaining = Math.max(0, tg.duration - tg.timer);
+    if (!found || remaining > bestRemaining) {
+      found = true;
+      bestRemaining = remaining;
+      bestDuration = tg.duration;
+    }
+  }
+  if (found) {
+    out.remaining = bestRemaining;
+    out.duration = bestDuration;
+  }
+  return found;
+}
+
+export const NULL_FIELD_MOVE_MULT = 0.62;
+export const NULL_FIELD_COOLDOWN_MULT = 0.15;
+export const CHILL_MOVE_MULT = 0.6;
 
 export function applySlowEffect(enemy: Enemy, duration: number, strength = BASE_SLOW_STRENGTH): void {
   if (duration <= 0) return;
@@ -89,7 +141,7 @@ export class StatusEffectSystem {
 
   /** Bouncing Brand: transfers Mark of Ruin to the nearest unmarked enemy behind `source`. */
   bounceMark(world: World, source: Enemy, dirX: number, dirY: number, duration: number): boolean {
-    const maxJumps = Math.min(10, 6 + Math.floor((Math.max(1, world.getMutationStacks('mark_of_ruin')) - 1) / 2));
+    const maxJumps = RUIN_BRAND_MAX_JUMPS;
     if (source.markedJumps >= maxJumps) {
       source.markedTimer = Math.max(source.markedTimer, duration);
       return false;
@@ -195,7 +247,10 @@ export class StatusEffectSystem {
     }
     if (enemy.weakenTimer > 0) {
       enemy.weakenTimer = Math.max(0, enemy.weakenTimer - dt);
-      if (!enemy.weakenTimer) enemy.weakenStacks = 0;
+      if (!enemy.weakenTimer) {
+        enemy.weakenStacks = 0;
+        enemy.weakenPower = 0;
+      }
     }
     if (enemy.vitalityTimer > 0) enemy.vitalityTimer = Math.max(0, enemy.vitalityTimer - dt);
     if (enemy.stunTimer > 0) enemy.stunTimer = Math.max(0, enemy.stunTimer - dt);
@@ -332,7 +387,7 @@ export class StatusEffectSystem {
           Math.round(
             world.computedWeaponStats.damage *
               (CATALYST_BASE_DMG_MULT + (catStacks - 1) * CATALYST_STACK_DMG_MULT) *
-              (mega ? 2 : 1),
+              (mega ? 1.6 : 1),
           ),
         );
         onCatalystFracture(enemy, rad, dmg);

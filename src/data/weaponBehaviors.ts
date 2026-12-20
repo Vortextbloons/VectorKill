@@ -23,6 +23,8 @@ interface StandardVolleyOptions {
   pierceBonus: number;
   /** Non-null forces a guaranteed crit tinted by this color (e.g. Momentum Cashout). */
   colorOverride: number | null;
+  /** Cascade coefficient stamped on this volley's shots (Momentum Cashout spend-all wave). */
+  procCoeffOverride?: number;
 }
 
 const kineticVolleyOptions: StandardVolleyOptions = {
@@ -57,6 +59,7 @@ function fireStandardVolley(ctx: WeaponFireContext, options: StandardVolleyOptio
     const offset = count > 1 ? (i - (count - 1) * 0.5) * spread : 0;
     const proj: Projectile | null = ctx.fireProjectile(p.x, p.y, 26, angle + offset, i, false, false);
     if (!proj) continue;
+    if (options.procCoeffOverride !== undefined) proj.procCoeff = options.procCoeffOverride;
 
     if (bloodStacks > 0) {
       proj.damage *= bloodDmgMult;
@@ -163,6 +166,8 @@ export class KineticSlashBehavior implements WeaponBehavior {
     kineticVolleyOptions.scaleMult = cashoutActive ? 1.45 : 1;
     kineticVolleyOptions.pierceBonus = cashoutActive ? 2 : 0;
     kineticVolleyOptions.colorOverride = cashoutActive ? 0xfef08a : null;
+    // Spending all Momentum on one wave is a rare, deliberate trigger: cascade at full strength.
+    kineticVolleyOptions.procCoeffOverride = cashoutActive ? 1.2 : undefined;
     fireStandardVolley(ctx, kineticVolleyOptions);
 
     // Momentum Sheathe: every 4th slash spends a sliver of Momentum to fire a mini Tempest wave.

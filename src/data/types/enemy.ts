@@ -1,14 +1,40 @@
-export type EliteModifierId = 'none' | 'armored' | 'explosive' | 'warded' | 'stormbound';
+export type EliteModifierId =
+  | 'none'
+  | 'armored'
+  | 'explosive'
+  | 'warded'
+  | 'stormbound'
+  | 'frenzied'
+  | 'warbanner'
+  | 'mitotic'
+  | 'volatile'
+  | 'chilling';
 
 export type EnemyDeathKind = 'launch' | 'bisect' | 'shatter';
 
 export interface EnemyMovementBehavior {
   kind: 'chase' | 'skirmish' | 'flank';
   preferredRange?: number;
+  /** Angular spread (radians) applied to each pursuer's heading so packs surround instead of stacking. */
+  packSpread?: number;
 }
 
 export interface EnemyAttackBehavior {
-  kind: 'none' | 'dash' | 'slam' | 'ranged' | 'hazard' | 'snipe' | 'burst' | 'orbit' | 'leap' | 'vortex' | 'rally';
+  kind:
+    | 'none'
+    | 'dash'
+    | 'slam'
+    | 'ranged'
+    | 'hazard'
+    | 'snipe'
+    | 'burst'
+    | 'orbit'
+    | 'leap'
+    | 'vortex'
+    | 'rally'
+    | 'summon'
+    | 'charge'
+    | 'null_field';
   shotInterval?: number;
   lockTime?: number;
   pull?: number;
@@ -31,6 +57,20 @@ export interface EnemyAttackBehavior {
   hazardCount?: number;
   hazardSpacing?: number;
   hazardStagger?: number;
+  /** Brute slam: delayed wider aftershock ring spawned at the impact point. */
+  aftershockRadius?: number;
+  aftershockDelay?: number;
+  aftershockDamageMult?: number;
+  /** Pouncer leap: fraction of flight duration that tracks the player before committing. */
+  homing?: number;
+  /** Summoner: portal spawn configuration. */
+  summonCount?: number;
+  summonArchetype?: string;
+  summonAltArchetype?: string;
+  summonMaxActive?: number;
+  summonRadius?: number;
+  /** Nullifier: how long the spawned null field persists. */
+  fieldDuration?: number;
 }
 
 export interface EnemyAppearanceProfile {
@@ -41,7 +81,7 @@ export interface EnemyAppearanceProfile {
   widthScale: number;
   strokeWidth: number;
   headRadius: number;
-  headAccessory: 'none' | 'horns_side' | 'horns_up' | 'hood_orb' | 'visor' | 'halo';
+  headAccessory: 'none' | 'horns_side' | 'horns_up' | 'hood_orb' | 'visor' | 'halo' | 'crown' | 'ram_horns' | 'null_ring';
   shoulderBar?: boolean;
   showHpBarWhenDamaged?: boolean;
 }
@@ -107,8 +147,17 @@ export interface EliteModifierConfig {
   explosionRadius: number;
   explosionDamage: number;
   ringColor: number;
+  /** Earliest run minute this affix can roll on a spawned elite. */
+  minMinutes?: number;
+  /** Relative roll weight among unlocked affixes. */
+  weight?: number;
   guard?: { reduction: number; duration: number; opening: number };
   storm?: { cooldown: number; windup: number; radius: number; damage: number };
+  frenzy?: { threshold: number; speedMult: number; haste: number };
+  banner?: { cooldown: number; radius: number; duration: number };
+  mitotic?: { clones: number; hpMult: number; scaleMult: number; speedMult: number };
+  volatile?: { hits: number; radius: number; damage: number; windup: number };
+  chill?: { cooldown: number; windup: number; radius: number; damage: number; slowDuration: number };
 }
 
 /** Capacity of each enemy's pooled bleed ring buffer (practical infinity; overflow refreshes the soonest-expiring stack). */
@@ -138,6 +187,8 @@ export interface Enemy {
   displacementResist: number;
   isElite: boolean;
   eliteModifier: EliteModifierId;
+  /** Secondary affix for Greater Elites (minutes >= 4). */
+  eliteModifier2: EliteModifierId;
   hitFlashTimer: number;
   state: 'alive' | 'dying';
   deathTimer: number;
@@ -197,7 +248,7 @@ export interface Enemy {
   burnRefreshCooldown: number;
   /** Ruin Mark state */
   markedTimer: number;
-  /** Number of Bouncing Brand transfers accumulated on this enemy (0..6, +12% amp per jump). */
+  /** Number of Bouncing Brand transfers accumulated on this enemy (0..6, +10% amp per jump). */
   markedJumps: number;
   /** Hang-Time Anchor state: mid-air suspension countdown and 2x gravity slam flag. */
   hangTimeTimer: number;
@@ -210,6 +261,8 @@ export interface Enemy {
   /** Brief stun timer (e.g. Ricochet Spurs stun shockwave) */
   weakenStacks: number;
   weakenTimer: number;
+  /** Enfeebling Edge magnitude (0..3): peaks at 3 hit-stacks and holds until the weaken expires. */
+  weakenPower: number;
   vitalityTimer: number;
   floatTime: number;
   impulseTime: number;
@@ -228,6 +281,11 @@ export interface Enemy {
   attackIndex: number;
   bossPhase: number;
   modifierTimer: number;
+  modifierTimer2: number;
+  affixCounter: number;
+  enraged: boolean;
+  /** Enemy id that summoned this unit (0 = natural spawn). */
+  summonedBy: number;
   guardAngle: number;
   aimX: number;
   aimY: number;

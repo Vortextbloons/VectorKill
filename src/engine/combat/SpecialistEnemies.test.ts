@@ -125,7 +125,7 @@ describe('Specialist enemy counterplay', () => {
     expect(near.rallyTimer).toBeGreaterThan(1);
     expect(near.vx).toBeLessThan(-400);
     expect(far.rallyTimer).toBe(0);
-    tick(105, true);
+    tick(140, true);
     expect(near.rallyTimer).toBe(0);
   });
 });

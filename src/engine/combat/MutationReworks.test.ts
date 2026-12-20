@@ -78,6 +78,11 @@ describe('Universal hit effects', () => {
     expect(enemy.stunTimer).toBe(0.5);
     expect(world.activeTelegraphCount).toBe(1);
     expect(world.telegraphs[0]!.casterId).toBe(enemy.id + 1);
+    // Weaken magnitude holds at its 30% peak instead of sawtoothing back to 10% after the stagger.
+    expect(getEnemySlowFraction(enemy)).toBeCloseTo(0.3);
+    hit(fire(4));
+    expect(getEnemySlowFraction(enemy)).toBeCloseTo(0.3);
+    expect(outgoingDamage(enemy)).toBeCloseTo(14);
     combat.statuses.tickEnemyStatuses(world, enemy, 3.1, () => {});
     expect(outgoingDamage(enemy)).toBe(20);
     expect(getEnemySlowFraction(enemy)).toBe(0);
@@ -105,6 +110,55 @@ describe('Universal hit effects', () => {
     enemy.hp = 1;
     hit(fire(5));
     expect(world.player.slipstreamTimer).toBe(0);
+  });
+
+  it('grants the marked-target crit bonus only when Mark of Ruin is owned', () => {
+    const { world, combat, enemy, fire } = setup('verdant_cadence');
+    const crit = (target: typeof enemy, marked: boolean) => {
+      target.markedTimer = marked ? 5 : 0;
+      const proj = fire(1);
+      proj.critChance = 1;
+      return combat.damage.applyDamage(world, {
+        source: 'projectile', target, baseDamage: 100, dirX: 1, dirY: 0, fromPlayer: true,
+        canCrit: true, critChance: 1, applySourceModifiers: true, applyTargetModifiers: true,
+        triggerOnHitHooks: true, triggerOnKillHooks: true, triggerPassiveHit: false, showDamageNumber: false,
+      }, proj);
+    };
+    const other = spawnEnemy(world, 300, 0);
+    expect(crit(enemy, true).finalDamage).toBe(crit(other, false).finalDamage);
+  });
+
+  it('shield-absorbed hits still trigger Titan Retaliation and Adrenaline Surge', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('raigo');
+    world.phase = 'PLAYING';
+    world.addMutation('titan_frame');
+    world.addMutation('frenzy_tempo');
+    const p = world.player;
+    expect(p.shieldMax).toBeGreaterThan(0);
+    p.shieldHp = p.shieldMax;
+    const foe = spawnEnemy(world, 60, 0);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+    combat.hurtPlayer(world, 10, 1, 0);
+    expect(p.hp).toBe(p.maxHp);
+    expect(foe.hp).toBeLessThan(1000);
+    expect(p.adrenalineTimer).toBeGreaterThan(0);
+  });
+
+  it('Verdant Cadence marks through Hammer Throw hits', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('raigo');
+    world.phase = 'PLAYING';
+    world.addMutation('verdant_cadence');
+    world.addMutation('hammer_throw');
+    const foe = spawnEnemy(world, 55, 0, 5000);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+    world.player.attackCounter = 3; // next swing is the empowered 4th
+    world.player.weaponCooldownTimer = 0;
+    for (let i = 0; i < 30; i++) combat.updateAutoFire(world, 1 / 60);
+    expect(foe.vitalityTimer).toBeGreaterThan(0);
   });
 });
 
@@ -153,7 +207,7 @@ describe('Mutation reworks & new kit mutations', () => {
     const def = MUTATION_MAP.executioners_edge!;
     const e = spawnEnemy(world, 0, 0, 1000);
 
-    e.hp = 500; // 50%: above the old 45% cap, below the rank-20 threshold (35% + 19%)
+    e.hp = 500; // 50%: above the old 45% cap, at the rank-20 threshold (35% + 15%)
     expect(def.getDamageMult!(e, 20)).toBeGreaterThan(1);
     e.hp = 600; // 60%: above the rank-20 threshold
     expect(def.getDamageMult!(e, 20)).toBe(1);
@@ -192,7 +246,7 @@ describe('Mutation reworks & new kit mutations', () => {
     expect(world.activeProjectileCount).toBe(0);
   });
 
-  it('Mark of Ruin Bouncing Brand transfers mark behind target and amps damage by +12% per jump up to 6 jumps', () => {
+  it('Mark of Ruin Bouncing Brand transfers mark behind target and amps damage by +10% per jump up to 6 jumps', () => {
     const world = new World();
     const combat = new CombatSystem();
     world.reset('yumi');
@@ -244,7 +298,7 @@ describe('Mutation reworks & new kit mutations', () => {
     expect(e2.markedJumps).toBe(1);
     expect(collectEventTypes(world)).toContain('mark_bounce');
 
-    // Damage amp: +12% per jump (100 * 1.12 = 112)
+    // Damage amp: +10% per jump (100 * 1.1 = 110)
     const rAmp = combat.damage.applyDamage(world, {
       source: 'projectile',
       target: e2,
@@ -260,7 +314,7 @@ describe('Mutation reworks & new kit mutations', () => {
       triggerPassiveHit: false,
       showDamageNumber: false,
     });
-    expect(rAmp.finalDamage).toBe(112);
+    expect(rAmp.finalDamage).toBe(110);
   });
 
   it('Boomerang Arc pauses at max range, snaps back toward player, and grants +40% crit damage on return', () => {

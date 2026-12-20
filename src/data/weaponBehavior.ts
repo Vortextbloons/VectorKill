@@ -28,6 +28,7 @@ export interface WeaponCombatPort {
     kbXY?: number,
     kbZ?: number,
     skipRing?: boolean,
+    procCoeff?: number,
   ) => void;
   clearSwing: (projId: number) => void;
   commitAttack: (angle: number) => number;

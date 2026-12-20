@@ -11,6 +11,26 @@ export const starfallVolleyBehavior: AbilityBehavior = {
     const radius = params.radius * params.radiusMult;
     const arrowCount = params.arrowCount;
 
+    // Supernova Seal's golden lance also drops for the reshaped casts, not just the base volley.
+    const spawnFinalArrow = (x: number, y: number) => {
+      const slotArrow = world.acquireSkyArrow();
+      if (!slotArrow) return;
+      slotArrow.x = x;
+      slotArrow.y = y;
+      slotArrow.z = 680;
+      slotArrow.vz = -1750;
+      slotArrow.radius = 175;
+      slotArrow.damage = Math.round(stats.damage * 3.5 * params.damageMult);
+      slotArrow.critChance = stats.critChance + 0.4;
+      slotArrow.critMultiplier = stats.critMultiplier;
+      slotArrow.isFinal = true;
+      slotArrow.color = 0xfef08a;
+      slotArrow.delay = 0.9;
+      slotArrow.slowDuration = params.starfallSlowDuration;
+      slotArrow.burnDuration = 0;
+      slotArrow.implodePull = mech.supernovaImplode;
+    };
+
     // Curtain Barrage: wide rectangular wall of sky arrows perpendicular to aim marching forward for 3s
     if (params.curtainBarrage) {
       const ang = ctx.aimAngle;
@@ -24,10 +44,11 @@ export const starfallVolleyBehavior: AbilityBehavior = {
       p.curtainDirX = dirX;
       p.curtainDirY = dirY;
       p.curtainWidth = Math.max(300, radius * 1.9) + params.curtainWidthBonus;
-      p.curtainDamage = Math.round(stats.damage * 0.72 * params.damageMult);
+      p.curtainDamage = Math.round(stats.damage * 0.55 * params.damageMult);
       p.curtainSlowDuration = params.starfallSlowDuration;
       world.spawnRingParticle(p.curtainX, p.curtainY, 12, 18, 92, 0xfacc15, 0.34, true);
       world.events.push('curtain_barrage', p.curtainX, p.curtainY, 26, dirX, dirY, 1.2, 0xfacc15);
+      if (params.finalSupernova) spawnFinalArrow(p.curtainX, p.curtainY);
       return;
     }
 
@@ -38,11 +59,12 @@ export const starfallVolleyBehavior: AbilityBehavior = {
       p.orbitalHaloRadius = params.haloRadius;
       p.haloTickInterval = params.haloTickInterval;
       p.haloNodeCount = params.haloNodeCount;
-      p.orbitalHaloDamage = Math.round(stats.damage * 0.85 * params.damageMult);
+      p.orbitalHaloDamage = Math.round(stats.damage * 0.6 * params.damageMult);
       p.orbitalHaloSlowDuration = params.starfallSlowDuration;
       p.orbitalHaloAngle = p.facingAngle;
       world.spawnRingParticle(p.x, p.y, 12, 24, params.haloRadius, 0xfbbf24, 0.38, true);
       world.events.push('orbital_halo', p.x, p.y, 26, 0, 0, 1.2, 0xfbbf24);
+      if (params.finalSupernova) spawnFinalArrow(p.x, p.y);
       return;
     }
 
@@ -69,7 +91,7 @@ export const starfallVolleyBehavior: AbilityBehavior = {
       slotArrow.z = 590;
       slotArrow.vz = -1520;
       slotArrow.radius = 65;
-      slotArrow.damage = Math.round(stats.damage * 0.75 * params.damageMult);
+      slotArrow.damage = Math.round(stats.damage * 0.9 * params.damageMult);
       slotArrow.critChance = stats.critChance + 0.1;
       slotArrow.critMultiplier = stats.critMultiplier;
       slotArrow.isFinal = false;
@@ -91,7 +113,7 @@ export const starfallVolleyBehavior: AbilityBehavior = {
       slotArrow.z = 620;
       slotArrow.vz = -1600;
       slotArrow.radius = 70;
-      slotArrow.damage = Math.round(stats.damage * 1.0 * params.damageMult);
+      slotArrow.damage = Math.round(stats.damage * 1.1 * params.damageMult);
       slotArrow.critChance = stats.critChance + 0.15;
       slotArrow.critMultiplier = stats.critMultiplier;
       slotArrow.isFinal = false;
@@ -103,25 +125,7 @@ export const starfallVolleyBehavior: AbilityBehavior = {
       spawned++;
     }
 
-    if (params.finalSupernova || spawned === 0) {
-      const slotArrow = world.acquireSkyArrow();
-      if (slotArrow) {
-        slotArrow.x = targetX;
-        slotArrow.y = targetY;
-        slotArrow.z = 680;
-        slotArrow.vz = -1750;
-        slotArrow.radius = 175;
-        slotArrow.damage = Math.round(stats.damage * 3.5 * params.damageMult);
-        slotArrow.critChance = stats.critChance + 0.4;
-        slotArrow.critMultiplier = stats.critMultiplier;
-        slotArrow.isFinal = true;
-        slotArrow.color = 0xfef08a;
-        slotArrow.delay = 0.9;
-        slotArrow.slowDuration = params.starfallSlowDuration;
-        slotArrow.burnDuration = 0;
-        slotArrow.implodePull = mech.supernovaImplode;
-      }
-    }
+    if (params.finalSupernova || spawned === 0) spawnFinalArrow(targetX, targetY);
   },
   onTimeGhostReplay(ctx, x, y, _angle, powerMult) {
     const { world, params, stats } = ctx;
