@@ -9,6 +9,7 @@ import {
   SHUTTER_FREEZE_CD_SHAVE,
   SHUTTER_FREEZE_DURATION,
 } from '../../data/mutations';
+import { getEnemySlowFraction, outgoingDamage } from './StatusEffectSystem';
 import { CombatSystem } from './CombatSystem';
 import { PhysicsSystem } from '../PhysicsSystem';
 import { World } from '../world/World';
@@ -39,6 +40,72 @@ function collectEventTypes(world: World): SimEventType[] {
   world.events.drain((ev) => out.push(ev.type));
   return out;
 }
+
+describe('Universal hit effects', () => {
+  function setup(id: string) {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('yumi');
+    world.phase = 'PLAYING';
+    world.addMutation(id);
+    const enemy = spawnEnemy(world, 100, 0);
+    const fire = (count: number, echo = false, ability = false) => {
+      world.player.attackCounter = count;
+      return combat.weapons.fireWeaponProjectile(world, 0, 0, 26, 0, 0, echo, ability)!;
+    };
+    const hit = (proj: ReturnType<typeof fire>) => combat.damage.applyDamage(world, {
+      source: 'projectile', target: enemy, baseDamage: 30, dirX: 1, dirY: 0, fromPlayer: true,
+      canCrit: false, applySourceModifiers: true, applyTargetModifiers: true,
+      triggerOnHitHooks: true, triggerOnKillHooks: true, triggerPassiveHit: false, showDamageNumber: false,
+    }, proj);
+    return { world, combat, enemy, fire, hit };
+  }
+
+  it('interrupts only the weakened caster on hit three and expires suppression', () => {
+    const { world, combat, enemy, fire, hit } = setup('enfeebling_edge');
+    enemy.damage = 20;
+    enemy.aiPhase = 'windup';
+    world.spawnTelegraph(100, 0, 128, 1, 0, 'brute_slam', 0, enemy.id);
+    world.spawnTelegraph(100, 0, 128, 1, 0, 'brute_slam', 0, enemy.id + 1);
+    hit(fire(1));
+    hit(fire(2));
+    expect(enemy.aiPhase).toBe('windup');
+    expect(getEnemySlowFraction(enemy)).toBeCloseTo(0.2);
+    expect(outgoingDamage(enemy)).toBe(16);
+    hit(fire(3));
+    expect(enemy.aiPhase).toBe('recover');
+    expect(enemy.stunTimer).toBe(0.5);
+    expect(world.activeTelegraphCount).toBe(1);
+    expect(world.telegraphs[0]!.casterId).toBe(enemy.id + 1);
+    combat.statuses.tickEnemyStatuses(world, enemy, 3.1, () => {});
+    expect(outgoingDamage(enemy)).toBe(20);
+    expect(getEnemySlowFraction(enemy)).toBe(0);
+  });
+
+  it('empowers only the fourth auto volley and pays out on lethal impact', () => {
+    const { world, enemy, fire, hit } = setup('verdant_cadence');
+    const regular = fire(3);
+    expect(fire(4, true).verdant).toBe(false);
+    expect(fire(4, false, true).verdant).toBe(false);
+    const empowered = fire(4);
+    expect(empowered.damage).toBeCloseTo(regular.damage * 1.5);
+    world.player.hp = 20;
+    enemy.hp = 1;
+    hit(empowered);
+    expect(world.player.hp).toBe(24);
+    expect(world.player.slipstreamTimer).toBe(1.25);
+  });
+
+  it('does not reward kills after the mark expires', () => {
+    const { world, combat, enemy, fire, hit } = setup('verdant_cadence');
+    hit(fire(4));
+    expect(enemy.vitalityTimer).toBe(4);
+    combat.statuses.tickEnemyStatuses(world, enemy, 4.1, () => {});
+    enemy.hp = 1;
+    hit(fire(5));
+    expect(world.player.slipstreamTimer).toBe(0);
+  });
+});
 
 describe('Mutation reworks & new kit mutations', () => {
   it('Soul Reaper Overkill Conduit launches a piercing spirit bolt carrying 100% (+25%/rank) excess damage', () => {
@@ -460,5 +527,25 @@ describe('Mutation reworks & new kit mutations', () => {
     expect(foe.hp).toBeLessThan(1000);
     // Dragged inward: velocity points toward the cyclone center (position integrates in PhysicsSystem).
     expect((cyclone.x - foe.x) * foe.vx + (cyclone.y - foe.y) * foe.vy).toBeGreaterThan(0);
+  });
+
+  it('Pinball Edge gains a bounce every two ranks and Rolling Squall scales with stacks', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    for (let i = 0; i < 5; i++) world.addMutation('pinball_edge');
+    const proj = combat.weapons.fireWeaponProjectile(world, 0, 0, 26, 0, 0)!;
+    expect(proj.bounces).toBe(5); // 3 + floor((5 - 1) / 2)
+
+    const world2 = new World();
+    const combat2 = new CombatSystem();
+    world2.reset('kensei');
+    world2.phase = 'PLAYING';
+    for (let i = 0; i < 5; i++) world2.addMutation('rolling_squall');
+    expect(combat2.triggerAbility(world2, 1)).toBe(true);
+    const squall = world2.projectiles[0]!;
+    expect(squall.speed).toBe(285); // 225 + 4 * 15
+    expect(squall.life).toBeCloseTo(4.0, 4); // 2.8 + 4 * 0.3
   });
 });

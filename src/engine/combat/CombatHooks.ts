@@ -106,14 +106,39 @@ export class CombatHooks {
   private readonly cbTriggerAdrenaline = (duration: number): void => {
     const w = this.currentWorld;
     if (!w) return;
+    const stacks = Math.max(1, w.getMutationStacks('frenzy_tempo'));
+    w.player.adrenalineAtkMult = Math.min(1.45, 1.26 + (stacks - 1) * 0.03);
+    w.player.adrenalineCritBonus = Math.min(0.25, 0.1 + (stacks - 1) * 0.02);
+    w.player.adrenalineSpeedMult = Math.min(1.32, 1.18 + (stacks - 1) * 0.02);
     w.player.adrenalineTimer = Math.max(w.player.adrenalineTimer, duration);
     w.recomputeStats();
   };
   private readonly cbGrantSlipstream = (duration: number): void => {
     const w = this.currentWorld;
     if (!w) return;
+    const bloodStacks = w.getMutationStacks('blood_tempo');
+    w.player.slipstreamPower =
+      bloodStacks > 0 ? Math.min(1.85, 1.5 + (bloodStacks - 1) * 0.04) : 1.55;
     w.player.slipstreamTimer = Math.max(w.player.slipstreamTimer, duration);
     w.recomputeStats();
+  };
+  private readonly cbInterruptAttack = (enemy: Enemy): void => {
+    const w = this.currentWorld;
+    if (!w || enemy.aiPhase !== 'windup') return;
+    enemy.aiPhase = 'recover';
+    enemy.aiTimer = 0.35;
+    for (let i = w.activeTelegraphCount - 1; i >= 0; i--) {
+      if (w.telegraphs[i]!.casterId === enemy.id) w.releaseTelegraph(i);
+    }
+  };
+  private readonly cbPulse: MutationHookContext['pulse'] = (cue, x, y, z, color, radius) => {
+    const w = this.currentWorld;
+    if (!w) return;
+    w.events.push(cue, x, y, z, 0, 0, 1, color);
+    w.spawnRingParticle(x, y, z, 5, radius, color, 0.22, true);
+    const cold = cue === 'stagger' || cue === 'weaken';
+    w.spawnParticleBurst(x, y, z, radius > 35 ? 12 : 4, color, 45, radius * 4, 2, 5,
+      0.16, 0.4, cold ? 350 : -110, cold ? 'shard' : 'ember', true);
   };
   private readonly cbTickSoulHeal = (everyN: number, healAmount: number): void => {
     const w = this.currentWorld;
@@ -354,6 +379,8 @@ export class CombatHooks {
       reduceAbilityCooldownRatio: this.cbReduceAbilityCooldownRatio,
       grantSlipstream: this.cbGrantSlipstream,
       healPlayer: this.cbHealPlayer,
+      interruptAttack: this.cbInterruptAttack,
+      pulse: this.cbPulse,
       tickSoulHeal: this.cbTickSoulHeal,
       tickTimer: this.cbTickTimer,
       isOverdrive: false,
@@ -362,6 +389,7 @@ export class CombatHooks {
       playerVy: 0,
       playerFacingAngle: 0,
       isDashing: false,
+      isSlipstreaming: false,
     }));
 
     this.itemContexts = Array.from({ length: MAX_HOOK_DEPTH }, () => ({
@@ -456,6 +484,7 @@ export class CombatHooks {
     ctx.playerVy = world.player.vy;
     ctx.playerFacingAngle = world.player.facingAngle;
     ctx.isDashing = world.player.dashTimer > 0;
+    ctx.isSlipstreaming = world.player.slipstreamTimer > 0;
     ctx.isOverdrive = world.player.momentum >= 0.99 || world.player.passiveOverdriveTimer > 0;
     ctx.isStandingStill = world.player.standStillTimer >= 0.15;
     return ctx;

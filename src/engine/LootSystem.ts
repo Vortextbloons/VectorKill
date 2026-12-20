@@ -3,7 +3,6 @@ import {
   GEM_COLORS,
   GILDED_XP_BONUS,
   getChestOpenDuration,
-  getKillThresholdForChestIndex,
   rollChestRarity,
 } from '../data/items';
 import { grantsSkillPoint, xpToNextLevel, type World } from './world/World';
@@ -72,7 +71,7 @@ export function checkKillThresholdChest(world: World): void {
 
     world.prevChestKills = world.nextChestKills;
     world.chestThresholdIndex++;
-    world.nextChestKills = getKillThresholdForChestIndex(world.chestThresholdIndex);
+    world.nextChestKills = world.travel.chestGoal(world);
   }
 }
 
@@ -132,6 +131,7 @@ export function mergeExcessGems(world: World, threshold = GEM_MERGE_THRESHOLD): 
 export class LootSystem {
   update(world: World, dt: number): void {
     const p = world.player;
+    if (world.kills >= world.nextChestKills) checkKillThresholdChest(world);
     const magR = p.magnetRadius;
     const magRSq = magR * magR;
     const pickRSq = GEM_PICKUP_RADIUS * GEM_PICKUP_RADIUS;
@@ -224,7 +224,8 @@ export class LootSystem {
       const dy = p.y - g.y;
       const distSq = dx * dx + dy * dy;
 
-      if (distSq <= magRSq) {
+      const cranePickup = world.travel.crane > 0 && Math.hypot(g.x-world.travel.craneX,g.y-world.travel.craneY) <= 70;
+      if (distSq <= magRSq || world.travel.vacuum > 0) {
         g.magnetized = true;
       }
 
@@ -244,7 +245,8 @@ export class LootSystem {
       g.x = Math.max(-boundX, Math.min(boundX, g.x + g.vx * dt));
       g.y = Math.max(-boundY, Math.min(boundY, g.y + g.vy * dt));
 
-      if (distSq <= pickRSq) {
+      if (distSq <= pickRSq || cranePickup) {
+        world.travel.collect(world);
         const gildedStacks = world.getItemStacks('gilded_magnet');
         const xpGain = gildedStacks > 0 ? Math.round(g.value * (1 + gildedStacks * GILDED_XP_BONUS)) : g.value;
         p.xp += xpGain;
@@ -332,7 +334,9 @@ export class LootSystem {
             world.acquireDamageNumber(p.x, p.y, 54, healed, false, false, true);
           }
         } else {
-          p.bloodOverchargeStacks = Math.min(BLOOD_OVERCHARGE_MAX_STACKS, p.bloodOverchargeStacks + 1);
+          const vampStacks = Math.max(1, world.getItemStacks('vampiric_knot'));
+          const bloodCap = Math.min(6, BLOOD_OVERCHARGE_MAX_STACKS + Math.floor((vampStacks - 1) / 2));
+          p.bloodOverchargeStacks = Math.min(bloodCap, p.bloodOverchargeStacks + 1);
           world.spawnRingParticle(p.x, p.y, 20, 10, 48 + p.bloodOverchargeStacks * 8, 0xf43f5e, 0.28, true);
           world.spawnLightningBolt(orb.x, orb.y, orb.z + 10, p.x, p.y, 24, 0xfb7185, 0.14);
           world.spawnParticleBurst(p.x, p.y, 24, 8, 0xf43f5e, 60, 180, 2, 4.2, 0.15, 0.3, -40, 'ember', true);

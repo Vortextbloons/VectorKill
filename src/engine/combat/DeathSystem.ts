@@ -1,3 +1,4 @@
+import { outgoingDamage } from './StatusEffectSystem';
 import { ELITE_MODIFIERS, getEnemyArchetype } from '../../data/enemies';
 import type { DamageSource, Enemy, EnemyDeathKind, Projectile } from '../../data/types';
 import { checkKillThresholdChest, spawnChest, spawnXpGem } from '../LootSystem';
@@ -87,6 +88,7 @@ export class DeathSystem {
       (kind === 'bisect' ? 9 + Math.random() * 5 : kind === 'shatter' ? 3.5 : 11 + Math.random() * 6);
 
     world.kills++;
+    world.travel.erase(world, 2);
     if (fromPlayer && world.player.phoenixKillsLeft > 0) {
       world.player.phoenixKillsLeft--;
       if (world.player.phoenixKillsLeft === 0) {
@@ -175,7 +177,7 @@ export class DeathSystem {
 
       if (enemy.eliteModifier === 'explosive') {
         const cfg = ELITE_MODIFIERS.explosive;
-        const damage = Math.round(cfg.explosionDamage * enemy.damage / (arch.damage * cfg.damageMult));
+        const damage = Math.round(cfg.explosionDamage * outgoingDamage(enemy) / (arch.damage * cfg.damageMult));
         world.spawnTelegraph(enemy.x, enemy.y, cfg.explosionRadius, 0.72, cfg.ringColor, 'elite_blast', damage);
       }
     } else {

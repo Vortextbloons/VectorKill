@@ -220,6 +220,75 @@ export const ENEMY_ARCHETYPES = {
     death: { preferredKind: 'shatter', baseDuration: 0.74 },
     loot: { xpValue: 7 },
   },
+  pouncer: {
+    id: 'pouncer', name: 'Pouncer', maxHp: 48, speed: 164, radius: 16, damage: 28, displacementResist: 0.15,
+    movement: { kind: 'chase' },
+    attack: { kind: 'leap', triggerRange: 320, minTriggerRange: 68, windup: 0.32, duration: 0.82, radius: 86, recover: 0.88, cooldown: 2.25 },
+    appearance: {
+      bodyColor: 0x30131e, accentColor: 0xfb416b, outlineColor: 0xffb4be, heightScale: 0.96,
+      widthScale: 1.14, strokeWidth: 5, headRadius: 7, headAccessory: 'horns_side',
+    },
+    spawn: { cost: 3, minMinutes: 0.7, maxActive: 5, baseWeight: 1.3, weightRampPerMin: 0.4, weightRampDelayMin: 1, weightRampCap: 1 },
+    death: { preferredKind: 'launch', baseDuration: 0.7 }, loot: { xpValue: 5 },
+  },
+  gunslinger: {
+    id: 'gunslinger', name: 'Gunslinger', maxHp: 44, speed: 148, radius: 16, damage: 16, displacementResist: 0.2,
+    movement: { kind: 'flank', preferredRange: 275 },
+    attack: { kind: 'burst', triggerRange: 425, windup: 0.65, projectileCount: 6, shotInterval: 0.15,
+      projectileSpeed: 370, projectileDamage: 14, duration: 0.26, speedMult: 2.2, recover: 2, cooldown: 1.5 },
+    appearance: {
+      bodyColor: 0x13243b, accentColor: 0x38bdf8, outlineColor: 0xbae6fd, heightScale: 1.04,
+      widthScale: 1, strokeWidth: 4.4, headRadius: 7, headAccessory: 'none',
+    },
+    spawn: { cost: 4, minMinutes: 1, maxActive: 3, baseWeight: 1.2, weightRampPerMin: 0.35, weightRampDelayMin: 1, weightRampCap: 1 },
+    death: { preferredKind: 'bisect', baseDuration: 0.68 }, loot: { xpValue: 6 },
+  },
+  deadeye: {
+    id: 'deadeye', name: 'Deadeye', maxHp: 39, speed: 119, radius: 16, damage: 18, displacementResist: 0.1,
+    movement: { kind: 'skirmish', preferredRange: 415 },
+    attack: { kind: 'snipe', triggerRange: 535, shotRange: 805, windup: 1.65, lockTime: 0.45, radius: 7,
+      projectileDamage: 36, recover: 0.82, cooldown: 3.4 },
+    appearance: {
+      bodyColor: 0x29171b, accentColor: 0xff303b, outlineColor: 0xffb9a8, heightScale: 1.15,
+      widthScale: 0.88, strokeWidth: 4, headRadius: 7, headAccessory: 'none',
+    },
+    spawn: { cost: 4.5, minMinutes: 1.25, maxActive: 2, baseWeight: 1.3, weightRampPerMin: 0.4, weightRampDelayMin: 1.5, weightRampCap: 1 },
+    death: { preferredKind: 'launch', baseDuration: 0.7 }, loot: { xpValue: 7 },
+  },
+  orbweaver: {
+    id: 'orbweaver', name: 'Orb Weaver', maxHp: 62, speed: 112, radius: 18, damage: 18, displacementResist: 0.22,
+    movement: { kind: 'skirmish', preferredRange: 320 },
+    attack: { kind: 'orbit', triggerRange: 460, windup: 1.25, projectileCount: 6, shotInterval: 0.22,
+      orbitRadius: 54, projectileSpeed: 265, projectileDamage: 17, recover: 0.65, cooldown: 3.2 },
+    appearance: {
+      bodyColor: 0x291440, accentColor: 0xd478ff, outlineColor: 0xf5d0fe, heightScale: 1.14,
+      widthScale: 0.94, strokeWidth: 4.4, headRadius: 7, headAccessory: 'halo',
+    },
+    spawn: { cost: 5.5, minMinutes: 1.75, maxActive: 2, baseWeight: 1, weightRampPerMin: 0.4, weightRampDelayMin: 2, weightRampCap: 1 },
+    death: { preferredKind: 'shatter', baseDuration: 0.72 }, loot: { xpValue: 8 },
+  },
+  drummer: {
+    id: 'drummer', name: 'War Drummer', maxHp: 100, speed: 115, radius: 21, damage: 19, displacementResist: 0.45,
+    movement: { kind: 'skirmish', preferredRange: 235 },
+    attack: { kind: 'rally', triggerRange: 440, radius: 245, windup: 0.68, duration: 1.65, recover: 0.25, cooldown: 1.8 },
+    appearance: {
+      bodyColor: 0x331c13, accentColor: 0xff9a32, outlineColor: 0xffdc92, heightScale: 1.2,
+      widthScale: 1.28, strokeWidth: 5.6, headRadius: 8, headAccessory: 'none', shoulderBar: true, showHpBarWhenDamaged: true,
+    },
+    spawn: { cost: 6.5, minMinutes: 2, maxActive: 2, baseWeight: 1.05, weightRampPerMin: 0.35, weightRampDelayMin: 2, weightRampCap: 0.9 },
+    death: { preferredKind: 'shatter', baseDuration: 0.75 }, loot: { xpValue: 10 },
+  },
+  monk: {
+    id: 'monk', name: 'Gravity Monk', maxHp: 68, speed: 110, radius: 18, damage: 32, displacementResist: 0.36,
+    movement: { kind: 'skirmish', preferredRange: 310 },
+    attack: { kind: 'vortex', triggerRange: 435, windup: 3, radius: 92, fieldRadius: 212, pull: 1120, recover: 0.85, cooldown: 4.5 },
+    appearance: {
+      bodyColor: 0x111733, accentColor: 0x9374ff, outlineColor: 0xd7ceff, heightScale: 1.17,
+      widthScale: 1.05, strokeWidth: 4.8, headRadius: 8, headAccessory: 'none',
+    },
+    spawn: { cost: 6, minMinutes: 2.25, maxActive: 1, baseWeight: 1.2, weightRampPerMin: 0.35, weightRampDelayMin: 2.25, weightRampCap: 1 },
+    death: { preferredKind: 'shatter', baseDuration: 0.74 }, loot: { xpValue: 9 },
+  },
 } as const satisfies Record<string, EnemyArchetype>;
 
 export const ENEMY_LIST: EnemyArchetype[] = Object.values(ENEMY_ARCHETYPES);
@@ -349,6 +418,10 @@ export const ELITE_MODIFIERS: Record<Exclude<EliteModifierId, 'none'>, EliteModi
     storm: { cooldown: 4.25, windup: 0.91, radius: 82, damage: 36 },
   },
 };
+
+export function orbitAngle(index: number, count: number, attackIndex: number): number {
+  return index * Math.PI * 2 / count + attackIndex * 0.55;
+}
 
 export const ELITE_ROTATION = [
   { modifier: 'warded', archetypes: ['swarmer', 'lancer'] },

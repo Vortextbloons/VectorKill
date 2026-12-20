@@ -43,6 +43,27 @@ export function resetAbilityParamsFromConfig(out: AbilityParams, cfg: AbilityCon
   out.chargeCdRefundPerKill = cfg.params?.chargeCdRefundPerKill ?? def.chargeCdRefundPerKill;
   out.dashMomentumGain = cfg.params?.dashMomentumGain ?? def.dashMomentumGain;
   out.dashWakeEcho = cfg.params?.dashWakeEcho ?? def.dashWakeEcho;
+  out.dashWakeEchoCount = cfg.params?.dashWakeEchoCount ?? def.dashWakeEchoCount;
+  out.tempestRingCount = cfg.params?.tempestRingCount ?? def.tempestRingCount;
+  out.squallSpeed = cfg.params?.squallSpeed ?? def.squallSpeed;
+  out.squallLife = cfg.params?.squallLife ?? def.squallLife;
+  out.squallRadiusBonus = cfg.params?.squallRadiusBonus ?? def.squallRadiusBonus;
+  out.cycloneDuration = cfg.params?.cycloneDuration ?? def.cycloneDuration;
+  out.cycloneRadiusBonus = cfg.params?.cycloneRadiusBonus ?? def.cycloneRadiusBonus;
+  out.cyclonePull = cfg.params?.cyclonePull ?? def.cyclonePull;
+  out.cycloneDrift = cfg.params?.cycloneDrift ?? def.cycloneDrift;
+  out.beamArcRad = cfg.params?.beamArcRad ?? def.beamArcRad;
+  out.beamRange = cfg.params?.beamRange ?? def.beamRange;
+  out.beamDuration = cfg.params?.beamDuration ?? def.beamDuration;
+  out.curtainDuration = cfg.params?.curtainDuration ?? def.curtainDuration;
+  out.curtainWidthBonus = cfg.params?.curtainWidthBonus ?? def.curtainWidthBonus;
+  out.curtainTickInterval = cfg.params?.curtainTickInterval ?? def.curtainTickInterval;
+  out.haloRadius = cfg.params?.haloRadius ?? def.haloRadius;
+  out.haloDuration = cfg.params?.haloDuration ?? def.haloDuration;
+  out.haloTickInterval = cfg.params?.haloTickInterval ?? def.haloTickInterval;
+  out.haloNodeCount = cfg.params?.haloNodeCount ?? def.haloNodeCount;
+  out.dawnBurstRadius = cfg.params?.dawnBurstRadius ?? def.dawnBurstRadius;
+  out.dawnBurstDamageMult = cfg.params?.dawnBurstDamageMult ?? def.dawnBurstDamageMult;
   out.skyStepVault = cfg.params?.skyStepVault ?? def.skyStepVault;
   out.dashStilling = cfg.params?.dashStilling ?? def.dashStilling;
   out.dashStillDuration = cfg.params?.dashStillDuration ?? def.dashStillDuration;
@@ -173,6 +194,13 @@ export function createInitialPlayerState(char: CharacterConfig, map: MapConfig):
     magnetRadius: char.magnetRadius,
     moveSpeed: char.moveSpeed,
     slipstreamTimer: 0,
+    slipstreamPower: 1.55,
+    adrenalineAtkMult: 1.26,
+    adrenalineCritBonus: 0.1,
+    adrenalineSpeedMult: 1.18,
+    curtainTickInterval: 0.24,
+    haloTickInterval: 0.22,
+    haloNodeCount: 2,
     wrathBuffTimer: 0,
     currentZoneId: getZoneAt(map, 0, 0).id,
     abilities: [

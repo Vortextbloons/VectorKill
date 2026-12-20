@@ -587,10 +587,10 @@ export class CombatSystem {
 
       p.curtainTickTimer -= dt;
       if (p.curtainTickTimer <= 0) {
-        p.curtainTickTimer = 0.24;
+        p.curtainTickTimer = p.curtainTickInterval ?? 0.24;
         const perpX = -p.curtainDirY;
         const perpY = p.curtainDirX;
-        const count = 7;
+        const count = Math.max(7, Math.min(12, Math.round(p.curtainWidth / 90)));
         const halfW = p.curtainWidth * 0.5;
         for (let k = 0; k < count; k++) {
           const sa = world.acquireSkyArrow();
@@ -638,12 +638,13 @@ export class CombatSystem {
       p.orbitalHaloAngle += dt * 3.1;
       p.orbitalHaloTickTimer -= dt;
       if (p.orbitalHaloTickTimer <= 0) {
-        p.orbitalHaloTickTimer = 0.22;
+        p.orbitalHaloTickTimer = p.haloTickInterval ?? 0.22;
         const r = p.orbitalHaloRadius;
-        for (let k = 0; k < 2; k++) {
+        const nodeCount = Math.max(2, p.haloNodeCount ?? 2);
+        for (let k = 0; k < nodeCount; k++) {
           const sa = world.acquireSkyArrow();
           if (!sa) break;
-          const a = p.orbitalHaloAngle + k * Math.PI;
+          const a = p.orbitalHaloAngle + (k * Math.PI * 2) / nodeCount;
           sa.x = p.x + Math.cos(a) * r;
           sa.y = p.y + Math.sin(a) * r;
           sa.z = 540;
@@ -653,7 +654,7 @@ export class CombatSystem {
           sa.critChance = stats.critChance + 0.1;
           sa.critMultiplier = stats.critMultiplier;
           sa.isFinal = false;
-          sa.color = p.orbitalHaloSlowDuration > 0 ? 0x67e8f9 : k === 0 ? 0xfbbf24 : 0x34d399;
+          sa.color = p.orbitalHaloSlowDuration > 0 ? 0x67e8f9 : k % 2 === 0 ? 0xfbbf24 : 0x34d399;
           sa.delay = 0.02;
           sa.slowDuration = p.orbitalHaloSlowDuration;
           sa.burnDuration = 0;
@@ -700,10 +701,13 @@ export class CombatSystem {
     }
     world.recomputeStats();
 
+    const dawnParams = p.abilities[0]?.params;
+    const burstR = dawnParams?.dawnBurstRadius ?? 148;
+    const burstMult = dawnParams?.dawnBurstDamageMult ?? 2.1;
     world.spawnLightningBolt(oldX, oldY, 24, tx, ty, 24, 0xf59e0b, 0.24);
     world.spawnRingParticle(oldX, oldY, 20, 10, 58, 0xfbbf24, 0.24, true);
-    world.spawnRingParticle(tx, ty, 18, 16, 148, 0xf59e0b, 0.34, true);
-    world.spawnRingParticle(tx, ty, 22, 10, 88, 0xfef08a, 0.24, true);
+    world.spawnRingParticle(tx, ty, 18, 16, burstR, 0xf59e0b, 0.34, true);
+    world.spawnRingParticle(tx, ty, 22, 10, burstR * 0.6, 0xfef08a, 0.24, true);
     world.spawnParticleBurst(tx, ty, 22, 16, 0xfbbf24, 90, 300, 2.2, 5, 0.16, 0.36, 110, 'spark', true);
     world.addShake(7.5, tx - oldX, ty - oldY);
     world.events.push('dawn_lance_pull', tx, ty, 22, tx - oldX, ty - oldY, 1, 0xf59e0b);
@@ -712,8 +716,8 @@ export class CombatSystem {
         world,
         tx,
         ty,
-        148,
-        Math.round(world.computedWeaponStats.damage * 2.1),
+        burstR,
+        Math.round(world.computedWeaponStats.damage * burstMult),
         0xf59e0b,
         -1,
         340,

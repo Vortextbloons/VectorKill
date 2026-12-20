@@ -7,6 +7,7 @@ export type DamageSource =
   | 'chain_lightning'
   | 'landing_aoe'
   | 'brazier'
+  | 'crossfire'
   | 'elite_blast'
   | 'shrine'
   | 'wall_slam'
@@ -112,6 +113,7 @@ export interface GroundDecal {
 }
 
 export interface Telegraph {
+  casterId: number;
   active: boolean;
   x: number;
   y: number;

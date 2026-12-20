@@ -53,6 +53,18 @@ export class ProjectileSystem {
       if (proj.isSquall) {
         // Rolling Squall: traveling tornado scoops enemies along, deals periodic cuts, slams into walls/pillars
         proj.angle += dt * 11;
+        if (proj.speed < 1 && world.getMutationStacks('anchored_cyclone') >= 4) {
+          const driftTarget = world.spatialHash.queryNearest(proj.x, proj.y, 420);
+          if (driftTarget) {
+            const ddx = driftTarget.x - proj.x;
+            const ddy = driftTarget.y - proj.y;
+            const dd = Math.hypot(ddx, ddy) || 1;
+            if (dd > 40) {
+              proj.x += (ddx / dd) * 60 * dt;
+              proj.y += (ddy / dd) * 60 * dt;
+            }
+          }
+        }
         proj.squallTickTimer -= dt;
         const pullCnt = world.spatialHash.queryRadius(proj.x, proj.y, proj.radius * 1.45, this.skyScratch);
         const doTick = proj.squallTickTimer <= 0;
@@ -99,9 +111,11 @@ export class ProjectileSystem {
           world.spawnSlashLine(proj.x, proj.y, 24, proj.angle, proj.radius * 0.9, 0xfef2f2, 0.16);
         }
       } else if (proj.boomerangMode) {
+        const boomStacks = Math.max(1, world.getMutationStacks('boomerang_arc'));
+        const retFactor = 1.25 + (boomStacks - 1) * 0.06;
         if (proj.boomerangState === 0 && proj.life <= proj.maxLife * 0.5) {
           proj.boomerangState = 1;
-          proj.boomerangPauseTimer = 0.16;
+          proj.boomerangPauseTimer = Math.max(0.06, 0.16 - (boomStacks - 1) * 0.02);
           proj.vx = 0;
           proj.vy = 0;
           proj.life = Math.max(proj.life, 0.9);
@@ -118,7 +132,7 @@ export class ProjectileSystem {
             proj.coreColor = 0xfef08a;
             const ang = Math.atan2(world.player.y - proj.y, world.player.x - proj.x);
             proj.angle = ang;
-            const retSpd = proj.speed * 1.25;
+            const retSpd = proj.speed * retFactor;
             proj.vx = Math.cos(ang) * retSpd;
             proj.vy = Math.sin(ang) * retSpd;
             proj.life = 1.2;
@@ -133,7 +147,7 @@ export class ProjectileSystem {
           } else {
             const ang = Math.atan2(dy, dx);
             proj.angle = ang;
-            const retSpd = proj.speed * 1.25;
+            const retSpd = proj.speed * retFactor;
             proj.vx = Math.cos(ang) * retSpd;
             proj.vy = Math.sin(ang) * retSpd;
           }
@@ -242,7 +256,7 @@ export class ProjectileSystem {
             world.spawnParticleBurst(ep.x, ep.y, ep.z, 5, 0x38bdf8, 60, 180, 1.5, 3, 0.1, 0.22, 40, 'spark', true);
             world.releaseEnemyProjectile(epIdx);
             if (proj.kind === 'slash' && world.skillMechanics.riposteParry) {
-              world.player.riposteBuffTimer = 1.6;
+              world.player.riposteBuffTimer = 1.6 + Math.max(0, world.skillMechanics.riposteParryRank - 1) * 0.4;
               world.recomputeStats();
             }
             continue;
@@ -350,7 +364,7 @@ export class ProjectileSystem {
           if (proj.pierceLeft <= 0) {
             if (proj.boomerangMode && proj.boomerangState === 0) {
               proj.boomerangState = 1;
-              proj.boomerangPauseTimer = 0.14;
+              proj.boomerangPauseTimer = Math.max(0.06, 0.14 - (Math.max(1, world.getMutationStacks('boomerang_arc')) - 1) * 0.02);
               proj.vx = 0;
               proj.vy = 0;
               proj.life = Math.max(proj.life, 0.9);

@@ -30,8 +30,8 @@ function crossing(a: number, b: number, c: number, d: number, f: Field) {
     s = ((f.x - a) * (d - b) - (f.y - b) * (c - a)) / k;
   return t > 0 && t <= 1 && s >= 0 && s <= 1 ? t : -1;
 }
-export function linked(a: Field, b: Field) {
-  return b.life > 0 && b.kind === 'anchor' && (a.x - b.x) ** 2 + (a.y - b.y) ** 2 <= 260 ** 2;
+export function linked(a: Field, b: Field, range = 260) {
+  return b.life > 0 && b.kind === 'anchor' && (a.x - b.x) ** 2 + (a.y - b.y) ** 2 <= range ** 2;
 }
 function alive(e: Enemy) {
   return e.state === 'alive' && e.spawnDelay <= 0;
@@ -117,8 +117,10 @@ export class WeaponArts {
         count++;
         if (!old || old.life > f.life) old = f;
       }
-    if (count >= 2 && old) old.life = 0;
-    const clone = this.add('clone', p.x, p.y, 6);
+    const stacks = w.getMutationStacks('echo_archer');
+    const cap = stacks >= 4 ? 3 : 2;
+    if (count >= cap && old) old.life = 0;
+    const clone = this.add('clone', p.x, p.y, Math.min(9, 6 + (stacks - 1) * 0.5));
     clone.u = p.facingX;
     clone.v = p.facingY;
     pulse(w, p.x, p.y, violet, 62);
@@ -128,11 +130,15 @@ export class WeaponArts {
     if (w.getMutationStacks('echo_archer')) this.clone(w);
   }
   private snap(w: World, d: DamageSystem, e: Enemy) {
-    const power = e.ink * 1.8;
+    const stacks = Math.max(1, w.getMutationStacks('ink_brand'));
+    const power = e.ink * (1.8 + (stacks - 1) * 0.2);
     e.ink = 0;
     pulse(w, e.x, e.y, rose, 58);
     w.spawnSlashLine(e.x, e.y, e.z + 24, -0.85, 68, rose, 0.21);
     this.strike(w, d, e, power, rose);
+    if (stacks >= 2) {
+      d.dealRadialBurst(w, e.x, e.y, 40 + (stacks - 1) * 8, Math.max(6, Math.round(power * 0.25)), rose, e.id, 120, 40, true);
+    }
   }
   cast(w: World, d: DamageSystem, slot: number) {
     if (slot !== 1 || !w.getMutationStacks('ink_brand')) return;
@@ -144,15 +150,18 @@ export class WeaponArts {
   }
   onDamage(w: World, q: Projectile, e: Enemy, amount: number) {
     if (q.kind !== 'slash' || q.isAbility) return amount;
-    if (w.getMutationStacks('sky_juggler') && (q.uppercut || e.z > 3)) {
+    const skyStacks = w.getMutationStacks('sky_juggler');
+    if (skyStacks && (q.uppercut || e.z > 3)) {
       if (e.z > 3) e.airHits++;
       e.launched = true;
+      const launchVz = Math.min(620, 340 + (skyStacks - 1) * 35);
       // Displacement resist floors launches at 45%, matching DamageSystem's Z policy.
-      e.vz = Math.max(340 * Math.max(0.45, 1 - e.displacementResist), e.vz);
+      e.vz = Math.max(launchVz * Math.max(0.45, 1 - e.displacementResist), e.vz);
       pulse(w, e.x, e.y, ice);
     }
-    if (!w.getMutationStacks('ink_brand')) return amount;
-    e.ink += amount;
+    const inkStacks = w.getMutationStacks('ink_brand');
+    if (!inkStacks) return amount;
+    e.ink += amount * (1 + (inkStacks - 1) * 0.05);
     return Math.max(1, Math.round(amount * 0.35));
   }
   target(w: World, x: number, y: number, range: number) {
@@ -172,7 +181,8 @@ export class WeaponArts {
   fire(w: World, weapons: WeaponSystem, q: Projectile) {
     const p = w.player;
     if (q.kind === 'slash' && !q.isAbility) {
-      q.uppercut = !!w.getMutationStacks('sky_juggler') && p.attackCounter % 2 === 0;
+      const skyStacks = w.getMutationStacks('sky_juggler');
+      q.uppercut = !!skyStacks && (skyStacks >= 5 || p.attackCounter % 2 === 0);
       if (q.uppercut) {
         q.color = ice;
         w.events.pushOnce('sky_lift', q.x, q.y, 20);
@@ -182,14 +192,17 @@ export class WeaponArts {
         if (target && target.z > 3) q.z = target.z + 20;
       }
       if (w.getMutationStacks('orbiting_edge')) {
+        const orbitStacks = w.getMutationStacks('orbiting_edge');
         q.orbitActive = true;
         q.pierceLeft = 999;
         q.maxLife = q.life =
-          Math.max(0, (w.computedWeaponStats.range - Math.hypot(q.x - q.startX, q.y - q.startY)) / q.speed) + 1.5;
+          Math.max(0, (w.computedWeaponStats.range - Math.hypot(q.x - q.startX, q.y - q.startY)) / q.speed) +
+          Math.min(3.5, 1.5 + (orbitStacks - 1) * 0.25);
         q.color = ice;
       }
       if (w.getMutationStacks('pinball_edge')) {
-        q.bounces = 3;
+        const pinStacks = w.getMutationStacks('pinball_edge');
+        q.bounces = Math.min(9, 3 + Math.floor((pinStacks - 1) / 2));
         q.maxLife = q.life = 9;
         q.color = gold;
       }
@@ -209,7 +222,7 @@ export class WeaponArts {
           f.v = Math.sin(a);
           const copy = weapons.fireWeaponProjectile(w, f.x, f.y, q.z, a, q.swingIndex, true, q.isAbility);
           if (!copy) break;
-          copy.damage = q.damage * 0.45;
+          copy.damage = q.damage * Math.min(0.75, 0.45 + (w.getMutationStacks('echo_archer') - 1) * 0.05);
           copy.isChargedShot = q.isChargedShot;
           copy.chargeBlastRadius = q.chargeBlastRadius;
           copy.radius = q.radius;
@@ -226,6 +239,7 @@ export class WeaponArts {
     }
   }
   private web(w: World, d: DamageSystem, a: Field, b: Field) {
+    const loomStacks = Math.max(1, w.getMutationStacks('spirit_loom'));
     const charged = a.charge > 0 || b.charge > 0;
     if (charged) a.charge = b.charge = Math.max(a.charge, b.charge);
     const count = w.spatialHash.queryRadius(
@@ -238,8 +252,8 @@ export class WeaponArts {
       const e = w.artsScratch[i]!;
       if (!alive(e) || e.webCd > 0 || !near(e.x, e.y, a.x, a.y, b.x, b.y, e.radius + 4)) continue;
       e.webCd = 0.32;
-      applySlowEffect(e, 1, 0.45);
-      this.strike(w, d, e, a.power * (charged ? 0.85 : 0.3), mint);
+      applySlowEffect(e, Math.min(2, 1 + (loomStacks - 1) * 0.1), Math.min(0.65, 0.45 + (loomStacks - 1) * 0.03));
+      this.strike(w, d, e, a.power * ((charged ? 0.85 : 0.3) + (loomStacks - 1) * 0.05), mint);
       w.events.pushOnce('lightning', e.x, e.y, 12);
     }
   }
@@ -261,10 +275,12 @@ export class WeaponArts {
       if (e.ink && (dash || this.dashed) && near(e.x, e.y, this.lastX, this.lastY, p.x, p.y, e.radius + 26))
         this.snap(w, d, e);
       if (e.launched && e.z <= 0 && e.vz <= 0) {
-        const r = 82 * (1 + e.airHits * 0.4);
+        const skyStacks = Math.max(1, w.getMutationStacks('sky_juggler'));
+        const r = 82 * (1 + e.airHits * 0.4) * (1 + (skyStacks - 1) * 0.08);
+        const slamDmg = Math.round(s.damage * (1 + e.airHits * 0.4 + (skyStacks - 1) * 0.15));
         e.launched = false;
         e.airHits = 0;
-        d.dealRadialBurst(w, e.x, e.y, r, s.damage, ice, -1, 160, 0);
+        d.dealRadialBurst(w, e.x, e.y, r, slamDmg, ice, -1, 160, 0);
         w.events.pushOnce('skybreaker_slam', e.x, e.y, 0);
         w.addShake(3, 0, 1);
       }
@@ -276,29 +292,34 @@ export class WeaponArts {
       if (f.life <= 0) continue;
       f.charge = Math.max(0, f.charge - dt);
       if (f.kind === 'anchor') {
+        const loomRange = Math.min(380, 260 + (Math.max(1, w.getMutationStacks('spirit_loom')) - 1) * 15);
         for (let j = 0; j < i; j++) {
           const b = this.fields[j]!;
-          if (linked(f, b)) this.web(w, d, f, b);
+          if (linked(f, b, loomRange)) this.web(w, d, f, b);
         }
       }
       if (f.kind === 'well') {
+        const wellStacks = Math.max(1, w.getMutationStacks('gravity_well'));
+        const wellRadius = Math.min(280, 172 + (wellStacks - 1) * 12);
+        const wellPull = 270 + (wellStacks - 1) * 30;
         for (let j = 0; j < w.activeEnemyCount; j++) {
           const e = w.enemies[j]!,
             x = f.x - e.x,
             y = f.y - e.y,
             r = Math.hypot(x, y);
-          if (!alive(e) || r > 172 || r < 6) continue;
-          const k = Math.min(1, (dt * 270) / r) * (1 - e.displacementResist);
+          if (!alive(e) || r > wellRadius || r < 6) continue;
+          const k = Math.min(1, (dt * wellPull) / r) * (1 - e.displacementResist);
           e.x += x * k;
           e.y += y * k;
         }
       }
     }
     if (w.getMutationStacks('echo_archer')) {
+      const stillNeed = Math.max(0.6, 1.2 - (w.getMutationStacks('echo_archer') - 1) * 0.1);
       if (moving) this.still = 0;
-      else if (this.still < 1.2) {
+      else if (this.still < stillNeed) {
         this.still += dt;
-        if (this.still >= 1.2) this.clone(w);
+        if (this.still >= stillNeed) this.clone(w);
       }
     }
     this.dashed = dash;
@@ -315,25 +336,33 @@ export class WeaponArts {
     }
     q.bounces--;
     q.hitCount = 0;
-    q.vx = (q.vx - 2 * dot * nx) * 1.25;
-    q.vy = (q.vy - 2 * dot * ny) * 1.25;
+    const bounceFactor = Math.min(1.5, 1.25 + (Math.max(1, w.getMutationStacks('pinball_edge')) - 1) * 0.03);
+    q.vx = (q.vx - 2 * dot * nx) * bounceFactor;
+    q.vy = (q.vy - 2 * dot * ny) * bounceFactor;
     q.angle = Math.atan2(q.vy, q.vx);
-    q.speed *= 1.25;
-    q.scale *= 1.25;
-    q.radius *= 1.25;
+    q.speed *= bounceFactor;
+    q.scale *= bounceFactor;
+    q.radius *= bounceFactor;
+    q.damage *= 1.1;
     q.life = q.maxLife;
     pulse(w, q.x, q.y, gold, 55);
   }
   private shatter(w: World, q: Projectile, weapons: WeaponSystem) {
-    for (let i = -3; i <= 3; i++) {
+    const skewerStacks = Math.max(1, w.getMutationStacks('skewer_volley'));
+    const splinterCount = Math.min(13, 7 + (skewerStacks - 1));
+    const half = Math.floor(splinterCount / 2);
+    const spacing = splinterCount > 1 ? 1.14 / (splinterCount - 1) : 0.19;
+    for (let i = -half; i <= half; i++) {
+      if (i === 0 && splinterCount % 2 === 0) continue;
       const n = w.activeProjectileCount;
-      weapons.spawnSplitChild(w, q, i * 0.19, 0.52);
+      weapons.spawnSplitChild(w, q, i * spacing, 0.52);
       if (n === w.activeProjectileCount) break;
       const child = w.projectiles[n]!;
       child.emberMode = q.emberMode || !!q.body?.burnTimer;
       child.bindingMode = q.bindingMode || !!q.body?.slowTimer;
       child.color = rose;
-      child.life = child.maxLife = 0.28;
+      child.damage *= 1 + (skewerStacks - 1) * 0.08;
+      child.life = child.maxLife = Math.min(0.5, 0.28 + (skewerStacks - 1) * 0.02);
       child.pierceLeft = 1;
     }
     if (q.body) {
@@ -363,14 +392,15 @@ export class WeaponArts {
     }
     const well = w.getMutationStacks('gravity_well');
     if (well) {
-      this.add('well', q.x, q.y, 2);
-      pulse(w, q.x, q.y, violet, 172);
+      this.add('well', q.x, q.y, Math.min(4, 2 + (well - 1) * 0.3));
+      pulse(w, q.x, q.y, violet, Math.min(280, 172 + (well - 1) * 12));
     }
-    if (!alive(e) && w.getMutationStacks('skewer_volley')) {
+    const skewerStacks = w.getMutationStacks('skewer_volley');
+    if (!alive(e) && skewerStacks) {
       q.body = e;
       e.deathKind = 'launch';
       q.life = Math.max(q.life, 0.55);
-      q.pierceLeft = 2;
+      q.pierceLeft = Math.min(6, 2 + Math.floor((skewerStacks - 1) / 2));
       q.ricochetLeft = 0;
       e.deathTimer = e.deathMaxTime = q.life + 0.15;
       pulse(w, q.x, q.y, rose);
@@ -385,9 +415,10 @@ export class WeaponArts {
       q.body = null;
     }
     if (q.kind === 'arrow' && !q.isChargedShot && !q.homing && w.getMutationStacks('spirit_loom')) {
+      const loomStacks = w.getMutationStacks('spirit_loom');
       const x = Math.max(-w.map.halfWidth, Math.min(w.map.halfWidth, q.x)),
         y = Math.max(-w.map.halfHeight, Math.min(w.map.halfHeight, q.y));
-      this.add('anchor', x, y, 4, q.damage);
+      this.add('anchor', x, y, Math.min(8, 4 + (loomStacks - 1) * 0.5), q.damage);
       pulse(w, x, y, mint, 24);
     }
   }
@@ -404,13 +435,15 @@ export class WeaponArts {
     if (q.uppercut && !q.orbitActive && q.bounces < 0) q.z += dt * 145;
     if (q.kind === 'arrow') {
       if (q.homing || (!w.getMutationStacks('gravity_well') && !q.isChargedShot)) return;
+      const bendRadius = Math.min(330, 210 + (Math.max(1, w.getMutationStacks('gravity_well')) - 1) * 15);
+      const loomRange = Math.min(380, 260 + (Math.max(1, w.getMutationStacks('spirit_loom')) - 1) * 15);
       for (const f of this.fields) {
         if (f.life <= 0) continue;
         if (f.kind === 'well' && !q.isChargedShot) {
           const dx = f.x - q.x,
             dy = f.y - q.y,
             r = Math.hypot(dx, dy);
-          if (r < 210 && r > 5) {
+          if (r < bendRadius && r > 5) {
             const turn = Math.atan2(q.vx * dy - q.vy * dx, q.vx * dx + q.vy * dy);
             q.angle += turn * Math.min(1, dt * 8);
             q.vx = Math.cos(q.angle) * q.speed;
@@ -419,7 +452,7 @@ export class WeaponArts {
         }
         if (f.kind === 'anchor' && q.isChargedShot && f.charge <= 0) {
           for (const b of this.fields) {
-            if (!linked(f, b) || b === f) continue;
+            if (!linked(f, b, loomRange) || b === f) continue;
             const edge = this.edge;
             edge.x = f.x;
             edge.y = f.y;
@@ -434,7 +467,7 @@ export class WeaponArts {
               for (const a of this.fields)
                 if (a.kind === 'anchor' && a.life > 0 && a.charge > 0) {
                   for (const n of this.fields)
-                    if (linked(a, n) && n.charge <= 0) {
+                    if (linked(a, n, loomRange) && n.charge <= 0) {
                       n.charge = 4;
                       more = true;
                       w.spawnLightningBolt(a.x, a.y, 8, n.x, n.y, 8, ice, 0.22);
@@ -461,7 +494,7 @@ export class WeaponArts {
       }
       if (p.dashTimer > 0 && near(p.x, p.y, x, y, q.x, q.y, q.radius + 18) && !q.refreshed) {
         q.refreshed = true;
-        q.bounces = 3;
+        q.bounces = Math.min(9, 3 + Math.floor((Math.max(1, w.getMutationStacks('pinball_edge')) - 1) / 2));
         q.critChance = 1;
         q.color = 0xfff7bf;
         pulse(w, q.x, q.y, gold, 88);
@@ -479,7 +512,7 @@ export class WeaponArts {
         pulse(w, q.x, q.y, ice, 60);
         w.events.pushOnce('wire_whip', q.x, q.y, 20);
       }
-      q.angle += dt * 19;
+      q.angle += dt * 19 * (1 + (Math.max(1, w.getMutationStacks('orbiting_edge')) - 1) * 0.08);
       const spin = p.dashTimer > 0 ? 15 : Math.min(6, Math.hypot(p.vx, p.vy) * 0.022);
       if (p.dashTimer > 0) w.events.pushOnce('wire_whip', q.x, q.y, 20);
       q.orbitAngle += spin * dt;
@@ -491,7 +524,7 @@ export class WeaponArts {
         const width = e.radius + 5 + spin * dt * Math.hypot(p.x - e.x, p.y - e.y) * 0.5;
         if (near(e.x, e.y, p.x, p.y, q.x, q.y, width)) {
           e.wireCd = 0.23;
-          this.strike(w, d, e, q.damage * 0.48, ice, q);
+          this.strike(w, d, e, q.damage * (0.48 + (Math.max(1, w.getMutationStacks('orbiting_edge')) - 1) * 0.06), ice, q);
         }
       }
     }

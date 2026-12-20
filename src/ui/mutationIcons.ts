@@ -68,6 +68,16 @@ export const MUTATION_ICONS: Record<string, MutationIconPaths> = {
   ],
 
   // ---- Universal ----
+  enfeebling_edge: [
+    'M6 7L24 17L42 7V15L24 25L6 15Z M6 23L24 33L42 23V31L24 42L6 31Z',
+    'M14 27L24 21L34 27L24 33Z',
+    'M24 4V10 M4 19L10 22 M44 19L38 22',
+  ],
+  verdant_cadence: [
+    'M7 37Q3 8 42 5Q43 41 15 40Z M5 44L19 30',
+    'M22 14H28V21H35V27H28V34H22V27H15V21H22Z',
+    'M6 11H13 M9 8V14 M35 38H43 M39 34V42',
+  ],
   twin_cadence: [
     'M6 24a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M11 24a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M24 24a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M29 24a4 4 0 1 0 8 0a4 4 0 1 0 -8 0',
     'M11 24a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M29 24a4 4 0 1 0 8 0a4 4 0 1 0 -8 0',

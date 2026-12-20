@@ -584,10 +584,11 @@ export class WeaponSystem {
       }
     }
 
-    // Volley Cadence (Yumi Weapon Style): every 3rd bow shot automatically fans 2 extra angled arrows
+    // Volley Cadence (Yumi Weapon Style): every 3rd bow shot automatically fans 2 extra angled arrows (3 at rank 2)
     if (mech.volleyCadence && world.weapon.kind === 'arrow' && p.attackCounter % 3 === 0) {
       this.spawnVolleyArrow(world, -0.17, 0.65);
       this.spawnVolleyArrow(world, 0.17, 0.65);
+      if (mech.volleyCadenceRank >= 2) this.spawnVolleyArrow(world, 0, 0.65);
     }
 
     // Momentum Sheathe (Kensei Weapon Mastery): every 4th slash spends a sliver of Momentum to fire a mini Tempest wave

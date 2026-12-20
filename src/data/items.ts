@@ -44,7 +44,7 @@ const LENS_CRIT_MULT = 0.15;
 const REAPER_CRIT = 0.05;
 const REAPER_BASE_CUT = 0.1;
 const REAPER_STACK_CUT = 0.05;
-const REAPER_MAX_CUT = 0.3;
+const REAPER_MAX_CUT = 0.5;
 const REAPER_ABILITY_RATIO = 0.5;
 
 const CHAIN_BASE_DMG = 0.25;
@@ -127,7 +127,7 @@ export const WILDFIRE_SPREAD_STACK_RANGE = 6;
 export const WILDFIRE_REFRESH_BASE_RADIUS = 175;
 export const WILDFIRE_REFRESH_STACK_RADIUS = 28;
 const WILDFIRE_BASE_DPS = 0.2;
-const WILDFIRE_STACK_DPS = 0.05;
+const WILDFIRE_STACK_DPS = 0.1;
 
 export const STORM_COIL_DURATION = 6;
 export const STORM_COIL_MAX_ACTIVE = 2;
@@ -236,6 +236,56 @@ export interface ItemDefinition {
 }
 
 export const ITEM_REGISTRY = {
+  travelers_gourd: {
+    id: 'travelers_gourd', name: "Traveler's Gourd", rarity: 'common',
+    description: 'Collect 25 experience gems to store a sip (max 3). Losing health uses one for 8 health (+4 per extra stack) and +20% speed for 1.5 seconds.',
+    maxStacks: 999, infinite: true, tags: ['item', 'defense'], accentColor: '#34d399',
+  },
+  straw_decoy: {
+    id: 'straw_decoy', name: "Straw Decoy", rarity: 'common',
+    description: 'On hit, warp away and leave a straw dummy that taunts nearby enemies for 1.5 seconds (+0.4 seconds). Ready again after 12 seconds (−1.5 seconds, min 5 seconds).',
+    maxStacks: 999, infinite: true, tags: ['item', 'defense'], accentColor: '#fbbf24',
+  },
+  wind_chime: {
+    id: 'wind_chime', name: "Wind-Chime", rarity: 'common',
+    description: 'Narrowly dodge a shot or blast for +20% speed and +60 magnet range for 2 seconds (+0.5 seconds). Ready again after 0.5 seconds.',
+    maxStacks: 999, infinite: true, tags: ['item', 'vacuum'], accentColor: '#67e8f9',
+  },
+  cloud_step_sandals: {
+    id: 'cloud_step_sandals', name: "Cloud-Step Sandals", rarity: 'rare',
+    description: 'While moving, leave a 6-second pad every 6 seconds (−0.6 seconds, min 2.5 seconds). Cross it for +55% speed and phase through enemies for 1.5 seconds.',
+    maxStacks: 7, infinite: false, tags: ['item', 'defense'], accentColor: '#7dd3fc',
+  },
+  billiard_sash: {
+    id: 'billiard_sash', name: "Billiard Sash", rarity: 'rare',
+    description: 'Knocked or launched foes ricochet into others, transferring 120% knockback (+20%) and stunning both for 0.6 seconds.',
+    maxStacks: 999, infinite: true, tags: ['item', 'launch', 'ricochet'], accentColor: '#2dd4bf',
+  },
+  red_ink_ledger: {
+    id: 'red_ink_ledger', name: "Red-Ink Ledger", rarity: 'rare',
+    description: 'Delay 40% of damage to your health (+10%, cap 75%) over 4 seconds. Each kill erases 2 debt and each experience gem erases 1.',
+    maxStacks: 5, infinite: false, tags: ['item', 'defense'], accentColor: '#fb7185',
+  },
+  wayfarers_lantern: {
+    id: 'wayfarers_lantern', name: "Wayfarer's Lantern", rarity: 'rare',
+    description: 'Chests require 10% fewer kills (+4%, cap 30%). Enter a new zone to vacuum all experience gems for 3 seconds. Ready again after 15 seconds.',
+    maxStacks: 6, infinite: false, tags: ['item', 'vacuum'], accentColor: '#f59e0b',
+  },
+  origami_crane: {
+    id: 'origami_crane', name: "Origami Crane", rarity: 'legendary',
+    description: 'A circling crane collects distant experience, charges nearby shrines and catches a nearby shot every 3 seconds (−0.4 seconds per stack).',
+    maxStacks: 8, infinite: false, tags: ['item', 'orbit', 'vacuum'], accentColor: '#fef3c7',
+  },
+  sanctuary_bell: {
+    id: 'sanctuary_bell', name: "Sanctuary Bell", rarity: 'legendary',
+    description: 'E creates a 5-second dome (+1 second). Shots freeze at its edge and foes inside slow by 50%. Inside, heal 4 health per second (+2) and recharge SPACE twice as fast.',
+    maxStacks: 999, infinite: true, tags: ['item', 'defense', 'ability'], accentColor: '#fde68a',
+  },
+  zero_g_biwa: {
+    id: 'zero_g_biwa', name: "Zero-G Biwa", rarity: 'legendary',
+    description: 'Every 12 seconds (−1.5 seconds, min 6 seconds), lift nearby enemies for 2.5 seconds. They drift outward and cannot attack until landing.',
+    maxStacks: 5, infinite: false, tags: ['item', 'launch'], accentColor: '#c4b5fd',
+  },
   // ---- COMMON (6) ----
   weighted_whetstone: {
     id: 'weighted_whetstone',
@@ -264,8 +314,11 @@ export const ITEM_REGISTRY = {
     tags: ['item'],
     accentColor: '#94a3b8',
     modifyStatsMult: (stats, stacks) => {
-      stats.cooldown /= 1 + stacks * QUICKSILVER_RATE;
-      stats.projectileSpeed *= 1 + stacks * QUICKSILVER_SPEED;
+      // Overflow past the attack-speed sweet spot converts to projectile speed.
+      const rate = Math.min(stacks * QUICKSILVER_RATE, 1.2);
+      const excessRate = Math.max(0, stacks * QUICKSILVER_RATE - 1.2);
+      stats.cooldown /= 1 + rate;
+      stats.projectileSpeed *= (1 + Math.min(stacks * QUICKSILVER_SPEED, 0.6)) * (1 + excessRate * 0.5);
     },
   },
   broadened_seal: {
@@ -278,7 +331,9 @@ export const ITEM_REGISTRY = {
     tags: ['item'],
     accentColor: '#94a3b8',
     modifyStatsFlat: (stats, stacks) => {
-      stats.pierce += stacks * BROADENED_PIERCE;
+      // Overflow past the area cap converts to extra pierce.
+      const areaOverflow = Math.max(0, Math.floor((stacks * BROADENED_AREA - 2.5) / BROADENED_AREA));
+      stats.pierce += stacks * BROADENED_PIERCE + areaOverflow;
     },
     modifyStatsMult: (stats, stacks) => {
       stats.area *= 1 + stacks * BROADENED_AREA;
@@ -294,10 +349,12 @@ export const ITEM_REGISTRY = {
     tags: ['item'],
     accentColor: '#94a3b8',
     modifyStatsFlat: (stats, stacks) => {
-      stats.magnetRadius += stacks * SANDALS_MAGNET;
+      stats.magnetRadius += Math.min(stacks * SANDALS_MAGNET, 430);
     },
     modifyStatsMult: (stats, stacks) => {
-      stats.moveSpeedMult *= 1 + stacks * SANDALS_SPEED;
+      stats.moveSpeedMult *= 1 + Math.min(stacks * SANDALS_SPEED, 1.5);
+      // Overflow past speed/magnet caps converts to ability haste.
+      stats.abilityCooldownMult *= Math.pow(0.97, Math.max(0, stacks - 15));
     },
   },
   iron_bracer: {
@@ -310,9 +367,12 @@ export const ITEM_REGISTRY = {
     tags: ['item', 'defense'],
     accentColor: '#94a3b8',
     modifyStatsFlat: (stats, stacks) => {
-      stats.maxHpBonus += stacks * BRACER_HP;
-      stats.damageReduction += stacks * BRACER_DR;
-      stats.displacementResist += stacks * BRACER_DISP;
+      // Overflow past the DR/resist sweet spots converts to bonus health.
+      const drOverflow = Math.max(0, stacks * BRACER_DR - 0.35);
+      const dispOverflow = Math.max(0, stacks * BRACER_DISP - 0.3);
+      stats.maxHpBonus += stacks * BRACER_HP + drOverflow * 240 + dispOverflow * 200;
+      stats.damageReduction += Math.min(stacks * BRACER_DR, 0.35);
+      stats.displacementResist += Math.min(stacks * BRACER_DISP, 0.3);
     },
   },
   cracked_lens: {
@@ -325,8 +385,11 @@ export const ITEM_REGISTRY = {
     tags: ['item', 'crit'],
     accentColor: '#94a3b8',
     modifyStatsFlat: (stats, stacks) => {
-      stats.critChance += stacks * LENS_CRIT;
-      stats.critMultiplier += stacks * LENS_CRIT_MULT;
+      // Overflow past the crit-chance sweet spot converts to crit damage.
+      const critAdd = Math.min(stacks * LENS_CRIT, 0.6);
+      const excessCrit = Math.max(0, stacks * LENS_CRIT - 0.6);
+      stats.critChance += critAdd;
+      stats.critMultiplier += stacks * LENS_CRIT_MULT + excessCrit * 3;
     },
   },
 
@@ -494,7 +557,11 @@ export const ITEM_REGISTRY = {
     onAbilityCast: (slot, ctx) => {
       const power = CHRONO_GHOST_POWER + (ctx.stacks - 1) * CHRONO_GHOST_STACK_POWER;
       const slowRad = CHRONO_SLOW_RADIUS + (ctx.stacks - 1) * CHRONO_SLOW_STACK_RADIUS;
-      ctx.spawnTimeGhost(slot, CHRONO_GHOST_DELAY, power, slowRad, CHRONO_SLOW_DURATION, CHRONO_SLOW_STRENGTH);
+      const baseDelay = Math.max(0.8, CHRONO_GHOST_DELAY - (ctx.stacks - 1) * 0.05);
+      const ghostCount = ctx.stacks >= 6 ? 3 : ctx.stacks >= 3 ? 2 : 1;
+      for (let i = 0; i < ghostCount; i++) {
+        ctx.spawnTimeGhost(slot, baseDelay + i * 0.4, power * (1 - i * 0.15), slowRad, CHRONO_SLOW_DURATION, CHRONO_SLOW_STRENGTH);
+      }
     },
   },
   twin_mirror: {
@@ -507,17 +574,18 @@ export const ITEM_REGISTRY = {
     tags: ['item', 'echo', 'defense'],
     accentColor: '#fbbf24',
     onMove: (dt, _moveMag, ctx) => {
-      if (ctx.tickMirrorTimer(dt, MIRROR_INTERVAL)) {
+      const interval = Math.max(5, MIRROR_INTERVAL - (ctx.stacks - 1) * 0.5);
+      if (ctx.tickMirrorTimer(dt, interval)) {
         const dmgMult = MIRROR_BASE_MULT + (ctx.stacks - 1) * MIRROR_STACK_MULT;
         const refMult = MIRROR_REFLECT_MULT + (ctx.stacks - 1) * MIRROR_REFLECT_STACK;
-        ctx.unfoldMirror(MIRROR_DURATION, dmgMult, refMult);
+        ctx.unfoldMirror(Math.min(8, MIRROR_DURATION + (ctx.stacks - 1) * 0.5), dmgMult, refMult);
       }
     },
     onAbilityCast: (slot, ctx) => {
       if (slot !== 0) return;
       const dmgMult = MIRROR_BASE_MULT + (ctx.stacks - 1) * MIRROR_STACK_MULT;
       const refMult = MIRROR_REFLECT_MULT + (ctx.stacks - 1) * MIRROR_REFLECT_STACK;
-      ctx.unfoldMirror(MIRROR_DURATION, dmgMult, refMult);
+      ctx.unfoldMirror(Math.min(8, MIRROR_DURATION + (ctx.stacks - 1) * 0.5), dmgMult, refMult);
     },
   },
   phoenix_ember: {
@@ -536,12 +604,14 @@ export const ITEM_REGISTRY = {
     onHit: (_proj, enemy, ctx) => {
       if (!ctx.isPhoenixReady()) return {};
       const burnDps = Math.max(4, ctx.damageDealt * PHOENIX_BURN_CONVERT * (1 + (ctx.stacks - 1) * 0.25));
-      ctx.applyBurn(enemy, burnDps, 3);
+      ctx.applyBurn(enemy, burnDps, Math.min(6, 3 + (ctx.stacks - 1) * 0.5));
       return {};
     },
     onFatalDamage: (ctx) => {
       const killsNeeded = Math.max(PHOENIX_MIN_KILLS, PHOENIX_BASE_KILLS - (ctx.stacks - 1) * PHOENIX_STACK_KILLS_CUT);
-      return ctx.tryPhoenixRevive(killsNeeded, PHOENIX_REVIVE_RATIO, PHOENIX_BLAST_RADIUS, PHOENIX_BLAST_DAMAGE);
+      const blastRadius = PHOENIX_BLAST_RADIUS + (ctx.stacks - 1) * 20;
+      const blastDamage = Math.round(PHOENIX_BLAST_DAMAGE * (1 + (ctx.stacks - 1) * 0.25));
+      return ctx.tryPhoenixRevive(killsNeeded, PHOENIX_REVIVE_RATIO, blastRadius, blastDamage);
     },
   },
   catalyst_core: {
@@ -582,6 +652,15 @@ export const ITEM_REGISTRY = {
       }
       return 1;
     },
+    onHit: (_proj, enemy, ctx) => {
+      // Compass feeding: hitting an ailed enemy extends its ailments, scaling with stacks.
+      const extend = Math.min(2, (ctx.stacks - 1) * 0.15);
+      if (extend <= 0) return {};
+      if (enemy.slowTimer > 0) enemy.slowTimer += extend;
+      if (enemy.burnTimer > 0) enemy.burnTimer += extend;
+      if (enemy.bleedTimer > 0) enemy.bleedTimer += extend;
+      return {};
+    },
   },
   ashen_talisman: {
     id: 'ashen_talisman',
@@ -594,13 +673,13 @@ export const ITEM_REGISTRY = {
     accentColor: '#38bdf8',
     onHit: (proj, enemy, ctx) => {
       const dps = Math.max(6, proj.damage * (WILDFIRE_BASE_DPS + (ctx.stacks - 1) * WILDFIRE_STACK_DPS));
-      ctx.applyBurn(enemy, dps, BURN_DURATION);
+      ctx.applyBurn(enemy, dps, Math.min(6, BURN_DURATION + (ctx.stacks - 1) * 0.25));
       return {};
     },
     onEnemyLaunch: (enemy, _baseDamage, ctx) => {
       if (enemy.burnTimer > 0) {
         const rad = WILDFIRE_REFRESH_BASE_RADIUS + (ctx.stacks - 1) * WILDFIRE_REFRESH_STACK_RADIUS;
-        ctx.refreshNearbyBurns(enemy.x, enemy.y, rad, BURN_DURATION, enemy.id);
+        ctx.refreshNearbyBurns(enemy.x, enemy.y, rad, Math.min(6, BURN_DURATION + (ctx.stacks - 1) * 0.25), enemy.id);
       }
       return 0;
     },
@@ -658,6 +737,7 @@ export const ITEM_REGISTRY = {
       stats.knockbackZ *= 1 + stacks * LEAD_WEIGHT_Z_MULT;
     },
     getTargetDamageMult: (enemy, stacks) => (enemy.z > 8 ? 1 + stacks * LEAD_WEIGHT_AIR_DMG : 1),
+    onEnemyLaunch: (_enemy, _baseDamage, ctx) => Math.min(200, ctx.stacks * 20),
   },
   tempo_metronome: {
     id: 'tempo_metronome',
@@ -672,7 +752,7 @@ export const ITEM_REGISTRY = {
       stats.abilityCooldownMult *= Math.pow(METRONOME_CD_MULT, stacks);
     },
     onAbilityCast: (_slot, ctx) => {
-      ctx.triggerMetronome(METRONOME_DURATION);
+      ctx.triggerMetronome(Math.min(4, METRONOME_DURATION + (ctx.stacks - 1) * 0.25));
     },
   },
   spiked_pauldron: {
@@ -685,7 +765,9 @@ export const ITEM_REGISTRY = {
     tags: ['item', 'defense'],
     accentColor: '#94a3b8',
     modifyStatsFlat: (stats, stacks) => {
-      stats.damageReduction += stacks * SPIKED_DR;
+      // Overflow past the DR sweet spot converts to bonus health.
+      stats.damageReduction += Math.min(stacks * SPIKED_DR, 0.3);
+      stats.maxHpBonus += Math.max(0, stacks - 6) * 10;
     },
   },
   gilded_magnet: {
@@ -698,7 +780,11 @@ export const ITEM_REGISTRY = {
     tags: ['item', 'vacuum'],
     accentColor: '#94a3b8',
     modifyStatsFlat: (stats, stacks) => {
-      stats.magnetRadius += stacks * GILDED_MAGNET_BONUS;
+      stats.magnetRadius += Math.min(stacks * GILDED_MAGNET_BONUS, 430);
+    },
+    modifyStatsMult: (stats, stacks) => {
+      // Overflow past the magnet cap converts to move speed (XP bonus itself is uncapped).
+      stats.moveSpeedMult *= 1 + Math.min(0.45, Math.max(0, stacks - 12) * 0.03);
     },
   },
   ricochet_spurs: {
@@ -738,7 +824,7 @@ export function getItemDefinition(id: string): ItemDefinition | undefined {
 }
 
 export function isItemEligible(def: ItemDefinition, activeItems: ActiveUpgrade[]): boolean {
-  // Items stack infinitely (like mutations), so an owned item is always eligible again.
+  // Retire items whose last meaningful rank reached a hard cap.
   if (def.infinite) return true;
   const existing = activeItems.find((i) => i.id === def.id);
   if (existing && existing.stacks >= def.maxStacks) return false;
@@ -750,10 +836,14 @@ export function getChestOpenDuration(rarity: ItemRarity): number {
   return rarity === 'legendary' ? 1.25 : rarity === 'rare' ? 0.98 : 0.78;
 }
 
+export function chestKillInterval(index: number): number {
+  return 20 + index * 10;
+}
+
 export function getKillThresholdForChestIndex(index: number): number {
   let total = 0;
   for (let i = 0; i <= index; i++) {
-    total += 20 + i * 10;
+    total += chestKillInterval(i);
   }
   return total;
 }

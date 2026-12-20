@@ -36,6 +36,7 @@ export interface Projectile {
   coreColor: number;
   alpha: number;
   scale: number;
+  verdant: boolean;
   isEcho: boolean;
   isSplitChild: boolean;
   isAbility: boolean;
@@ -91,6 +92,8 @@ export interface EnemyProjectile {
   /** Seconds remaining frozen in place by Rift Pendulum or Shutter Freeze; while > 0 the bolt does not move, age, or hit. */
   stallTimer: number;
   /** True when frozen by Shutter Freeze so walking through erases it and shaves Piercing Dawn cooldown. */
+  atBorder: boolean;
+  grazed: boolean;
   frozenByShutter: boolean;
   /** Seconds remaining slowed by Brass Hourglass time dilation. */
   slowTimer: number;

@@ -16,6 +16,7 @@ import {
   type World,
 } from '../engine/world/World';
 import { DamageTextPool } from './DamageTextPool';
+import { DOME_RADIUS, PAD_RADIUS } from '../data/travelItems';
 import { depthKey, fitCameraZoom, ISO_SCALE_X, ISO_SCALE_Y, shadowScaleForHeight, ViewBounds, worldToScreen } from './IsoMath';
 import { MapRenderer } from './MapRenderer';
 import {
@@ -74,6 +75,8 @@ export class Renderer implements GameRenderHost {
   private readonly bloodOrbGraphics: Graphics[] = [];
   private readonly timeGhostGraphics: Graphics[] = [];
   private readonly mirrorGraphics: Graphics[] = [];
+  private readonly craneG = new Graphics();
+  private readonly strawG = new Graphics();
   private readonly itemLinkG = new Graphics();
 
   // Fixed pre-allocated ring buffer for Kensei speed/attack ghost afterimages (zero alloc)
@@ -205,6 +208,7 @@ export class Renderer implements GameRenderHost {
     }
 
     // Player stickman rig & ghost afterimage trail inside sortable entityLayer
+    this.entityLayer.addChild(this.craneG, this.strawG);
     this.itemLinkG.blendMode = 'add';
     this.vfxLayer.addChild(this.itemLinkG);
     for (let i = 0; i < POOL_STORM_COILS; i++) {
@@ -357,6 +361,7 @@ export class Renderer implements GameRenderHost {
     this.renderGems(world);
     this.renderBloodOrbs(world);
     this.renderStormCoils(world);
+    this.renderTravelItems(world);
     this.renderTimeGhosts(world);
     this.renderMirrors(world);
     this.renderChests(world);
@@ -470,7 +475,7 @@ export class Renderer implements GameRenderHost {
         sprite.alpha = e.alpha;
         sprite.scale.set(1 + e.squash * 0.34, 1 - e.squash * 0.28);
         const ap = arch.appearance;
-        const status = e.markedTimer > 0 || e.slowTimer > 0 || e.pinStacks > 0 ||
+        const status = e.rallyTimer > 0 || e.weakenStacks > 0 || e.vitalityTimer > 0 || e.markedTimer > 0 || e.slowTimer > 0 || e.pinStacks > 0 ||
           e.burnTimer > 0 || e.stunTimer > 0 || e.bountyTimer > 0 || (showAirborneVuln && e.z > 8) ||
           (ap.showHpBarWhenDamaged && e.hp < e.maxHp);
         if (!status) {
@@ -811,6 +816,97 @@ export class Renderer implements GameRenderHost {
     for (let i = active; i < this.bloodOrbGraphics.length; i++) {
       const g = this.bloodOrbGraphics[i]!;
       if (g.visible) g.visible = false;
+    }
+  }
+
+  private renderTravelItems(world: World): void {
+    const t = world.travel;
+    const fx = this.itemLinkG;
+    const time = this.timeSec;
+    const wave = Math.sin(time * 5);
+    const crane = this.craneG;
+    const straw = this.strawG;
+    crane.visible = t.crane > 0;
+    straw.visible = t.decoy > 0;
+    if (crane.visible) {
+      const x = (t.craneX - t.craneY) * ISO_SCALE_X;
+      const y = (t.craneX + t.craneY) * ISO_SCALE_Y;
+      this.shadowG.ellipse(x,y,14,6).fill({color:0x101328,alpha:0.45});
+      crane.position.set(x,y-48-wave*5);
+      crane.zIndex = depthKey(t.craneX,t.craneY);
+      crane.scale.x = Math.cos(world.elapsedSeconds*1.65+Math.PI/4)>0 ? -1 : 1;
+      const wing = Math.sin(time*9)*12;
+      crane.clear();
+      crane.moveTo(-5,1).lineTo(10,-14-wing).lineTo(8,2).fill(0xa6bad8);
+      crane.moveTo(-22,-4).lineTo(6,-1).lineTo(14,-15).lineTo(22,-10)
+        .lineTo(15,-11).lineTo(6,7).lineTo(-7,5).fill(0xfffcdf);
+      crane.moveTo(-7,5).lineTo(-17,-14-wing).lineTo(6,0).fill(0xffffff);
+      crane.moveTo(-7,5).lineTo(6,0).lineTo(6,7).fill(0xb4c6ec);
+      crane.moveTo(14,-15).lineTo(22,-10).lineTo(15,-11).fill(0xf05240);
+      if (t.catchCD<=0) crane.circle(4,1,3).fill(0xfbbf24);
+    }
+    if (straw.visible) {
+      const x = (t.strawX-t.strawY)*ISO_SCALE_X;
+      const y = (t.strawX+t.strawY)*ISO_SCALE_Y;
+      this.shadowG.ellipse(x,y,18,8).fill({color:0x120e09,alpha:0.5});
+      straw.position.set(x,y);
+      straw.zIndex = depthKey(t.strawX,t.strawY);
+      straw.rotation = wave*0.075;
+      straw.clear().moveTo(0,0).lineTo(0,-40).moveTo(-21,-28).lineTo(21,-28)
+        .stroke({width:5,color:0x774224});
+      for (let i=-4;i<=4;i++) straw.moveTo(i*1.6,-32).lineTo(i*3,-9+Math.sin(i*4+time*7)*2)
+        .stroke({width:3,color:i%2 ? 0xd39437 : 0xfcd779});
+      straw.circle(0,-40,10).fill(0xffdf91);
+      straw.moveTo(-17,-44).lineTo(0,-56).lineTo(17,-44).fill(0xbd7926);
+      straw.moveTo(-5,-42).lineTo(-1,-39).moveTo(5,-42).lineTo(1,-39).stroke({width:2,color:0x402218});
+      straw.moveTo(-9,-32).lineTo(10,-32).lineTo(23,-38+wave*4).stroke({width:4,color:0xf04434});
+      fx.ellipse(x,y,37+wave*7,17+wave*3).stroke({color:0xfbbf24,width:2,alpha:0.6});
+    }
+    // Project a world-space circle using the lengths of the two isometric basis rows.
+    for (let i=0;i<t.pads.length;i++) {
+      const pad = t.pads[i]!;
+      if (pad.life<=0) continue;
+      const x = (pad.x-pad.y)*ISO_SCALE_X, y = (pad.x+pad.y)*ISO_SCALE_Y;
+      const r = PAD_RADIUS*Math.SQRT2*ISO_SCALE_X;
+      const alpha = Math.min(1,pad.life)*(pad.armed ? 0.95 : 0.48);
+      fx.ellipse(x,y,r,r/2).fill({color:0x38bdf8,alpha:alpha*0.16}).stroke({width:2,color:0x7dd3fc,alpha});
+      for (let j=-1;j<=1;j++) {
+        const u = x+j*13+wave*3;
+        fx.moveTo(u-5,y-7).lineTo(u+4,y).lineTo(u-5,y+7).stroke({width:3,color:0xbae6fd,alpha});
+      }
+    }
+    if (t.dome>0) {
+      const x = (t.bellX-t.bellY)*ISO_SCALE_X, y = (t.bellX+t.bellY)*ISO_SCALE_Y;
+      const r = DOME_RADIUS*Math.SQRT2*ISO_SCALE_X;
+      const alpha = Math.min(1,t.dome*2);
+      fx.ellipse(x,y,r,r/2).fill({color:0xffca54,alpha:0.09*alpha}).stroke({width:3,color:0xffdc76,alpha});
+      for (let j=1;j<=3;j++) {
+        const h = j*0.25+wave*0.025;
+        const width = r*Math.sqrt(1-h*h);
+        fx.ellipse(x,y-h*r*0.7,width,width/2).stroke({width:1.4,color:0xffefbc,alpha:alpha*0.21});
+      }
+      for (let j=0;j<16;j++) {
+        const a = j*Math.PI/8+time*0.3;
+        const u = x+r*Math.cos(a), v = y+r*0.5*Math.sin(a);
+        fx.moveTo(u,v).lineTo(u,v-12-wave*4).stroke({width:2,color:0xffe895,alpha});
+      }
+      for (let i=0;i<world.activeEnemyProjectileCount;i++) {
+        const ep = world.enemyProjectiles[i]!;
+        if (ep.atBorder) fx.circle((ep.x-ep.y)*ISO_SCALE_X,(ep.x+ep.y)*ISO_SCALE_Y-ep.z,ep.radius+4)
+          .stroke({width:2,color:0xffedb6,alpha});
+      }
+    }
+    const p = world.player;
+    const x = (p.x-p.y)*ISO_SCALE_X, y = (p.x+p.y)*ISO_SCALE_Y-p.z;
+    for (let i=0;i<t.sips;i++) fx.circle(x-7+7*i,y-66,2.6).fill(0x34d399);
+    if (t.debt>0) fx.arc(x,y-25,33,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.min(1,t.debt/p.maxHp))
+      .stroke({width:4,color:0xff3155});
+    if (t.phase>0 || t.chime>0 || t.sipTime>0 || t.vacuum>0) {
+      const color = t.vacuum>0 ? 0xffc246 : t.sipTime>0 ? 0x34d399 : 0x67e8f9;
+      for (let j=0;j<3;j++) {
+        const a = time*7+j*Math.PI*2/3;
+        fx.circle(x+23*Math.cos(a),y-15+10*Math.sin(a)+wave*8,2.5).fill(color);
+      }
     }
   }
 

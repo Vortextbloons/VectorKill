@@ -206,6 +206,10 @@ export class EntityPools {
     slot.launched = false;
     slot.slowTimer = 0;
     slot.slowStrength = 0;
+    slot.weakenStacks = 0;
+    slot.weakenTimer = 0;
+    slot.vitalityTimer = 0;
+    slot.floatTime = slot.impulseTime = 0;
     slot.stunTimer = 0;
     slot.bountyTimer = 0;
     slot.pinStacks = 0;
@@ -225,6 +229,7 @@ export class EntityPools {
     const slot = this.enemyProjectiles[this.activeEnemyProjectileCount++]!;
     slot.active = true;
     slot.stallTimer = 0;
+    slot.atBorder = slot.grazed = false;
     slot.frozenByShutter = false;
     slot.slowTimer = 0;
     slot.slowMult = 1;
@@ -246,6 +251,7 @@ export class EntityPools {
     slot.trailTimer = 0;
     slot.tags.length = 0;
     slot.ricochetLeft = 0;
+    slot.verdant = false;
     slot.isEcho = false;
     slot.isSplitChild = false;
     slot.isAbility = false;

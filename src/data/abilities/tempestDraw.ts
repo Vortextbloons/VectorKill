@@ -1,4 +1,3 @@
-import { ANCHORED_CYCLONE_DURATION } from '../mutations';
 import type { AbilityBehavior } from './types';
 
 export const tempestDrawBehavior: AbilityBehavior = {
@@ -35,15 +34,15 @@ export const tempestDrawBehavior: AbilityBehavior = {
 
     // Anchored Cyclone: instant cut around you, then a stationary cyclone keeps dragging and cutting enemies in.
     if (params.anchoredCyclone) {
-      const cycloneR = Math.max(135, Math.min(230, radius * 0.85));
+      const cycloneR = Math.max(135, Math.min(230 + params.cycloneRadiusBonus, radius * 0.85 + params.cycloneRadiusBonus));
       ctx.dealRadialBurst(p.x, p.y, radius, Math.round(dmg * 0.7), color, -1, 320 * kbSign, 160, true);
       const proj = ctx.fireProjectile(p.x, p.y, 26, ctx.aimAngle, 0, false, true, {
         damage: Math.max(14, Math.round(dmg * 0.5)),
         area: cycloneR / Math.max(1, world.weapon.projectile.radius),
         radius: cycloneR,
         speed: 0,
-        life: ANCHORED_CYCLONE_DURATION,
-        knockbackXY: 95,
+        life: params.cycloneDuration,
+        knockbackXY: params.cyclonePull,
         knockbackZ: 70,
         pierce: 999,
         critChance: stats.critChance,
@@ -69,13 +68,13 @@ export const tempestDrawBehavior: AbilityBehavior = {
       const ang = ctx.aimAngle;
       const dirX = Math.cos(ang);
       const dirY = Math.sin(ang);
-      const squallR = Math.max(105, Math.min(200, radius * 0.62));
+      const squallR = Math.max(105, Math.min(200 + params.squallRadiusBonus, radius * 0.62 + params.squallRadiusBonus));
       const proj = ctx.fireProjectile(p.x, p.y, 26, ang, 0, false, true, {
         damage: Math.max(18, Math.round(dmg * 0.58)),
         area: squallR / Math.max(1, world.weapon.projectile.radius),
         radius: squallR,
-        speed: 225,
-        life: 2.8,
+        speed: params.squallSpeed,
+        life: params.squallLife,
         knockbackXY: 360,
         knockbackZ: 120,
         pierce: 999,
@@ -190,8 +189,9 @@ export const tempestDrawBehavior: AbilityBehavior = {
       world.spawnTelegraph(p.x, p.y, radius * 1.1, 0.4, 0xf43f5e, 'snare_ring');
     }
 
-    if (params.tempestDoubleRing) {
-      const echoRadius = radius * 1.1;
+    const ringCount = params.tempestDoubleRing ? Math.max(2, params.tempestRingCount) : 1;
+    for (let ring = 1; ring < ringCount; ring++) {
+      const echoRadius = radius * (1.1 + 0.08 * (ring - 1));
       const echoDmg = Math.round(dmg * 0.7);
       world.spawnRingParticle(p.x, p.y, 20, 20, echoRadius, 0xfef2f2, 0.44, true);
       world.spawnRingParticle(p.x, p.y, 16, echoRadius * 0.9, 18, color, 0.36, true);

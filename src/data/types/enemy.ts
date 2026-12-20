@@ -8,7 +8,13 @@ export interface EnemyMovementBehavior {
 }
 
 export interface EnemyAttackBehavior {
-  kind: 'none' | 'dash' | 'slam' | 'ranged' | 'hazard';
+  kind: 'none' | 'dash' | 'slam' | 'ranged' | 'hazard' | 'snipe' | 'burst' | 'orbit' | 'leap' | 'vortex' | 'rally';
+  shotInterval?: number;
+  lockTime?: number;
+  pull?: number;
+  fieldRadius?: number;
+  shotRange?: number;
+  orbitRadius?: number;
   cooldown?: number;
   windup?: number;
   duration?: number;
@@ -42,6 +48,7 @@ export interface EnemyAppearanceProfile {
 
 export interface EnemySpawnProfile {
   cost: number;
+  maxActive?: number;
   minMinutes: number;
   baseWeight: number;
   weightRampPerMin: number;
@@ -184,6 +191,11 @@ export interface Enemy {
   /** Fraction of movement speed removed while slowTimer > 0 (0.3 = 30% slow). */
   slowStrength: number;
   /** Brief stun timer (e.g. Ricochet Spurs stun shockwave) */
+  weakenStacks: number;
+  weakenTimer: number;
+  vitalityTimer: number;
+  floatTime: number;
+  impulseTime: number;
   stunTimer: number;
   /** Bounty Seal target reticle timer */
   bountyTimer: number;
@@ -193,6 +205,8 @@ export interface Enemy {
   pinDamage: number;
   /** AI state timers */
   aiTimer: number;
+  shotsLeft: number;
+  rallyTimer: number;
   aiPhase: 'chase' | 'windup' | 'action' | 'recover';
   attackIndex: number;
   bossPhase: number;

@@ -98,12 +98,13 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 82,
             y: 300,
             accentHex: '#38bdf8',
-            formatRank: (r) => `Destroying an enemy shot makes you attack ${pct(0.12 * r)} faster for a moment`,
+            formatRank: (r) => `Destroying an enemy shot makes you attack ${pct(0.12 * r)} faster for a moment, longer at rank 2`,
             modifyStatsMult: (s, r) => {
               s.cooldown /= 1 + 0.06 * r;
             },
-            modifyMechanics: (m) => {
+            modifyMechanics: (m, r) => {
               m.riposteParry = true;
+              m.riposteParryRank = Math.max(m.riposteParryRank, r);
             },
           },
           {
@@ -604,7 +605,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'weapon',
             tier: 1,
             name: 'Tether Pin',
-            description: 'Your arrows pin enemies in place (up to 5 pins at once). Each pin slows the enemy by 8% and stores 20% of the arrow\u2019s damage. Hitting a pinned enemy with Piercing Dawn or Starfall Volley releases all of the stored damage in an explosion around it.',
+            description: 'Your arrows pin enemies in place (up to 5 pins at once, 6 at rank 2). Each pin slows the enemy by 8% and stores 20% of the arrow\u2019s damage (25% at rank 2). Hitting a pinned enemy with Piercing Dawn or Starfall Volley releases all of the stored damage in an explosion around it.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -613,12 +614,13 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 82,
             y: 300,
             accentHex: '#34d399',
-            formatRank: (r) => `Arrows pin enemies (up to 5 pins, each slowing by 8% and storing 20% of the damage), and your critical-hit chance rises by ${pct(0.06 * r)}`,
+            formatRank: (r) => `Arrows pin enemies (up to ${4 + r} pins, each slowing by 8% and storing ${15 + 5 * r}% of the damage), and your critical-hit chance rises by ${pct(0.06 * r)}`,
             modifyStatsFlat: (s, r) => {
               s.critChance += 0.06 * r;
             },
-            modifyMechanics: (m) => {
+            modifyMechanics: (m, r) => {
               m.tetherPin = true;
+              m.tetherPinRank = Math.max(m.tetherPinRank, r);
             },
           },
           {
@@ -627,7 +629,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'weapon',
             tier: 1,
             name: 'Volley Cadence',
-            description: 'Every 3rd arrow you shoot automatically splits into 2 extra arrows angled off to the sides.',
+            description: 'Every 3rd arrow you shoot automatically splits into 2 extra arrows angled off to the sides (3 extra at rank 2).',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -636,12 +638,13 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 188,
             y: 300,
             accentHex: '#34d399',
-            formatRank: (r) => `2 extra angled arrows every 3rd shot, and you shoot ${pct(0.08 * r)} faster`,
+            formatRank: (r) => `${1 + r} extra angled arrows every 3rd shot, and you shoot ${pct(0.08 * r)} faster`,
             modifyStatsMult: (s, r) => {
               s.cooldown /= 1 + 0.08 * r;
             },
-            modifyMechanics: (m) => {
+            modifyMechanics: (m, r) => {
               m.volleyCadence = true;
+              m.volleyCadenceRank = Math.max(m.volleyCadenceRank, r);
             },
           },
           {
@@ -766,8 +769,9 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
               p.maxCritBonus += 0.05 * r;
               p.maxSpeedBonus += 0.06 * r;
             },
-            modifyMechanics: (m) => {
+            modifyMechanics: (m, r) => {
               m.skirmisherEye = true;
+              m.skirmisherEyeRank = Math.max(m.skirmisherEyeRank, r);
             },
           },
           {
@@ -785,12 +789,13 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 378,
             y: 422,
             accentHex: '#a78bfa',
-            formatRank: (r) => `Critical hits at full Focus call down an extra sky arrow, and full Focus deals ${pct(0.15 * r)} more damage`,
+            formatRank: (r) => `Critical hits at full Focus call down an extra sky arrow (more often at rank 2), and full Focus deals ${pct(0.15 * r)} more damage`,
             modifyPassive: (p, r) => {
               p.overdriveDamageBonus += 0.15 * r;
             },
-            modifyMechanics: (m) => {
+            modifyMechanics: (m, r) => {
               m.markedPrey = true;
+              m.markedPreyRank = Math.max(m.markedPreyRank, r);
             },
           },
           {
@@ -914,8 +919,9 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
                 params.cooldownMult *= Math.pow(0.9, r);
               }
             },
-            modifyMechanics: (m) => {
+            modifyMechanics: (m, r) => {
               m.ghostAnchor = true;
+              m.ghostAnchorRank = Math.max(m.ghostAnchorRank, r);
             },
           },
           {

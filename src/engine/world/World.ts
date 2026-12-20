@@ -1,3 +1,4 @@
+import { TravelItems } from '../../data/travelItems';
 import { WeaponArts } from '../../data/weaponArts';
 import { getCharacterConfig } from '../../data/characters';
 import { DOJO_MAP } from '../../data/maps';
@@ -91,6 +92,7 @@ export {
 };
 
 export class World {
+  travel = new TravelItems();
   arts = new WeaponArts();
   readonly artsScratch: Enemy[] = new Array<Enemy>(128);
   readonly map: MapConfig = DOJO_MAP;
@@ -296,6 +298,7 @@ export class World {
     this.character = getCharacterConfig(characterId);
     this.weapon = getWeaponConfig(this.character.weaponId);
     this.arts = new WeaponArts();
+    this.travel = new TravelItems();
     this.pools.reset();
     this.run.reset();
     this.progression.reset();
@@ -365,6 +368,8 @@ export class World {
       this.progression.activeItems,
       forcePermanent,
     );
+    this.player.moveSpeed *= 1 + (this.travel.chime > 0 ? 0.2 : 0) + (this.travel.sipTime > 0 ? 0.2 : 0);
+    if (this.travel.chime > 0) this.player.magnetRadius += 60;
   }
 
   /**
@@ -398,6 +403,7 @@ export class World {
 
   addItem(id: string): void {
     this.progression.addItem(id);
+    this.nextChestKills = this.travel.chestGoal(this);
     this.statResolver.markPermanentDirty();
     this.recomputeStats(true);
   }
@@ -495,8 +501,9 @@ export class World {
     color: number,
     kind: Telegraph['kind'],
     damage = 0,
+    casterId = -1,
   ): void {
-    this.effects.spawnTelegraph(x, y, radius, duration, color, kind, damage);
+    this.effects.spawnTelegraph(x, y, radius, duration, color, kind, damage, casterId);
   }
   spawnParticleBurst(
     x: number,

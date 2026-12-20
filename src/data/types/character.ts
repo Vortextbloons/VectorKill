@@ -188,6 +188,13 @@ export interface PlayerState {
   magnetRadius: number;
   moveSpeed: number;
   slipstreamTimer: number;
+  slipstreamPower?: number;
+  adrenalineAtkMult?: number;
+  adrenalineCritBonus?: number;
+  adrenalineSpeedMult?: number;
+  curtainTickInterval?: number;
+  haloTickInterval?: number;
+  haloNodeCount?: number;
   wrathBuffTimer: number;
   currentZoneId: string;
   abilities: [AbilityRuntimeState, AbilityRuntimeState];

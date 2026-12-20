@@ -165,6 +165,7 @@ export class PhysicsSystem {
     const passive = c.passive;
     const passiveBehavior = getPassiveBehavior(passive.id);
 
+    world.travel.update(world, dt, move.magnitude > 0.05);
     const prevMomentum = p.momentum;
     const prevOverdrive = p.passiveOverdriveTimer;
     const prevWrath = p.wrathBuffTimer;
@@ -227,21 +228,24 @@ export class PhysicsSystem {
         p.shutterPulseArmed = true;
       } else if (p.shutterPulseArmed && p.momentum >= 0.99) {
         p.shutterPulseArmed = false;
-        const rSq = SHUTTER_FREEZE_RADIUS * SHUTTER_FREEZE_RADIUS;
+        const shutterStacks = Math.max(1, world.getMutationStacks('shutter_freeze'));
+        const freezeRadius = Math.min(560, SHUTTER_FREEZE_RADIUS + (shutterStacks - 1) * 20);
+        const freezeDuration = Math.min(4, SHUTTER_FREEZE_DURATION + (shutterStacks - 1) * 0.25);
+        const rSq = freezeRadius * freezeRadius;
         let frozenCount = 0;
         for (let ei = 0; ei < world.activeEnemyProjectileCount; ei++) {
           const ep = world.enemyProjectiles[ei]!;
           const dx = ep.x - p.x;
           const dy = ep.y - p.y;
           if (dx * dx + dy * dy <= rSq) {
-            ep.stallTimer = Math.max(ep.stallTimer, SHUTTER_FREEZE_DURATION);
+            ep.stallTimer = Math.max(ep.stallTimer, freezeDuration);
             ep.frozenByShutter = true;
             frozenCount++;
             world.spawnParticleBurst(ep.x, ep.y, ep.z + 4, 4, 0x7dd3fc, 30, 110, 1.5, 3, 0.12, 0.24, 40, 'shard', true);
           }
         }
-        world.spawnRingParticle(p.x, p.y, 16, 16, SHUTTER_FREEZE_RADIUS, 0x38bdf8, 0.42, true);
-        world.spawnRingParticle(p.x, p.y, 20, 10, SHUTTER_FREEZE_RADIUS * 0.65, 0xe0f2fe, 0.3, true);
+        world.spawnRingParticle(p.x, p.y, 16, 16, freezeRadius, 0x38bdf8, 0.42, true);
+        world.spawnRingParticle(p.x, p.y, 20, 10, freezeRadius * 0.65, 0xe0f2fe, 0.3, true);
         world.events.push('shutter_freeze', p.x, p.y, 24, 0, 0, Math.max(1, frozenCount), 0x38bdf8);
       }
     }
@@ -250,7 +254,7 @@ export class PhysicsSystem {
       const rt = p.abilities[s]!;
       if (rt.flashTimer > 0) rt.flashTimer = Math.max(0, rt.flashTimer - dt);
       if (rt.charges < rt.maxCharges) {
-        rt.cooldownLeft -= dt * cdRate;
+        rt.cooldownLeft -= dt * cdRate * (s === 0 && world.travel.inside(p.x, p.y) ? 2 : 1);
         if (rt.cooldownLeft <= 0) {
           rt.charges++;
           rt.cooldownLeft = rt.charges < rt.maxCharges ? rt.cooldownMax : 0;
@@ -515,6 +519,7 @@ export class PhysicsSystem {
     const zone = getZoneAt(world.map, p.x, p.y);
     if (zone.id !== p.currentZoneId) {
       p.currentZoneId = zone.id;
+      world.travel.enterZone(world);
       world.events.push('zone_enter', p.x, p.y, 20, 0, 0, 1, zone.accentColor);
     }
 
@@ -634,7 +639,14 @@ export class PhysicsSystem {
       }
 
       // Z-axis knockback, Hang-Time Anchor suspension/2x-gravity slam & Impact Pop landing AoE
-      if (e.hangTimeTimer > 0) {
+      e.impulseTime = Math.max(0, e.impulseTime - dt);
+      if (e.floatTime > 0) {
+        // A negative timer keeps the attack lock through the gravity-driven descent.
+        e.floatTime = e.floatTime > dt ? e.floatTime - dt : -1;
+        e.z += Math.max(0, 105 - e.z) * (1 - Math.exp(-2 * dt));
+        e.vz = 0;
+        if (Math.random() < dt * 8) world.spawnParticleBurst(e.x,e.y,e.z,1,0xc4b5fd,5,28,2,4,0.2,0.45,-90,'spark',true);
+      } else if (e.hangTimeTimer > 0) {
         e.hangTimeTimer = Math.max(0, e.hangTimeTimer - dt);
         e.vz = 0;
         if (Math.random() < dt * 16) {
@@ -654,7 +666,7 @@ export class PhysicsSystem {
           e.vz <= 40
         ) {
           e.hangTimeArmed = false;
-          e.hangTimeTimer = HANG_TIME_DURATION;
+          e.hangTimeTimer = Math.min(1.5, HANG_TIME_DURATION + (hangStacks - 1) * 0.1);
           e.vz = 0;
           world.spawnRingParticle(e.x, e.y, e.z + 12, 34, 12, 0x818cf8, 0.28, true);
           world.events.pushOnce('hang_time_suspend', e.x, e.y, e.z + 18);
@@ -687,6 +699,16 @@ export class PhysicsSystem {
                 }
                 callbacks.onEnemyDamage?.(other, craterDmg, other.x - e.x, other.y - e.y, 'landing_aoe');
               }
+              if (hangStacks >= 5) {
+                const echoR = craterR * 0.8;
+                world.spawnRingParticle(e.x, e.y, 8, echoR, 12, 0xa5b4fc, 0.3, true);
+                const echoCnt = world.spatialHash.queryRadius(e.x, e.y, echoR, world.queryScratch);
+                for (let pi = 0; pi < echoCnt; pi++) {
+                  const other = world.queryScratch[pi]!;
+                  if (other.state !== 'alive' || other.spawnDelay > 0 || other.id === e.id) continue;
+                  callbacks.onEnemyDamage?.(other, Math.max(8, Math.round(craterDmg * 0.5)), other.x - e.x, other.y - e.y, 'landing_aoe');
+                }
+              }
             }
             if (e.launchAoeDamage > 0 && Math.abs(e.vz) > 120) {
               callbacks.onLandingAoe?.(e);
@@ -711,14 +733,25 @@ export class PhysicsSystem {
       }
 
       // Move toward player according to archetype movement profile
-      const toPx = p.x - e.x;
-      const toPy = p.y - e.y;
+      if (e.floatTime < 0 && e.z <= 0) {
+        e.floatTime = 0;
+        world.spawnRingParticle(e.x,e.y,2,6,36,0xc4b5fd,0.25,true);
+        world.events.pushOnce('wall_slam', e.x, e.y);
+      }
+      const taunted = world.travel.taunts(e);
+      const toPx = (taunted ? world.travel.strawX : p.x) - e.x;
+      const toPy = (taunted ? world.travel.strawY : p.y) - e.y;
       const distP = Math.hypot(toPx, toPy);
       const dirX = distP > 0.001 ? toPx / distP : 1;
       const dirY = distP > 0.001 ? toPy / distP : 0;
-      const effSpeed = e.speed * (1 - getEnemySlowFraction(e));
+      e.rallyTimer = Math.max(0, e.rallyTimer - dt);
+      const effSpeed = e.speed * (1 - getEnemySlowFraction(e)) * (e.rallyTimer > 0 ? 1.42 : 1);
 
-      if (e.stunTimer > 0) {
+      if (e.floatTime !== 0) {
+        const angle = Math.atan2(e.y - p.y, e.x - p.x);
+        e.vx = 56 * Math.cos(angle);
+        e.vy = 56 * Math.sin(angle);
+      } else if (e.stunTimer > 0) {
         e.vx *= Math.pow(0.06, dt);
         e.vy *= Math.pow(0.06, dt);
       } else if (e.aiPhase === 'chase') {
@@ -763,8 +796,9 @@ export class PhysicsSystem {
         e.vy *= Math.pow(0.05, dt);
       }
 
-      e.x += e.vx * dt;
-      e.y += e.vy * dt;
+      const moveDt = world.travel.inside(e.x, e.y) ? dt * 0.5 : dt;
+      e.x += e.vx * moveDt;
+      e.y += e.vy * moveDt;
 
       const speed = Math.hypot(e.vx, e.vy);
       if (speed > 12 && e.aiPhase !== 'windup') {
@@ -807,6 +841,7 @@ export class PhysicsSystem {
             slamNx = nx;
             slamNy = ny;
           }
+          world.travel.collide(world, e, other, nx, ny);
         }
       }
       if (pushed > 0) {

@@ -60,8 +60,17 @@ describe('Item rarity system & chest thresholds', () => {
     expect(rift.description).toMatch(/stall|slowed/);
   });
 
-  it('uncaps all items so they stay eligible at any stack count', () => {
+  it('keeps scaling items eligible and retires upgrades once their effect stops growing', () => {
+    const caps: Record<string, number> = {
+      cloud_step_sandals: 7, red_ink_ledger: 5, wayfarers_lantern: 6, origami_crane: 8, zero_g_biwa: 5,
+    };
     for (const def of ITEMS) {
+      const cap = caps[def.id];
+      if (cap) {
+        expect(isItemEligible(def, [{ id: def.id, stacks: cap - 1 }])).toBe(true);
+        expect(isItemEligible(def, [{ id: def.id, stacks: cap }])).toBe(false);
+        continue;
+      }
       expect(def.infinite).toBe(true);
       expect(isItemEligible(def, [{ id: def.id, stacks: 999 }])).toBe(true);
       expect(isItemEligible(def, [{ id: def.id, stacks: 10000 }])).toBe(true);

@@ -22,11 +22,15 @@ export const TETHER_PIN_MAX_STACKS = 5;
 export const TETHER_PIN_SLOW_PER_STACK = 0.08;
 export const TETHER_PIN_STORE_RATIO = 0.2;
 
-/** Effective movement slow fraction (0..0.85): strongest of generic slow and Tether Pin stacks. */
+/** Effective movement slow fraction (0..0.85): strongest active slow. */
 export function getEnemySlowFraction(enemy: Enemy): number {
   const generic = enemy.slowTimer > 0 ? Math.max(BASE_SLOW_STRENGTH, enemy.slowStrength) : 0;
-  const pin = Math.min(TETHER_PIN_MAX_STACKS, Math.max(0, enemy.pinStacks)) * TETHER_PIN_SLOW_PER_STACK;
-  return Math.min(0.85, Math.max(generic, pin));
+  const pin = Math.min(8, Math.max(0, enemy.pinStacks)) * TETHER_PIN_SLOW_PER_STACK;
+  return Math.min(0.85, Math.max(generic, pin, enemy.weakenStacks * 0.1));
+}
+
+export function outgoingDamage(enemy: Enemy): number {
+  return enemy.damage * (1 - enemy.weakenStacks * 0.1);
 }
 
 export function applySlowEffect(enemy: Enemy, duration: number, strength = BASE_SLOW_STRENGTH): void {
@@ -84,7 +88,8 @@ export class StatusEffectSystem {
 
   /** Bouncing Brand: transfers Mark of Ruin to the nearest unmarked enemy behind `source`. */
   bounceMark(world: World, source: Enemy, dirX: number, dirY: number, duration: number): boolean {
-    if (source.markedJumps >= 6) {
+    const maxJumps = Math.min(10, 6 + Math.floor((Math.max(1, world.getMutationStacks('mark_of_ruin')) - 1) / 2));
+    if (source.markedJumps >= maxJumps) {
       source.markedTimer = Math.max(source.markedTimer, duration);
       return false;
     }
@@ -113,7 +118,7 @@ export class StatusEffectSystem {
       source.markedTimer = Math.max(source.markedTimer, duration);
       return false;
     }
-    if (source.markedJumps < 6) {
+    if (source.markedJumps < maxJumps) {
       source.markedTimer = 0;
       source.markedJumps = 0;
     } else {
@@ -187,6 +192,11 @@ export class StatusEffectSystem {
       enemy.markedTimer = Math.max(0, enemy.markedTimer - dt);
       if (enemy.markedTimer <= 0) enemy.markedJumps = 0;
     }
+    if (enemy.weakenTimer > 0) {
+      enemy.weakenTimer = Math.max(0, enemy.weakenTimer - dt);
+      if (!enemy.weakenTimer) enemy.weakenStacks = 0;
+    }
+    if (enemy.vitalityTimer > 0) enemy.vitalityTimer = Math.max(0, enemy.vitalityTimer - dt);
     if (enemy.stunTimer > 0) enemy.stunTimer = Math.max(0, enemy.stunTimer - dt);
     if (enemy.bountyTimer > 0) enemy.bountyTimer = Math.max(0, enemy.bountyTimer - dt);
     if (enemy.burnSpreadCooldown > 0) enemy.burnSpreadCooldown = Math.max(0, enemy.burnSpreadCooldown - dt);
@@ -308,14 +318,21 @@ export class StatusEffectSystem {
     }
 
     // Catalyst Core: enemies suffering 2+ conditions (Bleed, Burn, Slow, Airborne) Fracture!
+    // Rank 3+: 3-condition enemies mega-fracture at double size; cooldown shrinks with stacks.
     if (enemy.state === 'alive' && enemy.catalystCooldown <= 0 && onCatalystFracture) {
       const catStacks = world.getItemStacks('catalyst_core');
-      if (catStacks > 0 && this.countConditions(enemy) >= CATALYST_MIN_CONDITIONS) {
-        enemy.catalystCooldown = CATALYST_COOLDOWN;
-        const rad = CATALYST_BASE_RADIUS + (catStacks - 1) * CATALYST_STACK_RADIUS;
+      const conditions = this.countConditions(enemy);
+      if (catStacks > 0 && conditions >= CATALYST_MIN_CONDITIONS) {
+        enemy.catalystCooldown = Math.max(0.5, CATALYST_COOLDOWN - (catStacks - 1) * 0.1);
+        const mega = catStacks >= 3 && conditions >= 3;
+        const rad = (CATALYST_BASE_RADIUS + (catStacks - 1) * CATALYST_STACK_RADIUS) * (mega ? 2 : 1);
         const dmg = Math.max(
           28,
-          Math.round(world.computedWeaponStats.damage * (CATALYST_BASE_DMG_MULT + (catStacks - 1) * CATALYST_STACK_DMG_MULT)),
+          Math.round(
+            world.computedWeaponStats.damage *
+              (CATALYST_BASE_DMG_MULT + (catStacks - 1) * CATALYST_STACK_DMG_MULT) *
+              (mega ? 2 : 1),
+          ),
         );
         onCatalystFracture(enemy, rad, dmg);
       }

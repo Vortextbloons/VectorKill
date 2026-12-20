@@ -107,6 +107,8 @@ export interface MutationHookContext {
   reduceAbilityCooldownRatio: (ratio: number) => void;
   grantSlipstream: (duration: number) => void;
   healPlayer: (amount: number) => void;
+  interruptAttack: (enemy: Enemy) => void;
+  pulse: (cue: 'weaken' | 'stagger' | 'verdant' | 'vitality' | 'bloom', x: number, y: number, z: number, color: number, radius: number) => void;
   tickSoulHeal: (everyN: number, healAmount: number) => void;
   tickTimer: (kind: 'phase' | 'still' | 'trail', dt: number, interval: number) => boolean;
   isOverdrive: boolean;
@@ -117,6 +119,7 @@ export interface MutationHookContext {
   playerVy: number;
   playerFacingAngle: number;
   isDashing: boolean;
+  isSlipstreaming?: boolean;
 }
 
 export interface MutationDefinition {
@@ -171,7 +174,7 @@ export const MUTATION_REGISTRY = {
     abilityKnockbackSign: -1,
     abilityAccentColor: 0xa855f7,
     modifyStatsMult: (stats, stacks) => {
-      stats.area *= softCap(1, 0.85, stacks + 1, 0.14);
+      stats.area *= softCap(1, 1.15, stacks + 1, 0.14);
       stats.damage *= 1 + 0.06 * (stacks - 1);
     },
     onFire: (proj) => {
@@ -181,49 +184,51 @@ export const MUTATION_REGISTRY = {
       if (!proj.tags.includes('vacuum')) proj.tags.push('vacuum');
     },
     onHit: (proj, enemy, ctx) => {
-      const pullScale = Math.min(2.6, 0.9 + (ctx.stacks - 1) * 0.18);
+      const pullScale = Math.min(3.4, 0.9 + (ctx.stacks - 1) * 0.18);
       const pullStrength = -(Math.abs(proj.knockbackXY) * pullScale);
-      ctx.emitVacuumPulse(enemy.x, enemy.y, enemy.z + 18, Math.min(58, 28 + ctx.stacks * 4));
+      ctx.emitVacuumPulse(enemy.x, enemy.y, enemy.z + 18, Math.min(90, 28 + ctx.stacks * 4));
+      if (ctx.stacks >= 3) ctx.applySlow(enemy, Math.min(1.2, 0.3 + (ctx.stacks - 3) * 0.1));
       return { overrideKnockbackXY: pullStrength };
     },
   },
   // Preserve the original save key for Razor Tether.
   orbiting_edge: {
     id: 'orbiting_edge', name: 'Razor Tether', weaponId: 'kinetic_slash',
-    description: 'Your slashes fly to their full range, then spin around you for 1.5 seconds. Moving or dashing makes the spinning blades sweep with cutting wires. Each extra rank adds 10% more weapon damage.',
+    description: 'Your slashes fly to their full range, then spin around you for 1.5 seconds. Moving or dashing makes the spinning blades sweep with cutting wires. Each extra rank strengthens this effect and adds 6% more weapon damage.',
     tags: ['slash'], accentColor: '#22d3ee', maxStacks: 999, infinite: true,
     incompatibleWith: ['pinball_edge'],
-    modifyStatsMult: (stats, stacks) => { stats.damage *= 1 + 0.1 * (stacks - 1); },
+    modifyStatsMult: (stats, stacks) => { stats.damage *= 1 + 0.06 * (stacks - 1); },
   },
   sky_juggler: {
     id: 'sky_juggler', name: 'Sky-Juggler', weaponId: 'kinetic_slash',
-    description: 'Every second attack launches the enemy into the air. You aim at enemies in the air first, and each hit on an airborne enemy makes the landing slam bigger (40% bigger each time). Each extra rank adds 10% more weapon damage.',
+    description: 'Every second attack launches the enemy into the air. You aim at enemies in the air first, and each hit on an airborne enemy makes the landing slam bigger (40% bigger each time). Each extra rank strengthens this effect and adds 6% more weapon damage.',
     tags: ['slash'], accentColor: '#93c5fd', maxStacks: 999, infinite: true,
-    modifyStatsMult: (stats, stacks) => { stats.damage *= 1 + 0.1 * (stacks - 1); },
+    modifyStatsMult: (stats, stacks) => { stats.damage *= 1 + 0.06 * (stacks - 1); },
   },
   pinball_edge: {
     id: 'pinball_edge', name: 'Pinball Edge', weaponId: 'kinetic_slash',
-    description: 'Your slashes bounce off walls and pillars 3 times. Each bounce makes the slash 25% faster and 25% bigger. Dashing through your own slash resets its bounces and makes it always land critical hits. Each extra rank adds 10% more weapon damage.',
+    description: 'Your slashes bounce off walls and pillars 3 times. Each bounce makes the slash 25% faster and 25% bigger. Dashing through your own slash resets its bounces and makes it always land critical hits. Each extra rank strengthens this effect and adds 6% more weapon damage.',
     tags: ['slash'], accentColor: '#fbbf24', maxStacks: 999, infinite: true,
     incompatibleWith: ['orbiting_edge'],
-    modifyStatsMult: (stats, stacks) => { stats.damage *= 1 + 0.1 * (stacks - 1); },
+    modifyStatsMult: (stats, stacks) => { stats.damage *= 1 + 0.06 * (stacks - 1); },
   },
   ink_brand: {
     id: 'ink_brand', name: 'Ink Brand', weaponId: 'kinetic_slash',
-    description: 'Your slashes deal only 35% of their damage right away, but they leave a mark storing the rest. Dash through a marked enemy, or cast Tempest Draw, to unleash 180% of the stored damage in one cut. Each extra rank adds 10% more weapon damage.',
+    description: 'Your slashes deal only 35% of their damage right away, but they leave a mark storing the rest. Dash through a marked enemy, or cast Tempest Draw, to unleash 180% of the stored damage in one cut. Each extra rank strengthens this effect and adds 6% more weapon damage.',
     tags: ['slash'], accentColor: '#f472b6', maxStacks: 999, infinite: true,
-    modifyStatsMult: (stats, stacks) => { stats.damage *= 1 + 0.1 * (stacks - 1); },
+    modifyStatsMult: (stats, stacks) => { stats.damage *= 1 + 0.06 * (stacks - 1); },
   },
   far_crescent: {
     id: 'far_crescent', name: 'Far Crescent', weaponId: 'kinetic_slash',
-    description: 'Your slashes reach 50% farther and stay alive 3 times as long, but while you have this your base attack speed is reduced by 20%. Each extra rank adds 10% more weapon damage.',
+    description: 'Your slashes reach 50% farther and stay alive 3 times as long, but while you have this your base attack speed is reduced by 20%. Each extra rank strengthens this effect and adds 6% more weapon damage.',
     tags: ['slash'], accentColor: '#a3e635', maxStacks: 999, infinite: true,
     modifyStatsMult: (stats, stacks) => {
-      // Flat trade-off while owned (not per rank), like Gravity Well's attack-speed cut.
-      stats.cooldown /= 0.8;
-      stats.range *= 1.5;
-      stats.duration *= 3;
-      stats.damage *= 1 + 0.1 * (stacks - 1);
+      // Trade-off heals with ranks: -20% attack speed at rank 1, floor -10% at high ranks.
+      stats.cooldown /= 0.8 + Math.min(0.1, 0.02 * (stacks - 1));
+      stats.range *= Math.min(2.2, 1.5 * (1 + 0.05 * (stacks - 1)));
+      stats.duration *= Math.min(4.5, 3 * (1 + 0.05 * (stacks - 1)));
+      stats.area *= 1 + 0.04 * (stacks - 1);
+      stats.damage *= 1 + 0.06 * (stacks - 1);
     },
     onFire: (proj) => {
       proj.color = 0xa3e635;
@@ -232,31 +237,32 @@ export const MUTATION_REGISTRY = {
   },
   spirit_loom: {
     id: 'spirit_loom', name: 'Spirit Loom', weaponId: 'spirit_bow',
-    description: 'Your arrows stick where they land for 4 seconds and connect with other stuck arrows that are close by. Enemies that touch the strings are slowed down and cut. Piercing Dawn electrifies every connected string. Each extra rank adds 10% more weapon damage.',
+    description: 'Your arrows stick where they land for 4 seconds and connect with other stuck arrows that are close by. Enemies that touch the strings are slowed down and cut. Piercing Dawn electrifies every connected string. Each extra rank strengthens this effect and adds 6% more weapon damage.',
     tags: ['arrow'], accentColor: '#2dd4bf', maxStacks: 999, infinite: true,
-    modifyStatsMult: (stats, stacks) => { stats.damage *= 1 + 0.1 * (stacks - 1); },
+    modifyStatsMult: (stats, stacks) => { stats.damage *= 1 + 0.06 * (stacks - 1); },
   },
   skewer_volley: {
     id: 'skewer_volley', name: 'Skewer Volley', weaponId: 'spirit_bow',
-    description: 'Killed enemies stay stuck on your arrow. When that arrow smashes into another enemy or a pillar, it bursts into splinters that hit nearby enemies, keeping the original chance of a critical hit and any effects like burning or bleeding. Each extra rank adds 10% more weapon damage.',
+    description: 'Killed enemies stay stuck on your arrow. When that arrow smashes into another enemy or a pillar, it bursts into splinters that hit nearby enemies, keeping the original chance of a critical hit and any effects like burning or bleeding. Each extra rank strengthens this effect and adds 6% more weapon damage.',
     tags: ['arrow'], accentColor: '#fda4af', maxStacks: 999, infinite: true,
-    modifyStatsMult: (stats, stacks) => { stats.damage *= 1 + 0.1 * (stacks - 1); },
+    modifyStatsMult: (stats, stacks) => { stats.damage *= 1 + 0.06 * (stacks - 1); },
   },
   gravity_well: {
     id: 'gravity_well', name: 'Gravity Well', weaponId: 'spirit_bow',
-    description: 'Your arrows fly 40% slower and stop when they hit something. Where they stop, a vortex appears for 2 seconds: it pulls enemies toward it and bends your arrows around it. While you have this mutation, your base attack speed is reduced by 35%. Each extra rank adds 10% more weapon damage.',
+    description: 'Your arrows fly 40% slower and stop when they hit something. Where they stop, a vortex appears for 2 seconds: it pulls enemies toward it and bends your arrows around it. While you have this mutation, your base attack speed is reduced by 35%. Each extra rank strengthens this effect and adds 6% more weapon damage.',
     tags: ['arrow'], accentColor: '#c084fc', maxStacks: 999, infinite: true,
     incompatibleWith: ['ricochet_fletching'],
     modifyStatsMult: (stats, stacks) => {
-      stats.cooldown /= 0.65; // flat −35% base attack speed while owned (not per rank)
-      stats.damage *= 1 + 0.1 * (stacks - 1);
+      // Trade-off heals with ranks: -35% attack speed at rank 1, floor -20% at high ranks.
+      stats.cooldown /= 0.65 + Math.min(0.15, 0.02 * (stacks - 1));
+      stats.damage *= 1 + 0.06 * (stacks - 1);
     },
   },
   echo_archer: {
     id: 'echo_archer', name: 'Echo Archer', weaponId: 'spirit_bow',
-    description: 'Stand still for 1.2 seconds (or use Ghost Anchor) to create a copy of yourself that lasts 6 seconds. You can have up to 2 copies. They copy your arrows and your Piercing Dawn shots at 45% damage. Each extra rank adds 10% more weapon damage.',
+    description: 'Stand still for 1.2 seconds (or use Ghost Anchor) to create a copy of yourself that lasts 6 seconds. You can have up to 2 copies. They copy your arrows and your Piercing Dawn shots at 45% damage. Each extra rank strengthens this effect and adds 6% more weapon damage.',
     tags: ['arrow'], accentColor: '#a5b4fc', maxStacks: 999, infinite: true,
-    modifyStatsMult: (stats, stacks) => { stats.damage *= 1 + 0.1 * (stacks - 1); },
+    modifyStatsMult: (stats, stacks) => { stats.damage *= 1 + 0.06 * (stacks - 1); },
   },
 
   // ---- YUMI / SPIRIT BOW ----
@@ -282,6 +288,53 @@ export const MUTATION_REGISTRY = {
   },
 
   // ---- UNIVERSAL (6) ----
+  enfeebling_edge: {
+    id: 'enfeebling_edge',
+    name: 'Enfeebling Edge',
+    category: 'universal',
+    description: 'Each hit weakens enemies for 3 seconds, reducing their speed and damage by 10% per stack. Every third hit interrupts attacks they are preparing and staggers them for half a second. Extra ranks extend the stagger.',
+    tags: ['mark'], accentColor: '#a78bfa', maxStacks: 999, infinite: true,
+    onHit: (_proj, enemy, ctx) => {
+      enemy.weakenTimer = Math.min(5, 3 + (ctx.stacks - 1) * 0.25);
+      enemy.weakenStacks = enemy.weakenStacks % 3 + 1;
+      const stagger = enemy.weakenStacks === 3;
+      if (stagger) {
+        ctx.interruptAttack(enemy);
+        enemy.stunTimer = Math.max(enemy.stunTimer, softCap(0.5, 0.75, ctx.stacks));
+      }
+      ctx.pulse(stagger ? 'stagger' : 'weaken', enemy.x, enemy.y, enemy.z + 18, 0xa78bfa, stagger ? 62 : 18);
+      return {};
+    },
+  },
+  verdant_cadence: {
+    id: 'verdant_cadence',
+    name: 'Verdant Cadence',
+    category: 'universal',
+    description: 'Every fourth auto-attack deals 50% more damage and applies a Vitality Mark for 4 seconds. Killing a marked enemy restores 4 health and boosts movement speed by 55% for 1.25 seconds. Extra ranks restore 2 more health per kill.',
+    tags: ['mark'], accentColor: '#34d399', maxStacks: 999, infinite: true,
+    onFire: (proj, ctx) => {
+      if (proj.isEcho || proj.isAbility || !ctx.attackCounter || ctx.attackCounter % 4) return;
+      proj.verdant = true;
+      proj.damage *= 1.5;
+      proj.color = 0x10e794;
+      proj.coreColor = 0xd1fae5;
+      if (!proj.swingIndex) ctx.pulse('verdant', proj.x, proj.y, proj.z, proj.color, 48);
+    },
+    onHit: (proj, enemy, ctx) => {
+      if (proj.verdant) {
+        enemy.vitalityTimer = 4;
+        ctx.pulse('vitality', enemy.x, enemy.y, enemy.z + 28, 0x34d399, 28);
+      }
+      return {};
+    },
+    onKill: (_proj, enemy, ctx) => {
+      if (enemy.vitalityTimer <= 0) return;
+      enemy.vitalityTimer = 0;
+      ctx.healPlayer(4 + 2 * (ctx.stacks - 1));
+      ctx.grantSlipstream(Math.min(2.5, 1.25 + (ctx.stacks - 1) * 0.15));
+      ctx.pulse('bloom', ctx.playerX, ctx.playerY, 12, 0x6effbc, 68);
+    },
+  },
   twin_cadence: {
     id: 'twin_cadence',
     name: 'Echo Rhythm',
@@ -304,8 +357,20 @@ export const MUTATION_REGISTRY = {
         areaMult: 0.98,
         isEcho: true,
       });
+      if (ctx.stacks >= 4) {
+        ctx.spawnDelayedSlash({
+          delay: 0.16,
+          x: ctx.playerX,
+          y: ctx.playerY,
+          z: 26,
+          angle: ctx.playerFacingAngle + Math.PI,
+          damageMult: damageMult * 0.7,
+          areaMult: 0.98,
+          isEcho: true,
+        });
+      }
       const shockDmg = Math.max(12, Math.round(ctx.weaponDamage * (0.6 + (ctx.stacks - 1) * 0.2)));
-      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 105, shockDmg, 0xe879f9, false, 0, 180, 70);
+      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 105 + Math.min(80, (ctx.stacks - 1) * 8), shockDmg, 0xe879f9, false, 0, 180, 70);
       ctx.reduceAbilityCooldownRatio(Math.min(0.28, 0.08 + (ctx.stacks - 1) * 0.04));
     },
   },
@@ -328,7 +393,7 @@ export const MUTATION_REGISTRY = {
     },
     onKill: (proj, enemy, ctx) => {
       if (enemy.markedTimer <= 0 || ctx.killDepth > 1 || ctx.damageSource === 'radial_burst') return;
-      const rad = Math.round(softCap(RUIN_BASE_RAD, 125, ctx.stacks, 0.22));
+      const rad = Math.round(softCap(RUIN_BASE_RAD, 170, ctx.stacks, 0.22));
       const baseDmg = proj ? proj.damage : ctx.weaponDamage;
       const dmg = Math.max(10, Math.round(baseDmg * (RUIN_BASE_DMG + (ctx.stacks - 1) * RUIN_STACK_DMG)));
       ctx.spawnEmberBurst(enemy.x, enemy.y, rad, dmg);
@@ -358,7 +423,7 @@ export const MUTATION_REGISTRY = {
   executioners_edge: {
     id: 'executioners_edge',
     name: 'Soul Reaper',
-    description: `Enemies below 35% health take much more damage from you. Excess damage on a killing blow launches as a piercing spirit bolt into the next enemy, carrying 100% of that excess damage (plus 25% more per rank). Every 8th kill heals you.`,
+    description: `Enemies below 35% health (rising to 45% with extra ranks) take much more damage from you. Excess damage on a killing blow launches as a piercing spirit bolt into the next enemy, carrying 100% of that excess damage (plus 25% more per rank). Every 8th kill heals you.`,
     slotBadge: 'KILL',
     category: 'universal',
     maxStacks: 999,
@@ -367,7 +432,8 @@ export const MUTATION_REGISTRY = {
     accentColor: '#ef4444',
     getDamageMult: (enemy, stacks) => {
       const ratio = enemy.hp / Math.max(1, enemy.maxHp);
-      if (ratio <= 0.35) return 1 + EXEC_LOW_BONUS_BASE + (stacks - 1) * EXEC_LOW_BONUS_STACK;
+      const threshold = 0.35 + Math.min(0.1, (stacks - 1) * 0.01);
+      if (ratio <= threshold) return 1 + EXEC_LOW_BONUS_BASE + (stacks - 1) * EXEC_LOW_BONUS_STACK;
       return 1;
     },
     onKill: (_proj, enemy, ctx) => {
@@ -383,7 +449,7 @@ export const MUTATION_REGISTRY = {
   boomerang_arc: {
     id: 'boomerang_arc',
     name: 'Boomerang Arc',
-    description: `Your weapon shots and slash waves pause at max range and snap back toward your current position, dealing 40% more critical-hit damage on the return trip. Each extra rank adds 12% more weapon damage.`,
+    description: `Your weapon shots and slash waves pause at max range and snap back toward your current position, dealing 40% more critical-hit damage on the return trip (more with each rank, and a faster return). Each extra rank adds 7% more weapon damage.`,
     slotBadge: 'WEAPON',
     category: 'universal',
     maxStacks: 999,
@@ -391,14 +457,14 @@ export const MUTATION_REGISTRY = {
     tags: ['slash', 'arrow', 'ricochet'],
     accentColor: '#fb923c',
     modifyStatsMult: (stats, stacks) => {
-      if (stacks > 1) stats.damage *= 1 + 0.12 * (stacks - 1);
+      if (stacks > 1) stats.damage *= 1 + 0.07 * (stacks - 1);
     },
-    onFire: (proj) => {
+    onFire: (proj, ctx) => {
       if (proj.isAbility || proj.isChargedShot || proj.isSplitChild || proj.orbitActive) return;
       proj.boomerangMode = true;
       proj.boomerangState = 0;
       proj.boomerangPauseTimer = 0;
-      proj.boomerangReturnCritBonus = BOOMERANG_RETURN_CRIT_BONUS;
+      proj.boomerangReturnCritBonus = Math.min(1.2, BOOMERANG_RETURN_CRIT_BONUS + (ctx.stacks - 1) * 0.1);
       proj.pierceLeft = Math.max(proj.pierceLeft, 2);
     },
   },
@@ -427,11 +493,11 @@ export const MUTATION_REGISTRY = {
     tags: ['vacuum', 'defense'],
     accentColor: '#38bdf8',
     onTick: (dt, _moveMag, ctx) => {
-      const interval = Math.max(2.6, 5.8 - 3.0 * (1 - Math.exp(-(ctx.stacks - 1) * 0.3)));
+      const interval = Math.max(2.0, 5.8 - 3.6 * (1 - Math.exp(-(ctx.stacks - 1) * 0.3)));
       if (!ctx.tickTimer('phase', dt, interval)) return;
       const rad = Math.round(softCap(148, 92, ctx.stacks, 0.25));
       const dmg = Math.max(16, Math.round(ctx.weaponDamage * (0.9 + (ctx.stacks - 1) * 0.3)));
-      ctx.triggerShockwave(ctx.playerX, ctx.playerY, rad, dmg, 0x38bdf8, true, 2.2, 200, 60);
+      ctx.triggerShockwave(ctx.playerX, ctx.playerY, rad, dmg, 0x38bdf8, true, Math.min(4, 2.2 + (ctx.stacks - 1) * 0.3), 200, 60);
     },
   },
   titan_frame: {
@@ -445,7 +511,9 @@ export const MUTATION_REGISTRY = {
     tags: ['defense', 'launch'],
     accentColor: '#f59e0b',
     modifyStatsFlat: (stats, stacks) => {
-      stats.maxHpBonus += 24 * stacks;
+      // Overflow past the DR/resist caps converts to bonus health so ranks never go dead.
+      const overflowRanks = Math.max(0, stacks - 6);
+      stats.maxHpBonus += 24 * stacks + overflowRanks * 12;
       stats.damageReduction += Math.min(0.28, 0.05 * stacks);
       stats.displacementResist += Math.min(0.45, 0.06 * stacks);
     },
@@ -474,9 +542,9 @@ export const MUTATION_REGISTRY = {
     },
     onTick: (dt, moveMag, ctx) => {
       if (!ctx.isOverdrive || moveMag < 0.25) return;
-      if (!ctx.tickTimer('trail', dt, 0.55)) return;
+      if (!ctx.tickTimer('trail', dt, Math.max(0.35, 0.55 - (ctx.stacks - 1) * 0.03))) return;
       const dmg = Math.max(12, Math.round(ctx.weaponDamage * (0.75 + (ctx.stacks - 1) * 0.24)));
-      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 96, dmg, 0xa78bfa, false, 0, 140, 60);
+      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 96 + Math.min(120, (ctx.stacks - 1) * 10), dmg, 0xa78bfa, false, 0, 140, 60);
     },
   },
   blood_tempo: {
@@ -496,9 +564,13 @@ export const MUTATION_REGISTRY = {
         Math.min(8, 2.0 + stacks * 0.55),
       );
     },
-    onKill: (_proj, _enemy, ctx) => {
+    onKill: (_proj, enemy, ctx) => {
       if (!ctx.isOverdrive) return;
       ctx.grantSlipstream(Math.min(BLOOD_SLIPSTREAM_CAP, BLOOD_SLIPSTREAM_BASE + (ctx.stacks - 1) * BLOOD_SLIPSTREAM_STACK));
+      if (ctx.isSlipstreaming) {
+        const dmg = Math.max(10, Math.round(ctx.weaponDamage * (0.4 + (ctx.stacks - 1) * 0.12)));
+        ctx.triggerShockwave(enemy.x, enemy.y, 72 + Math.min(80, (ctx.stacks - 1) * 8), dmg, 0xc084fc, false, 0, 140, 60);
+      }
     },
   },
   resonant_edge: {
@@ -514,9 +586,10 @@ export const MUTATION_REGISTRY = {
     accentColor: '#fde047',
     onHit: (proj, enemy, ctx) => {
       if (!ctx.isCrit || proj.isAbility) return {};
-      const rad = Math.round(softCap(92, 70, ctx.stacks, 0.25));
+      const rad = Math.round(softCap(92, 120, ctx.stacks, 0.25));
       const dmg = Math.max(8, Math.round(ctx.weaponDamage * (0.35 + (ctx.stacks - 1) * 0.15)));
       ctx.triggerShockwave(enemy.x, enemy.y, rad, dmg, 0xfde047, false, 0, 150, 80);
+      if (ctx.stacks >= 3) ctx.spawnPrismShard(enemy.x, enemy.y, enemy.z + 18, enemy.id, Math.round(dmg * 0.6));
       return {};
     },
   },
@@ -534,6 +607,7 @@ export const MUTATION_REGISTRY = {
     modifyAbility: (id, params, stacks) => {
       if (id === 'gale_step') {
         params.dashWakeEcho = true;
+        params.dashWakeEchoCount = Math.min(3, 1 + Math.floor((stacks - 1) / 2));
         params.dashMomentumGain = Math.min(0.9, params.dashMomentumGain + 0.12 * stacks);
         params.dashDamageMult *= 1 + 0.2 * stacks;
       }
@@ -546,7 +620,7 @@ export const MUTATION_REGISTRY = {
   twin_tempest: {
     id: 'twin_tempest',
     name: 'Twin Tempest',
-    description: `Tempest Draw (E) now sends out a second ring right after the first, and Gale Step (SPACE) is ready again sooner. Each extra rank makes Tempest Draw deal 20% more damage.`,
+    description: `Tempest Draw (E) now sends out a second ring right after the first (extra ranks add more rings), and Gale Step (SPACE) is ready again sooner. Each extra rank makes Tempest Draw deal 12% more damage.`,
     category: 'ability',
     slotBadge: 'E',
     characterId: 'kensei',
@@ -557,7 +631,8 @@ export const MUTATION_REGISTRY = {
     modifyAbility: (id, params, stacks) => {
       if (id === 'tempest_draw') {
         params.tempestDoubleRing = true;
-        params.damageMult *= 1 + 0.2 * stacks;
+        params.tempestRingCount = Math.min(4, 2 + Math.floor((stacks - 1) / 3));
+        params.damageMult *= 1 + 0.12 * stacks;
       }
     },
     onAbilityCast: (slot, ctx) => {
@@ -610,7 +685,7 @@ export const MUTATION_REGISTRY = {
   rolling_squall: {
     id: 'rolling_squall',
     name: 'Rolling Squall',
-    description: `Instead of staying anchored at your feet, Tempest Draw (E) launches forward as a slow-moving traveling tornado that scoops up enemies and slams them into arena walls or pillars. Each extra rank boosts Tempest Draw damage by 18%.`,
+    description: `Instead of staying anchored at your feet, Tempest Draw (E) launches forward as a slow-moving traveling tornado that scoops up enemies and slams them into arena walls or pillars. Each extra rank makes the tornado faster, longer-lived, and wider, and boosts Tempest Draw damage by 8%.`,
     category: 'ability',
     slotBadge: 'E',
     characterId: 'kensei',
@@ -622,14 +697,17 @@ export const MUTATION_REGISTRY = {
     modifyAbility: (id, params, stacks) => {
       if (id === 'tempest_draw') {
         params.rollingSquall = true;
-        params.damageMult *= 1 + 0.18 * stacks;
+        params.squallSpeed = Math.min(350, 225 + (stacks - 1) * 15);
+        params.squallLife = Math.min(5, 2.8 + (stacks - 1) * 0.3);
+        params.squallRadiusBonus = Math.min(100, (stacks - 1) * 10);
+        params.damageMult *= 1 + 0.08 * stacks;
       }
     },
   },
   anchored_cyclone: {
     id: 'anchored_cyclone',
     name: 'Anchored Cyclone',
-    description: `Tempest Draw (E) cuts enemies around you right away, then leaves a cyclone spinning where you stood for 3.5 seconds. The cyclone drags nearby enemies into its center and cuts them again and again. Each extra rank boosts Tempest Draw damage by 16%.`,
+    description: `Tempest Draw (E) cuts enemies around you right away, then leaves a cyclone spinning where you stood for 3.5 seconds. The cyclone drags nearby enemies into its center and cuts them again and again. Each extra rank makes the cyclone last longer, grow wider, and pull harder (at rank 4 it starts drifting toward enemies), and boosts Tempest Draw damage by 8%.`,
     category: 'ability',
     slotBadge: 'E',
     characterId: 'kensei',
@@ -641,7 +719,11 @@ export const MUTATION_REGISTRY = {
     modifyAbility: (id, params, stacks) => {
       if (id === 'tempest_draw') {
         params.anchoredCyclone = true;
-        params.damageMult *= 1 + 0.16 * stacks;
+        params.cycloneDuration = Math.min(7, 3.5 + (stacks - 1) * 0.4);
+        params.cycloneRadiusBonus = Math.min(120, (stacks - 1) * 12);
+        params.cyclonePull = 95 + (stacks - 1) * 15;
+        params.cycloneDrift = stacks >= 4;
+        params.damageMult *= 1 + 0.08 * stacks;
       }
     },
   },
@@ -664,15 +746,15 @@ export const MUTATION_REGISTRY = {
     },
     onTick: (dt, _moveMag, ctx) => {
       if (!ctx.isStandingStill) return;
-      if (!ctx.tickTimer('still', dt, Math.max(1.4, 2.6 - (ctx.stacks - 1) * 0.2))) return;
+      if (!ctx.tickTimer('still', dt, Math.max(1.1, 2.6 - (ctx.stacks - 1) * 0.2))) return;
       const dmg = Math.max(14, Math.round(ctx.weaponDamage * (0.95 + (ctx.stacks - 1) * 0.28)));
-      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 138, dmg, 0xa78bfa, true, 1.6, 260, 80);
+      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 138 + Math.min(102, (ctx.stacks - 1) * 12), dmg, 0xa78bfa, true, 1.6, 260, 80);
     },
   },
   hunters_mark: {
     id: 'hunters_mark',
     name: "Hunter's Sight",
-    description: `If an arrow flies a long way before hitting an enemy, that enemy is marked. Marked enemies take bonus damage and explode when killed. Each extra rank makes the mark last longer.`,
+    description: `If an arrow flies a long way before hitting an enemy, that enemy is marked. Marked enemies take bonus damage and explode when killed. Each extra rank makes the mark last longer, trigger from closer away, and hit harder.`,
     category: 'passive',
     slotBadge: 'PASSIVE',
     characterId: 'yumi',
@@ -680,11 +762,17 @@ export const MUTATION_REGISTRY = {
     infinite: true,
     tags: ['crit', 'mark'],
     accentColor: '#c084fc',
+    getDamageMult: (enemy, stacks) => (enemy.markedTimer > 0 ? 1 + (stacks - 1) * 0.04 : 1),
     onHit: (proj, enemy, ctx) => {
       if (proj.isAbility) return {};
       const travel = Math.hypot(enemy.x - proj.startX, enemy.y - proj.startY);
-      if (travel < HUNTER_MARK_RANGE) return {};
+      const threshold = Math.max(120, HUNTER_MARK_RANGE - (ctx.stacks - 1) * 10);
+      if (travel < threshold) return {};
+      const wasMarked = enemy.markedTimer > 0;
       ctx.markEnemy(enemy, Math.min(HUNTER_MARK_MAX_DUR, HUNTER_MARK_BASE_DUR + (ctx.stacks - 1) * HUNTER_MARK_STACK_DUR));
+      if (!wasMarked && ctx.stacks >= 3) {
+        ctx.spawnPrismShard(enemy.x, enemy.y, enemy.z + 18, enemy.id, Math.max(8, Math.round(ctx.weaponDamage * 0.4)));
+      }
       return {};
     },
   },
@@ -709,7 +797,7 @@ export const MUTATION_REGISTRY = {
   rapid_dawn: {
     id: 'rapid_dawn',
     name: 'Quick Dawn',
-    description: `Piercing Dawn (SPACE) charges faster, and every enemy it defeats makes it ready again sooner. Each extra rank also makes Piercing Dawn deal 12% more damage.`,
+    description: `Piercing Dawn (SPACE) charges faster, and every enemy it defeats makes it ready again sooner and launches a spirit shard at a nearby enemy. Each extra rank also makes Piercing Dawn deal 12% more damage.`,
     category: 'ability',
     slotBadge: 'SPACE',
     characterId: 'yumi',
@@ -723,6 +811,10 @@ export const MUTATION_REGISTRY = {
         params.chargeCdRefundPerKill += Math.min(1.6, 0.32 * stacks);
         params.damageMult *= 1 + 0.12 * stacks;
       }
+    },
+    onKill: (_proj, enemy, ctx) => {
+      if (ctx.damageSource !== 'ability' || ctx.killDepth > 1) return;
+      ctx.spawnPrismShard(enemy.x, enemy.y, enemy.z + 18, enemy.id, Math.max(8, Math.round(ctx.weaponDamage * (0.3 + (ctx.stacks - 1) * 0.06))));
     },
   },
   frostfall_ring: {
@@ -742,7 +834,7 @@ export const MUTATION_REGISTRY = {
           params.starfallSlowDuration,
           Math.min(6.0, 2.2 + stacks * 0.55),
         );
-        params.damageMult *= 1 + 0.18 * stacks;
+        params.damageMult *= 1 + 0.12 * stacks;
       }
     },
     onKill: (proj, enemy, ctx) => {
@@ -756,7 +848,7 @@ export const MUTATION_REGISTRY = {
   shutter_freeze: {
     id: 'shutter_freeze',
     name: 'Shutter Freeze',
-    description: `Reaching full Focus emits a clarity pulse that freezes nearby enemy shots in mid-air for 2 seconds. Walking through frozen shots erases them and makes Piercing Dawn (SPACE) ready again 0.15 seconds sooner for each shot cleared. Each extra rank increases full Focus damage by 14%.`,
+    description: `Reaching full Focus emits a clarity pulse that freezes nearby enemy shots in mid-air for 2 seconds. Walking through frozen shots erases them and makes Piercing Dawn (SPACE) ready again 0.15 seconds sooner for each shot cleared. Each extra rank widens and lengthens the freeze, clears shots faster, and increases full Focus damage by 8%.`,
     category: 'passive',
     slotBadge: 'PASSIVE',
     characterId: 'yumi',
@@ -766,13 +858,13 @@ export const MUTATION_REGISTRY = {
     accentColor: '#38bdf8',
     modifyPassive: (params, stacks) => {
       params.shutterFreeze = true;
-      params.overdriveDamageBonus += 0.14 * stacks;
+      params.overdriveDamageBonus += 0.08 * stacks;
     },
   },
   horizon_sweep: {
     id: 'horizon_sweep',
     name: 'Horizon Sweep',
-    description: `Instead of firing one static line, Piercing Dawn (SPACE) fires as a sweeping wide beam arc that cuts across the arena like a scythe, pushing hit enemies sideways and erasing enemy shots across the whole sweep. Each extra rank boosts Piercing Dawn damage by 16%.`,
+    description: `Instead of firing one static line, Piercing Dawn (SPACE) fires as a sweeping wide beam arc that cuts across the arena like a scythe, pushing hit enemies sideways and erasing enemy shots across the whole sweep. Each extra rank widens and lengthens the sweep and boosts Piercing Dawn damage by 8%.`,
     category: 'ability',
     slotBadge: 'SPACE',
     characterId: 'yumi',
@@ -783,14 +875,17 @@ export const MUTATION_REGISTRY = {
     modifyAbility: (id, params, stacks) => {
       if (id === 'piercing_dawn') {
         params.horizonSweep = true;
-        params.damageMult *= 1 + 0.16 * stacks;
+        params.beamArcRad = Math.min((150 * Math.PI) / 180, HORIZON_SWEEP_ARC_RAD + (stacks - 1) * ((10 * Math.PI) / 180));
+        params.beamRange = Math.min(800, 540 + (stacks - 1) * 25);
+        params.beamDuration = Math.min(0.6, 0.34 + (stacks - 1) * 0.03);
+        params.damageMult *= 1 + 0.08 * stacks;
       }
     },
   },
   dawn_lance: {
     id: 'dawn_lance',
     name: 'Dawn Lance',
-    description: `Reverses Afterimage Vault. Firing Piercing Dawn (SPACE) pulls Yumi forward along the beam path to the last enemy pierced (or max range), triggering a knockback burst on arrival and instantly refreshing Focus. Each extra rank boosts Piercing Dawn damage by 16%.`,
+    description: `Reverses Afterimage Vault. Firing Piercing Dawn (SPACE) pulls Yumi forward along the beam path to the last enemy pierced (or max range), triggering a knockback burst on arrival and instantly refreshing Focus. Each extra rank makes the arrival burst bigger and stronger, and boosts Piercing Dawn damage by 8%.`,
     category: 'ability',
     slotBadge: 'SPACE',
     characterId: 'yumi',
@@ -801,14 +896,16 @@ export const MUTATION_REGISTRY = {
     modifyAbility: (id, params, stacks) => {
       if (id === 'piercing_dawn') {
         params.dawnLance = true;
-        params.damageMult *= 1 + 0.16 * stacks;
+        params.dawnBurstRadius = 148 + (stacks - 1) * 18;
+        params.dawnBurstDamageMult = 2.1 + (stacks - 1) * 0.2;
+        params.damageMult *= 1 + 0.08 * stacks;
       }
     },
   },
   curtain_barrage: {
     id: 'curtain_barrage',
     name: 'Curtain Barrage',
-    description: `Reshapes Starfall Volley (E) from a circle into a wide rectangular wall of sky arrows perpendicular to your aim that marches forward for 3 seconds, herding enemies backward into arena walls and pillars. Each extra rank boosts Starfall Volley damage by 16%.`,
+    description: `Reshapes Starfall Volley (E) from a circle into a wide rectangular wall of sky arrows perpendicular to your aim that marches forward for 3 seconds, herding enemies backward into arena walls and pillars. Each extra rank makes the wall last longer, wider, and rain faster, and boosts Starfall Volley damage by 8%.`,
     category: 'ability',
     slotBadge: 'E',
     characterId: 'yumi',
@@ -820,14 +917,17 @@ export const MUTATION_REGISTRY = {
     modifyAbility: (id, params, stacks) => {
       if (id === 'starfall_volley') {
         params.curtainBarrage = true;
-        params.damageMult *= 1 + 0.16 * stacks;
+        params.curtainDuration = Math.min(6, 3 + (stacks - 1) * 0.4);
+        params.curtainWidthBonus = Math.min(360, (stacks - 1) * 45);
+        params.curtainTickInterval = Math.max(0.14, 0.24 * Math.pow(0.92, stacks - 1));
+        params.damageMult *= 1 + 0.08 * stacks;
       }
     },
   },
   orbital_halo: {
     id: 'orbital_halo',
     name: 'Orbital Halo',
-    description: `Anchors Starfall Volley (E) around Yumi as a moving ring at a fixed distance for 4.5 seconds, raining continuous sky arrows along the perimeter as you move instead of dropping in one stationary zone. Each extra rank boosts Starfall Volley damage by 16%.`,
+    description: `Anchors Starfall Volley (E) around Yumi as a moving ring at a fixed distance for 4.5 seconds, raining continuous sky arrows along the perimeter as you move instead of dropping in one stationary zone. Each extra rank widens and lengthens the ring, rains faster, and adds more ring points, and boosts Starfall Volley damage by 8%.`,
     category: 'ability',
     slotBadge: 'E',
     characterId: 'yumi',
@@ -839,7 +939,11 @@ export const MUTATION_REGISTRY = {
     modifyAbility: (id, params, stacks) => {
       if (id === 'starfall_volley') {
         params.orbitalHalo = true;
-        params.damageMult *= 1 + 0.16 * stacks;
+        params.haloRadius = Math.min(320, ORBITAL_HALO_RADIUS + (stacks - 1) * 12);
+        params.haloDuration = Math.min(8, ORBITAL_HALO_DURATION + (stacks - 1) * 0.5);
+        params.haloTickInterval = Math.max(0.13, 0.22 - (stacks - 1) * 0.01);
+        params.haloNodeCount = Math.min(6, 2 + Math.floor((stacks - 1) / 2));
+        params.damageMult *= 1 + 0.08 * stacks;
       }
     },
   },

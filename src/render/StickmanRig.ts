@@ -1,6 +1,6 @@
 import type { Graphics } from 'pixi.js';
 import type { CharacterConfig, Enemy, PlayerState } from '../data/types';
-import { ELITE_MODIFIERS, getEnemyArchetype, getEnemyAttack } from '../data/enemies';
+import { ELITE_MODIFIERS, getEnemyArchetype, getEnemyAttack, orbitAngle } from '../data/enemies';
 import { getWeaponConfig } from '../data/weapons';
 import { ISO_SCALE_X, ISO_SCALE_Y } from './IsoMath';
 
@@ -960,6 +960,48 @@ export function drawEnemyStickman(
     }
   }
 
+  const winding = enemy.aiPhase === 'windup';
+  const acting = enemy.aiPhase === 'action';
+  const recovering = enemy.aiPhase === 'recover';
+  if (enemy.state === 'alive' && attack.kind === 'snipe' && (winding || recovering)) {
+    const length = attack.shotRange!;
+    const locked = enemy.aiTimer <= attack.lockTime!;
+    const opacity = winding ? (locked ? 1 : 0.55) : Math.max(0, 1 - (attack.recover! - enemy.aiTimer) * 5);
+    const tx = (enemy.aimX - enemy.aimY) * ISO_SCALE_X * length / scaleX;
+    const ty = (enemy.aimX + enemy.aimY) * ISO_SCALE_Y * length / scaleY;
+    const h = (enemy.z - 22) / scaleY;
+    g.moveTo(0, h).lineTo(tx, ty + h).stroke({ color: ap.accentColor, width: winding ? 5 : 12, alpha: opacity * 0.32 });
+    g.moveTo(0, h).lineTo(tx, ty + h).stroke({ color: winding && !locked ? ap.accentColor : 0xfff1e6, width: winding ? 1.6 : 4, alpha: opacity });
+  }
+  if (enemy.state === 'alive' && ((attack.kind === 'leap' && (winding || acting)) ||
+      ((attack.kind === 'vortex' || attack.kind === 'rally') && winding))) {
+    const beat = attack.kind === 'rally';
+    const dx = beat ? 0 : enemy.aimX - enemy.x;
+    const dy = beat ? 0 : enemy.aimY - enemy.y;
+    const cx = (dx - dy) * ISO_SCALE_X / scaleX;
+    const cy = ((dx + dy) * ISO_SCALE_Y + enemy.z) / scaleY;
+    // A world-space circle projects to an ellipse with axes scaled by sqrt(2).
+    const rx = attack.radius! * Math.SQRT2 * ISO_SCALE_X / scaleX;
+    const ry = attack.radius! * Math.SQRT2 * ISO_SCALE_Y / scaleY;
+    const remaining = Math.max(0, enemy.aiTimer / (acting ? attack.duration! : attack.windup!));
+    const t = attack.kind === 'leap' && winding ? 1 : remaining;
+    const tint = beat && enemy.attackIndex % 4 === 3 ? 0xff4628 : ap.accentColor;
+    g.ellipse(cx, cy, rx, ry).fill({ color: tint, alpha: beat ? 0.035 : 0.14 })
+      .stroke({ color: tint, width: 2.5, alpha: 0.86 });
+    g.ellipse(cx, cy, rx * t, ry * t).stroke({ color: 0xffffff, width: 1.6, alpha: 0.72 });
+    if (attack.kind === 'vortex') {
+      const field = attack.fieldRadius! / attack.radius!;
+      g.ellipse(cx, cy, rx * field, ry * field).stroke({ color: tint, width: 1.6, alpha: 0.48 });
+      g.ellipse(cx, cy, 16, 8).fill(0x100823).stroke({ color: outlineCol, width: 2 });
+      for (let i = 0; i < 18; i++) {
+        const radius = ((timeSec * 0.84 + i / 18) % 1) * 2.2;
+        const a = i * 2.094 + timeSec * 4 + radius;
+        g.circle(cx + Math.cos(a) * rx * radius, cy + Math.sin(a) * ry * radius, 3.5 - radius)
+          .fill({ color: outlineCol, alpha: 0.88 });
+      }
+    }
+  }
+
   // Dash attack ground telegraph line pointing along locked lunge vector
   if (enemy.state === 'alive' && attack.kind === 'dash' && enemy.aiPhase === 'windup') {
     const length = enemy.speed * (attack.speedMult ?? 3) * (attack.duration ?? 0.3);
@@ -992,7 +1034,7 @@ export function drawEnemyStickman(
 
   // Crouch low on dash windup & slam recovery
   const crouch =
-    attack.kind === 'dash' && enemy.aiPhase === 'windup'
+    ((attack.kind === 'dash' || attack.kind === 'leap' || attack.kind === 'snipe') && winding) || (attack.kind === 'leap' && recovering)
       ? 9
       : attack.kind === 'slam' && enemy.aiPhase === 'recover'
         ? 8
@@ -1021,7 +1063,8 @@ export function drawEnemyStickman(
   const rFootY = isDying ? (-2 - Math.cos(deathProgress * 14) * 5) : -Math.max(0, swing * 5.5) * hs;
 
   const raiseArms = (attack.kind === 'slam' || attack.kind === 'hazard' ||
-    (attack.projectileCount ?? 1) > 1) && enemy.aiPhase === 'windup';
+    attack.kind === 'rally' || attack.kind === 'vortex' ||
+    (attack.kind !== 'burst' && (attack.projectileCount ?? 1) > 1)) && winding;
   const lHandX = isDying
     ? (neckX - 15 * ws - flail * 0.5)
     : (neckX - fDir * 9.5 + (raiseArms ? -6 : swing * 10)) * ws;
@@ -1119,6 +1162,61 @@ export function drawEnemyStickman(
       .stroke({ width: 2.4, color: crackCol, alpha: Math.min(1, alpha * 1.4), cap: 'round' });
   }
 
+  if (!isDying && attack.kind === 'snipe') {
+    const y = neckY + 5;
+    g.moveTo(neckX - fDir * 5, y).lineTo(neckX + fDir * 30, y).stroke({ color: outlineCol, width: 5 });
+    g.moveTo(neckX, y).lineTo(neckX + fDir * 36, y).stroke({ color: bodyCol, width: 3 });
+    g.circle(neckX + fDir * 13, y - 4, 4).fill(bodyCol).stroke({ color: accentCol, width: 2 });
+    g.circle(headX + fDir * 5, headY, winding ? 4 : 2.6).fill(accentCol);
+  } else if (!isDying && attack.kind === 'burst') {
+    g.moveTo(headX - 10, headY - 3).lineTo(headX + 10, headY - 3).stroke({ color: accentCol, width: 3 });
+    for (let side = 0; side < 2; side++) {
+      const x = side ? rHandX : lHandX;
+      const y = side ? rHandY : lHandY;
+      const kick = winding && enemy.shotsLeft < attack.projectileCount! && enemy.shotsLeft % 2 === side && enemy.aiTimer > 0.07;
+      const tip = y + (recovering ? 10 : kick ? -6 : -2);
+      g.moveTo(x, y + 3).lineTo(x, y - 2).lineTo(x + fDir * 12, tip).stroke({ color: accentCol, width: 4 });
+      if (kick) g.circle(x + fDir * 13, tip, 4).fill(0xffffff);
+    }
+    if (acting) {
+      // Keep the torso centered during the roll instead of rotating around the feet.
+      const angle = fDir * Math.PI * 2 * (1 - enemy.aiTimer / attack.duration!);
+      g.rotation = angle;
+      g.x -= 21 * scaleY * Math.sin(angle);
+      g.y += 21 * scaleY * (Math.cos(angle) - 1);
+    }
+  } else if (!isDying && attack.kind === 'leap') {
+    for (let i = -1; i <= 1; i++) {
+      g.moveTo(lHandX + i * 3, lHandY).lineTo(lHandX + i * 4 - 4, lHandY + 10)
+        .moveTo(rHandX + i * 3, rHandY).lineTo(rHandX + i * 4 + 4, rHandY + 10)
+        .stroke({ color: accentCol, width: 1.9 });
+    }
+  } else if (!isDying && attack.kind === 'rally') {
+    const x = hipX + fDir * 6;
+    const y = hipY - 4;
+    g.circle(x, y, 13).fill(bodyCol).stroke({ color: accentCol, width: 3 });
+    g.circle(x, y, recovering ? 10 : 6).stroke({ color: outlineCol, width: 2 });
+    g.moveTo(lHandX, lHandY).lineTo(winding ? lHandX - 5 : x - 4, winding ? lHandY - 10 : y)
+      .moveTo(rHandX, rHandY).lineTo(winding ? rHandX + 5 : x + 4, winding ? rHandY - 10 : y)
+      .stroke({ color: outlineCol, width: 2.6 });
+  } else if (!isDying && attack.kind === 'vortex') {
+    for (let i = 0; i < 3; i++) {
+      g.ellipse(headX, headY - 11 - i * 5, 13 - i * 3, 3).stroke({ color: accentCol, width: 2 });
+    }
+    g.circle(hipX, hipY - 8, 6).fill(0x0a0718).stroke({ color: outlineCol, width: 2 });
+  } else if (!isDying && attack.kind === 'orbit' && winding) {
+    for (let i = 0; i < enemy.shotsLeft; i++) {
+      const theta = orbitAngle(i, attack.projectileCount!, enemy.attackIndex);
+      const x = Math.cos(theta) * attack.orbitRadius!;
+      const y = Math.sin(theta) * attack.orbitRadius!;
+      const sx = (x - y) * ISO_SCALE_X / scaleX;
+      const sy = ((x + y) * ISO_SCALE_Y - 22) / scaleY;
+      g.moveTo(neckX, neckY).lineTo(sx, sy).stroke({ color: accentCol, width: 1.5, alpha: 0.62 });
+      g.circle(sx, sy, i === enemy.shotsLeft - 1 ? 9 : 6).fill(accentCol);
+      g.circle(sx, sy, 3).fill(0xffffff);
+    }
+  }
+
   // Distinct head accessory & windup flare driven by appearance profile
   if (!flash) {
     if (ap.headAccessory === 'visor') {
@@ -1206,6 +1304,11 @@ export function drawEnemyStatus(
   headX: number, headY: number, headR: number, hipX: number, hipY: number,
   neckX: number, neckY: number, hs: number, ws: number,
 ): void {
+  if (enemy.rallyTimer > 0 && enemy.state === 'alive') {
+    const y = headY - headR - 7 - (timeSec * 18 % 6);
+    g.moveTo(headX - 5, y).lineTo(headX, y - 5).lineTo(headX + 5, y)
+      .stroke({ color: 0xff9a32, width: 2.5, alpha: Math.min(1, enemy.rallyTimer * 4) });
+  }
   // Status indicators (Ruin Mark diamond above head, Snare frost ring under feet)
   if (enemy.state === 'alive' && enemy.markedTimer > 0) {
     const my = headY - headR - 12 + Math.sin(timeSec * 10) * 1.8;
@@ -1256,6 +1359,23 @@ export function drawEnemyStatus(
         .stroke({ width: 2.2, color: 0xfbbf24, alpha: 0.92, cap: 'round' });
     }
     // Stunned orbiting spark stars (Ricochet Spurs shockwave)
+    if (enemy.weakenStacks > 0) {
+      const y = headY - headR - 6;
+      for (let i = 0; i < enemy.weakenStacks; i++) {
+        const x = headX + (i - (enemy.weakenStacks - 1) / 2) * 8;
+        g.moveTo(x - 3, y - 2).lineTo(x, y + 1).lineTo(x + 3, y - 2)
+          .stroke({ width: 2.4, color: 0xb794ff });
+      }
+    }
+    if (enemy.vitalityTimer > 0) {
+      const x = headX + headR + 7;
+      const y = headY - headR - 5 + Math.sin(timeSec * 7) * 1.5;
+      const alpha = Math.min(1, enemy.vitalityTimer * 3);
+      g.circle(x, y, 7).fill({ color: 0x064e3b, alpha })
+        .stroke({ width: 1.5, color: 0x34d399, alpha });
+      g.moveTo(x - 4, y).lineTo(x + 4, y).moveTo(x, y - 4).lineTo(x, y + 4)
+        .stroke({ width: 2.5, color: 0xa7f3d0, alpha });
+    }
     if (enemy.stunTimer > 0) {
       const sy = headY - headR - 7;
       for (let s = 0; s < 3; s++) {

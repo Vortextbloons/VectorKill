@@ -59,12 +59,14 @@ export class EffectSpawner {
     color: number,
     kind: Telegraph['kind'],
     damage = 0,
+    casterId = -1,
   ): void {
     const slot = this.pools.acquireTelegraph();
     slot.x = x;
     slot.y = y;
     slot.radius = radius;
     slot.timer = 0;
+    slot.casterId = casterId;
     slot.duration = duration;
     slot.color = color;
     slot.kind = kind;

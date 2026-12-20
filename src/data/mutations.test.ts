@@ -8,7 +8,7 @@ import {
   rollMutationChoices,
   type MutationHookContext,
 } from './mutations';
-import type { Enemy, PassiveParams, Projectile } from './types';
+import type { AbilityParams, Enemy, PassiveParams, Projectile } from './types';
 import { getWeaponConfig } from './weapons';
 
 describe('Weapon mutations & decoupled stat resolution', () => {
@@ -23,14 +23,19 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     expect(stats.damage).toBeCloseTo(expected, 5);
   });
 
-  it('enforces safe clamps on cooldown and area', () => {
+  it('enforces safe clamps on cooldown and area, overflowing into speed and pierce', () => {
     const extremeItems = [
       { id: 'quicksilver_charm', stacks: 50 },
       { id: 'broadened_seal', stacks: 50 },
     ];
     const stats = resolveWeaponStats(slashBase, [], extremeItems, {}, 1, 1, 0.2);
-    expect(stats.cooldown).toBe(0.08);
+    // Quicksilver attack-rate contribution caps at +120% (cooldown 0.5 / 2.2 / passive 2);
+    // the overflow converts to projectile speed instead of pinning at the 0.08 floor.
+    expect(stats.cooldown).toBeCloseTo(slashBase.cooldown / 2.2 / 2, 5);
+    expect(stats.projectileSpeed).toBeGreaterThan(slashBase.projectileSpeed * 3);
     expect(stats.area).toBe(3.5);
+    // Broadened overflow past the area cap converts to pierce, which then hits its own 40 clamp.
+    expect(stats.pierce).toBe(40);
   });
 
   it('filters incompatible mutations for both Kensei and Yumi', () => {
@@ -105,7 +110,10 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     expect(bowStats.projectileCount).toBe(bowBase.projectileCount + 1);
     expect(bowStats.damage).toBeGreaterThan(bowBase.damage * 10);
     expect(bowStats.cooldown).toBeGreaterThanOrEqual(0.08);
-    expect(bowStats.cooldown).toBeLessThanOrEqual(0.25);
+    // Gravity Well's attack-speed penalty heals to -20% and Quicksilver overflows to speed,
+    // so the cooldown settles higher than the old uncapped-stacking floor.
+    expect(bowStats.cooldown).toBeLessThanOrEqual(0.6);
+    expect(bowStats.projectileSpeed).toBeGreaterThan(bowBase.projectileSpeed);
     expect(Number.isFinite(bowStats.damage)).toBe(true);
     expect(Number.isFinite(bowStats.projectileSpeed)).toBe(true);
     expect(MUTATIONS.every((m) => m.infinite === true)).toBe(true);
@@ -113,7 +121,7 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     expect(MUTATIONS.filter((m) => m.weaponId === 'spirit_bow').length).toBe(5);
     expect(MUTATIONS.filter((m) => m.category === 'passive').length).toBe(6);
     expect(MUTATIONS.filter((m) => m.category === 'ability').length).toBe(13);
-    expect(MUTATIONS.filter((m) => !m.weaponId && !m.characterId).length).toBe(8);
+    expect(MUTATIONS.filter((m) => !m.weaponId && !m.characterId).length).toBe(10);
     // Kensei and Yumi each have the same number of character-exclusive mutations.
     const exclusive = (weaponId: string, characterId: string) =>
       MUTATIONS.filter((m) => m.weaponId === weaponId || m.characterId === characterId).length;
@@ -139,15 +147,56 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     expect(Number.isFinite(owned.duration)).toBe(true);
     expect(owned.damage).toBe(slashBase.damage);
 
-    // The trade-off is flat while owned; extra ranks only add damage.
+    // Extra ranks heal the trade-off and extend reach/lifespan: -20% -> -16% attack speed,
+    // range 1.5x -> 1.65x, duration 3x -> 3.3x, damage 1.12x at rank 3.
     const ranked = resolveWeaponStats(slashBase, [{ id: 'far_crescent', stacks: 3 }]);
-    expect(ranked.damage).toBeCloseTo(slashBase.damage * 1.2, 5);
-    expect(ranked.cooldown).toBeCloseTo(owned.cooldown, 5);
-    expect(ranked.range).toBeCloseTo(owned.range, 5);
-    expect(ranked.duration).toBeCloseTo(owned.duration, 5);
+    expect(ranked.damage).toBeCloseTo(slashBase.damage * 1.12, 5);
+    expect(ranked.cooldown).toBeCloseTo(slashBase.cooldown / 0.84, 5);
+    expect(ranked.range).toBeCloseTo(slashBase.range * 1.65, 5);
+    expect(ranked.duration).toBeCloseTo(slashBase.duration * 3.3, 5);
 
     expect(isMutationEligible(MUTATION_MAP.far_crescent!, [], 'spirit_bow')).toBe(false);
     expect(isMutationEligible(MUTATION_MAP.far_crescent!, [], 'kinetic_slash')).toBe(true);
+  });
+
+  it('weapon mutations trade flat damage for signature scaling at 6% per rank', () => {
+    // Razor Tether: only +6%/rank damage now (behavior scaling lives in WeaponArts).
+    const ranked = resolveWeaponStats(slashBase, [{ id: 'orbiting_edge', stacks: 4 }]);
+    expect(ranked.damage).toBeCloseTo(slashBase.damage * 1.18, 5);
+  });
+
+  it('ability reshapes scale their shape, not just damage, with stacks', () => {
+    const params = {
+      damageMult: 1,
+      squallSpeed: 225,
+      squallLife: 2.8,
+      squallRadiusBonus: 0,
+      haloRadius: 220,
+      haloDuration: 4.5,
+      haloTickInterval: 0.22,
+      haloNodeCount: 2,
+      beamArcRad: 1.30899694,
+      beamRange: 540,
+      beamDuration: 0.34,
+    } as unknown as AbilityParams;
+    MUTATION_MAP.rolling_squall!.modifyAbility!('tempest_draw', params, 5);
+    expect(params.squallSpeed).toBe(285);
+    expect(params.squallLife).toBeCloseTo(4.0, 5);
+    expect(params.squallRadiusBonus).toBe(40);
+    expect(params.damageMult).toBeCloseTo(1.4, 5);
+
+    MUTATION_MAP.orbital_halo!.modifyAbility!('starfall_volley', params, 5);
+    expect(params.haloRadius).toBe(268);
+    expect(params.haloDuration).toBeCloseTo(6.5, 5);
+    expect(params.haloNodeCount).toBe(4);
+    expect(params.haloTickInterval).toBeCloseTo(0.18, 5);
+  });
+
+  it('Cracked Lens converts crit-chance overflow into crit damage instead of going dead', () => {
+    const stats = resolveWeaponStats(slashBase, [], [{ id: 'cracked_lens', stacks: 14 }]);
+    // Chance contribution caps at +60% (0.1 base -> 0.7); excess 0.1 converts at 3x to +0.3 mult.
+    expect(stats.critChance).toBeCloseTo(0.7, 5);
+    expect(stats.critMultiplier).toBeCloseTo(slashBase.critMultiplier + 14 * 0.15 + 0.3, 5);
   });
 });
 
@@ -189,6 +238,8 @@ describe('Pruned generic mutation patterns', () => {
       reduceAbilityCooldownRatio: () => {},
       grantSlipstream: (d) => calls.slipstream.push(d),
       healPlayer: () => {},
+      interruptAttack: () => {},
+      pulse: () => {},
       tickSoulHeal: () => {},
       tickTimer: () => false,
       isOverdrive: false,

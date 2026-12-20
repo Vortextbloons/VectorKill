@@ -51,6 +51,27 @@ export interface AbilityParams {
   chargeCdRefundPerKill: number;
   dashMomentumGain: number;
   dashWakeEcho: boolean;
+  dashWakeEchoCount: number;
+  tempestRingCount: number;
+  squallSpeed: number;
+  squallLife: number;
+  squallRadiusBonus: number;
+  cycloneDuration: number;
+  cycloneRadiusBonus: number;
+  cyclonePull: number;
+  cycloneDrift: boolean;
+  beamArcRad: number;
+  beamRange: number;
+  beamDuration: number;
+  curtainDuration: number;
+  curtainWidthBonus: number;
+  curtainTickInterval: number;
+  haloRadius: number;
+  haloDuration: number;
+  haloTickInterval: number;
+  haloNodeCount: number;
+  dawnBurstRadius: number;
+  dawnBurstDamageMult: number;
   skyStepVault: boolean;
   dashStilling: boolean;
   dashStillDuration: number;
@@ -88,6 +109,12 @@ export interface SkillMechanics {
   storedKinetic: boolean;
   cyclonePull: boolean;
   tempestDashEcho: boolean;
+  riposteParryRank: number;
+  tetherPinRank: number;
+  volleyCadenceRank: number;
+  markedPreyRank: number;
+  ghostAnchorRank: number;
+  skirmisherEyeRank: number;
   skybreaker: boolean;
   crimsonPrice: boolean;
   /** Rank of Crimson Price (0 = none); scales the missing-HP damage buff. */
@@ -133,6 +160,12 @@ export function createDefaultSkillMechanics(): SkillMechanics {
     storedKinetic: false,
     cyclonePull: false,
     tempestDashEcho: false,
+    riposteParryRank: 0,
+    tetherPinRank: 0,
+    volleyCadenceRank: 0,
+    markedPreyRank: 0,
+    ghostAnchorRank: 0,
+    skirmisherEyeRank: 0,
     skybreaker: false,
     crimsonPrice: false,
     crimsonPriceRank: 0,
@@ -202,6 +235,27 @@ export function createDefaultAbilityParams(): AbilityParams {
     chargeCdRefundPerKill: 0,
     dashMomentumGain: 0.2,
     dashWakeEcho: false,
+    dashWakeEchoCount: 1,
+    tempestRingCount: 1,
+    squallSpeed: 225,
+    squallLife: 2.8,
+    squallRadiusBonus: 0,
+    cycloneDuration: 3.5,
+    cycloneRadiusBonus: 0,
+    cyclonePull: 95,
+    cycloneDrift: false,
+    beamArcRad: 1.30899694,
+    beamRange: 540,
+    beamDuration: 0.34,
+    curtainDuration: 3.0,
+    curtainWidthBonus: 0,
+    curtainTickInterval: 0.24,
+    haloRadius: 220,
+    haloDuration: 4.5,
+    haloTickInterval: 0.22,
+    haloNodeCount: 2,
+    dawnBurstRadius: 148,
+    dawnBurstDamageMult: 2.1,
     skyStepVault: false,
     dashStilling: false,
     dashStillDuration: 0,

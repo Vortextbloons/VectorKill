@@ -283,15 +283,15 @@ export class StatResolver {
       this.finalStats.damage *= 1.4;
     }
     if (player.riposteBuffTimer > 0) {
-      this.finalStats.cooldown /= 1.28;
+      this.finalStats.cooldown /= 1.28 + Math.max(0, this.skillMechanics.riposteParryRank - 1) * 0.08;
     }
     if (player.skirmisherBuffTimer > 0) {
-      this.finalStats.moveSpeedMult *= 1.22;
+      this.finalStats.moveSpeedMult *= 1.22 + Math.max(0, this.skillMechanics.skirmisherEyeRank - 1) * 0.04;
     }
     if (player.adrenalineTimer > 0) {
-      this.finalStats.cooldown /= 1.26;
-      this.finalStats.moveSpeedMult *= 1.18;
-      this.finalStats.critChance += 0.1;
+      this.finalStats.cooldown /= player.adrenalineAtkMult ?? 1.26;
+      this.finalStats.moveSpeedMult *= player.adrenalineSpeedMult ?? 1.18;
+      this.finalStats.critChance += player.adrenalineCritBonus ?? 0.1;
     }
 
     // Velocity Edge: slash damage, crit chance, and slash width scale with the
@@ -358,7 +358,7 @@ export class StatResolver {
       }
     }
 
-    const slipstreamMult = player.slipstreamTimer > 0 ? 1.55 : 1;
+    const slipstreamMult = player.slipstreamTimer > 0 ? (player.slipstreamPower ?? 1.55) : 1;
     player.moveSpeed = char.moveSpeed * this.finalStats.moveSpeedMult * slipstreamMult;
     player.magnetRadius = this.finalStats.magnetRadius;
 

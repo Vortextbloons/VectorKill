@@ -69,9 +69,11 @@ export const galeStepBehavior: AbilityBehavior = {
     if (params.skyStepVault) return;
 
     if (params.dashWakeEcho) {
+      const echoCount = Math.max(1, params.dashWakeEchoCount);
+      for (let echoIdx = 0; echoIdx < echoCount; echoIdx++) {
       const wake = world.acquireDelayedSlash();
       if (wake) {
-        wake.timer = 0.2;
+        wake.timer = 0.2 + echoIdx * 0.16;
         wake.x = x;
         wake.y = y;
         wake.z = 22;
@@ -91,6 +93,7 @@ export const galeStepBehavior: AbilityBehavior = {
         wake.vacuumMode = false;
         wake.impactPopMode = false;
         wake.orbitActive = false;
+      }
       }
     }
 
@@ -130,6 +133,11 @@ export const galeStepBehavior: AbilityBehavior = {
       // Stillwater Step: dashing through an enemy leaves it deeply slowed in your wake.
       if (params.dashStilling && e.state === 'alive') {
         applySlowEffect(e, params.dashStillDuration, params.dashStillStrength);
+        if (world.getMutationStacks('stillwater_step') >= 4) {
+          const pullRes = 1 - e.displacementResist;
+          e.vx += dirX * 170 * pullRes;
+          e.vy += dirY * 170 * pullRes;
+        }
         world.spawnRingParticle(e.x, e.y, e.z + 16, 4, 26, 0x5eead4, 0.2, true);
         world.events.pushOnce('frost_shatter', e.x, e.y, e.z + 20);
       }

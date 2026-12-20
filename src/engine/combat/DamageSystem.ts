@@ -219,7 +219,7 @@ export class DamageSystem {
         this.dirtyWorldRef = null;
       }
       if (mech.skirmisherEye) {
-        world.player.skirmisherBuffTimer = 1.8;
+        world.player.skirmisherBuffTimer = 1.8 + Math.max(0, mech.skirmisherEyeRank - 1) * 0.4;
         world.player.momentum = Math.min(1, world.player.momentum + 0.18);
         world.recomputeStats();
       }
@@ -233,7 +233,7 @@ export class DamageSystem {
       }
       // Marked Prey: crits at full Focus drop a bonus sky arrow directly onto target
       if (mech.markedPrey && isFullPassive && world.player.markedPreyCd <= 0) {
-        world.player.markedPreyCd = 0.65;
+        world.player.markedPreyCd = Math.max(0.35, 0.65 - Math.max(0, mech.markedPreyRank - 1) * 0.15);
         const sa = world.acquireSkyArrow();
         if (sa) {
           sa.x = enemy.x;
@@ -329,9 +329,10 @@ export class DamageSystem {
       !proj.isSplitChild &&
       enemy.hp > 0
     ) {
-      enemy.pinStacks = Math.min(TETHER_PIN_MAX_STACKS, enemy.pinStacks + 1);
+      const pinCap = TETHER_PIN_MAX_STACKS + Math.max(0, mech.tetherPinRank - 1);
+      enemy.pinStacks = Math.min(pinCap, enemy.pinStacks + 1);
       enemy.pinTimer = 5;
-      enemy.pinDamage += finalDmg * TETHER_PIN_STORE_RATIO;
+      enemy.pinDamage += finalDmg * TETHER_PIN_STORE_RATIO * (1 + Math.max(0, mech.tetherPinRank - 1) * 0.25);
       world.spawnParticleBurst(
         enemy.x,
         enemy.y,
@@ -374,6 +375,7 @@ export class DamageSystem {
 
     if (this.kbScratch.xy !== 0 || this.kbScratch.z > 0) {
       const kbResist = 1 - enemy.displacementResist;
+      if (req.fromPlayer && kbResist > 0) enemy.impulseTime = 0.45;
       if (this.kbScratch.xy !== 0) {
         enemy.vx += dirX * this.kbScratch.xy * kbResist;
         enemy.vy += dirY * this.kbScratch.xy * kbResist;
@@ -963,6 +965,12 @@ export class DamageSystem {
     return true;
   }
 
+  drainDebt(world: World, dt: number): void {
+    if (!world.travel.debt || world.player.hp <= 0) return;
+    world.travel.drain(world, dt);
+    if (world.player.hp <= 0) this.hooks.runOnFatalDamage(world);
+  }
+
   hurtPlayer(world: World, damage: number, fromX: number, fromY: number, launchVz = 0): boolean {
     const p = world.player;
     if (p.invulnTimer > 0 || world.phase !== 'PLAYING') return false;
@@ -985,7 +993,8 @@ export class DamageSystem {
     const mitigated = Math.max(1, Math.round(damage * (1 - totalDr)));
 
     // Jade Ward barrier absorbs incoming damage before health and resets recharge delay
-    p.shieldDelayTimer = WARD_RECHARGE_DELAY;
+    const jadeStacks = world.getItemStacks('jade_ward');
+    p.shieldDelayTimer = jadeStacks > 0 ? Math.max(2, WARD_RECHARGE_DELAY - (jadeStacks - 1) * 0.3) : WARD_RECHARGE_DELAY;
     let remaining = mitigated;
     if (p.shieldHp > 0) {
       const absorbed = Math.min(p.shieldHp, remaining);
@@ -996,6 +1005,11 @@ export class DamageSystem {
       world.spawnParticleBurst(p.x, p.y, 28, broken ? 16 : 5, 0x99f6e4, 75, 210, 2, 4, 0.15, 0.38, 330, 'spark', true);
       world.events.push(broken ? 'shield_break' : 'shield_block', p.x, p.y, 24, fromX, fromY, absorbed, 0x5eead4);
       if (remaining === 0) {
+        if (broken && jadeStacks > 0) {
+          const burstDmg = Math.max(10, Math.round(world.computedWeaponStats.damage * (0.3 + jadeStacks * 0.1)));
+          this.dealRadialBurst(world, p.x, p.y, 90, burstDmg, 0x5eead4, -1, 200, 80, true);
+        }
+        world.travel.hurt(world, fromX, fromY, false);
         this.triggerSpikedPauldron(world);
         p.invulnTimer = 0.65;
         world.addShake(broken ? 6 : 3, fromX, fromY);
@@ -1006,8 +1020,10 @@ export class DamageSystem {
         return true;
       }
     }
+    remaining = world.travel.defer(world, remaining);
     const lostHp = Math.min(p.hp, remaining);
     p.hp = Math.max(0, p.hp - remaining);
+    world.travel.hurt(world, fromX, fromY, true);
 
     // Storm Aegis: a hit that reaches HP still discharges any barrier that held.
     this.dischargeStormAegis(world);

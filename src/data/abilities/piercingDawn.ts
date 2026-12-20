@@ -1,4 +1,3 @@
-import { HORIZON_SWEEP_ARC_RAD } from '../mutations';
 import type { AbilityBehavior } from './types';
 
 export const piercingDawnBehavior: AbilityBehavior = {
@@ -108,15 +107,16 @@ export const piercingDawnBehavior: AbilityBehavior = {
       p.vx = -dirX * 680;
       p.vy = -dirY * 680;
       p.invulnTimer = Math.max(p.invulnTimer, 0.3);
-      p.ghostAnchorTimer = 1.5;
+      p.ghostAnchorTimer = 1.5 + Math.max(0, world.skillMechanics.ghostAnchorRank - 1) * 0.3;
       world.spawnRingParticle(oldX, oldY, 18, 18, 76, 0x5eead4, 0.34, true);
       world.spawnRingParticle(oldX, oldY, 22, 8, 44, 0xccfbf1, 0.24, true);
       world.spawnParticleBurst(oldX, oldY, 24, 12, 0x5eead4, 80, 230, 2, 4.6, 0.2, 0.42, -50, 'shard', true);
       world.events.push('ghost_anchor', oldX, oldY, 22, -dirX, -dirY, 1.5, 0x5eead4);
-      for (let i = 0; i < 4; i++) {
+      const ghostArrowCount = 4 + Math.max(0, world.skillMechanics.ghostAnchorRank - 1) * 2;
+      for (let i = 0; i < ghostArrowCount; i++) {
         const sa = world.acquireSkyArrow();
         if (!sa) break;
-        const a = (i / 4) * Math.PI * 2;
+        const a = (i / ghostArrowCount) * Math.PI * 2;
         sa.x = oldX + Math.cos(a) * 58;
         sa.y = oldY + Math.sin(a) * 58;
         sa.z = 480;
@@ -140,11 +140,11 @@ export const piercingDawnBehavior: AbilityBehavior = {
 
     // Horizon Sweep: sweeping 75-degree beam arc pushing enemies sideways and erasing projectiles
     if (useHorizonSweep) {
-      p.beamSweepDuration = 0.34;
-      p.beamSweepTimer = 0.34;
-      p.beamSweepStartAngle = ang - HORIZON_SWEEP_ARC_RAD * 0.5;
-      p.beamSweepArc = HORIZON_SWEEP_ARC_RAD;
-      p.beamSweepRange = 540;
+      p.beamSweepDuration = params.beamDuration;
+      p.beamSweepTimer = params.beamDuration;
+      p.beamSweepStartAngle = ang - params.beamArcRad * 0.5;
+      p.beamSweepArc = params.beamArcRad;
+      p.beamSweepRange = params.beamRange;
       p.beamSweepDamage = Math.max(24, Math.round(dmg));
       p.beamSweepLastAngle = p.beamSweepStartAngle;
       world.addHitStop(0.045);

@@ -220,9 +220,16 @@ export class WaveDirector {
       this.affordableBuf.length = 0;
       for (let i = 0; i < this.eligibleBuf.length; i++) {
         const a = this.eligibleBuf[i]!;
-        if (a.spawn.cost <= this.credits) {
-          this.affordableBuf.push(a);
+        if (a.spawn.cost > this.credits) continue;
+        if (a.spawn.maxActive !== undefined) {
+          let living = 0;
+          for (let j = 0; j < world.activeEnemyCount; j++) {
+            const enemy = world.enemies[j]!;
+            if (enemy.archetypeId === a.id && enemy.state === 'alive') living++;
+          }
+          if (living >= a.spawn.maxActive) continue;
         }
+        this.affordableBuf.push(a);
       }
       if (this.affordableBuf.length === 0) break;
 
@@ -357,6 +364,8 @@ export class WaveDirector {
     slot.skyImpactDamage = 0;
     slot.aiPhase = 'chase';
     slot.aiTimer = 1 + Math.random() * 1.4;
+    slot.shotsLeft = 0;
+    slot.rallyTimer = 0;
     slot.attackIndex = 0;
     slot.bossPhase = 0;
     slot.modifierTimer = eliteCfg?.guard ? eliteCfg.guard.duration + eliteCfg.guard.opening : 1.6;

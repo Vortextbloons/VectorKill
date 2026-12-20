@@ -82,6 +82,29 @@ export class AudioManager {
 
   handleEvent(ev: SimEvent): void {
     switch (ev.type) {
+      case 'travel_item': {
+        const f = ev.magnitude;
+        if (!this.canPlay('travel_item_' + f, 55)) break;
+        if (f === 294) {
+          this.noiseSweep(3400, 580, 0.035, 0.1);
+          this.tone(970, 410, 0, 0.065, 0.16, 'triangle');
+          this.tone(810, 360, 0.038, 0.08, 0.105, 'triangle');
+          break;
+        }
+        if (f === 196 || f === 440 || f === 784 || f === 988) {
+          this.noiseSweep(f * 5, f * 0.55, f === 196 ? 0.24 : 0.14, 0.09);
+        }
+        if (f === 523) {
+          this.tone(225, 570, 0, 0.095, 0.11);
+          this.tone(335, 720, 0.09, 0.11, 0.095);
+        }
+        const sustain = f === 392 || f === 110 ? 1.25 : 0.28;
+        this.tone(f * 1.08, f, 0, sustain, 0.12, 'triangle');
+        this.tone(f * 1.51, f * 1.5, 0.045, sustain * 0.8, 0.065);
+        this.tone(f * 2, f * 2.01, 0.09, sustain * 0.7, 0.04);
+        if (f === 110) this.tone(330, 440, 0.14, 1.4, 0.08, 'triangle');
+        break;
+      }
       case 'slash':
         this.playSlash(ev.isEcho);
         break;
@@ -383,6 +406,25 @@ export class AudioManager {
         this.tone(920, 260, 0.04, 0.16, 0.12, 'triangle');
         this.noiseSweep(2800, 520, 0.14, 0.18);
         break;
+      case 'weaken':
+        if (this.canPlay(ev.type, 100)) this.tone(390, 160, 0, 0.09, 0.055, 'triangle');
+        break;
+      case 'stagger':
+        if (!this.canPlay(ev.type, 90)) break;
+        this.noiseSweep(4900, 480, 0.14, 0.16);
+        this.tone(240, 54, 0, 0.19, 0.19, 'triangle');
+        this.tone(1320, 610, 0.025, 0.13, 0.07, 'sine');
+        break;
+      case 'verdant':
+      case 'vitality':
+      case 'bloom': {
+        if (!this.canPlay(ev.type, 100)) break;
+        const root = ev.type === 'verdant' ? 440 : ev.type === 'vitality' ? 880 : 660;
+        this.tone(root * 0.8, root, 0, 0.12, 0.07, 'sine');
+        if (ev.type !== 'vitality') this.tone(root, root * 1.5, 0.055, 0.19, 0.08, 'triangle');
+        if (ev.type === 'bloom') this.tone(root * 2, root * 2, 0.12, 0.32, 0.07, 'sine');
+        break;
+      }
       case 'mark_bounce': {
         if (!this.canPlay(ev.type, 60)) break;
         const step = Math.max(0, Math.min(6, Math.round(ev.magnitude)));
@@ -527,6 +569,31 @@ export class AudioManager {
         break;
       case 'skill_point':
         this.playSkillPoint();
+        break;
+      case 'scope_lock':
+        if (!this.canPlay(ev.type, 55)) break;
+        this.tone(1080, 1520, 0, 0.09, 0.075);
+        this.tone(1520, 1520, 0.11, 0.06, 0.06);
+        break;
+      case 'rifle_fire':
+        if (!this.canPlay(ev.type, 55)) break;
+        this.tone(1720, 85, 0, 0.14, 0.105, 'sawtooth');
+        this.tone(185, 42, 0, 0.23, 0.22, 'triangle');
+        break;
+      case 'war_beat':
+        if (!this.canPlay(ev.type, 55)) break;
+        this.tone(164, 49, 0, 0.33, 0.32, 'triangle');
+        this.tone(330, 85, 0, 0.085, 0.105);
+        if (ev.magnitude > 1) this.tone(155, 42, 0.13, 0.38, 0.28);
+        break;
+      case 'gravity_cast':
+        if (!this.canPlay(ev.type, 55)) break;
+        this.tone(460, 68, 0, 0.9, 0.1, 'triangle');
+        this.tone(115, 230, 0.08, 1.2, 0.07);
+        break;
+      case 'orb_release':
+        if (!this.canPlay(ev.type, 55)) break;
+        this.tone(540 + ev.magnitude * 55, 320, 0, 0.17, 0.07, 'triangle');
         break;
       case 'enemy_shoot':
         this.playEnemyShoot();
