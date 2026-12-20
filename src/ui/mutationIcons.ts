@@ -54,6 +54,11 @@ export const MUTATION_ICONS: Record<string, MutationIconPaths> = {
     'M17 26a5 5 0 1 0 10 0a5 5 0 1 0 -10 0',
     'M22 8V12 M40 26H36 M37 6L42 11',
   ],
+  far_crescent: [
+    'M3 35 Q10 7 24 3 Q38 7 45 35 Q33 21 24 19 Q15 21 3 35 Z M5 41 Q24 31 43 41',
+    'M13 33 Q17 13 24 10 Q31 13 35 33 Q28 23 24 22 Q20 23 13 33 Z',
+    'M6 45 H16 M32 45 H42 M18 38 Q24 35 30 38 M24 27h.1',
+  ],
 
   // ---- Yumi / Spirit Bow ----
   ricochet_fletching: [

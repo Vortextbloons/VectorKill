@@ -213,6 +213,22 @@ export const MUTATION_REGISTRY = {
     tags: ['slash'], accentColor: '#f472b6', maxStacks: 999, infinite: true,
     modifyStatsMult: (stats, stacks) => { stats.damage *= 1 + 0.1 * (stacks - 1); },
   },
+  far_crescent: {
+    id: 'far_crescent', name: 'Far Crescent', weaponId: 'kinetic_slash',
+    description: 'Your slashes reach 50% farther and stay alive 3 times as long, but while you have this your base attack speed is reduced by 20%. Each extra rank adds 10% more weapon damage.',
+    tags: ['slash'], accentColor: '#a3e635', maxStacks: 999, infinite: true,
+    modifyStatsMult: (stats, stacks) => {
+      // Flat trade-off while owned (not per rank), like Gravity Well's attack-speed cut.
+      stats.cooldown /= 0.8;
+      stats.range *= 1.5;
+      stats.duration *= 3;
+      stats.damage *= 1 + 0.1 * (stacks - 1);
+    },
+    onFire: (proj) => {
+      proj.color = 0xa3e635;
+      proj.coreColor = 0xecfccb;
+    },
+  },
   spirit_loom: {
     id: 'spirit_loom', name: 'Spirit Loom', weaponId: 'spirit_bow',
     description: 'Your arrows stick where they land for 4 seconds and connect with other stuck arrows that are close by. Enemies that touch the strings are slowed down and cut. Piercing Dawn electrifies every connected string. Each extra rank adds 10% more weapon damage.',

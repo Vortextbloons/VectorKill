@@ -134,13 +134,22 @@ export class Renderer implements GameRenderHost {
     this.app.stage.addChild(this.worldRoot);
     this.app.stage.addChild(this.flashOverlay);
 
-    // Subtle BloomFilter on vfxLayer only so slashes & sparks glow without blurring floor/stickmen
-    const bloom = new BloomFilter({
-      strength: 2.3,
-      quality: coarsePointer ? 2 : 3,
-      kernelSize: coarsePointer ? 4 : 5,
-    });
-    this.vfxLayer.filters = [bloom];
+    // Subtle BloomFilter on vfxLayer only so slashes & sparks glow without blurring floor/stickmen.
+    // Pixi's blur passes only define Gaussian kernels for sizes 5/7/9/11/13/15 — any other
+    // kernelSize throws inside BlurFilterPass, so mobile keeps 5 and saves cost via quality.
+    // Bloom is decorative glow only: a filter failure must degrade to unfiltered VFX, never
+    // abort init (that previously left the loop unstarted — HUD alive over a black canvas).
+    try {
+      const bloom = new BloomFilter({
+        strength: 2.3,
+        quality: coarsePointer ? 2 : 3,
+        kernelSize: 5,
+      });
+      this.vfxLayer.filters = [bloom];
+    } catch (err) {
+      console.warn('[VectorKill] Bloom filter unavailable, rendering VFX without glow:', err);
+      this.vfxLayer.filters = null;
+    }
 
     // Build chunked multi-biome compound floor, Torii gates, shrines, braziers & ambient motes
     this.mapRenderer = new MapRenderer(

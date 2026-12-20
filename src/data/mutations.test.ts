@@ -97,7 +97,7 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     expect(Number.isFinite(bowStats.damage)).toBe(true);
     expect(Number.isFinite(bowStats.projectileSpeed)).toBe(true);
     expect(MUTATIONS.every((m) => m.infinite === true)).toBe(true);
-    expect(MUTATIONS.filter((m) => m.weaponId === 'kinetic_slash').length).toBe(5);
+    expect(MUTATIONS.filter((m) => m.weaponId === 'kinetic_slash').length).toBe(6);
     expect(MUTATIONS.filter((m) => m.weaponId === 'spirit_bow').length).toBe(5);
     expect(MUTATIONS.filter((m) => m.category === 'passive').length).toBe(5);
     expect(MUTATIONS.filter((m) => m.category === 'ability').length).toBe(11);
@@ -109,6 +109,28 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     expect(slashBase.duration).toBeLessThanOrEqual(0.32);
     expect(bowBase.cooldown).toBeGreaterThanOrEqual(0.85);
     expect(bowBase.pierce).toBe(1);
+  });
+
+  it('Far Crescent applies its trade-off only while owned, and only to Kinetic Slash', () => {
+    const owned = resolveWeaponStats(slashBase, [{ id: 'far_crescent', stacks: 1 }]);
+    // Base attack speed reduced by 0.2 (20%): 2.0/s -> 1.6/s (0.5s -> 0.625s cooldown).
+    expect(owned.cooldown).toBeCloseTo(slashBase.cooldown / 0.8, 5);
+    expect(1 / owned.cooldown).toBeCloseTo(1.6, 5);
+    expect(owned.range).toBeCloseTo(slashBase.range * 1.5, 5);
+    // Finite lifespan tripled: 0.3s -> 0.9s (still expires, never infinite).
+    expect(owned.duration).toBeCloseTo(slashBase.duration * 3, 5);
+    expect(Number.isFinite(owned.duration)).toBe(true);
+    expect(owned.damage).toBe(slashBase.damage);
+
+    // The trade-off is flat while owned; extra ranks only add damage.
+    const ranked = resolveWeaponStats(slashBase, [{ id: 'far_crescent', stacks: 3 }]);
+    expect(ranked.damage).toBeCloseTo(slashBase.damage * 1.2, 5);
+    expect(ranked.cooldown).toBeCloseTo(owned.cooldown, 5);
+    expect(ranked.range).toBeCloseTo(owned.range, 5);
+    expect(ranked.duration).toBeCloseTo(owned.duration, 5);
+
+    expect(isMutationEligible(MUTATION_MAP.far_crescent!, [], 'spirit_bow')).toBe(false);
+    expect(isMutationEligible(MUTATION_MAP.far_crescent!, [], 'kinetic_slash')).toBe(true);
   });
 });
 

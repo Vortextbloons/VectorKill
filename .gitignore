@@ -6,3 +6,5 @@ dist/
 .env.*
 !.env.example
 AGENTS.md
+# Local docs drafts; regenerate docs/all.md with `pnpm docs:combine`
+docs/
