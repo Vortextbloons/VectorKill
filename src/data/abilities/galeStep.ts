@@ -16,8 +16,9 @@ export const galeStepBehavior: AbilityBehavior = {
     p.dashKind = 'gale_step';
     p.dashSlot = ctx.slot;
     p.dashTrailTimer = 0;
+    p.dashArcHeight = params.skyStepVault ? 125 : 0;
     // I-frames cover the full dash window plus a brief grace tail (evade timing!)
-    p.invulnTimer = Math.max(p.invulnTimer, params.dashDuration + 0.05);
+    p.invulnTimer = Math.max(p.invulnTimer, params.dashDuration + (params.skyStepVault ? 0.12 : 0.05));
     if (world.skillMechanics.coyoteFlow) {
       p.momentum = 1;
       p.passiveOverdriveTimer = Math.max(p.passiveOverdriveTimer, world.passiveParams.overdriveSustainDuration);
@@ -50,18 +51,21 @@ export const galeStepBehavior: AbilityBehavior = {
     }
     world.recomputeStats();
     ctx.clearDashHits();
-    world.spawnRingParticle(p.x, p.y, 12, 14, 78, 0x38bdf8, 0.24, true);
-    world.spawnParticleBurst(p.x, p.y, 18, 8, 0x7dd3fc, 80, 220, 2, 4.5, 0.14, 0.28, 60, 'spark', true);
+    world.spawnRingParticle(p.x, p.y, 12, 14, 78, params.skyStepVault ? 0x06b6d4 : 0x38bdf8, 0.24, true);
+    world.spawnParticleBurst(p.x, p.y, 18, 8, params.skyStepVault ? 0x22d3ee : 0x7dd3fc, 80, 220, 2, 4.5, 0.14, 0.28, 60, 'spark', true);
     world.addShake(4.2, p.dashDirX, p.dashDirY);
-    world.events.push('dash', p.x, p.y, 20, p.dashDirX, p.dashDirY, 1, 0x38bdf8);
+    world.events.push(params.skyStepVault ? 'sky_vault_launch' : 'dash', p.x, p.y, 20, p.dashDirX, p.dashDirY, 1, params.skyStepVault ? 0x06b6d4 : 0x38bdf8);
   },
   onDashTick(ctx, x, y, dirX, dirY) {
     const { world, params, stats } = ctx;
+    const p = world.player;
     const dmg = Math.round(stats.damage * params.dashDamageMult);
     const ang = Math.atan2(dirY, dirX);
-    world.spawnSlashLine(x, y, 22, ang, 46, 0x7dd3fc, 0.16);
-    world.spawnSlashLine(x, y, 20, ang + Math.PI * 0.32, 30, 0x38bdf8, 0.13);
-    world.spawnParticleBurst(x, y, 16, 2, 0xbae6fd, 40, 120, 1.5, 3, 0.1, 0.22, 40, 'spark', true);
+    world.spawnSlashLine(x, y, p.z + 22, ang, 46, params.skyStepVault ? 0x22d3ee : 0x7dd3fc, 0.16);
+    world.spawnSlashLine(x, y, p.z + 20, ang + Math.PI * 0.32, 30, 0x38bdf8, 0.13);
+    world.spawnParticleBurst(x, y, p.z + 16, 2, 0xbae6fd, 40, 120, 1.5, 3, 0.1, 0.22, 40, 'spark', true);
+
+    if (params.skyStepVault) return;
 
     if (params.dashWakeEcho) {
       const wake = world.acquireDelayedSlash();
@@ -129,15 +133,20 @@ export const galeStepBehavior: AbilityBehavior = {
     const mech = world.skillMechanics;
     if (params.dashFinishBurstRadius > 0 && params.dashFinishBurstDamageMult > 0) {
       const burstR = params.dashFinishBurstRadius;
-      const color = mech.cyclonePull ? 0xa855f7 : ctx.getAbilityAccentColor(0x22d3ee);
+      const color = params.skyStepVault ? 0x06b6d4 : mech.cyclonePull ? 0xa855f7 : ctx.getAbilityAccentColor(0x22d3ee);
       const kbSign = mech.cyclonePull ? -1 : ctx.getKnockbackSign();
+      const kbZ = params.skyStepVault ? 310 : 130;
       world.spawnRingParticle(x, y, 16, mech.cyclonePull ? burstR : 12, mech.cyclonePull ? 12 : burstR, color, 0.3, true);
       world.spawnRingParticle(x, y, 18, 8, burstR * 0.65, 0xe0f2fe, 0.22, true);
       for (let k = 0; k < 4; k++) {
         world.spawnSlashLine(x, y, 22, k * (Math.PI * 0.5) + 0.35, burstR * 0.55, color, 0.18);
       }
-      world.spawnParticleBurst(x, y, 18, 10, color, 90, 260, 2, 4.5, 0.14, 0.3, 120, 'spark', true);
-      world.events.push('gale_burst', x, y, 18, 0, 0, 1, color);
+      world.spawnParticleBurst(x, y, 18, params.skyStepVault ? 16 : 10, color, 90, 280, 2, 4.8, 0.14, 0.32, 120, 'spark', true);
+      if (params.skyStepVault) {
+        world.spawnDecal(x, y, burstR * 0.5, 0x083344, 'scorch', 6, 0.36);
+        world.addShake(6.5, 0, 1);
+      }
+      world.events.push(params.skyStepVault ? 'sky_vault_slam' : 'gale_burst', x, y, 18, 0, 0, 1, color);
       ctx.dealRadialBurst(
         x,
         y,
@@ -146,7 +155,7 @@ export const galeStepBehavior: AbilityBehavior = {
         color,
         -1,
         215 * kbSign,
-        130,
+        kbZ,
         true,
       );
     }

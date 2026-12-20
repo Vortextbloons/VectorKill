@@ -10,7 +10,7 @@ export const WEAPONS = {
     coreColor: 0xe0f2fe,
     tags: ['slash', 'melee'],
     stats: {
-      damage: 20,
+      damage: 15,
       cooldown: 0.5,
       range: 275,
       projectileSpeed: 600,

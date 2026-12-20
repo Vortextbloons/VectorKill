@@ -132,6 +132,73 @@ export class WeaponSystem {
     world.spawnParticleBurst(x, y, z, 5, 0xe879f9, 50, 160, 1.5, 3, 0.1, 0.2, 40, 'spark', true);
   }
 
+  /** Soul Reaper Overkill Conduit: launches excess lethal damage as a piercing crimson spirit bolt. */
+  spawnOverkillBolt(
+    world: World,
+    x: number,
+    y: number,
+    z: number,
+    excludeId: number,
+    damage: number,
+    pierce: number,
+  ): void {
+    const count = world.spatialHash.queryRadius(x, y, 420, world.queryScratch);
+    let target = null;
+    let bestDSq = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < count; i++) {
+      const e = world.queryScratch[i]!;
+      if (e.state !== 'alive' || e.spawnDelay > 0 || e.id === excludeId) continue;
+      const dx = e.x - x;
+      const dy = e.y - y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < bestDSq) {
+        bestDSq = dSq;
+        target = e;
+      }
+    }
+    if (!target) return;
+    const child = world.acquireProjectile();
+    if (!child) return;
+    const ang = Math.atan2(target.y - y, target.x - x);
+    child.kind = 'arrow';
+    child.x = x;
+    child.y = y;
+    child.z = z;
+    child.startX = x;
+    child.startY = y;
+    child.angle = ang;
+    child.baseAngle = ang;
+    child.speed = 1280;
+    child.vx = Math.cos(ang) * child.speed;
+    child.vy = Math.sin(ang) * child.speed;
+    child.scale = 1.15;
+    child.radius = 22;
+    child.collisionScale = 1.0;
+    child.trailInterval = 0.012;
+    child.arcWidth = 0.4;
+    child.damage = damage;
+    child.critChance = Math.min(0.95, world.computedWeaponStats.critChance + 0.15);
+    child.critMultiplier = world.computedWeaponStats.critMultiplier;
+    child.knockbackXY = 140;
+    child.knockbackZ = 45;
+    child.pierceLeft = Math.max(2, pierce);
+    child.maxLife = 0.7;
+    child.life = 0.7;
+    child.color = 0xef4444;
+    child.coreColor = 0xfecaca;
+    child.alpha = 1;
+    child.isSplitChild = true;
+    child.isOverkillBolt = true;
+    child.hitIds[0] = excludeId;
+    child.hitCount = 1;
+    child.trailX[0] = x;
+    child.trailY[0] = y;
+    child.trailCount = 1;
+    world.spawnRingParticle(x, y, z, 8, 42, 0xef4444, 0.22, true);
+    world.spawnParticleBurst(x, y, z, 8, 0xf87171, 70, 210, 2, 4.2, 0.12, 0.26, 60, 'spark', true);
+    world.events.push('overkill_bolt', x, y, z, Math.cos(ang), Math.sin(ang), 1, 0xef4444);
+  }
+
   /** Over-Pierce Refraction homing spirit shard: seeks the nearest enemy and refracts off arrival. */
   spawnHomingSpiritShard(world: World, x: number, y: number, z: number, damage: number): boolean {
     const target = world.spatialHash.queryNearest(x, y, 560);

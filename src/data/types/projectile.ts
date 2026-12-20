@@ -52,6 +52,18 @@ export interface Projectile {
   isChargedShot: boolean;
   /** Over-Pierce Refraction spirit shard: curves toward the nearest enemy every frame. */
   homing: boolean;
+  /** Boomerang Arc state: pauses at max range and snaps back toward player. */
+  boomerangMode: boolean;
+  boomerangState: 0 | 1 | 2 | 3;
+  boomerangPauseTimer: number;
+  boomerangReturnCritBonus: number;
+  /** Soul Reaper Overkill Conduit piercing spirit bolt. */
+  isOverkillBolt: boolean;
+  /** Dawn Lance primary beam tracking for forward pull on completion. */
+  isDawnLance: boolean;
+  /** Rolling Squall traveling tornado projectile. */
+  isSquall: boolean;
+  squallTickTimer: number;
   bindingMode: boolean;
   chargeBlastRadius: number;
   tags: WeaponTag[];
@@ -76,8 +88,10 @@ export interface EnemyProjectile {
   life: number;
   maxLife: number;
   color: number;
-  /** Seconds remaining frozen in place by Rift Pendulum; while > 0 the bolt does not move, age, or hit. */
+  /** Seconds remaining frozen in place by Rift Pendulum or Shutter Freeze; while > 0 the bolt does not move, age, or hit. */
   stallTimer: number;
+  /** True when frozen by Shutter Freeze so walking through erases it and shaves Piercing Dawn cooldown. */
+  frozenByShutter: boolean;
   /** Seconds remaining slowed by Brass Hourglass time dilation. */
   slowTimer: number;
   slowMult: number;

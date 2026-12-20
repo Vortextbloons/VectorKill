@@ -16,7 +16,7 @@ import {
   WILDFIRE_REFRESH_STACK_RADIUS,
 } from '../../data/items';
 import { ELITE_MODIFIERS } from '../../data/enemies';
-import { RUIN_MARK_CRIT_BONUS } from '../../data/mutations';
+import { RUIN_BRAND_AMP_PER_JUMP, RUIN_MARK_CRIT_BONUS } from '../../data/mutations';
 import { getPassiveBehavior, type PassiveContext, type PassiveHitModifier } from '../../data/passives';
 import type { DamageRequest, DamageResult, DamageSource, Enemy, EnemyDeathKind, Projectile, StormCoil } from '../../data/types';
 import type { World } from '../world/World';
@@ -181,10 +181,18 @@ export class DamageSystem {
       bonusCrit += 1;
     }
 
+    // Bouncing Brand: marked enemies transferred via hits amplify all incoming damage by +12% per jump (up to 6 jumps).
+    if (req.applyTargetModifiers && enemy.markedTimer > 0 && enemy.markedJumps > 0) {
+      dmgMult *= 1 + enemy.markedJumps * RUIN_BRAND_AMP_PER_JUMP;
+    }
+
     // Stage 2: Crit calculation
     const slowFraction = req.applyTargetModifiers ? getEnemySlowFraction(enemy) : 0;
     const isCrit = req.canCrit && Math.random() < (req.critChance ?? 0) + bonusCrit;
     let critMult = req.critMultiplier ?? world.computedWeaponStats.critMultiplier;
+    if (proj && proj.boomerangState === 2 && proj.boomerangReturnCritBonus > 0) {
+      critMult += proj.boomerangReturnCritBonus;
+    }
     if (req.applyTargetModifiers && enemy.markedTimer > 0) {
       critMult += RUIN_MARK_CRIT_BONUS;
     }
@@ -353,7 +361,7 @@ export class DamageSystem {
     this.kbScratch.z = req.knockbackZ ?? 0;
 
     if (req.triggerOnHitHooks && proj) {
-      this.hooks.runOnHit(world, proj, enemy, isCrit, finalDmg, this.kbScratch);
+      this.hooks.runOnHit(world, proj, enemy, isCrit, finalDmg, this.kbScratch, dirX, dirY);
     }
 
     // Allow item hooks (e.g. Seismic Anvil) to augment launches from abilities
@@ -374,6 +382,9 @@ export class DamageSystem {
         const appliedVz = this.kbScratch.z * Math.max(0.45, kbResist);
         enemy.vz = Math.max(enemy.vz, appliedVz);
         enemy.lastLaunchVz = Math.max(enemy.lastLaunchVz, appliedVz);
+        if (world.getMutationStacks('hang_time_anchor') > 0 && !enemy.hangTimeSlamming && enemy.hangTimeTimer <= 0) {
+          enemy.hangTimeArmed = true;
+        }
         // Skybreaker: launched enemies carry a pending landing impact scaled by
         // launch height (peak from vz under 720 gravity) and their Max HP.
         if (mech.skybreaker && req.source === 'ability' && enemy.vz > 30) {

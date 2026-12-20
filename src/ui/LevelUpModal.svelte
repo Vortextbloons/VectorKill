@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Gift } from '@lucide/svelte';
   import { RARITY_COLORS } from '../data/items';
+  import { MAX_EQUIPPED_MUTATIONS } from '../data/mutations';
   import { hudStore } from '../state/hudStore.svelte';
   import LootDisplay from './LootDisplay.svelte';
   import UpgradeIcon from './UpgradeIcon.svelte';
@@ -49,7 +50,7 @@
           >
             {hud.isItemChest
               ? `${chestLabel} · Artifact`
-              : `Level ${hud.level} · Mutation Slots ${hud.activeMutations.length}/4`}
+              : `Level ${hud.level} · Mutation Slots ${hud.activeMutations.length}/${MAX_EQUIPPED_MUTATIONS}`}
           </div>
           <h2 class="mt-1 text-3xl font-black tracking-tight text-white uppercase sm:text-5xl">
             {modalTitle}

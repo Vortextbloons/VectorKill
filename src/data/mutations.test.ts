@@ -54,23 +54,25 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     }
   });
 
-  it('caps distinct mutations at 4 per run while allowing infinite stacking on owned ones', () => {
-    const ownedFour = [
+  it('caps distinct mutations at 5 per run while allowing infinite stacking on owned ones', () => {
+    const ownedFive = [
       { id: 'ricochet_fletching', stacks: 2 },
-      { id: 'gravity_well', stacks: 3 },
+      { id: 'echo_archer', stacks: 3 },
       { id: 'still_eye', stacks: 1 },
       { id: 'triple_dawn', stacks: 4 },
+      { id: 'mark_of_ruin', stacks: 1 },
     ];
-    expect(MAX_EQUIPPED_MUTATIONS).toBe(4);
-    // New 5th mutation is blocked
-    expect(isMutationEligible(MUTATION_MAP.skewer_volley!, ownedFour, 'spirit_bow', 'yumi')).toBe(false);
+    expect(MAX_EQUIPPED_MUTATIONS).toBe(5);
+    // A new mutation is still eligible at 4 distinct, blocked at 5.
+    expect(isMutationEligible(MUTATION_MAP.skewer_volley!, ownedFive.slice(0, 4), 'spirit_bow', 'yumi')).toBe(true);
+    expect(isMutationEligible(MUTATION_MAP.skewer_volley!, ownedFive, 'spirit_bow', 'yumi')).toBe(false);
     // Already-owned mutations remain infinitely eligible
-    expect(isMutationEligible(MUTATION_MAP.ricochet_fletching!, ownedFour, 'spirit_bow', 'yumi')).toBe(true);
+    expect(isMutationEligible(MUTATION_MAP.ricochet_fletching!, ownedFive, 'spirit_bow', 'yumi')).toBe(true);
     expect(isMutationEligible(MUTATION_MAP.gravity_well!, [{ id: 'gravity_well', stacks: 50 }], 'spirit_bow', 'yumi')).toBe(true);
 
-    const choices = rollMutationChoices(ownedFour, 'spirit_bow', 3, Math.random, 'yumi');
+    const choices = rollMutationChoices(ownedFive, 'spirit_bow', 3, Math.random, 'yumi');
     expect(choices.length).toBe(3);
-    expect(choices.every((c) => ownedFour.some((o) => o.id === c.id))).toBe(true);
+    expect(choices.every((c) => ownedFive.some((o) => o.id === c.id))).toBe(true);
     expect(choices.every((c) => c.infinite === true)).toBe(true);
   });
 
@@ -97,9 +99,9 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     expect(MUTATIONS.every((m) => m.infinite === true)).toBe(true);
     expect(MUTATIONS.filter((m) => m.weaponId === 'kinetic_slash').length).toBe(5);
     expect(MUTATIONS.filter((m) => m.weaponId === 'spirit_bow').length).toBe(5);
-    expect(MUTATIONS.filter((m) => m.category === 'passive').length).toBe(4);
-    expect(MUTATIONS.filter((m) => m.category === 'ability').length).toBe(5);
-    expect(MUTATIONS.filter((m) => !m.weaponId && !m.characterId).length).toBe(6);
+    expect(MUTATIONS.filter((m) => m.category === 'passive').length).toBe(5);
+    expect(MUTATIONS.filter((m) => m.category === 'ability').length).toBe(11);
+    expect(MUTATIONS.filter((m) => !m.weaponId && !m.characterId).length).toBe(8);
   });
 
   it('reflects Kensei range/lifespan nerfs and Yumi slower single-target baseline', () => {
@@ -129,12 +131,17 @@ describe('Pruned generic mutation patterns', () => {
       weaponDamage: 20,
       damageSource: 'projectile',
       killDepth: 0,
+      overkillDamage: 0,
+      hitDirX: 1,
+      hitDirY: 0,
       spawnDelayedSlash: (o) => calls.delayed.push(o),
       spawnEmberBurst: () => {},
       spawnFrostBurst: () => {},
       spawnPrismShard: () => {},
+      spawnOverkillBolt: () => {},
       applySlow: () => {},
       markEnemy: (e, d) => calls.marked.push([e, d]),
+      bounceMark: () => {},
       emitVacuumPulse: () => {},
       triggerShockwave: () => {
         calls.shockwaves++;

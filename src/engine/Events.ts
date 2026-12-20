@@ -105,7 +105,21 @@ export type SimEventType =
   | 'ghost_anchor'
   | 'brittle_frost'
   | 'cinder_tick'
-  | 'cinder_proc';
+  | 'cinder_proc'
+  | 'overkill_bolt'
+  | 'mark_bounce'
+  | 'boomerang_snap'
+  | 'hang_time_suspend'
+  | 'hang_time_slam'
+  | 'sky_vault_launch'
+  | 'sky_vault_slam'
+  | 'squall_cast'
+  | 'shutter_freeze'
+  | 'shutter_clear'
+  | 'horizon_sweep'
+  | 'dawn_lance_pull'
+  | 'curtain_barrage'
+  | 'orbital_halo';
 
 export interface SimEvent {
   type: SimEventType;

@@ -198,6 +198,10 @@ export class EntityPools {
     slot.burnSpreadCooldown = 0;
     slot.burnRefreshCooldown = 0;
     slot.markedTimer = 0;
+    slot.markedJumps = 0;
+    slot.hangTimeTimer = 0;
+    slot.hangTimeArmed = false;
+    slot.hangTimeSlamming = false;
     slot.ink = slot.airHits = slot.webCd = slot.wireCd = 0;
     slot.launched = false;
     slot.slowTimer = 0;
@@ -221,6 +225,7 @@ export class EntityPools {
     const slot = this.enemyProjectiles[this.activeEnemyProjectileCount++]!;
     slot.active = true;
     slot.stallTimer = 0;
+    slot.frozenByShutter = false;
     slot.slowTimer = 0;
     slot.slowMult = 1;
     return slot;
@@ -254,6 +259,14 @@ export class EntityPools {
     slot.emberMode = false;
     slot.isChargedShot = false;
     slot.homing = false;
+    slot.boomerangMode = false;
+    slot.boomerangState = 0;
+    slot.boomerangPauseTimer = 0;
+    slot.boomerangReturnCritBonus = 0;
+    slot.isOverkillBolt = false;
+    slot.isDawnLance = false;
+    slot.isSquall = false;
+    slot.squallTickTimer = 0;
     slot.bindingMode = false;
     slot.chargeBlastRadius = 0;
     return slot;

@@ -292,7 +292,7 @@ describe('CombatSystem correctness & architectural regressions', () => {
     world.reset('yumi');
     world.phase = 'PLAYING';
     const baseMove = world.player.moveSpeed;
-    expect(baseMove).toBeLessThan(240); // slower than before
+    expect(baseMove).toBe(250); // retuned movement baseline
 
     expect(combat.triggerAbility(world, 0)).toBe(true);
     expect(world.player.chargeTimer).toBeCloseTo(1.0, 2);

@@ -82,6 +82,52 @@ export class StatusEffectSystem {
     enemy.markedTimer = Math.max(enemy.markedTimer, duration);
   }
 
+  /** Bouncing Brand: transfers Mark of Ruin to the nearest unmarked enemy behind `source`. */
+  bounceMark(world: World, source: Enemy, dirX: number, dirY: number, duration: number): boolean {
+    if (source.markedJumps >= 6) {
+      source.markedTimer = Math.max(source.markedTimer, duration);
+      return false;
+    }
+    const nextJump = source.markedJumps + 1;
+    const len = Math.hypot(dirX, dirY) || 1;
+    const nx = dirX / len;
+    const ny = dirY / len;
+    const cnt = world.spatialHash.queryRadius(source.x, source.y, 280, world.queryScratch);
+    let best: Enemy | null = null;
+    let bestDSq = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < cnt; i++) {
+      const cand = world.queryScratch[i]!;
+      if (cand.id === source.id || cand.state !== 'alive' || cand.spawnDelay > 0) continue;
+      if (cand.markedTimer > 0) continue;
+      const dx = cand.x - source.x;
+      const dy = cand.y - source.y;
+      // Prefer enemies strictly behind the struck enemy along the hit vector
+      if (dx * nx + dy * ny <= 0) continue;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < bestDSq) {
+        bestDSq = dSq;
+        best = cand;
+      }
+    }
+    if (!best) {
+      source.markedTimer = Math.max(source.markedTimer, duration);
+      return false;
+    }
+    if (source.markedJumps < 6) {
+      source.markedTimer = 0;
+      source.markedJumps = 0;
+    } else {
+      source.markedTimer = Math.max(source.markedTimer, duration);
+    }
+    best.markedTimer = Math.max(best.markedTimer, duration);
+    best.markedJumps = nextJump;
+    world.spawnLightningBolt(source.x, source.y, source.z + 24, best.x, best.y, best.z + 24, 0xf43f5e, 0.2);
+    world.spawnRingParticle(best.x, best.y, best.z + 18, 34, 12, 0xf43f5e, 0.24, true);
+    world.spawnParticleBurst(best.x, best.y, best.z + 24, 6, 0xfb7185, 55, 160, 1.8, 3.6, 0.12, 0.26, 60, 'spark', true);
+    world.events.push('mark_bounce', best.x, best.y, best.z + 24, nx, ny, nextJump, 0xf43f5e);
+    return true;
+  }
+
   applySlow(enemy: Enemy, duration: number, strength = BASE_SLOW_STRENGTH): void {
     applySlowEffect(enemy, duration, strength);
   }
@@ -137,7 +183,10 @@ export class StatusEffectSystem {
     onBleedTick: (enemy: Enemy, dmg: number) => void,
     onCatalystFracture?: (enemy: Enemy, radius: number, damage: number) => void,
   ): void {
-    if (enemy.markedTimer > 0) enemy.markedTimer = Math.max(0, enemy.markedTimer - dt);
+    if (enemy.markedTimer > 0) {
+      enemy.markedTimer = Math.max(0, enemy.markedTimer - dt);
+      if (enemy.markedTimer <= 0) enemy.markedJumps = 0;
+    }
     if (enemy.stunTimer > 0) enemy.stunTimer = Math.max(0, enemy.stunTimer - dt);
     if (enemy.bountyTimer > 0) enemy.bountyTimer = Math.max(0, enemy.bountyTimer - dt);
     if (enemy.burnSpreadCooldown > 0) enemy.burnSpreadCooldown = Math.max(0, enemy.burnSpreadCooldown - dt);

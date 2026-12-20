@@ -1,3 +1,4 @@
+import { HANG_TIME_DURATION, HANG_TIME_GRAVITY_MULT, HANG_TIME_TRIGGER_Z, SHUTTER_FREEZE_DURATION, SHUTTER_FREEZE_RADIUS } from '../data/mutations';
 import { RICOCHET_SLAM_BONUS } from '../data/items';
 import { getEnemyArchetype } from '../data/enemies';
 import { getZoneAt } from '../data/maps';
@@ -219,6 +220,31 @@ export class PhysicsSystem {
       world.events.push('flow_state', p.x, p.y, 26, 0, 0, 1, c.passive.accentColor);
       world.spawnRingParticle(p.x, p.y, 12, 16, 78, c.passive.accentColor, 0.34, true);
     }
+    // Shutter Freeze (Keen Sight passive mutation): reaching 100% Focus emits a clarity pulse
+    // freezing all enemy projectiles within 320px for 2s.
+    if (world.passiveParams.shutterFreeze) {
+      if (p.momentum < 0.9) {
+        p.shutterPulseArmed = true;
+      } else if (p.shutterPulseArmed && p.momentum >= 0.99) {
+        p.shutterPulseArmed = false;
+        const rSq = SHUTTER_FREEZE_RADIUS * SHUTTER_FREEZE_RADIUS;
+        let frozenCount = 0;
+        for (let ei = 0; ei < world.activeEnemyProjectileCount; ei++) {
+          const ep = world.enemyProjectiles[ei]!;
+          const dx = ep.x - p.x;
+          const dy = ep.y - p.y;
+          if (dx * dx + dy * dy <= rSq) {
+            ep.stallTimer = Math.max(ep.stallTimer, SHUTTER_FREEZE_DURATION);
+            ep.frozenByShutter = true;
+            frozenCount++;
+            world.spawnParticleBurst(ep.x, ep.y, ep.z + 4, 4, 0x7dd3fc, 30, 110, 1.5, 3, 0.12, 0.24, 40, 'shard', true);
+          }
+        }
+        world.spawnRingParticle(p.x, p.y, 16, 16, SHUTTER_FREEZE_RADIUS, 0x38bdf8, 0.42, true);
+        world.spawnRingParticle(p.x, p.y, 20, 10, SHUTTER_FREEZE_RADIUS * 0.65, 0xe0f2fe, 0.3, true);
+        world.events.push('shutter_freeze', p.x, p.y, 24, 0, 0, Math.max(1, frozenCount), 0x38bdf8);
+      }
+    }
     const cdRate = passiveBehavior.getAbilityCooldownRate?.(this.passiveCtx) ?? 1;
     for (let s = 0; s < 2; s++) {
       const rt = p.abilities[s]!;
@@ -324,12 +350,21 @@ export class PhysicsSystem {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.speedRatio = 1;
+      // Sky-Step Vault: parabolic high Z-axis arc over enemies, projectiles, and pillars
+      if (p.dashArcHeight > 0 && p.dashDuration > 0) {
+        const progress = Math.max(0, Math.min(1, 1 - p.dashTimer / p.dashDuration));
+        p.z = Math.sin(progress * Math.PI) * p.dashArcHeight;
+      }
       p.dashTrailTimer -= dt;
       if (p.dashTrailTimer <= 0) {
         p.dashTrailTimer = 0.032;
         callbacks?.onDashStep?.(p.x, p.y, p.dashDirX, p.dashDirY, false);
       }
       if (p.dashTimer === 0) {
+        if (p.dashArcHeight > 0) {
+          p.z = 0;
+          p.dashArcHeight = 0;
+        }
         callbacks?.onDashStep?.(p.x, p.y, p.dashDirX, p.dashDirY, true);
         p.dashKind = '';
         p.dashSlot = -1;
@@ -414,12 +449,13 @@ export class PhysicsSystem {
     if (p.y < -boundY) p.y = -boundY;
     if (p.y > boundY) p.y = boundY;
 
-    // Pillar collision push-out
+    // Pillar collision push-out (Sky-Step Vault leaps cleanly over pillars when airborne!)
+    const vaultingHigh = p.dashArcHeight > 0 && p.z > 28;
     for (let i = 0; i < world.pillars.length; i++) {
       const pil = world.pillars[i]!;
       if (pil.hitFlashTimer > 0) pil.hitFlashTimer = Math.max(0, pil.hitFlashTimer - dt);
       if (pil.shakeTimer > 0) pil.shakeTimer = Math.max(0, pil.shakeTimer - dt);
-      if (pil.destroyed) continue;
+      if (pil.destroyed || vaultingHigh) continue;
 
       const dx = p.x - pil.x;
       const dy = p.y - pil.y;
@@ -597,23 +633,73 @@ export class PhysicsSystem {
         continue;
       }
 
-      // Z-axis knockback & Impact Pop landing AoE for living launched enemies
-      if (e.z > 0 || e.vz > 0) {
-        e.vz -= GRAVITY_Z * dt;
-        e.z += e.vz * dt;
-        if (e.z <= 0) {
-          e.z = 0;
-          if (e.launchAoeDamage > 0 && Math.abs(e.vz) > 120) {
-            callbacks.onLandingAoe?.(e);
-            e.launchAoeDamage = 0;
-          }
-          // Skybreaker: pending launch impact detonates on touchdown.
-          if ((e.skyImpactDamage ?? 0) > 0) {
-            const impact = e.skyImpactDamage!;
-            e.skyImpactDamage = 0;
-            callbacks.onSkyImpact?.(e, impact);
-          }
+      // Z-axis knockback, Hang-Time Anchor suspension/2x-gravity slam & Impact Pop landing AoE
+      if (e.hangTimeTimer > 0) {
+        e.hangTimeTimer = Math.max(0, e.hangTimeTimer - dt);
+        e.vz = 0;
+        if (Math.random() < dt * 16) {
+          world.spawnParticleBurst(e.x, e.y, e.z + 18, 1, 0x818cf8, 15, 55, 1.5, 3, 0.1, 0.2, 20, 'spark', true);
+        }
+        if (e.hangTimeTimer === 0) {
+          e.hangTimeSlamming = true;
+          e.vz = -140;
+        }
+      } else if (e.z > 0 || e.vz > 0) {
+        const hangStacks = world.getMutationStacks('hang_time_anchor');
+        if (
+          hangStacks > 0 &&
+          e.hangTimeArmed &&
+          !e.hangTimeSlamming &&
+          e.z >= HANG_TIME_TRIGGER_Z &&
+          e.vz <= 40
+        ) {
+          e.hangTimeArmed = false;
+          e.hangTimeTimer = HANG_TIME_DURATION;
           e.vz = 0;
+          world.spawnRingParticle(e.x, e.y, e.z + 12, 34, 12, 0x818cf8, 0.28, true);
+          world.events.pushOnce('hang_time_suspend', e.x, e.y, e.z + 18);
+        } else {
+          const grav = e.hangTimeSlamming ? GRAVITY_Z * HANG_TIME_GRAVITY_MULT : GRAVITY_Z;
+          e.vz -= grav * dt;
+          e.z += e.vz * dt;
+          if (e.z <= 0) {
+            e.z = 0;
+            if (e.hangTimeSlamming) {
+              e.hangTimeSlamming = false;
+              const craterR = 110 + (hangStacks - 1) * 24;
+              const craterDmg = Math.max(16, Math.round(world.computedWeaponStats.damage * (0.85 + (hangStacks - 1) * 0.3)));
+              world.spawnRingParticle(e.x, e.y, 8, craterR, 14, 0x818cf8, 0.34, true);
+              world.spawnDecal(e.x, e.y, craterR * 0.52, 0x1e1b4b, 'scorch', 6, 0.42);
+              world.spawnParticleBurst(e.x, e.y, 12, 10, 0xa5b4fc, 80, 240, 2, 4.5, 0.16, 0.34, 180, 'shard', true);
+              world.events.pushOnce('hang_time_slam', e.x, e.y, 10);
+              world.addShake(4.8, 0, 1);
+              const pullCnt = world.spatialHash.queryRadius(e.x, e.y, craterR, world.queryScratch);
+              for (let pi = 0; pi < pullCnt; pi++) {
+                const other = world.queryScratch[pi]!;
+                if (other.state !== 'alive' || other.spawnDelay > 0) continue;
+                if (other.id !== e.id) {
+                  const dx = e.x - other.x;
+                  const dy = e.y - other.y;
+                  const d = Math.hypot(dx, dy) || 1;
+                  const res = 1 - other.displacementResist;
+                  other.vx += (dx / d) * 320 * res;
+                  other.vy += (dy / d) * 320 * res;
+                }
+                callbacks.onEnemyDamage?.(other, craterDmg, other.x - e.x, other.y - e.y, 'landing_aoe');
+              }
+            }
+            if (e.launchAoeDamage > 0 && Math.abs(e.vz) > 120) {
+              callbacks.onLandingAoe?.(e);
+              e.launchAoeDamage = 0;
+            }
+            // Skybreaker: pending launch impact detonates on touchdown.
+            if ((e.skyImpactDamage ?? 0) > 0) {
+              const impact = e.skyImpactDamage!;
+              e.skyImpactDamage = 0;
+              callbacks.onSkyImpact?.(e, impact);
+            }
+            e.vz = 0;
+          }
         }
       }
 

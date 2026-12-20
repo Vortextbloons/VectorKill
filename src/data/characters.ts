@@ -102,7 +102,7 @@ export const CHARACTER_MAP = {
     description: 'A patient archer who likes to stand still and shoot distant enemies for huge damage.',
     weaponId: 'spirit_bow',
     maxHp: 80,
-    moveSpeed: 230,
+    moveSpeed: 250,
     radius: 15,
     magnetRadius: 140,
     bodyColor: 0xfefce8,

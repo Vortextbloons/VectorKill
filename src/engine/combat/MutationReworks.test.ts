@@ -1,0 +1,384 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BOOMERANG_RETURN_CRIT_BONUS,
+  CURTAIN_BARRAGE_DURATION,
+  HANG_TIME_DURATION,
+  ORBITAL_HALO_DURATION,
+  ORBITAL_HALO_RADIUS,
+  SHUTTER_FREEZE_CD_SHAVE,
+  SHUTTER_FREEZE_DURATION,
+} from '../../data/mutations';
+import { CombatSystem } from './CombatSystem';
+import { PhysicsSystem } from '../PhysicsSystem';
+import { World } from '../world/World';
+import type { SimEventType } from '../Events';
+
+function spawnEnemy(world: World, x: number, y: number, hp = 1000) {
+  const e = world.acquireEnemy()!;
+  e.archetypeId = 'swarmer';
+  e.x = x;
+  e.y = y;
+  e.z = 0;
+  e.vx = 0;
+  e.vy = 0;
+  e.vz = 0;
+  e.hp = hp;
+  e.maxHp = hp;
+  e.radius = 15;
+  e.displacementResist = 0;
+  e.isElite = false;
+  e.eliteModifier = 'none';
+  e.state = 'alive';
+  e.spawnDelay = 0;
+  return e;
+}
+
+function collectEventTypes(world: World): SimEventType[] {
+  const out: SimEventType[] = [];
+  world.events.drain((ev) => out.push(ev.type));
+  return out;
+}
+
+describe('Mutation reworks & new kit mutations', () => {
+  it('Soul Reaper Overkill Conduit launches a piercing spirit bolt carrying 100% (+25%/rank) excess damage', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.addMutation('executioners_edge');
+    world.addMutation('executioners_edge'); // rank 2 -> 125% overkill carry
+
+    const victim = spawnEnemy(world, 60, 0, 40);
+    spawnEnemy(world, 180, 0, 1000);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+
+    combat.damage.applyDamage(world, {
+      source: 'projectile',
+      target: victim,
+      baseDamage: 140, // 100 overkill damage
+      dirX: 1,
+      dirY: 0,
+      fromPlayer: true,
+      canCrit: false,
+      applySourceModifiers: false,
+      applyTargetModifiers: false,
+      triggerOnHitHooks: false,
+      triggerOnKillHooks: true,
+      triggerPassiveHit: false,
+      showDamageNumber: false,
+    });
+
+    expect(victim.state).toBe('dying');
+    expect(world.activeProjectileCount).toBe(1);
+    const bolt = world.projectiles[0]!;
+    expect(bolt.isOverkillBolt).toBe(true);
+    expect(bolt.pierceLeft).toBeGreaterThanOrEqual(3);
+    expect(bolt.damage).toBe(125); // 100 overkill * 1.25
+    expect(collectEventTypes(world)).toContain('overkill_bolt');
+  });
+
+  it('Mark of Ruin Bouncing Brand transfers mark behind target and amps damage by +12% per jump up to 6 jumps', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('yumi');
+    world.phase = 'PLAYING';
+    world.addMutation('mark_of_ruin');
+
+    const e1 = spawnEnemy(world, 100, 0, 10000);
+    const e2 = spawnEnemy(world, 180, 0, 10000);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+
+    const proj = combat.weapons.fireWeaponProjectile(world, 0, 0, 26, 0, 0)!;
+    // First hit marks e1
+    combat.damage.applyDamage(world, {
+      source: 'projectile',
+      target: e1,
+      baseDamage: 50,
+      dirX: 1,
+      dirY: 0,
+      fromPlayer: true,
+      canCrit: false,
+      applySourceModifiers: true,
+      applyTargetModifiers: true,
+      triggerOnHitHooks: true,
+      triggerOnKillHooks: false,
+      triggerPassiveHit: false,
+      showDamageNumber: false,
+    }, proj);
+    expect(e1.markedTimer).toBeGreaterThan(0);
+    expect(e2.markedTimer).toBe(0);
+
+    // Second hit on marked e1 bounces mark behind to e2 with markedJumps = 1
+    combat.damage.applyDamage(world, {
+      source: 'projectile',
+      target: e1,
+      baseDamage: 50,
+      dirX: 1,
+      dirY: 0,
+      fromPlayer: true,
+      canCrit: false,
+      applySourceModifiers: true,
+      applyTargetModifiers: true,
+      triggerOnHitHooks: true,
+      triggerOnKillHooks: false,
+      triggerPassiveHit: false,
+      showDamageNumber: false,
+    }, proj);
+    expect(e1.markedTimer).toBe(0);
+    expect(e2.markedTimer).toBeGreaterThan(0);
+    expect(e2.markedJumps).toBe(1);
+    expect(collectEventTypes(world)).toContain('mark_bounce');
+
+    // Damage amp: +12% per jump (100 * 1.12 = 112)
+    const rAmp = combat.damage.applyDamage(world, {
+      source: 'projectile',
+      target: e2,
+      baseDamage: 100,
+      dirX: 1,
+      dirY: 0,
+      fromPlayer: true,
+      canCrit: false,
+      applySourceModifiers: false,
+      applyTargetModifiers: true,
+      triggerOnHitHooks: false,
+      triggerOnKillHooks: false,
+      triggerPassiveHit: false,
+      showDamageNumber: false,
+    });
+    expect(rAmp.finalDamage).toBe(112);
+  });
+
+  it('Boomerang Arc pauses at max range, snaps back toward player, and grants +40% crit damage on return', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.addMutation('boomerang_arc');
+
+    const proj = combat.weapons.fireWeaponProjectile(world, 0, 0, 26, 0, 0)!;
+    expect(proj.boomerangMode).toBe(true);
+    expect(proj.boomerangReturnCritBonus).toBeCloseTo(BOOMERANG_RETURN_CRIT_BONUS, 4);
+
+    // Advance past halfway life to trigger apex pause
+    proj.life = proj.maxLife * 0.45;
+    combat.updateProjectiles(world, 0.016);
+    expect(proj.boomerangState).toBe(1);
+    expect(collectEventTypes(world)).toContain('boomerang_snap');
+
+    // Finish pause -> snaps back toward player
+    proj.x = 200;
+    proj.y = 0;
+    proj.boomerangPauseTimer = 0.01;
+    combat.updateProjectiles(world, 0.02);
+    expect(proj.boomerangState).toBe(2);
+    expect(proj.vx).toBeLessThan(0);
+
+    // Return hit gets +0.4 crit multiplier
+    const e = spawnEnemy(world, 120, 0, 10000);
+    const res = combat.damage.applyDamage(world, {
+      source: 'projectile',
+      target: e,
+      baseDamage: 100,
+      dirX: -1,
+      dirY: 0,
+      fromPlayer: true,
+      canCrit: true,
+      critChance: 1,
+      critMultiplier: 2.0,
+      applySourceModifiers: false,
+      applyTargetModifiers: true,
+      triggerOnHitHooks: false,
+      triggerOnKillHooks: false,
+      triggerPassiveHit: false,
+      showDamageNumber: false,
+    }, proj);
+    expect(res.finalDamage).toBe(240);
+  });
+
+  it('Hang-Time Anchor suspends launched foes above z = 20 for 0.75s, slams at 2x gravity, and pulls crater', () => {
+    const world = new World();
+    const physics = new PhysicsSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.addMutation('hang_time_anchor');
+
+    const e = spawnEnemy(world, 50, 0, 1000);
+    const neighbor = spawnEnemy(world, 120, 0, 1000);
+    world.player.x = 50;
+    world.player.y = 0;
+    e.z = 36;
+    e.vz = 10;
+    e.hangTimeArmed = true;
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+
+    physics.updateEnemies(world, 0.016, {});
+    expect(e.hangTimeTimer).toBeCloseTo(HANG_TIME_DURATION, 4);
+    expect(collectEventTypes(world)).toContain('hang_time_suspend');
+
+    // Finish hang time -> begins slamming down
+    physics.updateEnemies(world, HANG_TIME_DURATION + 0.02, {});
+    expect(e.hangTimeSlamming).toBe(true);
+
+    // Position neighbor right outside e and rebuild spatial hash, then step until touchdown
+    neighbor.x = 120;
+    neighbor.y = 0;
+    neighbor.vx = 0;
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+    for (let s = 0; s < 30 && e.z > 0; s++) {
+      physics.updateEnemies(world, 0.03, {});
+    }
+    expect(e.z).toBe(0);
+    expect(e.hangTimeSlamming).toBe(false);
+    expect(neighbor.vx).toBeLessThan(-100);
+    expect(collectEventTypes(world)).toContain('hang_time_slam');
+  });
+
+  it('Sky-Step Vault arcs Gale Step into the air over hazards and slams down popping foes upward', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    const physics = new PhysicsSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.addMutation('sky_step_vault');
+
+    expect(combat.triggerAbility(world, 0)).toBe(true);
+    expect(world.player.dashArcHeight).toBeGreaterThan(80);
+    expect(collectEventTypes(world)).toContain('sky_vault_launch');
+
+    // Mid-dash height should lift player off the ground
+    physics.updatePlayer(world, { x: 1, y: 0, magnitude: 1 }, world.player.dashDuration * 0.5, {});
+    expect(world.player.z).toBeGreaterThan(60);
+
+    // Landing shockwave pops nearby enemy upward
+    const foe = spawnEnemy(world, world.player.x + 40, world.player.y, 1000);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+    combat.handleDashHit(world, world.player.x, world.player.y, 1, 0, true);
+    expect(foe.vz).toBeGreaterThan(200);
+    expect(collectEventTypes(world)).toContain('sky_vault_slam');
+  });
+
+  it('Rolling Squall launches Tempest Draw forward as a traveling tornado scooping enemies', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.addMutation('rolling_squall');
+
+    expect(combat.triggerAbility(world, 1)).toBe(true);
+    expect(world.activeProjectileCount).toBe(1);
+    const squall = world.projectiles[0]!;
+    expect(squall.isSquall).toBe(true);
+    expect(collectEventTypes(world)).toContain('squall_cast');
+
+    const foe = spawnEnemy(world, squall.x + 40, squall.y + 30, 1000);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+    combat.updateProjectiles(world, 0.06);
+    expect(Math.hypot(foe.vx, foe.vy)).toBeGreaterThan(0);
+  });
+
+  it('Shutter Freeze pulses on full Focus, freezes nearby enemy shots, and walking through shaves Piercing Dawn CD', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    const physics = new PhysicsSystem();
+    world.reset('yumi');
+    world.phase = 'PLAYING';
+    world.addMutation('shutter_freeze');
+
+    const ep = world.acquireEnemyProjectile()!;
+    ep.x = 120;
+    ep.y = 0;
+    ep.z = 22;
+    ep.vx = -200;
+    ep.vy = 0;
+    ep.radius = 9;
+    ep.damage = 10;
+    ep.life = 2;
+    ep.maxLife = 2;
+
+    world.player.momentum = 1;
+    physics.updatePlayer(world, { x: 0, y: 0, magnitude: 0 }, 0.016, {});
+    expect(ep.frozenByShutter).toBe(true);
+    expect(ep.stallTimer).toBeCloseTo(SHUTTER_FREEZE_DURATION, 4);
+    expect(collectEventTypes(world)).toContain('shutter_freeze');
+
+    // Walk onto frozen projectile -> erased and shaves 0.15s off Piercing Dawn (slot 0)
+    const ab0 = world.player.abilities[0];
+    ab0.charges = 0;
+    ab0.cooldownLeft = 4.0;
+    world.player.x = ep.x;
+    world.player.y = ep.y;
+    combat.updateEnemyAttacksAndTelegraphs(world, 0.016);
+    expect(world.activeEnemyProjectileCount).toBe(0);
+    expect(ab0.cooldownLeft).toBeCloseTo(4.0 - SHUTTER_FREEZE_CD_SHAVE, 4);
+    expect(collectEventTypes(world)).toContain('shutter_clear');
+  });
+
+  it('Horizon Sweep & Dawn Lance sweep Piercing Dawn, erase enemy shots, pull Yumi forward, and refresh Focus', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('yumi');
+    world.phase = 'PLAYING';
+    world.addMutation('horizon_sweep');
+    world.addMutation('dawn_lance');
+
+    const foe = spawnEnemy(world, 220, 0, 10000);
+    const ep = world.acquireEnemyProjectile()!;
+    ep.x = 160;
+    ep.y = 0;
+    ep.z = 22;
+    ep.vx = -150;
+    ep.vy = 0;
+    ep.radius = 9;
+    ep.damage = 10;
+    ep.life = 2;
+    ep.maxLife = 2;
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+
+    expect(combat.triggerAbility(world, 0)).toBe(true);
+    world.player.momentum = 0.2;
+    combat.handleChargeStep(world, 0.016, 1, true);
+    world.player.chargeTimer = 0;
+    expect(world.player.beamSweepTimer).toBeGreaterThan(0);
+    expect(world.player.dawnLancePending).toBe(true);
+    expect(collectEventTypes(world)).toContain('horizon_sweep');
+
+    // Step across the full sweep duration
+    for (let s = 0; s < 25; s++) {
+      combat.updateActiveSkillEffects(world, 0.02);
+    }
+    expect(foe.hp).toBeLessThan(10000);
+    expect(world.activeEnemyProjectileCount).toBe(0);
+    expect(world.player.x).toBeGreaterThan(100);
+    expect(world.player.momentum).toBe(1);
+    expect(collectEventTypes(world)).toContain('dawn_lance_pull');
+  });
+
+  it('Curtain Barrage and Orbital Halo reshape Starfall Volley and are mutually exclusive', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('yumi');
+    world.phase = 'PLAYING';
+    world.addMutation('curtain_barrage');
+
+    expect(combat.triggerAbility(world, 1)).toBe(true);
+    expect(world.player.curtainTimer).toBeCloseTo(CURTAIN_BARRAGE_DURATION, 4);
+    expect(collectEventTypes(world)).toContain('curtain_barrage');
+    const startX = world.player.curtainX;
+    combat.updateActiveSkillEffects(world, 0.3);
+    expect(Math.hypot(world.player.curtainX - startX, world.player.curtainY)).toBeGreaterThan(0);
+    expect(world.activeSkyArrowCount).toBeGreaterThan(0);
+
+    const world2 = new World();
+    const combat2 = new CombatSystem();
+    world2.reset('yumi');
+    world2.phase = 'PLAYING';
+    world2.addMutation('orbital_halo');
+
+    expect(combat2.triggerAbility(world2, 1)).toBe(true);
+    expect(world2.player.orbitalHaloTimer).toBeCloseTo(ORBITAL_HALO_DURATION, 4);
+    expect(world2.player.orbitalHaloRadius).toBe(ORBITAL_HALO_RADIUS);
+    expect(collectEventTypes(world2)).toContain('orbital_halo');
+    combat2.updateActiveSkillEffects(world2, 0.3);
+    expect(world2.activeSkyArrowCount).toBeGreaterThan(0);
+  });
+});

@@ -1,3 +1,4 @@
+import { CURTAIN_BARRAGE_DURATION, ORBITAL_HALO_DURATION, ORBITAL_HALO_RADIUS } from '../mutations';
 import type { AbilityBehavior } from './types';
 
 export const starfallVolleyBehavior: AbilityBehavior = {
@@ -10,6 +11,38 @@ export const starfallVolleyBehavior: AbilityBehavior = {
     const targetY = nearest ? nearest.y : p.y + p.facingY * 260;
     const radius = params.radius * params.radiusMult;
     const arrowCount = params.arrowCount;
+
+    // Curtain Barrage: wide rectangular wall of sky arrows perpendicular to aim marching forward for 3s
+    if (params.curtainBarrage) {
+      const ang = ctx.aimAngle;
+      const dirX = Math.cos(ang);
+      const dirY = Math.sin(ang);
+      p.curtainTimer = CURTAIN_BARRAGE_DURATION;
+      p.curtainTickTimer = 0.04;
+      p.curtainX = p.x + dirX * 96;
+      p.curtainY = p.y + dirY * 96;
+      p.curtainDirX = dirX;
+      p.curtainDirY = dirY;
+      p.curtainWidth = Math.max(300, radius * 1.9);
+      p.curtainDamage = Math.round(stats.damage * 0.72 * params.damageMult);
+      p.curtainSlowDuration = params.starfallSlowDuration;
+      world.spawnRingParticle(p.curtainX, p.curtainY, 12, 18, 92, 0xfacc15, 0.34, true);
+      world.events.push('curtain_barrage', p.curtainX, p.curtainY, 26, dirX, dirY, 1.2, 0xfacc15);
+      return;
+    }
+
+    // Orbital Halo: moving ring of sky arrows anchored around Yumi at 220px for 4.5s
+    if (params.orbitalHalo) {
+      p.orbitalHaloTimer = ORBITAL_HALO_DURATION;
+      p.orbitalHaloTickTimer = 0.04;
+      p.orbitalHaloRadius = ORBITAL_HALO_RADIUS;
+      p.orbitalHaloDamage = Math.round(stats.damage * 0.85 * params.damageMult);
+      p.orbitalHaloSlowDuration = params.starfallSlowDuration;
+      p.orbitalHaloAngle = p.facingAngle;
+      world.spawnRingParticle(p.x, p.y, 12, 24, ORBITAL_HALO_RADIUS, 0xfbbf24, 0.38, true);
+      world.events.push('orbital_halo', p.x, p.y, 26, 0, 0, 1.2, 0xfbbf24);
+      return;
+    }
 
     world.spawnTelegraph(targetX, targetY, radius, 1.5, 0x34d399, 'starfall');
     world.spawnRingParticle(targetX, targetY, 6, 18, radius * 1.05, 0x34d399, 0.42, true);

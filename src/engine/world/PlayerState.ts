@@ -43,7 +43,13 @@ export function resetAbilityParamsFromConfig(out: AbilityParams, cfg: AbilityCon
   out.chargeCdRefundPerKill = cfg.params?.chargeCdRefundPerKill ?? def.chargeCdRefundPerKill;
   out.dashMomentumGain = cfg.params?.dashMomentumGain ?? def.dashMomentumGain;
   out.dashWakeEcho = cfg.params?.dashWakeEcho ?? def.dashWakeEcho;
+  out.skyStepVault = cfg.params?.skyStepVault ?? def.skyStepVault;
   out.tempestDoubleRing = cfg.params?.tempestDoubleRing ?? def.tempestDoubleRing;
+  out.rollingSquall = cfg.params?.rollingSquall ?? def.rollingSquall;
+  out.horizonSweep = cfg.params?.horizonSweep ?? def.horizonSweep;
+  out.dawnLance = cfg.params?.dawnLance ?? def.dawnLance;
+  out.curtainBarrage = cfg.params?.curtainBarrage ?? def.curtainBarrage;
+  out.orbitalHalo = cfg.params?.orbitalHalo ?? def.orbitalHalo;
   out.starfallSlowDuration = cfg.params?.starfallSlowDuration ?? def.starfallSlowDuration;
   return out;
 }
@@ -81,12 +87,41 @@ export function createInitialPlayerState(char: CharacterConfig, map: MapConfig):
     dashTrailTimer: 0,
     dashKind: '',
     dashSlot: -1,
+    dashArcHeight: 0,
     chargeTimer: 0,
     chargeDuration: 0,
     chargeAngle: 0,
     chargeKind: '',
     chargeSlot: -1,
     chargeTickTimer: 0,
+    shutterPulseArmed: true,
+    dawnLancePending: false,
+    dawnLanceStartX: 0,
+    dawnLanceStartY: 0,
+    dawnLanceLastX: 0,
+    dawnLanceLastY: 0,
+    beamSweepTimer: 0,
+    beamSweepDuration: 0,
+    beamSweepStartAngle: 0,
+    beamSweepArc: 0,
+    beamSweepRange: 0,
+    beamSweepDamage: 0,
+    beamSweepLastAngle: 0,
+    curtainTimer: 0,
+    curtainTickTimer: 0,
+    curtainX: 0,
+    curtainY: 0,
+    curtainDirX: 1,
+    curtainDirY: 0,
+    curtainWidth: 0,
+    curtainDamage: 0,
+    curtainSlowDuration: 0,
+    orbitalHaloTimer: 0,
+    orbitalHaloTickTimer: 0,
+    orbitalHaloRadius: 220,
+    orbitalHaloDamage: 0,
+    orbitalHaloSlowDuration: 0,
+    orbitalHaloAngle: 0,
     invulnTimer: 0,
     hitFlashTimer: 0,
     attackPoseTimer: 0,

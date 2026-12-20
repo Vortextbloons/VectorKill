@@ -44,6 +44,7 @@ export interface PassiveParams {
   longshotRange: number;
   longshotDamageBonus: number;
   longshotCritBonus: number;
+  shutterFreeze: boolean;
 }
 
 export interface CharacterConfig {
@@ -95,6 +96,7 @@ export interface PlayerState {
   dashTrailTimer: number;
   dashKind: string;
   dashSlot: 0 | 1 | -1;
+  dashArcHeight: number;
   /** Active stand-still charge ability state (e.g. Piercing Dawn) */
   chargeTimer: number;
   chargeDuration: number;
@@ -102,6 +104,38 @@ export interface PlayerState {
   chargeKind: string;
   chargeSlot: 0 | 1 | -1;
   chargeTickTimer: number;
+  shutterPulseArmed: boolean;
+  /** Active Dawn Lance pull tracking */
+  dawnLancePending: boolean;
+  dawnLanceStartX: number;
+  dawnLanceStartY: number;
+  dawnLanceLastX: number;
+  dawnLanceLastY: number;
+  /** Active Horizon Sweep 75-degree beam arc */
+  beamSweepTimer: number;
+  beamSweepDuration: number;
+  beamSweepStartAngle: number;
+  beamSweepArc: number;
+  beamSweepRange: number;
+  beamSweepDamage: number;
+  beamSweepLastAngle: number;
+  /** Active Curtain Barrage marching arrow wall */
+  curtainTimer: number;
+  curtainTickTimer: number;
+  curtainX: number;
+  curtainY: number;
+  curtainDirX: number;
+  curtainDirY: number;
+  curtainWidth: number;
+  curtainDamage: number;
+  curtainSlowDuration: number;
+  /** Active Orbital Halo ring anchored around player */
+  orbitalHaloTimer: number;
+  orbitalHaloTickTimer: number;
+  orbitalHaloRadius: number;
+  orbitalHaloDamage: number;
+  orbitalHaloSlowDuration: number;
+  orbitalHaloAngle: number;
   invulnTimer: number;
   hitFlashTimer: number;
   attackPoseTimer: number;

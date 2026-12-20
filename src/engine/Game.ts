@@ -379,6 +379,7 @@ export class Game {
     this.combat.updateAutoFire(w, dt);
     this.combat.updateProjectiles(w, dt);
     this.combat.updateSkyArrows(w, dt);
+    this.combat.updateActiveSkillEffects(w, dt);
 
     this.physics.updateEnemies(w, dt, this.physicsCallbacks);
 

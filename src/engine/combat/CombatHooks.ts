@@ -10,8 +10,10 @@ export interface CombatHookDelegate {
   spawnEmberBurst: (x: number, y: number, radius: number, damage: number) => void;
   spawnFrostBurst: (x: number, y: number, radius: number, damage: number, excludeId: number) => void;
   spawnPrismShard: (x: number, y: number, z: number, excludeId: number, damage: number) => void;
+  spawnOverkillBolt: (x: number, y: number, z: number, excludeId: number, damage: number, pierce: number) => void;
   applySlow: (enemy: Enemy, duration: number) => void;
   markEnemy: (enemy: Enemy, duration: number) => void;
+  bounceMark: (source: Enemy, dirX: number, dirY: number, duration: number) => void;
   emitVacuumPulse: (x: number, y: number, z: number, radius: number) => void;
   triggerShockwave: (
     x: number,
@@ -66,11 +68,24 @@ export class CombatHooks {
   private readonly cbSpawnPrismShard = (x: number, y: number, z: number, excludeId: number, damage: number): void => {
     this.delegate.spawnPrismShard(x, y, z, excludeId, damage);
   };
+  private readonly cbSpawnOverkillBolt = (
+    x: number,
+    y: number,
+    z: number,
+    excludeId: number,
+    damage: number,
+    pierce: number,
+  ): void => {
+    this.delegate.spawnOverkillBolt(x, y, z, excludeId, damage, pierce);
+  };
   private readonly cbApplySlow = (enemy: Enemy, duration: number): void => {
     this.delegate.applySlow(enemy, duration);
   };
   private readonly cbMarkEnemy = (enemy: Enemy, duration: number): void => {
     this.delegate.markEnemy(enemy, duration);
+  };
+  private readonly cbBounceMark = (source: Enemy, dirX: number, dirY: number, duration: number): void => {
+    this.delegate.bounceMark(source, dirX, dirY, duration);
   };
   private readonly cbEmitVacuumPulse = (x: number, y: number, z: number, radius: number): void => {
     this.delegate.emitVacuumPulse(x, y, z, radius);
@@ -320,14 +335,19 @@ export class CombatHooks {
       weaponDamage: 0,
       damageSource: 'projectile',
       killDepth: 0,
+      overkillDamage: 0,
+      hitDirX: 1,
+      hitDirY: 0,
       playerX: 0,
       playerY: 0,
       spawnDelayedSlash: this.cbSpawnDelayedSlash,
       spawnEmberBurst: this.cbSpawnEmberBurst,
       spawnFrostBurst: this.cbSpawnFrostBurst,
       spawnPrismShard: this.cbSpawnPrismShard,
+      spawnOverkillBolt: this.cbSpawnOverkillBolt,
       applySlow: this.cbApplySlow,
       markEnemy: this.cbMarkEnemy,
+      bounceMark: this.cbBounceMark,
       emitVacuumPulse: this.cbEmitVacuumPulse,
       triggerShockwave: this.cbTriggerShockwave,
       triggerAdrenaline: this.cbTriggerAdrenaline,
@@ -414,6 +434,9 @@ export class CombatHooks {
     killDepth: number,
     isCrit = false,
     damageDealt = 0,
+    overkillDamage = 0,
+    hitDirX = 1,
+    hitDirY = 0,
   ): MutationHookContext {
     const idx = Math.min(MAX_HOOK_DEPTH - 1, this.mutDepth++);
     const ctx = this.mutContexts[idx]!;
@@ -424,6 +447,9 @@ export class CombatHooks {
     ctx.weaponDamage = world.computedWeaponStats.damage;
     ctx.damageSource = damageSource;
     ctx.killDepth = killDepth;
+    ctx.overkillDamage = overkillDamage;
+    ctx.hitDirX = hitDirX;
+    ctx.hitDirY = hitDirY;
     ctx.playerX = world.player.x;
     ctx.playerY = world.player.y;
     ctx.playerVx = world.player.vx;
@@ -591,6 +617,8 @@ export class CombatHooks {
     isCrit: boolean,
     damageDealt: number,
     outKb: { xy: number; z: number },
+    hitDirX = 1,
+    hitDirY = 0,
   ): void {
     const mutHooks = world.statResolver.mutationOnHitHooks;
     const itemHooks = world.statResolver.itemOnHitHooks;
@@ -600,7 +628,7 @@ export class CombatHooks {
     try {
       for (let i = 0; i < mutHooks.length; i++) {
         const entry = mutHooks[i]!;
-        const ctx = this.acquireMutCtx(world, entry.stacks, 'projectile', 0, isCrit, damageDealt);
+        const ctx = this.acquireMutCtx(world, entry.stacks, 'projectile', 0, isCrit, damageDealt, 0, hitDirX, hitDirY);
         try {
           const result = entry.def.onHit!(proj, enemy, ctx);
           if (result.overrideKnockbackXY !== undefined) outKb.xy = result.overrideKnockbackXY;
@@ -655,6 +683,7 @@ export class CombatHooks {
     isCrit: boolean,
     damageDealt: number,
     killDepth: number,
+    overkillDamage = 0,
   ): void {
     const mutHooks = world.statResolver.mutationOnKillHooks;
     const itemHooks = world.statResolver.itemOnKillHooks;
@@ -664,7 +693,7 @@ export class CombatHooks {
     try {
       for (let i = 0; i < mutHooks.length; i++) {
         const entry = mutHooks[i]!;
-        const ctx = this.acquireMutCtx(world, entry.stacks, damageSource, killDepth);
+        const ctx = this.acquireMutCtx(world, entry.stacks, damageSource, killDepth, isCrit, damageDealt, overkillDamage);
         try {
           entry.def.onKill!(proj, enemy, ctx);
         } finally {

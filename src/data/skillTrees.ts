@@ -714,10 +714,10 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 378,
             y: 175,
             accentHex: '#a78bfa',
-            formatRank: (r) => `Long shots deal ${pct(0.12 * r)} more damage and trigger from closer away`,
+            formatRank: (r) => `Long shots deal ${pct(0.25 * r)} more damage and trigger from closer away`,
             modifyPassive: (p, r) => {
-              p.longshotDamageBonus += 0.12 * r;
-              p.longshotRange = Math.max(115, p.longshotRange - 15 * r);
+              p.longshotDamageBonus += 0.25 * r;
+              p.longshotRange = Math.max(115, p.longshotRange - 25 * r);
             },
           },
           {
@@ -841,10 +841,10 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 622,
             y: 175,
             accentHex: '#2dd4bf',
-            formatRank: (r) => `Piercing Dawn charges ${(0.08 * r).toFixed(2)} seconds faster and deals ${pct(0.16 * r)} more damage`,
+            formatRank: (r) => `Piercing Dawn charges ${(0.2 * r).toFixed(2)} seconds faster and deals ${pct(0.16 * r)} more damage`,
             modifyAbility: (id, params, r) => {
               if (id === 'piercing_dawn') {
-                params.chargeDuration = Math.max(0.35, params.chargeDuration - 0.08 * r);
+                params.chargeDuration = Math.max(0.35, params.chargeDuration - 0.2 * r);
                 params.damageMult *= 1 + 0.16 * r;
               }
             },
@@ -968,10 +968,10 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 865,
             y: 175,
             accentHex: '#fbbf24',
-            formatRank: (r) => `Starfall Volley covers a ${pct(0.1 * r)} wider area and drops ${2 * r} more arrows`,
+            formatRank: (r) => `Starfall Volley covers a ${pct(0.25 * r)} wider area and drops ${2 * r} more arrows`,
             modifyAbility: (id, params, r) => {
               if (id === 'starfall_volley') {
-                params.radiusMult *= 1 + 0.1 * r;
+                params.radiusMult *= 1 + 0.25 * r;
                 params.arrowCount += 2 * r;
               }
             },

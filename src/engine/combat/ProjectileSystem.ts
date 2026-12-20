@@ -10,6 +10,7 @@ export class ProjectileSystem {
   private readonly hitScratch: Enemy[] = new Array<Enemy>(128);
   private readonly skyScratch: Enemy[] = new Array<Enemy>(128);
   private onCoilArc: ((world: World, coil: StormCoil, fromX: number, fromY: number, fromZ: number) => void) | null = null;
+  private onDawnLanceExpire: ((world: World) => void) | null = null;
 
   constructor(
     private readonly hooks: CombatHooks,
@@ -19,6 +20,10 @@ export class ProjectileSystem {
 
   bindCoilArcHandler(handler: (world: World, coil: StormCoil, fromX: number, fromY: number, fromZ: number) => void): void {
     this.onCoilArc = handler;
+  }
+
+  bindDawnLanceExpireHandler(handler: (world: World) => void): void {
+    this.onDawnLanceExpire = handler;
   }
 
   private hasHitId(proj: Projectile, enemyId: number): boolean {
@@ -44,6 +49,101 @@ export class ProjectileSystem {
       const proj = world.projectiles[i]!;
       const oldX = proj.x, oldY = proj.y;
       proj.life -= dt;
+
+      if (proj.isSquall) {
+        // Rolling Squall: traveling tornado scoops enemies along, deals periodic cuts, slams into walls/pillars
+        proj.angle += dt * 11;
+        proj.squallTickTimer -= dt;
+        const pullCnt = world.spatialHash.queryRadius(proj.x, proj.y, proj.radius * 1.45, this.skyScratch);
+        const doTick = proj.squallTickTimer <= 0;
+        if (doTick) proj.squallTickTimer = 0.22;
+        for (let k = 0; k < pullCnt; k++) {
+          const e = this.skyScratch[k]!;
+          if (e.state !== 'alive' || e.spawnDelay > 0) continue;
+          const pdx = proj.x - e.x;
+          const pdy = proj.y - e.y;
+          const pd = Math.hypot(pdx, pdy) || 1;
+          const res = 1 - e.displacementResist;
+          // Vortex pull + strong forward carry so scooped enemies slam into arena walls and pillars
+          e.vx += ((pdx / pd) * 520 + proj.vx * 1.65) * res * Math.min(1, dt * 8);
+          e.vy += ((pdy / pd) * 520 + proj.vy * 1.65) * res * Math.min(1, dt * 8);
+          e.lastHitByPlayer = true;
+          if (doTick) {
+            this.damage.applyDamage(world, {
+              source: 'ability',
+              target: e,
+              baseDamage: proj.damage,
+              dirX: proj.vx,
+              dirY: proj.vy,
+              fromPlayer: true,
+              canCrit: true,
+              critChance: proj.critChance,
+              critMultiplier: proj.critMultiplier,
+              knockbackXY: 95,
+              knockbackZ: 70,
+              color: proj.color,
+              coreColor: proj.coreColor,
+              applySourceModifiers: false,
+              applyTargetModifiers: true,
+              triggerOnHitHooks: false,
+              triggerOnKillHooks: true,
+              triggerPassiveHit: false,
+              showDamageNumber: true,
+              emitHitVfx: true,
+              emitHitEvent: false,
+            }, proj);
+          }
+        }
+        if (doTick) {
+          world.spawnRingParticle(proj.x, proj.y, 16, 14, proj.radius * 1.05, proj.color, 0.24, true);
+          world.spawnSlashLine(proj.x, proj.y, 24, proj.angle, proj.radius * 0.9, 0xfef2f2, 0.16);
+        }
+      } else if (proj.boomerangMode) {
+        if (proj.boomerangState === 0 && proj.life <= proj.maxLife * 0.5) {
+          proj.boomerangState = 1;
+          proj.boomerangPauseTimer = 0.16;
+          proj.vx = 0;
+          proj.vy = 0;
+          proj.life = Math.max(proj.life, 0.9);
+          world.spawnRingParticle(proj.x, proj.y, proj.z, 6, 36, 0xfb923c, 0.2, true);
+          world.events.pushOnce('boomerang_snap', proj.x, proj.y, proj.z);
+        } else if (proj.boomerangState === 1) {
+          proj.boomerangPauseTimer -= dt;
+          proj.angle += dt * 14;
+          if (proj.boomerangPauseTimer <= 0) {
+            proj.boomerangState = 2;
+            proj.hitCount = 0;
+            proj.pierceLeft = Math.max(proj.pierceLeft, 4);
+            proj.color = 0xfb923c;
+            proj.coreColor = 0xfef08a;
+            const ang = Math.atan2(world.player.y - proj.y, world.player.x - proj.x);
+            proj.angle = ang;
+            const retSpd = proj.speed * 1.25;
+            proj.vx = Math.cos(ang) * retSpd;
+            proj.vy = Math.sin(ang) * retSpd;
+            proj.life = 1.2;
+          }
+        } else if (proj.boomerangState === 2) {
+          const dx = world.player.x - proj.x;
+          const dy = world.player.y - proj.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist <= 32) {
+            proj.boomerangState = 3;
+            proj.life = 0;
+          } else {
+            const ang = Math.atan2(dy, dx);
+            proj.angle = ang;
+            const retSpd = proj.speed * 1.25;
+            proj.vx = Math.cos(ang) * retSpd;
+            proj.vy = Math.sin(ang) * retSpd;
+          }
+        }
+      }
+
+      if (proj.isDawnLance && world.player.dawnLancePending && !proj.isSplitChild) {
+        world.player.dawnLanceLastX = proj.x;
+        world.player.dawnLanceLastY = proj.y;
+      }
 
       if (proj.homing) {
         const target = world.spatialHash.queryNearest(proj.x, proj.y, 720);
@@ -159,7 +259,8 @@ export class ProjectileSystem {
       );
       let expired = false;
 
-      for (let h = 0; h < hits && proj.life > 0; h++) {
+      if (!proj.isSquall) {
+        for (let h = 0; h < hits && proj.life > 0; h++) {
         const enemy = this.hitScratch[h]!;
         if (enemy.state !== 'alive' || enemy.spawnDelay > 0) continue;
         if (this.hasHitId(proj, enemy.id)) continue;
@@ -198,6 +299,11 @@ export class ProjectileSystem {
           },
           proj,
         );
+
+        if (proj.isDawnLance && world.player.dawnLancePending) {
+          world.player.dawnLanceLastX = enemy.x;
+          world.player.dawnLanceLastY = enemy.y;
+        }
 
         // Tether Pin: Piercing Dawn lances detonate any Pinned target they strike.
         if (proj.isChargedShot && world.skillMechanics.tetherPin && enemy.pinStacks > 0) {
@@ -240,10 +346,21 @@ export class ProjectileSystem {
           }
         }
 
-        proj.pierceLeft--;
-        if (proj.pierceLeft <= 0) {
-          expired = true;
-          break;
+          proj.pierceLeft--;
+          if (proj.pierceLeft <= 0) {
+            if (proj.boomerangMode && proj.boomerangState === 0) {
+              proj.boomerangState = 1;
+              proj.boomerangPauseTimer = 0.14;
+              proj.vx = 0;
+              proj.vy = 0;
+              proj.life = Math.max(proj.life, 0.9);
+              world.spawnRingParticle(proj.x, proj.y, proj.z, 6, 36, 0xfb923c, 0.2, true);
+              world.events.pushOnce('boomerang_snap', proj.x, proj.y, proj.z);
+              break;
+            }
+            expired = true;
+            break;
+          }
         }
       }
 
@@ -253,6 +370,9 @@ export class ProjectileSystem {
         Math.abs(proj.x) > boundX ||
         Math.abs(proj.y) > boundY
       ) {
+        if (proj.isDawnLance && world.player.dawnLancePending) {
+          this.onDawnLanceExpire?.(world);
+        }
         if (
           world.skillMechanics.overPierceRefraction &&
           !proj.homing &&

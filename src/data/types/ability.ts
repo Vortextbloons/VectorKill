@@ -51,7 +51,13 @@ export interface AbilityParams {
   chargeCdRefundPerKill: number;
   dashMomentumGain: number;
   dashWakeEcho: boolean;
+  skyStepVault: boolean;
   tempestDoubleRing: boolean;
+  rollingSquall: boolean;
+  horizonSweep: boolean;
+  dawnLance: boolean;
+  curtainBarrage: boolean;
+  orbitalHalo: boolean;
   starfallSlowDuration: number;
 }
 
@@ -192,7 +198,13 @@ export function createDefaultAbilityParams(): AbilityParams {
     chargeCdRefundPerKill: 0,
     dashMomentumGain: 0.2,
     dashWakeEcho: false,
+    skyStepVault: false,
     tempestDoubleRing: false,
+    rollingSquall: false,
+    horizonSweep: false,
+    dawnLance: false,
+    curtainBarrage: false,
+    orbitalHalo: false,
     starfallSlowDuration: 0,
   };
 }

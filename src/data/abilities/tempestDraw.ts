@@ -31,6 +31,40 @@ export const tempestDrawBehavior: AbilityBehavior = {
 
     p.attackPoseTimer = 0.3;
     p.invulnTimer = Math.max(p.invulnTimer, 0.2);
+
+    // Rolling Squall: launch forward as a slow-moving traveling tornado that scoops enemies into walls and pillars
+    if (params.rollingSquall) {
+      const ang = ctx.aimAngle;
+      const dirX = Math.cos(ang);
+      const dirY = Math.sin(ang);
+      const squallR = Math.max(105, Math.min(200, radius * 0.62));
+      const proj = ctx.fireProjectile(p.x, p.y, 26, ang, 0, false, true, {
+        damage: Math.max(18, Math.round(dmg * 0.58)),
+        area: squallR / Math.max(1, world.weapon.projectile.radius),
+        radius: squallR,
+        speed: 225,
+        life: 2.8,
+        knockbackXY: 360,
+        knockbackZ: 120,
+        pierce: 999,
+        critChance: stats.critChance,
+        critMultiplier: stats.critMultiplier,
+        color,
+        coreColor: 0xfef2f2,
+      });
+      if (proj) {
+        proj.isSquall = true;
+        proj.squallTickTimer = 0.05;
+        proj.collisionScale = 1.25;
+      }
+      world.addHitStop(0.035);
+      world.addShake(8, dirX, dirY);
+      world.spawnRingParticle(p.x, p.y, 18, 22, squallR * 1.15, color, 0.34, true);
+      world.spawnParticleBurst(p.x, p.y, 24, 16, color, 100, 300, 2, 5, 0.16, 0.36, 90, 'spark', true);
+      world.events.push('squall_cast', p.x, p.y, 24, dirX, dirY, momScale, color);
+      return;
+    }
+
     world.addHitStop(0.04);
     world.addShake(10.5, 0, -1);
     world.addScreenFlash(color, 0.22);

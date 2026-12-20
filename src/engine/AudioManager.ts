@@ -377,6 +377,88 @@ export class AudioManager {
       case 'cinder_proc':
         this.playCinderProc();
         break;
+      case 'overkill_bolt':
+        if (!this.canPlay(ev.type, 75)) break;
+        this.tone(180, 620, 0, 0.14, 0.16, 'sawtooth');
+        this.tone(920, 260, 0.04, 0.16, 0.12, 'triangle');
+        this.noiseSweep(2800, 520, 0.14, 0.18);
+        break;
+      case 'mark_bounce': {
+        if (!this.canPlay(ev.type, 60)) break;
+        const step = Math.max(0, Math.min(6, Math.round(ev.magnitude)));
+        const base = 620 * Math.pow(1.09, step);
+        this.tone(base, base * 1.45, 0, 0.11, 0.09, 'triangle');
+        this.tone(base * 2, base * 2.2, 0.015, 0.1, 0.045, 'sine');
+        break;
+      }
+      case 'boomerang_snap':
+        if (!this.canPlay(ev.type, 70)) break;
+        this.noiseSweep(3600, 820, 0.11, 0.14);
+        this.tone(540, 1280, 0, 0.09, 0.1, 'triangle');
+        this.tone(1280, 420, 0.08, 0.11, 0.08, 'sine');
+        break;
+      case 'hang_time_suspend':
+        if (!this.canPlay(ev.type, 110)) break;
+        this.tone(240, 980, 0, 0.18, 0.09, 'sine');
+        this.tone(720, 1440, 0.03, 0.22, 0.055, 'triangle');
+        break;
+      case 'hang_time_slam':
+        if (!this.canPlay(ev.type, 100)) break;
+        this.tone(135, 34, 0, 0.32, 0.32, 'triangle');
+        this.noiseSweep(1100, 120, 0.24, 0.26);
+        break;
+      case 'sky_vault_launch':
+        if (!this.canPlay(ev.type, 110)) break;
+        this.noiseSweep(450, 3200, 0.2, 0.22);
+        this.tone(240, 880, 0, 0.22, 0.13, 'triangle');
+        break;
+      case 'sky_vault_slam':
+        if (!this.canPlay(ev.type, 110)) break;
+        this.tone(160, 42, 0, 0.3, 0.3, 'triangle');
+        this.noiseSweep(3800, 260, 0.24, 0.25);
+        this.tone(520, 1040, 0.02, 0.16, 0.07, 'sine');
+        break;
+      case 'squall_cast':
+        if (!this.canPlay(ev.type, 160)) break;
+        this.noiseSweep(380, 2600, 0.36, 0.28);
+        this.tone(110, 280, 0, 0.32, 0.18, 'sawtooth');
+        this.tone(220, 85, 0.1, 0.34, 0.2, 'triangle');
+        break;
+      case 'shutter_freeze':
+        if (!this.canPlay(ev.type, 220)) break;
+        this.noiseSweep(6400, 900, 0.07, 0.22);
+        this.tone(1568, 1046, 0, 0.26, 0.11, 'sine');
+        this.tone(2093, 1396, 0.03, 0.32, 0.08, 'triangle');
+        break;
+      case 'shutter_clear':
+        if (!this.canPlay(ev.type, 55)) break;
+        this.tone(1046, 1568, 0, 0.12, 0.1, 'sine');
+        this.tone(2093, 2637, 0.02, 0.1, 0.055, 'triangle');
+        break;
+      case 'horizon_sweep':
+        if (!this.canPlay(ev.type, 180)) break;
+        this.noiseSweep(680, 5200, 0.34, 0.28);
+        this.tone(420, 1320, 0, 0.18, 0.13, 'sawtooth');
+        this.tone(1320, 340, 0.16, 0.22, 0.11, 'triangle');
+        break;
+      case 'dawn_lance_pull':
+        if (!this.canPlay(ev.type, 140)) break;
+        this.noiseSweep(2200, 420, 0.22, 0.26);
+        this.tone(220, 1180, 0, 0.14, 0.15, 'triangle');
+        this.tone(523.25, 1046.5, 0.08, 0.28, 0.11, 'sine');
+        break;
+      case 'curtain_barrage':
+        if (!this.canPlay(ev.type, 180)) break;
+        this.tone(293.66, 220, 0, 0.26, 0.16, 'triangle');
+        this.tone(587.33, 880, 0.04, 0.22, 0.1, 'sine');
+        this.noiseSweep(2400, 620, 0.28, 0.2);
+        break;
+      case 'orbital_halo':
+        if (!this.canPlay(ev.type, 180)) break;
+        this.tone(440, 660, 0, 0.24, 0.11, 'sine');
+        this.tone(660, 990, 0.06, 0.28, 0.09, 'triangle');
+        this.tone(990, 1320, 0.12, 0.32, 0.07, 'sine');
+        break;
       case 'ability_ready':
         this.playAbilityReady(ev.magnitude);
         break;

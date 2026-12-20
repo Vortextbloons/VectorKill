@@ -1,3 +1,4 @@
+import { HORIZON_SWEEP_ARC_RAD } from '../mutations';
 import type { AbilityBehavior } from './types';
 
 export const piercingDawnBehavior: AbilityBehavior = {
@@ -89,8 +90,18 @@ export const piercingDawnBehavior: AbilityBehavior = {
     p.facingY = dirY;
     p.attackPoseTimer = 0.32;
     p.attackPoseAngle = ang;
-    // Ghost Anchor (SPACE <-> E): leaps backward safely, drops a mini Starfall burst, and keeps counting as planted for 1.5s!
-    if (world.skillMechanics.ghostAnchor) {
+    // Dawn Lance reverses Afterimage/Ghost Anchor Vault: prepare to pull Yumi forward along the beam
+    const useDawnLance = params.dawnLance;
+    const useHorizonSweep = params.horizonSweep;
+    if (useDawnLance) {
+      p.dawnLancePending = true;
+      p.dawnLanceStartX = p.x;
+      p.dawnLanceStartY = p.y;
+      const maxPull = useHorizonSweep ? 520 : 620;
+      p.dawnLanceLastX = p.x + dirX * maxPull;
+      p.dawnLanceLastY = p.y + dirY * maxPull;
+    } else if (world.skillMechanics.ghostAnchor) {
+      // Ghost Anchor (SPACE <-> E): leaps backward safely, drops a mini Starfall burst, and keeps counting as planted for 1.5s!
       world.arts.vault(world);
       const oldX = p.x;
       const oldY = p.y;
@@ -127,7 +138,24 @@ export const piercingDawnBehavior: AbilityBehavior = {
       p.vy = -dirY * 190;
     }
 
-    ctx.fireProjectile(p.x, p.y, 26, ang, 0, false, true, {
+    // Horizon Sweep: sweeping 75-degree beam arc pushing enemies sideways and erasing projectiles
+    if (useHorizonSweep) {
+      p.beamSweepDuration = 0.34;
+      p.beamSweepTimer = 0.34;
+      p.beamSweepStartAngle = ang - HORIZON_SWEEP_ARC_RAD * 0.5;
+      p.beamSweepArc = HORIZON_SWEEP_ARC_RAD;
+      p.beamSweepRange = 540;
+      p.beamSweepDamage = Math.max(24, Math.round(dmg));
+      p.beamSweepLastAngle = p.beamSweepStartAngle;
+      world.addHitStop(0.045);
+      world.addShake(10, -dirX, -dirY);
+      world.addScreenFlash(0x10b981, 0.22);
+      world.spawnRingParticle(p.x, p.y, 20, 14, 110, 0x10b981, 0.28, true);
+      world.events.push('horizon_sweep', p.x, p.y, 26, dirX, dirY, 1.35, 0x10b981);
+      return;
+    }
+
+    const mainProj = ctx.fireProjectile(p.x, p.y, 26, ang, 0, false, true, {
       damage: dmg,
       area: Math.max(stats.area, 1.85),
       radius: params.chargeArrowRadius * Math.max(1, stats.area * 0.9),
@@ -143,6 +171,9 @@ export const piercingDawnBehavior: AbilityBehavior = {
       isChargedShot: true,
       chargeBlastRadius: params.chargeExplosionRadius,
     });
+    if (mainProj && useDawnLance) {
+      mainProj.isDawnLance = true;
+    }
 
     // Optional twin/quad side lances unlocked by Triple Dawn / Dawnbreaker
     const pairs = Math.floor(params.chargeExtraSideArrows / 2);

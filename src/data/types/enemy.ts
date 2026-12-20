@@ -173,6 +173,12 @@ export interface Enemy {
   burnRefreshCooldown: number;
   /** Ruin Mark state */
   markedTimer: number;
+  /** Number of Bouncing Brand transfers accumulated on this enemy (0..6, +12% amp per jump). */
+  markedJumps: number;
+  /** Hang-Time Anchor state: mid-air suspension countdown and 2x gravity slam flag. */
+  hangTimeTimer: number;
+  hangTimeArmed: boolean;
+  hangTimeSlamming: boolean;
   /** Slow state */
   slowTimer: number;
   /** Fraction of movement speed removed while slowTimer > 0 (0.3 = 30% slow). */

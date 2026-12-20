@@ -1,3 +1,4 @@
+import { SHUTTER_FREEZE_CD_SHAVE } from '../../data/mutations';
 import { ELITE_MODIFIERS, getEnemyArchetype, getEnemyAttack } from '../../data/enemies';
 import type { BrazierState, Enemy, EnemyAttackBehavior, EnemyArchetype, ShrineState } from '../../data/types';
 import { spawnChest, spawnXpGem } from '../LootSystem';
@@ -22,7 +23,8 @@ export class EnemyAttackSystem {
       this.updateAttack(world, e, arch, dx, dy, dist, dt);
       if (e.isElite) this.updateEliteAttack(world, e, dist, dt);
 
-      if (dist <= e.radius + p.radius * 0.85 && p.invulnTimer <= 0) {
+      const vaultingAirborne = p.dashArcHeight > 0 && p.z > 22;
+      if (!vaultingAirborne && dist <= e.radius + p.radius * 0.85 && p.invulnTimer <= 0) {
         this.damage.hurtPlayer(world, e.damage, dx, dy);
       }
     }
@@ -33,6 +35,23 @@ export class EnemyAttackSystem {
     let epi = 0;
     while (epi < world.activeEnemyProjectileCount) {
       const ep = world.enemyProjectiles[epi]!;
+      // Shutter Freeze: walking through a frozen enemy bolt erases it and shaves 0.15s off Piercing Dawn!
+      if (ep.frozenByShutter && ep.stallTimer > 0) {
+        const sdx = p.x - ep.x;
+        const sdy = p.y - ep.y;
+        const sr = p.radius + ep.radius + 10;
+        if (sdx * sdx + sdy * sdy <= sr * sr) {
+          const ab0 = p.abilities[0];
+          if (ab0 && ab0.charges < ab0.maxCharges) {
+            ab0.cooldownLeft = Math.max(0.05, ab0.cooldownLeft - SHUTTER_FREEZE_CD_SHAVE);
+          }
+          world.spawnRingParticle(ep.x, ep.y, ep.z, 6, 34, 0x7dd3fc, 0.22, true);
+          world.spawnParticleBurst(ep.x, ep.y, ep.z, 7, 0xe0f2fe, 60, 180, 1.8, 3.8, 0.12, 0.26, 60, 'shard', true);
+          world.events.push('shutter_clear', ep.x, ep.y, ep.z, 0, 0, 1, 0x7dd3fc);
+          world.releaseEnemyProjectile(epi);
+          continue;
+        }
+      }
       // Rift-stalled bolts hang frozen and harmless, giving the player a window to slip past.
       let stepDt = dt;
       if (ep.stallTimer > 0) {
@@ -116,8 +135,9 @@ export class EnemyAttackSystem {
       const dx = p.x - ep.x;
       const dy = p.y - ep.y;
       const hitR = p.radius * 0.8 + ep.radius;
+      const vaultingAirborne = p.dashArcHeight > 0 && p.z > 22;
       let hit = false;
-      if (dx * dx + dy * dy <= hitR * hitR) {
+      if (!vaultingAirborne && dx * dx + dy * dy <= hitR * hitR) {
         if (p.invulnTimer <= 0) {
           this.damage.hurtPlayer(world, ep.damage, ep.vx, ep.vy);
         }

@@ -264,6 +264,37 @@ export class VfxRenderer {
         }
       }
     }
+
+    // Active Curtain Barrage rectangular marching arrow-wall zone
+    if (p.curtainTimer > 0) {
+      const fade = Math.min(1, p.curtainTimer * 1.4);
+      const perpX = -p.curtainDirY;
+      const perpY = p.curtainDirX;
+      const hw = p.curtainWidth * 0.5;
+      const depth = 46;
+      const c0 = worldToScreen(p.curtainX - perpX * hw - p.curtainDirX * depth, p.curtainY - perpY * hw - p.curtainDirY * depth, 2);
+      const c1 = worldToScreen(p.curtainX + perpX * hw - p.curtainDirX * depth, p.curtainY + perpY * hw - p.curtainDirY * depth, 2);
+      const c2 = worldToScreen(p.curtainX + perpX * hw + p.curtainDirX * depth, p.curtainY + perpY * hw + p.curtainDirY * depth, 2);
+      const c3 = worldToScreen(p.curtainX - perpX * hw + p.curtainDirX * depth, p.curtainY - perpY * hw + p.curtainDirY * depth, 2);
+      g.poly([c0.sx, c0.sy, c1.sx, c1.sy, c2.sx, c2.sy, c3.sx, c3.sy])
+        .fill({ color: 0xfacc15, alpha: 0.12 * fade })
+        .stroke({ width: 2.6, color: 0xfef08a, alpha: 0.72 * fade });
+    }
+
+    // Active Orbital Halo ring anchored around Yumi
+    if (p.orbitalHaloTimer > 0) {
+      const fade = Math.min(1, p.orbitalHaloTimer * 1.2);
+      const pp = this.proj(p.x, p.y, 4);
+      const rx = p.orbitalHaloRadius * ISO_SCALE_X * 1.16;
+      const ry = p.orbitalHaloRadius * ISO_SCALE_Y * 1.16;
+      g.ellipse(pp.sx, pp.sy, rx, ry).stroke({ width: 2.4, color: 0xfbbf24, alpha: 0.55 * fade });
+      g.ellipse(pp.sx, pp.sy, rx * 0.92, ry * 0.92).stroke({ width: 1.4, color: 0x34d399, alpha: 0.42 * fade });
+      for (let k = 0; k < 2; k++) {
+        const a = p.orbitalHaloAngle + k * Math.PI;
+        const node = worldToScreen(p.x + Math.cos(a) * p.orbitalHaloRadius, p.y + Math.sin(a) * p.orbitalHaloRadius, 6);
+        g.circle(node.sx, node.sy, 7).fill({ color: 0xfef08a, alpha: 0.85 * fade });
+      }
+    }
   }
 
   private renderCrescentPoly(
@@ -315,6 +346,40 @@ export class VfxRenderer {
     g.clear();
     if (world.activeMutations.length) drawWeaponArts(g, world);
 
+    // Active Horizon Sweep 75-degree sweeping scythe beam
+    const pl = world.player;
+    if (pl.beamSweepTimer > 0 && pl.beamSweepDuration > 0) {
+      const fade = Math.min(1, pl.beamSweepTimer / Math.max(0.01, pl.beamSweepDuration) + 0.25);
+      const start = worldToScreen(pl.x, pl.y, 26);
+      const curA = pl.beamSweepLastAngle;
+      const end = worldToScreen(
+        pl.x + Math.cos(curA) * pl.beamSweepRange,
+        pl.y + Math.sin(curA) * pl.beamSweepRange,
+        26,
+      );
+      g.moveTo(start.sx, start.sy)
+        .lineTo(end.sx, end.sy)
+        .stroke({ width: 30, color: 0x10b981, alpha: 0.28 * fade, cap: 'round' })
+        .moveTo(start.sx, start.sy)
+        .lineTo(end.sx, end.sy)
+        .stroke({ width: 12, color: 0x6ee7b7, alpha: 0.72 * fade, cap: 'round' })
+        .moveTo(start.sx, start.sy)
+        .lineTo(end.sx, end.sy)
+        .stroke({ width: 4.5, color: 0xfef9c3, alpha: 0.98 * fade, cap: 'round' });
+      this.renderCrescentPoly(
+        g,
+        pl.x,
+        pl.y,
+        26,
+        curA - 0.16,
+        0.38,
+        pl.beamSweepRange * 0.96,
+        28,
+        0x34d399,
+        0.32 * fade,
+      );
+    }
+
     for (let i = 0; i < world.activeProjectileCount; i++) {
       const proj = world.projectiles[i]!;
       if (!proj.active) continue;
@@ -340,7 +405,47 @@ export class VfxRenderer {
         }
       }
 
+      // Rolling Squall: multi-tiered swirling traveling tornado funnel
+      if (proj.isSquall) {
+        for (let tier = 0; tier < 5; tier++) {
+          const zOff = 8 + tier * 20;
+          const r = proj.radius * (0.42 + tier * 0.16);
+          const wobble = Math.sin(proj.angle * 1.4 + tier * 1.2) * 8;
+          const sp = worldToScreen(proj.x + wobble, proj.y, zOff);
+          g.ellipse(sp.sx, sp.sy, r * ISO_SCALE_X, r * ISO_SCALE_Y).stroke({
+            width: 3.4 - tier * 0.3,
+            color: tier % 2 === 0 ? proj.color : 0xfef2f2,
+            alpha: alpha * (0.72 - tier * 0.08),
+          });
+        }
+        continue;
+      }
+
       if (proj.kind === 'arrow') {
+        if (proj.isOverkillBolt) {
+          // Soul Reaper Overkill Conduit: thick crimson-white piercing spirit bolt
+          const tip = worldToScreen(
+            proj.x + Math.cos(proj.angle) * 28,
+            proj.y + Math.sin(proj.angle) * 28,
+            proj.z,
+          );
+          const tail = worldToScreen(
+            proj.x - Math.cos(proj.angle) * 42,
+            proj.y - Math.sin(proj.angle) * 42,
+            proj.z,
+          );
+          g.moveTo(tail.sx, tail.sy)
+            .lineTo(tip.sx, tip.sy)
+            .stroke({ width: 14, color: 0xef4444, alpha: alpha * 0.42, cap: 'round' })
+            .moveTo(tail.sx, tail.sy)
+            .lineTo(tip.sx, tip.sy)
+            .stroke({ width: 6, color: 0xfca5a5, alpha: alpha * 0.85, cap: 'round' })
+            .moveTo(tail.sx, tail.sy)
+            .lineTo(tip.sx, tip.sy)
+            .stroke({ width: 2.8, color: 0xffffff, alpha: alpha * 0.99, cap: 'round' });
+          g.circle(tip.sx, tip.sy, 5.5).fill({ color: 0xfecaca, alpha: alpha * 0.95 });
+          continue;
+        }
         if (proj.homing) {
           // Over-Pierce Refraction spirit shard: luminous rotating diamond with a curved light tail.
           const sp = this.proj(proj.x, proj.y, proj.z);
@@ -499,8 +604,14 @@ export class VfxRenderer {
       g.circle(sp.sx, sp.sy, ep.radius * 1.45).fill({ color: ep.color, alpha: 0.36 });
       g.circle(sp.sx, sp.sy, ep.radius * 0.9).fill({ color: ep.color, alpha: 0.92 });
       g.circle(sp.sx, sp.sy, ep.radius * 0.45).fill({ color: 0xffffff, alpha: 0.98 });
-      // Rift-stalled bolts sit frozen inside a violet containment ring.
-      if (stalled) {
+      // Shutter Freeze & Rift-stalled bolts sit frozen inside distinct containment rings.
+      if (stalled && ep.frozenByShutter) {
+        const cr = ep.radius * 2.5;
+        g.poly([sp.sx, sp.sy - cr, sp.sx + cr, sp.sy, sp.sx, sp.sy + cr, sp.sx - cr, sp.sy])
+          .fill({ color: 0x38bdf8, alpha: 0.16 })
+          .stroke({ width: 2.4, color: 0x7dd3fc, alpha: 0.96 });
+        g.circle(sp.sx, sp.sy, ep.radius * 1.9).stroke({ width: 1.4, color: 0xe0f2fe, alpha: 0.85 });
+      } else if (stalled) {
         g.circle(sp.sx, sp.sy, ep.radius * 2.3).stroke({ width: 2.5, color: 0xc084fc, alpha: 0.95 });
         g.circle(sp.sx, sp.sy, ep.radius * 2.9).stroke({ width: 1.4, color: 0xa855f7, alpha: 0.5 });
       } else if (ep.slowTimer > 0) {

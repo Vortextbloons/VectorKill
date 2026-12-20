@@ -50,6 +50,8 @@ export class DeathSystem {
     damageDealt = 0,
   ): void {
     if (enemy.state === 'dying') return;
+    // Capture excess overkill damage BEFORE clamping hp to 0 (Soul Reaper: Overkill Conduit)
+    const overkillDamage = Math.max(0, -enemy.hp);
     enemy.state = 'dying';
     enemy.hp = 0;
 
@@ -197,7 +199,7 @@ export class DeathSystem {
     if (fromPlayer && this.killDepth < MAX_KILL_HOOK_DEPTH) {
       this.killDepth++;
       try {
-        this.hooks.runOnKill(world, proj, enemy, source, isCrit, damageDealt, this.killDepth);
+        this.hooks.runOnKill(world, proj, enemy, source, isCrit, damageDealt, this.killDepth, overkillDamage);
       } finally {
         this.killDepth--;
       }
