@@ -116,6 +116,15 @@ export interface ForgeWeaponPort extends WeaponBehavior {
   consumeRamShield(): number;
   triggerRedirectWindow(): void;
   deployBastion(x: number, y: number, radius: number, duration: number): void;
+  deployConveyor(x: number, y: number, angle: number, length: number, width: number, duration: number, rank: number): void;
+  deploySmeltingPit(x: number, y: number, radius: number, duration: number, rank: number): void;
+  getBastionMode(): 'ring' | 'conveyor' | 'pit';
+  launchHarpoon(world: WeaponWorld, angle: number, rank: number): void;
+  beginTetherTow(world: WeaponWorld, angle: number, rank: number): { x: number; y: number; radius: number; sign: number };
+  getTetherAnchor(): { active: boolean; x: number; y: number; radius: number; sign: number };
+  endTetherTow(): void;
+  ventOverpressure(world: WeaponWorld): void;
+  isThrownMaulOut(): boolean;
   isBastionActive(): boolean;
   collapseBastionEarly(world: WeaponWorld): boolean;
 }

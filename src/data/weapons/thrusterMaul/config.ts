@@ -18,7 +18,11 @@ export type ForgeFieldKind =
   | 'siphon'
   | 'well'
   | 'scrap'
-  | 'charge';
+  | 'charge'
+  | 'monolith'
+  | 'thrown_maul'
+  | 'harpoon'
+  | 'conveyor';
 
 export interface ForgeField {
   kind: ForgeFieldKind;

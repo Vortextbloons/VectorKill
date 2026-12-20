@@ -35,24 +35,60 @@ export const jetRam: AbilityBehavior = {
     if (!isForgeWeapon(w.weaponBehavior)) return;
     const m = w.weaponBehavior;
     const p = w.player;
-    m.beginRam(w, w.hasSkill('r_ab1_key'));
-    p.attackPoseTimer = 0;
     const moving = Math.hypot(p.vx, p.vy) > 25;
     const angle = moving ? Math.atan2(p.vy, p.vx) : p.facingAngle;
+
+    // Rocket Harpoon: launch the hammer forward unmanned instead of dashing Raigo!
+    const harpoon = w.getMutationStacks('rocket_harpoon');
+    if (harpoon) {
+      m.launchHarpoon(w, angle, harpoon);
+      w.addShake(5.5, Math.cos(angle), Math.sin(angle));
+      return;
+    }
+
+    m.beginRam(w, w.hasSkill('r_ab1_key'));
+    p.attackPoseTimer = 0;
+    const tether = w.getMutationStacks('tether_tow');
+    if (tether) {
+      m.beginTetherTow(w, angle, tether);
+    }
     p.dashDirX = Math.cos(angle);
     p.dashDirY = Math.sin(angle);
     p.dashKind = 'jet_ram';
     p.dashSlot = 0;
-    p.dashDuration = p.dashTimer = params.dashDuration;
+    p.dashDuration = p.dashTimer = tether ? Math.min(1.6, 0.85 + 0.08 * (tether - 1)) : params.dashDuration;
     p.dashTrailTimer = 0;
     p.dashSpeed = 0;
-    w.events.push('jet_ram', p.x, p.y, 16);
+    if (!tether) w.events.push('jet_ram', p.x, p.y, 16);
     w.addShake(4, p.dashDirX, p.dashDirY);
   },
   onDashMove(w, mx, my, dt) {
     const p = w.player, m = w.weaponBehavior;
     if (!isForgeWeapon(m)) return;
     const elapsed = p.dashDuration - p.dashTimer;
+    const anchor = m.getTetherAnchor();
+    if (anchor.active) {
+      // Tether Tow: whip Raigo in a blazing circular arc around the anchor point!
+      const rx = p.x - anchor.x;
+      const ry = p.y - anchor.y;
+      const d = Math.hypot(rx, ry) || 1;
+      const radialX = rx / d;
+      const radialY = ry / d;
+      const tanX = -radialY * anchor.sign;
+      const tanY = radialX * anchor.sign;
+      const towRank = Math.max(1, w.getMutationStacks('tether_tow'));
+      const speed = 560 + 65 * (towRank - 1);
+      const radialPull = (anchor.radius - d) * 3.2;
+      const vx = tanX * speed + radialX * radialPull;
+      const vy = tanY * speed + radialY * radialPull;
+      const norm = Math.hypot(vx, vy) || 1;
+      p.facingX = p.dashDirX = vx / norm;
+      p.facingY = p.dashDirY = vy / norm;
+      p.facingAngle = Math.atan2(p.dashDirY, p.dashDirX);
+      p.dashSpeed = speed;
+      if (Math.floor(elapsed * 5) !== Math.floor((elapsed + dt) * 5)) w.events.pushOnce('jet_burn', p.x, p.y);
+      return;
+    }
     const drift = w.getSkillRank('r_ab1_2b');
     // A short brace allows aim correction; Thruster Drift sharply tightens mid-charge steering.
     let angle = Math.atan2(p.dashDirY, p.dashDirX);
@@ -198,6 +234,8 @@ export const jetRam: AbilityBehavior = {
     const m = w.weaponBehavior;
     const p = w.player;
     const ramShield = m.consumeRamShield();
+    const anchor = m.getTetherAnchor();
+    if (anchor.active) m.endTetherTow();
     p.shieldHp = Math.max(0, p.shieldHp - ramShield);
     p.temporaryShield = 0;
     p.vx = p.vy = 0;
@@ -303,6 +341,35 @@ export const forgeBastion: AbilityBehavior = {
     const by = w.player.y;
     const radius = params.radius * params.radiusMult;
     const anvilRank = w.getSkillRank('r_ab2_1');
+    const conveyor = w.getMutationStacks('furnace_conveyor');
+    const pit = w.getMutationStacks('smelting_pit');
+
+    // Overpressure Gambit: casting Forge Bastion safely dumps all unstable Overpressure into shield + blast!
+    w.weaponBehavior.ventOverpressure(w);
+
+    if (conveyor) {
+      const length = 340 + 48 * conveyor;
+      const width = 155 + 16 * conveyor;
+      const duration = 5.5 + 0.5 * (conveyor - 1);
+      const angle = w.player.facingAngle;
+      w.weaponBehavior.deployConveyor(bx, by, angle, length, width, duration, conveyor);
+      w.spawnRingParticle(bx + Math.cos(angle) * 90, by + Math.sin(angle) * 90, 10, 18, 120, 0xffd166, 0.3, true);
+      w.events.push('conveyor_deploy', bx, by, 10, Math.cos(angle), Math.sin(angle), conveyor, 0xffd166);
+      w.addShake(6, Math.cos(angle), Math.sin(angle));
+      return;
+    }
+
+    if (pit) {
+      const pitR = radius * (1 + 0.1 * pit);
+      w.weaponBehavior.deploySmeltingPit(bx, by, pitR, 5.5 + 0.45 * (pit - 1), pit);
+      dealRadialBurst(bx, by, pitR, stats.damage * (0.85 + 0.25 * pit), 0xff5a1f, -1, 180, 190);
+      w.spawnDecal(bx, by, pitR * 0.85, 0x3b1206, 'scorch', 5.5, 0.55);
+      w.spawnRingParticle(bx, by, 8, 22, pitR, 0xffd166, 0.38, true);
+      w.events.push('slag_geyser', bx, by, 10, 0, 0, pit, 0xff5a1f);
+      w.addShake(8, 0, 1);
+      return;
+    }
+
     w.weaponBehavior.deployBastion(bx, by, radius, 5);
     dealRadialBurst(
       bx,

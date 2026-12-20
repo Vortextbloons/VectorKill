@@ -96,6 +96,4 @@ export function applySwingEffects(
     host.place('blast', p.x, p.y, 0.32, r * 1.4, stats.damage * 1.5);
     w.events.pushOnce('maul_crash', p.x, p.y);
   }
-  const well = w.getMutationStacks('graviton_anvil');
-  if (well) host.place('well', x, y, 1.4, 145, stats.damage * 0.17 * well);
 }

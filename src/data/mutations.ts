@@ -175,17 +175,13 @@ function forgeMutation(id: string, name: string, description: string, accentColo
 
 export const MUTATION_REGISTRY = {
   wrecking_ball: forgeMutation('wrecking_ball', 'Wrecking Ball', 'Enemies your hammer sends flying plow through the swarm dealing 60% of hammer damage per body hit (25% more per rank), hitting far more often than normal collisions. At rank 3+, victims they crash through also go flying, chaining the carnage through the crowd.'),
-  meteor_driver: forgeMutation('meteor_driver', 'Meteor Driver', 'Batted enemies that crash to earth detonate a 110-radius crater dealing 76% of hammer damage (60% more per rank), and falling enemies are spiked downward. Every landing feeds the brawl.'),
-  bell_ringer: forgeMutation('bell_ringer', 'Bell Ringer', 'Every third swing resonates: enemies caught are stunned for 0.85 seconds, and heavies — brutes, elites, bosses — take 50% more damage per rank from that swing.'),
-  thermite_core: forgeMutation('thermite_core', 'Thermite Core', 'Your hits plant molten charges on their victims (84 radius). After 1.5 seconds they detonate for 75% of hammer damage per rank — position the crowd, then watch the fireworks.', '#ff5544'),
-  flashpoint: forgeMutation('flashpoint', 'Flashpoint', 'Your hits ignite enemies, burning them for 14% of hammer damage per rank. Hitting an already-burning enemy detonates them in an 80-radius blast dealing 60% of hammer damage per rank.', '#ff5544'),
-  boiler_rupture: forgeMutation('boiler_rupture', 'Boiler Rupture', 'When Furnace Pressure ignites into Overdrive, the boiler ruptures: a scalding steam wave blasts a 250-radius circle for 100% of hammer damage per rank.', '#ff5544'),
-  reactive_armor: forgeMutation('reactive_armor', 'Reactive Armor', 'While your shield drinks a hit, it answers: a counterblast fires back toward the attacker (95 radius) dealing 60% of hammer damage per rank, and hits even harder in Overdrive.', '#5eead4'),
-  scrap_collector: forgeMutation('scrap_collector', 'Scrap Collector', 'Enemies killed by flying-body collisions drop scrap that magnetizes to you and repairs 4 shield per rank. Keep batting, keep patching.', '#5eead4'),
-  pressure_vessel: forgeMutation('pressure_vessel', 'Pressure Vessel', 'Excess shield repair is banked as pressure: your next swing deals bonus damage equal to the bank (times your rank). While your shield is full, it keeps banking — faster in Overdrive.', '#5eead4'),
+  thermite_core: forgeMutation('thermite_core', 'Live Grenade', 'Your hits plant ticking molten charges on enemies (92 radius). Swinging at a charged enemy or slamming them into a crowd, wall, or pillar detonates the charge immediately for 85% of hammer damage per rank and flings fresh charges onto nearby foes.', '#ff5544'),
   reverse_thrust: forgeMutation('reverse_thrust', 'Reverse Thrust', 'Your swings drag enemies toward the hammer head before impact — a pull that grows 95 stronger per rank and tightens as they near the sweet spot. Gather the crowd, then swing through all of it.', '#ffd166'),
   hangfire: forgeMutation('hangfire', 'Hangfire', 'Launched enemies freeze at the top of their flight (0.3 seconds, +0.08 per rank), then detonate mid-air for 70% of hammer damage per rank. Suspend the swarm, then pop it.', '#ffd166'),
-  graviton_anvil: forgeMutation('graviton_anvil', 'Graviton Anvil', 'Each swing opens a gravity well at the hammer head for 1.4 seconds, dragging enemies in and crushing them for 17% of hammer damage per rank every 0.28 seconds.', '#ffd166'),
+  ricochet_maul: forgeMutation('ricochet_maul', 'Ricochet Maul', 'Enemies launched by your hammer bounce off arena walls, pillars, slag monoliths, and other enemies (2 bounces, +1 per rank). Each bounce hits 35% harder than the last and rings louder as they pinball through the crowd.', '#fbbf24'),
+  hammer_throw: forgeMutation('hammer_throw', 'Hammer Throw', 'Instead of a short swing, your hammer launches out along a glowing rocket chain more than twice as far, smashing through enemies and sticking briefly in walls or pillars before reeling hit foes back into your sweet spot. You cannot swing again until it returns. Each extra rank flies farther and hits 22% harder.', '#fb923c'),
+  slag_geyser: forgeMutation('slag_geyser', 'Slag Geyser', 'Entering Overdrive erupts molten slag monoliths out of the ground around you (3 monoliths, +1 per 2 ranks). Bat enemies or drive them into a monolith to crush and crack it; shattering one blasts molten shrapnel all around for 140% of hammer damage per rank.', '#ff5544'),
+  parry_furnace: forgeMutation('parry_furnace', 'Parry Furnace', 'When your shield absorbs a hit, your hammer becomes ready again immediately and fires an instant golden Perfect Impact right back at the attacker with a blinding parry shockwave. Extra ranks widen and strengthen the counterblast.', '#5eead4'),
   // ---- KENSEI / KINETIC SLASH ----
   // Pruned patterns: pure stat-slug mutations were cut (razor_arc, siege_arrow,
   // aftershock_dash) — common items and skill-tree minors already serve as the
@@ -989,54 +985,34 @@ export const MUTATION_REGISTRY = {
   },
 
   // ---- RAIGO PASSIVE & ABILITY MUTATIONS (6) ----
-  pressure_cooker: {
-    id: 'pressure_cooker',
-    name: 'Pressure Cooker',
-    description: `Kills feed your Pressure faster, and Overdrive hits harder. Kills made while in Overdrive vent a burst of steam at the corpse and patch you up. Each extra rank strengthens all of this.`,
+  vent_jump: {
+    id: 'vent_jump',
+    name: 'Vent Jump',
+    description: `When your hammer is ready and enemies sit outside your swing reach, spend 20% Pressure or Overdrive time to rocket-leap straight onto the nearest cluster and slam down with a scorching blast. Each extra rank widens the leap reach and strengthens the landing slam.`,
     category: 'passive',
     slotBadge: 'PASSIVE',
     characterId: 'raigo',
     maxStacks: 999,
     infinite: true,
-    tags: ['defense', 'echo'],
+    tags: ['launch', 'echo'],
     accentColor: '#fb923c',
-    modifyPassive: (params, stacks) => {
-      params.momentumOnKill += Math.min(0.32, 0.06 + (stacks - 1) * 0.03);
-      params.overdriveDamageBonus += 0.14 * stacks;
-    },
-    onKill: (_proj, enemy, ctx) => {
-      if (!ctx.isOverdrive) return;
-      const dmg = Math.max(10, Math.round(ctx.weaponDamage * (0.35 + (ctx.stacks - 1) * 0.15)));
-      ctx.triggerShockwave(enemy.x, enemy.y, 90 + Math.min(60, ctx.stacks * 8), dmg, 0xfb923c, false, 0, 140, 40);
-      ctx.healPlayer(2 + ctx.stacks);
-    },
   },
-  redline_vent: {
-    id: 'redline_vent',
-    name: 'Redline Vent',
-    description: `While in Overdrive, your boiler vents pressurized steam every few seconds — a shockwave that damages and slows nearby enemies, knocks them back, and destroys enemy shots. Abilities also recharge faster in Overdrive. Each extra rank vents more often and hits harder.`,
+  overpressure_gambit: {
+    id: 'overpressure_gambit',
+    name: 'Overpressure Gambit',
+    description: `Natural shield recovery slows down outside Forge Bastion, but Pressure can surge past 100% into unstable Overpressure. The higher it climbs, the faster you swing and the harder you launch enemies. Stopping combat or casting Forge Bastion (E) dumps the whole bar to restore shield and blast nearby foes.`,
     category: 'passive',
     slotBadge: 'PASSIVE',
     characterId: 'raigo',
     maxStacks: 999,
     infinite: true,
-    tags: ['defense', 'ability'],
+    tags: ['defense', 'launch'],
     accentColor: '#ff5544',
-    modifyPassive: (params, stacks) => {
-      params.overdriveAbilityCdRate += 0.06 * stacks;
-    },
-    onTick: (dt, _moveMag, ctx) => {
-      if (!ctx.isOverdrive) return;
-      const interval = Math.max(1.6, 3.4 - (ctx.stacks - 1) * 0.25);
-      if (!ctx.tickTimer('trail', dt, interval)) return;
-      const dmg = Math.max(12, Math.round(ctx.weaponDamage * (0.7 + (ctx.stacks - 1) * 0.3)));
-      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 150 + Math.min(90, ctx.stacks * 12), dmg, 0xff5544, true, 1.2, 220, 70);
-    },
   },
-  longburn_ram: {
-    id: 'longburn_ram',
-    name: 'Longburn Ram',
-    description: `Jet Ram (SPACE) burns longer and farther: more ram time and distance per rank, a wider finishing burst, and Jet Ram is ready again sooner. Pin victims early and drive them the whole way.`,
+  rocket_harpoon: {
+    id: 'rocket_harpoon',
+    name: 'Rocket Harpoon',
+    description: `Instead of charging forward yourself, Jet Ram (SPACE) fires the hammer ahead as an unmanned rocket missile that scoops enemies into the first wall, pillar, or Brute for crushing damage before reeling back along its chain. You stay free to move and dodge. Each extra rank drives farther and hits harder.`,
     category: 'ability',
     slotBadge: 'SPACE',
     characterId: 'raigo',
@@ -1044,84 +1020,46 @@ export const MUTATION_REGISTRY = {
     infinite: true,
     tags: ['launch', 'defense'],
     accentColor: '#ff7a18',
-    incompatibleWith: ['jetwash'],
-    modifyAbility: (id, params, stacks) => {
-      if (id === 'jet_ram') {
-        params.dashDuration = Math.min(2.8, params.dashDuration + 0.16 * stacks);
-        params.dashDistanceMult += 0.1 * stacks;
-        params.dashFinishBurstRadius += 14 * stacks;
-        params.cooldownMult *= Math.pow(0.95, stacks);
-      }
-    },
+    incompatibleWith: ['tether_tow'],
   },
-  jetwash: {
-    id: 'jetwash',
-    name: 'Jetwash',
-    description: `After Jet Ram (SPACE) you ride its slipstream: a burst of speed after every ram. Jet Ram also recharges sooner and finishes wider per rank.`,
+  tether_tow: {
+    id: 'tether_tow',
+    name: 'Tether Tow',
+    description: `Instead of charging straight ahead, Jet Ram (SPACE) hooks a glowing steel cable onto the nearest pillar, slag monolith, or a planted anchor and whips you in a blazing circular orbit around it, bowling crowds inward and crashing pinned foes into the center when you release. Each extra rank widens and speeds the swing.`,
     category: 'ability',
     slotBadge: 'SPACE',
     characterId: 'raigo',
     maxStacks: 999,
     infinite: true,
-    tags: ['echo', 'ability'],
+    tags: ['launch', 'vacuum'],
     accentColor: '#ffb52a',
-    incompatibleWith: ['longburn_ram'],
-    modifyAbility: (id, params, stacks) => {
-      if (id === 'jet_ram') {
-        params.dashFinishBurstRadius += 10 * stacks;
-        params.cooldownMult *= Math.pow(0.94, stacks);
-      }
-    },
-    onAbilityCast: (slot, ctx) => {
-      if (slot !== 0) return;
-      ctx.grantSlipstream(Math.min(2.8, 1.1 + (ctx.stacks - 1) * 0.35));
-    },
+    incompatibleWith: ['rocket_harpoon'],
   },
-  anvil_drop: {
-    id: 'anvil_drop',
-    name: 'Anvil Drop',
-    description: `Forge Bastion (E) plants a wider ring per rank, and dropping it slams a shockwave that launches nearby enemies skyward.`,
+  furnace_conveyor: {
+    id: 'furnace_conveyor',
+    name: 'Furnace Conveyor',
+    description: `Reshapes Forge Bastion (E) from a round ring into a long glowing magnetic floor trench aimed ahead of you. Enemies and slowed shots slide steadily down the belt toward the far end, piling crowds right against walls or into your sweet spot. Each extra rank lengthens the trench and pushes harder.`,
     category: 'ability',
     slotBadge: 'E',
     characterId: 'raigo',
     maxStacks: 999,
     infinite: true,
-    tags: ['defense', 'launch'],
+    tags: ['vacuum', 'defense'],
     accentColor: '#ffd166',
-    incompatibleWith: ['overclocked_anvil'],
-    modifyAbility: (id, params, stacks) => {
-      if (id === 'forge_bastion') {
-        params.radiusMult += 0.16 * stacks;
-      }
-    },
-    onAbilityCast: (slot, ctx) => {
-      if (slot !== 1) return;
-      const dmg = Math.max(16, Math.round(ctx.weaponDamage * (0.9 + (ctx.stacks - 1) * 0.35)));
-      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 175 + Math.min(110, ctx.stacks * 16), dmg, 0xffd166, false, 0, 260, 190);
-    },
+    incompatibleWith: ['smelting_pit'],
   },
-  overclocked_anvil: {
-    id: 'overclocked_anvil',
-    name: 'Overclocked Anvil',
-    description: `Forge Bastion (E) returns sooner and stands wider per rank, and planting it overclocks you — a surge of attack speed while the ring burns.`,
+  smelting_pit: {
+    id: 'smelting_pit',
+    name: 'Smelting Pit',
+    description: `Turns Forge Bastion (E) into a sunken heat pit ringed by raised golden bumper walls. Enemies inside sink slowly and scorch, batted enemies bounce back and forth across the pit, and swinging from the rim launches foes higher and faster. Each extra rank widens the pit and boosts every bounce.`,
     category: 'ability',
     slotBadge: 'E',
     characterId: 'raigo',
     maxStacks: 999,
     infinite: true,
-    tags: ['ability', 'echo'],
+    tags: ['launch', 'ember'],
     accentColor: '#ffce68',
-    incompatibleWith: ['anvil_drop'],
-    modifyAbility: (id, params, stacks) => {
-      if (id === 'forge_bastion') {
-        params.cooldownMult *= Math.pow(0.9, stacks);
-        params.radiusMult += 0.08 * stacks;
-      }
-    },
-    onAbilityCast: (slot, ctx) => {
-      if (slot !== 1) return;
-      ctx.triggerAdrenaline(Math.min(6, 2.5 + (ctx.stacks - 1) * 0.6));
-    },
+    incompatibleWith: ['furnace_conveyor'],
   },
 } as const satisfies Record<string, MutationDefinition>;
 

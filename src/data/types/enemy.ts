@@ -162,6 +162,7 @@ export interface Enemy {
   maulCooldown?: number;
   maulLastTarget?: number;
   maulHang?: number;
+  maulBounces?: number;
   maulPierceLeft?: number;
   maulHomeRun?: boolean;
   maulSpiked?: number;

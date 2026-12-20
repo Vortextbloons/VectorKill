@@ -39,7 +39,7 @@ export class WeaponSystem {
         kbXY?: number,
         kbZ?: number,
         skipRing?: boolean,
-      ) => this.damage.dealRadialBurst(this.activeWorld!, x, y, radius, damage, color, excludeId, kbXY, kbZ, skipRing),
+      ) => this.damage.dealRadialBurst(this.activeWorld ?? (this.updateCtx.world as World), x, y, radius, damage, color, excludeId, kbXY, kbZ, skipRing),
       clearSwing: (projId: number) => this.damage.clearSwing(projId),
       consumeBloodOvercharge: (angle: number) => this.consumeBloodOvercharge(this.activeWorld!, angle),
     };

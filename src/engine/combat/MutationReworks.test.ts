@@ -596,60 +596,179 @@ describe('Mutation reworks & new kit mutations', () => {
     expect(squall.life).toBeCloseTo(4.0, 4); // 2.8 + 4 * 0.3
   });
 
-  it('Raigo pool is trimmed to deep identities plus a furnace kit', () => {
+  it('Raigo pool is trimmed to behavior-changing weapon and kit mutations', () => {
     const cut = [
       'fault_line', 'double_tap', 'demolition_crew', 'afterburner', 'molten_rain',
       'white_heat', 'shatterproof', 'iron_harvest', 'blast_plating', 'orbital_hammer',
       'rocket_propelled', 'recoil_engine',
+      'meteor_driver', 'bell_ringer', 'flashpoint', 'boiler_rupture',
+      'reactive_armor', 'scrap_collector', 'pressure_vessel', 'graviton_anvil',
+      'pressure_cooker', 'redline_vent', 'longburn_ram', 'jetwash', 'anvil_drop', 'overclocked_anvil',
     ];
     for (const id of cut) expect(MUTATION_MAP[id], id).toBeUndefined();
     const keepers = [
-      'wrecking_ball', 'meteor_driver', 'bell_ringer', 'thermite_core', 'flashpoint',
-      'boiler_rupture', 'reactive_armor', 'scrap_collector', 'pressure_vessel',
-      'reverse_thrust', 'hangfire', 'graviton_anvil',
+      'wrecking_ball', 'thermite_core', 'reverse_thrust', 'hangfire',
+      'ricochet_maul', 'hammer_throw', 'slag_geyser', 'parry_furnace',
     ];
     for (const id of keepers) expect(MUTATION_MAP[id]!.weaponId, id).toBe('thruster_maul');
-    const kit = ['pressure_cooker', 'redline_vent', 'longburn_ram', 'jetwash', 'anvil_drop', 'overclocked_anvil'];
+    const kit = [
+      'vent_jump', 'overpressure_gambit', 'rocket_harpoon', 'tether_tow',
+      'furnace_conveyor', 'smelting_pit',
+    ];
     for (const id of kit) expect(MUTATION_MAP[id]!.characterId, id).toBe('raigo');
   });
 
-  it('Longburn Ram lengthens Jet Ram and widens its finish burst', () => {
+  it('Ricochet Maul bounces launched enemies off arena walls with escalating clangs', () => {
     const world = new World();
     const combat = new CombatSystem();
     world.reset('raigo');
     world.phase = 'PLAYING';
-    world.addMutation('longburn_ram');
+    world.addMutation('ricochet_maul');
 
-    const params = world.player.abilities[0].params;
-    expect(params.dashDuration).toBeGreaterThan(1.45); // base Jet Ram duration
-    expect(params.dashDistanceMult).toBeGreaterThan(1);
-    expect(params.dashFinishBurstRadius).toBeGreaterThan(88); // base finish burst
-    expect(combat.triggerAbility(world, 0)).toBe(true);
-    expect(world.player.dashTimer).toBeGreaterThan(0);
-  });
-
-  it('Jetwash rides a slipstream after Jet Ram', () => {
-    const world = new World();
-    const combat = new CombatSystem();
-    world.reset('raigo');
-    world.phase = 'PLAYING';
-    world.addMutation('jetwash');
-
-    expect(combat.triggerAbility(world, 0)).toBe(true);
-    expect(world.player.slipstreamTimer).toBeGreaterThan(0);
-  });
-
-  it('Anvil Drop widens Forge Bastion and shockwaves on cast', () => {
-    const world = new World();
-    const combat = new CombatSystem();
-    world.reset('raigo');
-    world.phase = 'PLAYING';
-    world.addMutation('anvil_drop');
-
-    expect(world.player.abilities[1].params.radiusMult).toBeGreaterThan(1);
-    const foe = spawnEnemy(world, 70, 0, 100000);
+    const foe = spawnEnemy(world, world.map.halfWidth - 30, 0, 10000);
+    world.player.x = world.map.halfWidth - 78;
+    world.player.y = 0;
+    world.player.weaponCooldownTimer = 0;
     world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
-    expect(combat.triggerAbility(world, 1)).toBe(true);
-    expect(foe.hp).toBeLessThan(100000);
+    const events: string[] = [];
+    for (let i = 0; i < 20; i++) {
+      combat.updateAutoFire(world, 1 / 60);
+      world.events.drain((ev) => events.push(ev.type));
+    }
+    const maul = world.weaponBehavior as import('../../data/weapons/thrusterMaul').ThrusterMaul;
+    foe.maulFlight = 1.5;
+    foe.maulCooldown = 0;
+    foe.vx = 600;
+    maul.onCollision({ world, enemy: foe, other: null, dx: 1, dy: 0 });
+    world.events.drain((ev) => events.push(ev.type));
+    expect(foe.vx).toBeLessThan(0);
+    expect(foe.maulBounces).toBeGreaterThanOrEqual(1);
+    expect(events).toContain('maul_ricochet');
+  });
+
+  it('Hammer Throw launches a tethered rocket maul and Slag Geyser erupts monoliths on Overdrive', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('raigo');
+    world.phase = 'PLAYING';
+    world.addMutation('hammer_throw');
+    world.addMutation('slag_geyser');
+
+    const maul = world.weaponBehavior as import('../../data/weapons/thrusterMaul').ThrusterMaul;
+    const events: string[] = [];
+    maul.addPressure(world, 100);
+    world.events.drain((ev) => events.push(ev.type));
+    expect(events).toContain('slag_geyser');
+    expect(maul.fields.filter((f) => f.kind === 'monolith' && f.life > 0).length).toBe(3);
+
+    spawnEnemy(world, 55, 0, 5000);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+    world.player.weaponCooldownTimer = 0;
+    for (let i = 0; i < 15; i++) {
+      combat.updateAutoFire(world, 1 / 60);
+      world.events.drain((ev) => events.push(ev.type));
+    }
+    expect(events).toContain('maul_throw');
+    expect(maul.fields.some((f) => f.kind === 'thrown_maul' && f.life > 0)).toBe(true);
+  });
+
+  it('Rocket Harpoon launches unmanned without dashing Raigo, and Tether Tow anchors an orbit whip', () => {
+    const w1 = new World();
+    const c1 = new CombatSystem();
+    w1.reset('raigo');
+    w1.phase = 'PLAYING';
+    w1.addMutation('rocket_harpoon');
+    const ev1: string[] = [];
+    expect(c1.triggerAbility(w1, 0)).toBe(true);
+    w1.events.drain((ev) => ev1.push(ev.type));
+    expect(w1.player.dashTimer).toBe(0);
+    expect(ev1).toContain('rocket_harpoon');
+    const m1 = w1.weaponBehavior as import('../../data/weapons/thrusterMaul').ThrusterMaul;
+    expect(m1.fields.some((f) => f.kind === 'harpoon' && f.life > 0)).toBe(true);
+
+    const w2 = new World();
+    const c2 = new CombatSystem();
+    w2.reset('raigo');
+    w2.phase = 'PLAYING';
+    w2.addMutation('tether_tow');
+    const ev2: string[] = [];
+    expect(c2.triggerAbility(w2, 0)).toBe(true);
+    w2.events.drain((ev) => ev2.push(ev.type));
+    expect(w2.player.dashTimer).toBeGreaterThan(0);
+    expect(ev2).toContain('tether_whip');
+    const m2 = w2.weaponBehavior as import('../../data/weapons/thrusterMaul').ThrusterMaul;
+    expect(m2.getTetherAnchor().active).toBe(true);
+  });
+
+  it('Furnace Conveyor deploys a directional belt and Smelting Pit enables bumper-wall mode', () => {
+    const w1 = new World();
+    const c1 = new CombatSystem();
+    w1.reset('raigo');
+    w1.phase = 'PLAYING';
+    w1.addMutation('furnace_conveyor');
+    const foe = spawnEnemy(w1, 120, 0, 5000);
+    w1.spatialHash.rebuild(w1.enemies, w1.activeEnemyCount);
+    const ev1: string[] = [];
+    expect(c1.triggerAbility(w1, 1)).toBe(true);
+    w1.events.drain((ev) => ev1.push(ev.type));
+    expect(ev1).toContain('conveyor_deploy');
+    const m1 = w1.weaponBehavior as import('../../data/weapons/thrusterMaul').ThrusterMaul;
+    expect(m1.getBastionMode()).toBe('conveyor');
+    for (let i = 0; i < 10; i++) c1.updateAutoFire(w1, 1 / 60);
+    expect(foe.vx).toBeGreaterThan(0);
+
+    const w2 = new World();
+    const c2 = new CombatSystem();
+    w2.reset('raigo');
+    w2.phase = 'PLAYING';
+    w2.addMutation('smelting_pit');
+    w2.addMutation('overpressure_gambit');
+    const m2 = w2.weaponBehavior as import('../../data/weapons/thrusterMaul').ThrusterMaul;
+    m2.addPressure(w2, 100);
+    m2.addPressure(w2, 40);
+    expect(m2.currentOverpressure).toBeGreaterThan(0);
+    w2.player.shieldHp = 0;
+    const ev2: string[] = [];
+    expect(c2.triggerAbility(w2, 1)).toBe(true);
+    w2.events.drain((ev) => ev2.push(ev.type));
+    expect(m2.getBastionMode()).toBe('pit');
+    expect(ev2).toContain('overpressure_dump');
+    expect(w2.player.shieldHp).toBeGreaterThan(0);
+  });
+
+  it('Parry Furnace resets cooldown and fires an instant counter-swing on shield absorb', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('raigo');
+    world.phase = 'PLAYING';
+    world.addMutation('parry_furnace');
+    world.player.weaponCooldownTimer = 10;
+    const foe = spawnEnemy(world, 65, 0, 5000);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+    const events: string[] = [];
+    combat.hurtPlayer(world, 10, -1, 0);
+    combat.updateAutoFire(world, 1 / 60);
+    world.events.drain((ev) => events.push(ev.type));
+    expect(events).toContain('parry_furnace');
+    expect(foe.hp).toBeLessThan(5000);
+  });
+
+  it('Vent Jump spends Pressure to leap onto an out-of-reach enemy cluster', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('raigo');
+    world.phase = 'PLAYING';
+    world.addMutation('vent_jump');
+    world.player.momentum = 0.6;
+    world.player.weaponCooldownTimer = 0;
+    const foe = spawnEnemy(world, 210, 0, 5000);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+    const events: string[] = [];
+    combat.updateAutoFire(world, 1 / 60);
+    world.events.drain((ev) => events.push(ev.type));
+    expect(events).toContain('vent_jump');
+    expect(world.player.x).toBeGreaterThan(100);
+    expect(world.player.momentum).toBeLessThan(0.6);
+    expect(foe.hp).toBeLessThan(5000);
   });
 });

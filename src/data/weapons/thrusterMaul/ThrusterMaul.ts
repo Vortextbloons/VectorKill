@@ -71,11 +71,27 @@ export class ThrusterMaul implements ForgeWeaponPort {
   private leapTargetY = 0;
   private leapActive = false;
   private ramEmpoweredSwing = false;
+  private parryArmed = false;
+  private parryAngle = 0;
+  private parryRank = 0;
+  private thrownMaulOut = false;
+  private harpoonOut = false;
+  private overpressure = 0;
+  private overpressureTimer = 0;
 
   get windingUp() { return this.windup > 0; }
   get isWorldBreakerSwing() { return this.swingIsSlam; }
   get currentRedlineHeat() { return this.redlineHeat; }
+  get currentOverpressure() { return this.overpressure; }
   get hasRamEmpoweredSwing() { return this.ramEmpoweredSwing; }
+  isThrownMaulOut(): boolean { return this.thrownMaulOut || this.harpoonOut; }
+
+  // Tether Tow state
+  private tetherActive = false;
+  private tetherX = 0;
+  private tetherY = 0;
+  private tetherRadius = 120;
+  private tetherSign = 1;
 
   swingReach(w: WeaponWorld) {
     return this.reach(w) * this.swingSize;
@@ -128,6 +144,11 @@ export class ThrusterMaul implements ForgeWeaponPort {
   radius = 0;
   bastion = 0;
   pulse = 0;
+  bastionMode: 'ring' | 'conveyor' | 'pit' = 'ring';
+  pitRank = 0;
+  conveyorAngle = 0;
+  conveyorLen = 0;
+  conveyorWidth = 0;
 
   // ---- ForgeWeaponPort ----
 
@@ -266,11 +287,225 @@ export class ThrusterMaul implements ForgeWeaponPort {
   }
 
   deployBastion(x: number, y: number, radius: number, duration: number): void {
+    this.bastionMode = 'ring';
+    this.pitRank = 0;
     this.bx = x;
     this.by = y;
     this.radius = radius;
     this.bastion = duration;
     this.pulse = 0;
+  }
+
+  deployConveyor(x: number, y: number, angle: number, length: number, width: number, duration: number, rank: number): void {
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    const cx = x + dx * (length * 0.45);
+    const cy = y + dy * (length * 0.45);
+    this.bastionMode = 'conveyor';
+    this.bx = cx;
+    this.by = cy;
+    this.conveyorAngle = angle;
+    this.conveyorLen = length;
+    this.conveyorWidth = width;
+    this.radius = length * 0.5;
+    this.bastion = duration;
+    this.pulse = 0;
+    this.place('conveyor', cx, cy, duration, length * 0.5, 480 + 115 * rank, angle, null, width * 0.5);
+  }
+
+  deploySmeltingPit(x: number, y: number, radius: number, duration: number, rank: number): void {
+    this.bastionMode = 'pit';
+    this.pitRank = rank;
+    this.bx = x;
+    this.by = y;
+    this.radius = radius;
+    this.bastion = duration;
+    this.pulse = 0;
+  }
+
+  getBastionMode(): 'ring' | 'conveyor' | 'pit' {
+    return this.bastionMode;
+  }
+
+  launchHarpoon(w: WeaponWorld, angle: number, rank: number): void {
+    this.ramId++;
+    this.harpoonOut = true;
+    const p = w.player;
+    const dmg = w.computedWeaponStats.damage * (1 + 0.25 * (rank - 1));
+    const maxLife = 1.3 + 0.14 * rank;
+    this.place('harpoon', p.x + Math.cos(angle) * 28, p.y + Math.sin(angle) * 28, maxLife, 32, dmg, angle, null, 0);
+    const slot = this.fields[(this.cursor - 1 + this.fields.length) % this.fields.length]!;
+    slot.id = this.ramId;
+    w.events.push('rocket_harpoon', p.x, p.y, 20, Math.cos(angle), Math.sin(angle), rank, fire);
+  }
+
+  finishHarpoon(w: WeaponWorld, ramId: number): void {
+    this.harpoonOut = false;
+    for (let i = 0; i < w.activeEnemyCount; i++) {
+      const e = w.enemies[i]!;
+      if (e.ramId === ramId && (e.ramSlot ?? -1) >= 0) e.ramSlot = -1;
+    }
+    w.spawnRingParticle(w.player.x, w.player.y, 20, 42, 14, gold, 0.22, true);
+    w.events.pushOnce('maul_reel', w.player.x, w.player.y, 20);
+  }
+
+  beginTetherTow(w: WeaponWorld, angle: number, rank: number): { x: number; y: number; radius: number; sign: number } {
+    const p = w.player;
+    const maxSearch = 280 + 35 * rank;
+    let bestD = maxSearch;
+    let ax = p.x + Math.cos(angle) * 125;
+    let ay = p.y + Math.sin(angle) * 125;
+    for (let i = 0; i < w.pillars.length; i++) {
+      const pil = w.pillars[i]!;
+      if (pil.destroyed) continue;
+      const d = Math.hypot(pil.x - p.x, pil.y - p.y);
+      if (d > 48 && d < bestD) {
+        bestD = d;
+        ax = pil.x;
+        ay = pil.y;
+      }
+    }
+    for (let i = 0; i < this.fields.length; i++) {
+      const f = this.fields[i]!;
+      if (f.kind !== 'monolith' || f.life <= 0) continue;
+      const d = Math.hypot(f.x - p.x, f.y - p.y);
+      if (d > 48 && d < bestD) {
+        bestD = d;
+        ax = f.x;
+        ay = f.y;
+      }
+    }
+    const radius = Math.max(78, Math.min(210, Math.hypot(p.x - ax, p.y - ay)));
+    const cross = (ax - p.x) * Math.sin(angle) - (ay - p.y) * Math.cos(angle);
+    this.tetherActive = true;
+    this.tetherX = ax;
+    this.tetherY = ay;
+    this.tetherRadius = radius;
+    this.tetherSign = cross >= 0 ? 1 : -1;
+    w.events.push('tether_whip', p.x, p.y, 22, Math.cos(angle), Math.sin(angle), rank, gold);
+    w.spawnRingParticle(ax, ay, 18, 12, 54, gold, 0.25, true);
+    return { x: ax, y: ay, radius, sign: this.tetherSign };
+  }
+
+  getTetherAnchor(): { active: boolean; x: number; y: number; radius: number; sign: number } {
+    return {
+      active: this.tetherActive,
+      x: this.tetherX,
+      y: this.tetherY,
+      radius: this.tetherRadius,
+      sign: this.tetherSign,
+    };
+  }
+
+  endTetherTow(): void {
+    this.tetherActive = false;
+  }
+
+  finishThrownMaul(w: WeaponWorld): void {
+    this.thrownMaulOut = false;
+    w.spawnRingParticle(w.player.x, w.player.y, 20, 44, 14, gold, 0.2, true);
+    w.events.pushOnce('maul_reel', w.player.x, w.player.y, 20);
+  }
+
+  armParryCounter(w: WeaponWorld, attackerDirX: number, attackerDirY: number, rank: number): void {
+    this.parryArmed = true;
+    this.parryAngle = Math.atan2(attackerDirY, attackerDirX);
+    this.parryRank = rank;
+    w.player.weaponCooldownTimer = 0;
+  }
+
+  ventOverpressure(w: WeaponWorld): void {
+    const rank = w.getMutationStacks('overpressure_gambit');
+    if (!rank || this.overpressure <= 0.05) return;
+    const p = w.player;
+    const amount = this.overpressure;
+    this.overpressure = 0;
+    this.overpressureTimer = 0;
+    const heal = Math.round(p.shieldMax * amount * (0.45 + 0.15 * rank));
+    this.repair(w, heal);
+    const blastR = 145 + Math.round(amount * 115);
+    const blastDmg = w.computedWeaponStats.damage * (0.8 + amount * 2.2 * rank);
+    if (this.combat) {
+      this.combat.dealRadialBurst(p.x, p.y, blastR, blastDmg, 0xff5252, -1, 420, 210);
+    } else {
+      this.place('blast', p.x, p.y, 0.08, blastR, blastDmg);
+    }
+    w.spawnRingParticle(p.x, p.y, 16, 22, blastR, 0xff5252, 0.36, true);
+    w.spawnParticleBurst(p.x, p.y, 24, 18, gold, 110, 320, 2, 5, 0.18, 0.38, 160, 'ember', true);
+    w.addShake(9 * Math.max(0.5, amount), 0, 1);
+    w.events.push('overpressure_dump', p.x, p.y, 24, 0, 0, amount, 0xff5252);
+  }
+
+  detonateChargeOn(w: WeaponWorld, e: Enemy, spread: boolean): boolean {
+    const thermite = w.getMutationStacks('thermite_core');
+    let detonated = false;
+    for (let i = 0; i < this.fields.length; i++) {
+      const f = this.fields[i]!;
+      if (f.kind !== 'charge' || f.life <= 0 || f.id !== e.id) continue;
+      f.life = 0;
+      detonated = true;
+      const blastDmg = f.damage * 1.15;
+      if (this.combat) {
+        this.combat.dealRadialBurst(e.x, e.y, f.radius, blastDmg, fire, -1, 220, 145);
+      } else {
+        this.place('blast', e.x, e.y, 0.04, f.radius, blastDmg);
+      }
+      w.spawnRingParticle(e.x, e.y, 16, 18, f.radius, gold, 0.28, true);
+      w.spawnParticleBurst(e.x, e.y, 22, 16, fire, 100, 310, 2, 5, 0.14, 0.34, 180, 'ember', true);
+      w.events.push('thermite_chain', e.x, e.y, 20, 0, 0, thermite || 1, fire);
+      w.addShake(5.5, 0, 1);
+      if (spread && thermite > 0) {
+        let planted = 0;
+        for (let j = 0; j < w.activeEnemyCount && planted < 2; j++) {
+          const other = w.enemies[j]!;
+          if (other.state !== 'alive' || other.id === e.id || other.spawnDelay > 0) continue;
+          if ((other.x - e.x) ** 2 + (other.y - e.y) ** 2 > (f.radius * 1.4) ** 2) continue;
+          if (this.fields.some((c) => c.kind === 'charge' && c.life > 0 && c.id === other.id)) continue;
+          this.place('charge', other.x, other.y, 1.45, 92, w.computedWeaponStats.damage * thermite * 0.85, 0, other);
+          planted++;
+        }
+      }
+    }
+    return detonated;
+  }
+
+  shatterMonolith(w: WeaponWorld, f: ForgeField, combat: WeaponCombatPort): void {
+    f.life = 0;
+    const rank = Math.max(1, w.getMutationStacks('slag_geyser'));
+    const blastR = 135 + 22 * rank;
+    const dmg = f.damage;
+    combat.dealRadialBurst(f.x, f.y, blastR, dmg, slagColor, -1, 380, 190);
+    for (let s = 0; s < 6; s++) {
+      const a = (s * Math.PI * 2) / 6 + Math.random() * 0.3;
+      this.place('shrapnel', f.x, f.y, 0.85, 22, dmg * 0.45, a, null, 2);
+    }
+    w.spawnDecal(f.x, f.y, 58, 0x3b1206, 'scorch', 4, 0.6);
+    w.spawnRingParticle(f.x, f.y, 14, 18, blastR, gold, 0.34, true);
+    w.spawnParticleBurst(f.x, f.y, 26, 22, slagColor, 100, 340, 3, 7, 0.2, 0.48, 260, 'shard', true);
+    w.addShake(9, 0, 1);
+    w.addHitStop(0.05);
+    w.events.push('slag_monolith_break', f.x, f.y, 24, 0, 0, rank, slagColor);
+  }
+
+  private eruptSlagMonoliths(w: WeaponWorld, rank: number): void {
+    const p = w.player;
+    const count = 3 + Math.floor((rank - 1) / 2);
+    const ringDist = 148;
+    const boundX = w.map.halfWidth - 48;
+    const boundY = w.map.halfHeight - 48;
+    const maxHp = Math.max(120, w.computedWeaponStats.damage * 4.5);
+    const shatterDmg = w.computedWeaponStats.damage * (1.4 * rank);
+    for (let i = 0; i < count; i++) {
+      const a = p.facingAngle + (i * Math.PI * 2) / count + 0.35;
+      const mx = Math.max(-boundX, Math.min(boundX, p.x + Math.cos(a) * ringDist));
+      const my = Math.max(-boundY, Math.min(boundY, p.y + Math.sin(a) * ringDist));
+      this.place('monolith', mx, my, 12, 26, shatterDmg, a, null, maxHp);
+      w.spawnDecal(mx, my, 42, 0x3b1206, 'scorch', 5, 0.55);
+      w.spawnRingParticle(mx, my, 6, 12, 72, slagColor, 0.34, true);
+      w.spawnParticleBurst(mx, my, 14, 14, fire, 70, 220, 2, 6, 0.18, 0.4, 210, 'shard', true);
+    }
+    w.addShake(8, 0, 1);
+    w.events.push('slag_geyser', p.x, p.y, 18, 0, 0, count, slagColor);
   }
 
   isBastionActive(): boolean {
@@ -352,7 +587,14 @@ export class ThrusterMaul implements ForgeWeaponPort {
 
   addPressure(w: WeaponWorld, n: number): void {
     const p = w.player;
-    if (this.hot || p.passiveOverdriveTimer > 0) return;
+    const gambit = w.getMutationStacks('overpressure_gambit');
+    if (this.hot || p.passiveOverdriveTimer > 0) {
+      if (gambit && n > 0) {
+        this.overpressure = Math.min(1, this.overpressure + (n * (0.012 + 0.004 * (gambit - 1))));
+        this.overpressureTimer = 1.8;
+      }
+      return;
+    }
     p.momentum = Math.min(1, p.momentum + (n * (1 + w.getSkillRank('r_pas_1') * 0.06)) / 100);
     if (p.momentum < 0.999999) return;
     this.hot = true;
@@ -365,8 +607,8 @@ export class ThrusterMaul implements ForgeWeaponPort {
     w.spawnParticleBurst(p.x, p.y, 24, 28, gold, 100, 320, 2, 6, 0.2, 0.6, 220, 'spark', true);
     w.events.push('forge_start', p.x, p.y, 28);
     w.addScreenFlash(fire, 0.18);
-    const steam = w.getMutationStacks('boiler_rupture');
-    if (steam) this.place('blast', p.x, p.y, 0.1, 250, w.computedWeaponStats.damage * steam);
+    const geyser = w.getMutationStacks('slag_geyser');
+    if (geyser) this.eruptSlagMonoliths(w, geyser);
   }
 
   repair(w: WeaponWorld, n: number): void {
@@ -389,7 +631,17 @@ export class ThrusterMaul implements ForgeWeaponPort {
   }
 
   shotSpeed(x: number, y: number): number {
-    return this.bastion > 0 && (x - this.bx) ** 2 + (y - this.by) ** 2 <= this.radius ** 2 ? 0.25 : 1;
+    if (this.bastion <= 0) return 1;
+    if (this.bastionMode === 'conveyor') {
+      const dx = Math.cos(this.conveyorAngle);
+      const dy = Math.sin(this.conveyorAngle);
+      const rx = x - this.bx;
+      const ry = y - this.by;
+      const along = rx * dx + ry * dy;
+      const side = -rx * dy + ry * dx;
+      return Math.abs(along) <= this.conveyorLen * 0.5 && Math.abs(side) <= this.conveyorWidth * 0.5 ? 0.35 : 1;
+    }
+    return (x - this.bx) ** 2 + (y - this.by) ** 2 <= this.radius ** 2 ? 0.25 : 1;
   }
 
   reach(w: WeaponWorld): number {
@@ -434,13 +686,19 @@ export class ThrusterMaul implements ForgeWeaponPort {
   }
 
   onFire(ctx: WeaponFireContext): void {
+    if (this.isThrownMaulOut()) return;
     this.combat = ctx;
     const { world: w, angle } = ctx;
-    this.angle = angle;
+    this.angle = this.parryArmed ? this.parryAngle : angle;
     const previewStacks = w.player.bloodOverchargeStacks;
     this.swingPower = 1 + BLOOD_OVERCHARGE_DMG_PER_STACK * previewStacks;
     this.swingSize = 1 + BLOOD_OVERCHARGE_SIZE_PER_STACK * previewStacks;
-    this.windupTotal = this.windup = Math.min(0.14, w.computedWeaponStats.cooldown * 0.45);
+    const overSpdMult = Math.max(0.45, 1 - this.overpressure * 0.55);
+    if (this.parryArmed) {
+      this.windupTotal = this.windup = 0.001;
+    } else {
+      this.windupTotal = this.windup = Math.min(0.14, w.computedWeaponStats.cooldown * 0.45) * overSpdMult;
+    }
     const p = w.player;
     w.events.push('maul_ignite', p.x, p.y, 25);
     const pull = w.getMutationStacks('reverse_thrust');
@@ -448,18 +706,18 @@ export class ThrusterMaul implements ForgeWeaponPort {
       const r = this.reach(w);
       this.pull(
         w,
-        p.x + Math.cos(angle) * r * 0.65,
-        p.y + Math.sin(angle) * r * 0.65,
+        p.x + Math.cos(this.angle) * r * 0.65,
+        p.y + Math.sin(this.angle) * r * 0.65,
         r * 1.5,
         Math.min(850, 380 + 95 * pull),
       );
     }
 
     // World Breaker: every 4th swing or first swing after Jet Ram leaps onto the densest cluster.
-    this.swingIsSlam = w.hasSkill('r_wpn_key') && (this.ramEmpoweredSwing || (p.attackCounter + 1) % 4 === 0);
+    this.swingIsSlam = !this.parryArmed && w.hasSkill('r_wpn_key') && (this.ramEmpoweredSwing || (p.attackCounter + 1) % 4 === 0);
     if (this.swingIsSlam) {
       const r = this.reach(w);
-      const target = this.findDensestCluster(w, p.x + Math.cos(angle) * r, p.y + Math.sin(angle) * r);
+      const target = this.findDensestCluster(w, p.x + Math.cos(this.angle) * r, p.y + Math.sin(this.angle) * r);
       this.leapStartX = p.x;
       this.leapStartY = p.y;
       this.leapTargetX = target.x;
@@ -522,6 +780,12 @@ export class ThrusterMaul implements ForgeWeaponPort {
   swing(w: WeaponWorld, combat: WeaponCombatPort, angle: number, echo = 0): void {
     const p = w.player;
     const stats = w.computedWeaponStats;
+    const isParryCounter = !echo && this.parryArmed;
+    const parryRank = this.parryRank;
+    if (isParryCounter) {
+      this.parryArmed = false;
+      angle = this.parryAngle;
+    }
     const dx = Math.cos(angle);
     const dy = Math.sin(angle);
     if (!echo) {
@@ -529,6 +793,18 @@ export class ThrusterMaul implements ForgeWeaponPort {
       this.swingPower = 1 + BLOOD_OVERCHARGE_DMG_PER_STACK * bloodStacks;
       this.swingSize = 1 + BLOOD_OVERCHARGE_SIZE_PER_STACK * bloodStacks;
       p.attackCounter++;
+    }
+    // Hammer Throw: launch the maul out on a rocket chain instead of swinging locally.
+    const throwRank = !echo && !isParryCounter ? w.getMutationStacks('hammer_throw') : 0;
+    if (throwRank) {
+      this.thrownMaulOut = true;
+      const dmg = stats.damage * this.swingPower * (this.hot || p.momentum >= 0.75 ? 1.2 : 1) * (1 + 0.22 * (throwRank - 1));
+      const maxDur = 0.72 + Math.min(0.45, (throwRank - 1) * 0.08);
+      this.place('thrown_maul', p.x + dx * 28, p.y + dy * 28, maxDur, 36, dmg, angle, null, 0);
+      w.spawnParticleBurst(p.x + dx * 24, p.y + dy * 24, 22, 12, fire, 90, 280, 2, 5, 0.12, 0.3, 140, 'ember', true);
+      w.events.push('maul_throw', p.x, p.y, 22, dx, dy, throwRank, fire);
+      w.addShake(4.5, dx, dy);
+      return;
     }
     const r = echo ? this.reach(w) : this.swingReach(w);
     const slam = !echo && w.hasSkill('r_wpn_key') && (this.swingIsSlam || this.ramEmpoweredSwing || p.attackCounter % 4 === 0);
@@ -542,7 +818,6 @@ export class ThrusterMaul implements ForgeWeaponPort {
     const moltenWake = w.getSkillRank('r_wpn_2b');
     const meteorSpike = w.getSkillRank('r_wpn_3');
     const backblast = !echo ? w.getSkillRank('r_wpn_1') : 0;
-    const bell = p.attackCounter % 3 === 0 ? w.getMutationStacks('bell_ringer') : 0;
     const x = p.x + dx * r * 0.8;
     const y = p.y + dy * r * 0.8;
     const index = w.activeProjectileCount;
@@ -551,11 +826,13 @@ export class ThrusterMaul implements ForgeWeaponPort {
     const power =
       (q?.damage ?? stats.damage) * (echo ? 1 : this.swingPower) *
         (this.hot || p.momentum >= 0.75 ? 1.2 : 1) *
-        (slam ? 3 : echo || 1) +
-      this.overflow * w.getMutationStacks('pressure_vessel');
-    this.overflow = 0;
-    const push = stats.knockbackXY * (this.hot || p.momentum >= 0.5 ? 1.2 : 1);
-    const flash = w.getMutationStacks('flashpoint');
+        (slam ? 3 : echo || 1) *
+        (isParryCounter ? 1 + 0.25 * parryRank : 1);
+    const overKbMult = 1 + this.overpressure * 0.7;
+    const pitRimBoost = this.bastion > 0 && this.bastionMode === 'pit' &&
+      Math.hypot(p.x - this.bx, p.y - this.by) >= this.radius * 0.65 ? 1.35 : 1;
+    const push = stats.knockbackXY * (this.hot || p.momentum >= 0.5 ? 1.2 : 1) * overKbMult * pitRimBoost;
+    const liftBase = stats.knockbackZ * pitRimBoost;
     const charge = w.getMutationStacks('thermite_core');
     let count = 0;
     let tips = 0;
@@ -566,19 +843,19 @@ export class ThrusterMaul implements ForgeWeaponPort {
       const v = e.y - p.y;
       const dist = Math.hypot(u, v);
       if (dist > r || u * dx + v * dy < dist * Math.cos(half)) continue;
-      const tip = dist >= r * 0.75;
+      const tip = isParryCounter || dist >= r * 0.75;
       const heavy = e.isElite || e.archetypeId === 'brute' || e.displacementResist >= 0.5;
       const airborne = isAirborne(e) || e.vz > 20;
-      const mult =
-        (tip ? 1.5 : 1) * (heavy ? 1 + 0.5 * bell + e.displacementResist * 0.5 : 1);
+      const mult = (tip ? 1.5 : 1) * (heavy ? 1 + e.displacementResist * 0.5 : 1);
       const wasBurning = e.burnTimer > 0;
-      if (flash && wasBurning) this.place('blast', e.x, e.y, 0.06, 80, stats.damage * flash * 0.6);
-      if (flash) applyBurnStack(e, stats.damage * 0.14 * flash, 3);
-      if (charge) this.place('charge', e.x, e.y, 1.5, 84, stats.damage * charge * 0.75, 0, e);
-      if (bell) e.stunTimer = Math.max(e.stunTimer, 0.85);
+      // Live Grenade: swinging at an already-charged enemy detonates it immediately and spreads fresh charges!
+      const detonated = this.detonateChargeOn(w, e, true);
+      if (charge && !detonated) {
+        this.place('charge', e.x, e.y, 1.5, 92, stats.damage * charge * 0.85, 0, e);
+      }
 
       const hitPush = tip && homeRun ? push * (2.6 + 0.45 * homeRun) : push * (tip ? 2 : 1);
-      const hitLift = tip && homeRun ? Math.min(stats.knockbackZ, 85) : stats.knockbackZ;
+      const hitLift = tip && homeRun ? Math.min(liftBase, 85) : liftBase;
       const bonusSpike = airborne && meteorSpike ? stats.damage * (0.25 * meteorSpike) : 0;
 
       this.hit(e, power * mult + bonusSpike, u || dx * 0.001, v || dy * 0.001, hitPush, hitLift, q);
@@ -587,7 +864,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
       }
       e.maulFlight = tip && homeRun ? 2.1 : 1.8;
       e.maulLastTarget = -1;
-      e.maulChain = e.maulCooldown = e.maulHang = 0;
+      e.maulChain = e.maulCooldown = e.maulHang = e.maulBounces = 0;
 
       if (tip && homeRun) {
         e.maulHomeRun = true;
@@ -651,6 +928,19 @@ export class ThrusterMaul implements ForgeWeaponPort {
       if (pil.destroyed) this.addPressure(w, 15);
     }
 
+    // Slag Geyser monoliths can also be cracked/shattered by hammer swings!
+    for (let i = 0; i < this.fields.length; i++) {
+      const f = this.fields[i]!;
+      if (f.kind !== 'monolith' || f.life <= 0) continue;
+      const u = f.x - p.x;
+      const v = f.y - p.y;
+      const d = Math.hypot(u, v);
+      if (d > r + f.radius + (slam ? 18 : 0) || u * dx + v * dy < d * Math.cos(half)) continue;
+      f.aux -= slam ? f.aux : power * 0.75;
+      w.spawnParticleBurst(f.x, f.y, 24, 9, gold, 80, 260, 2, 5, 0.14, 0.32, 180, 'spark', true);
+      if (f.aux <= 0) this.shatterMonolith(w, f, combat);
+    }
+
     // Backblast Nozzle (r_wpn_1): vent a rocket backblast behind you on every swing.
     if (backblast) {
       const br = r * (0.78 + 0.08 * backblast);
@@ -688,11 +978,6 @@ export class ThrusterMaul implements ForgeWeaponPort {
 
   onCollision({ world: w, enemy: e, other, dx, dy, pillar }: WeaponCollisionContext): void {
     resolveMaulCollision(this, w, e, other, dx, dy, pillar);
-  }
-
-  salvage(w: WeaponWorld, e: Enemy): void {
-    const scrap = w.getMutationStacks('scrap_collector');
-    if (scrap) this.place('scrap', e.x, e.y, 8, 15, 4 * scrap);
   }
 
   onUpdate(ctx: WeaponUpdateContext): void {
@@ -752,8 +1037,48 @@ export class ThrusterMaul implements ForgeWeaponPort {
       w.spawnParticleBurst(p.x, p.y, 32, 18, 0xd2e3ed, 40, 170, 3, 7, 0.25, 0.55, -160, 'ember', true);
     }
 
-    if (p.shieldDelayTimer <= 0 && p.shieldHp >= p.shieldMax && w.getMutationStacks('pressure_vessel')) {
-      this.repair(w, p.shieldMax * (this.hot || p.momentum >= 0.5 ? 0.32 : 0.18) * dt);
+    if (p.shieldDelayTimer <= 0 && p.shieldHp >= p.shieldMax && this.overpressure > 0 && this.overpressureTimer <= 0) {
+      this.ventOverpressure(w);
+    }
+    if (this.overpressure > 0) {
+      this.overpressureTimer -= dt;
+      if (this.overpressureTimer <= 0) this.ventOverpressure(w);
+    }
+
+    // Vent Jump: when hammer is ready and enemies sit outside swing reach, spend 20% Pressure/Overdrive to rocket-leap in!
+    const ventRank = w.getMutationStacks('vent_jump');
+    if (ventRank && !this.isThrownMaulOut() && this.windup <= 0 && p.dashTimer <= 0 && p.weaponCooldownTimer <= 0 && (this.hot || p.momentum >= 0.25)) {
+      const r = this.reach(w);
+      const nearest = w.spatialHash.queryNearest(p.x, p.y, 280 + 45 * ventRank);
+      if (nearest && Math.hypot(nearest.x - p.x, nearest.y - p.y) > r * 1.05) {
+        if (this.hot && p.passiveOverdriveTimer > 0.6) {
+          p.passiveOverdriveTimer = Math.max(0.25, p.passiveOverdriveTimer * 0.8);
+        } else {
+          p.momentum = Math.max(0, p.momentum - 0.2);
+        }
+        const boundX = w.map.halfWidth - p.radius - 16;
+        const boundY = w.map.halfHeight - p.radius - 16;
+        const ang = Math.atan2(nearest.y - p.y, nearest.x - p.x);
+        const startX = p.x;
+        const startY = p.y;
+        const tx = Math.max(-boundX, Math.min(boundX, nearest.x - Math.cos(ang) * (r * 0.55)));
+        const ty = Math.max(-boundY, Math.min(boundY, nearest.y - Math.sin(ang) * (r * 0.55)));
+        p.x = tx;
+        p.y = ty;
+        p.facingAngle = ang;
+        p.facingX = Math.cos(ang);
+        p.facingY = Math.sin(ang);
+        p.vz = 240;
+        p.z = Math.max(p.z, 12);
+        p.weaponCooldownTimer = 0.25;
+        const slamR = 115 + 22 * ventRank;
+        ctx.dealRadialBurst(tx, ty, slamR, base * (0.95 + 0.35 * ventRank), fire, -1, 320, 170);
+        w.spawnSlashLine((startX + tx) * 0.5, (startY + ty) * 0.5, 18, ang, Math.hypot(tx - startX, ty - startY) * 0.5, gold, 0.22);
+        w.spawnRingParticle(tx, ty, 10, 18, slamR, gold, 0.28, true);
+        w.spawnParticleBurst(startX, startY, 16, 12, steamColor, 70, 210, 2, 5, 0.14, 0.32, -80, 'dust', true);
+        w.addShake(6.5, Math.cos(ang), Math.sin(ang));
+        w.events.push('vent_jump', tx, ty, 18, Math.cos(ang), Math.sin(ang), ventRank, fire);
+      }
     }
 
     // Piledriver Bounce touchdown slam
@@ -804,6 +1129,13 @@ export class ThrusterMaul implements ForgeWeaponPort {
       this.swingIsSlam = false;
       this.swingPower = 1;
       this.swingSize = 1;
+    } else if (this.tetherActive) {
+      this.tetherActive = false;
+    }
+
+    if (this.parryArmed && !this.isThrownMaulOut() && p.dashTimer <= 0) {
+      this.windup = 0;
+      this.swing(w, ctx, this.parryAngle);
     }
 
     if (this.windup > 0) {
@@ -819,7 +1151,6 @@ export class ThrusterMaul implements ForgeWeaponPort {
       if (this.windup <= 0) this.swing(w, ctx, this.angle);
     }
 
-    const meteor = w.getMutationStacks('meteor_driver');
     const hang = w.getMutationStacks('hangfire');
     for (let i = 0; i < w.activeEnemyCount; i++) {
       const e = w.enemies[i]!;
@@ -869,8 +1200,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
           w.addShake(7, 0, 1);
           w.events.pushOnce('maul_crash', e.x, e.y);
         } else {
-          this.place('blast', e.x, e.y, 0.025, meteor ? 110 : 55, base * (0.16 + meteor * 0.6));
-          if (meteor) w.spawnDecal(e.x, e.y, 60, 0x411c09, 'scorch', 3, 0.5);
+          this.place('blast', e.x, e.y, 0.025, 55, base * 0.16);
         }
       } else if (e.vz <= 0 && e.z > 5) {
         const hangTime = Math.min(0.65, 0.3 + 0.08 * (hang - 1));
@@ -882,7 +1212,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
             w.events.pushOnce('forge_blast', e.x, e.y);
             ctx.dealRadialBurst(e.x, e.y, 86, base * 0.7 * hang, fire, -1, 150, 0);
           }
-        } else if (meteor) e.vz = -610;
+        }
       }
     }
     updateForgeFields(this, w, ctx, dt);

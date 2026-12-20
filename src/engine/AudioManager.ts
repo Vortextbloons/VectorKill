@@ -134,6 +134,98 @@ export class AudioManager {
       this.core.tone(128, 43, 0, 0.17, 0.15);
       this.core.noiseSweep(2400, 180, 0.18, 0.145);
       break;
+    case 'maul_ricochet': {
+      if (!this.core.canPlay(ev.type, 55)) break;
+      const step = Math.max(0, Math.min(7, Math.round(ev.magnitude)));
+      const base = 520 * Math.pow(1.13, step);
+      this.core.tone(base, base * 0.86, 0, 0.22, 0.16, 'triangle');
+      this.core.tone(base * 2.02, base * 1.94, 0.01, 0.28, 0.085, 'sine');
+      this.core.tone(185, 58, 0, 0.14, 0.2);
+      this.core.noiseSweep(3600 + step * 350, 720, 0.09, 0.13);
+      break;
+    }
+    case 'maul_throw':
+      if (!this.core.canPlay(ev.type, 80)) break;
+      this.core.noiseSweep(650, 5600, 0.18, 0.19);
+      this.core.tone(95, 290, 0, 0.16, 0.14, 'sawtooth');
+      this.core.tone(860, 420, 0.04, 0.1, 0.08, 'square');
+      break;
+    case 'maul_reel':
+      if (!this.core.canPlay(ev.type, 85)) break;
+      this.core.tone(240, 880, 0, 0.14, 0.11, 'triangle');
+      this.core.tone(1240, 620, 0.07, 0.1, 0.08, 'sine');
+      this.core.noiseSweep(4200, 980, 0.1, 0.12);
+      break;
+    case 'thermite_chain':
+      if (!this.core.canPlay(ev.type, 70)) break;
+      this.core.noiseSweep(6200, 120, 0.28, 0.3);
+      this.core.tone(190, 38, 0, 0.32, 0.32, 'triangle');
+      this.core.tone(1180, 260, 0, 0.11, 0.1, 'sawtooth');
+      this.core.tone(1760, 880, 0.03, 0.18, 0.06, 'sine');
+      break;
+    case 'slag_geyser':
+      if (!this.core.canPlay(ev.type, 220)) break;
+      this.core.tone(72, 30, 0, 0.52, 0.34, 'triangle');
+      this.core.tone(118, 46, 0.06, 0.44, 0.22, 'sawtooth');
+      this.core.noiseSweep(160, 2400, 0.34, 0.26);
+      this.core.noiseSweep(2400, 180, 0.42, 0.18);
+      break;
+    case 'slag_monolith_break':
+      if (!this.core.canPlay(ev.type, 90)) break;
+      this.core.noiseSweep(5400, 160, 0.3, 0.28);
+      this.core.tone(160, 38, 0, 0.34, 0.3, 'triangle');
+      this.core.tone(780, 180, 0.015, 0.18, 0.12, 'sawtooth');
+      this.core.tone(1420, 660, 0.03, 0.22, 0.06, 'sine');
+      break;
+    case 'parry_furnace':
+      if (!this.core.canPlay(ev.type, 80)) break;
+      this.core.tone(1318, 1280, 0, 0.52, 0.14, 'sine');
+      this.core.tone(1975, 1940, 0.015, 0.58, 0.09, 'triangle');
+      this.core.tone(2637, 2580, 0.025, 0.44, 0.055, 'sine');
+      this.core.tone(210, 52, 0, 0.24, 0.28, 'triangle');
+      this.core.noiseSweep(5200, 900, 0.14, 0.18);
+      break;
+    case 'vent_jump':
+      if (!this.core.canPlay(ev.type, 100)) break;
+      this.core.noiseSweep(360, 5900, 0.2, 0.22);
+      this.core.tone(140, 460, 0, 0.19, 0.16, 'sawtooth');
+      this.core.tone(90, 42, 0.02, 0.24, 0.24, 'triangle');
+      break;
+    case 'overpressure_dump':
+      if (!this.core.canPlay(ev.type, 200)) break;
+      this.core.noiseSweep(7800, 260, 0.58, 0.26);
+      this.core.tone(360, 58, 0, 0.48, 0.26, 'sawtooth');
+      this.core.tone(660, 990, 0.08, 0.34, 0.1, 'sine');
+      this.core.tone(990, 1320, 0.16, 0.38, 0.075, 'sine');
+      break;
+    case 'rocket_harpoon':
+      if (!this.core.canPlay(ev.type, 110)) break;
+      this.core.noiseSweep(6400, 320, 0.42, 0.26);
+      this.core.tone(80, 420, 0, 0.24, 0.18, 'sawtooth');
+      this.core.tone(980, 260, 0.06, 0.2, 0.12, 'square');
+      this.core.tone(160, 44, 0.02, 0.3, 0.26);
+      break;
+    case 'tether_whip':
+      if (!this.core.canPlay(ev.type, 110)) break;
+      this.core.tone(420, 1180, 0, 0.18, 0.13, 'triangle');
+      this.core.noiseSweep(920, 4800, 0.26, 0.2);
+      this.core.tone(130, 62, 0.02, 0.28, 0.2, 'sawtooth');
+      break;
+    case 'conveyor_deploy':
+      if (!this.core.canPlay(ev.type, 220)) break;
+      this.core.tone(82, 164, 0, 0.38, 0.24, 'triangle');
+      this.core.tone(246, 328, 0.06, 0.44, 0.11, 'sawtooth');
+      this.core.noiseSweep(1900, 240, 0.26, 0.16);
+      break;
+    case 'smelting_pit_bounce': {
+      if (!this.core.canPlay(ev.type, 60)) break;
+      const step = Math.max(0, Math.min(5, Math.round(ev.magnitude)));
+      const base = 390 * Math.pow(1.12, step);
+      this.core.tone(base * 0.72, base * 1.18, 0, 0.18, 0.18, 'triangle');
+      this.core.tone(base * 2.1, base * 1.75, 0.01, 0.22, 0.07, 'sine');
+      this.core.noiseSweep(3100, 420, 0.12, 0.14);
+      break;
+    }
     case 'dash':
       playDash(this.core);
       break;

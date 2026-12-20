@@ -65,6 +65,19 @@ Each fighter carries **one signature weapon** and a passive that rewards a plays
 
 **Playstyle:** hold your ground at range, reward patience with devastating long shots, reposition before the swarm closes in.
 
+### Raigo — Furnace Vanguard 🟠
+
+> *"A shielded brawler who bats crowds into walls. Catch enemies with the tip of the hammer for a Perfect Impact."*
+
+| | |
+|---|---|
+| **Weapon** | **Thruster Maul** — a focused hammer swing that launches enemies into each other and the arena; the outer quarter of the swing deals 50% more damage and double knockback |
+| **Passive — Furnace Pressure** | Hits, collisions, and shield blocks build Pressure: your swing grows wider and stronger and your shield recharges faster. At full Pressure, restore shield and unleash shockwaves in **Overdrive** |
+| **Ability 1 — Jet Ram `SPACE`** | Brace behind extra shield, then steer a heavy charge — pin a foe and drive them into a wall or pillar |
+| **Ability 2 — Forge Bastion `E`** | Plant a furnace ring: regain shield inside it, enemy shots slow crossing it, and every swing shakes the ground |
+
+**Playstyle:** plant yourself in the crowd, bat bodies into bodies, and convert every collision into shield and damage. You are the wall the swarm breaks on.
+
 ---
 
 ## 🏯 The arena — Grand Obsidian Compound
@@ -97,8 +110,14 @@ One sprawling dojo, five moods. Wander out of the central **Sovereign Courtyard*
 The swarm starts as a trickle of **Swarmers** and never stops escalating. Before long you're dodging:
 
 - **Strikers** — telegraphed lunges that punish standing still
+- **Pouncers** — fast leapers that arc onto you from mid-range
 - **Acolytes & Fanweavers** — ranged casters who keep their distance and throw projectiles at you
+- **Gunslingers** — flankers that rip off six-shot bursts
+- **Deadeyes** — patient snipers whose locked-on laser ends in one heavy shot
+- **Orb Weavers** — launch orbiting projectiles that guard them while they kite you
 - **Flank Lancers** — fast duelists that circle wide, then dart in
+- **War Drummers** — rally nearby enemies to fight faster; silence the drum first
+- **Gravity Monks** — plant a vortex that drags you toward the swarm
 - **Brutes** — huge, slow, and swinging a ground-shaking slam
 
 Watch for **elites**: bigger, tougher variants wrapped in a colored ring, each with a nasty twist —
@@ -122,8 +141,8 @@ And every run, the compound sends its bosses:
 No two runs play the same. Three systems shape your build:
 
 - **Mutations** — equip up to **5** that completely change how your signature weapon behaves: ricochets, echoes, orbiting blades, gravity wells, boomerang arcs, marks that jump between enemies… Mutations stack and argue with each other in fun ways.
-- **Items from chests** — drops roll three rarities (silver, rare blue, legendary gold) and stack. Whetstones, voltaic batteries, phoenix embers, cursed bells — small passives that quietly warp a run.
-- **Skill Trees** — spend skill points across branching trees: **Ronin Mastery**, **Momentum**, and **Gale Step** for Kensei; **Warden Mastery**, **Keen Sight**, **Piercing Dawn**, and **Starfall Volley** for Yumi. Press `T` in-game to plan your next points.
+- **Items from chests** — drops roll three rarities (silver, rare blue, legendary gold) and stack. Whetstones, voltaic batteries, phoenix embers, cursed bells — small passives that quietly warp a run. Ten of them are *travel items* (Traveler's Gourd, Straw Decoy, Sanctuary Bell, Zero-G Biwa…) with their own little physics: decoys that blink you away, domes that freeze enemy shots, debts that spread damage over time.
+- **Skill Trees** — spend skill points across branching trees: **Ronin Mastery** (Kinetic Slash, Momentum, Gale Step, Tempest Draw) for Kensei; **Warden Mastery** (Spirit Bow, Keen Sight, Piercing Dawn, Starfall Volley) for Yumi; **Forge Mastery** (Thruster Maul, Furnace Pressure, Jet Ram, Forge Bastion) for Raigo. Press `T` in-game to plan your next points.
 
 Your character sheet (`C`) shows everything your build has become.
 
@@ -147,6 +166,7 @@ Your character sheet (`C`) shows everything your build has become.
 
 - **Never stop moving as Kensei** — Momentum is your damage. Standing still is a death sentence.
 - **Yumi wants distance** — long shots crit harder. If they're touching you, something has gone wrong.
+- **Raigo wants contact** — batting enemies into walls, pillars, and each other is your damage *and* your shield recharge, so the middle of the swarm is home.
 - **XP gems magnetize toward you** — a quick lap past a pile of gems is rarely wasted.
 - **Save a dash for the telegraph** — lunges, slams, and boss hazards flash before they land. Dash *through* danger, not away from it.
 - **Legendary chests are worth the detour** — gold anything is run-defining.
@@ -200,7 +220,7 @@ pnpm preview    # preview the production build
 
 Pushing to `main` deploys `dist/` to GitHub Pages via GitHub Actions (`.github/workflows/deploy.yml`). Typecheck and the gameplay test suite are deploy gates; the stress profile runs as a non-blocking informational step.
 
-Developer documentation lives in [DEVELOPMENT.md](DEVELOPMENT.md) (architecture, game loop, damage pipeline, content recipes, performance rules, CI). Longer-form local drafts live in `docs/` (start with `docs/architecture.md`, `docs/game-loop.md`, and `docs/damage-pipeline.md`; `pnpm docs:combine` regenerates `docs/all.md`).
+Developer documentation lives in the local `docs/` drafts (gitignored; start with `docs/README.md`, then `docs/02-architecture/01-how-it-fits-together.md`, `04-game-loop.md`, and `03-damage-pipeline.md` covering architecture, game loop, damage pipeline, content recipes, performance rules, and CI). `pnpm docs:combine` regenerates the single-file `docs/all.md` bundle from them.
 
 ### Architecture
 
@@ -215,11 +235,12 @@ Developer documentation lives in [DEVELOPMENT.md](DEVELOPMENT.md) (architecture,
 
 Everything gameplay-facing lives in `src/data/` and is sanity-checked by `validateRegistries` tests:
 
-- `characters.ts` — Kensei (Kinetic Slash) and Yumi (Spirit Bow), each with a passive and two abilities
-- `enemies.ts` — 6 regular archetypes, 4 elite modifiers, 2 multi-phase bosses (Iron Magistrate, Storm Regent)
+- `characters.ts` — Kensei (Kinetic Slash), Yumi (Spirit Bow), and Raigo (Thruster Maul), each with a passive and two abilities
+- `enemies.ts` — 12 regular archetypes (incl. six specialists: Pouncer, Gunslinger, Deadeye, Orb Weaver, War Drummer, Gravity Monk), 4 elite modifiers, 2 multi-phase bosses (Iron Magistrate, Storm Regent)
 - `maps.ts` — the Grand Obsidian Compound: 9 zones, 36 pillars, 4 torii gates, 4 shrines, 8 slipstream pads, 12 explosive braziers
-- `mutations.ts`, `items.ts`, `skillTrees.ts`, `weaponArts.ts`, `statResolution.ts` — progression content and stat resolution
-- `weapons/thrusterMaul/` — focused modules for complex Forge weapon behavior
+- `mutations.ts` (58), `items.ts` (38), `skillTrees.ts`, `statResolution.ts` — progression content and stat resolution
+- `weapons/thrusterMaul/` — focused modules for Raigo's Forge weapon behavior
+- `weaponArts.ts`, `travelItems.ts`, `procScaling.ts` — emergent projectile fields, the stateful travel-item runtime, and proc-coefficient/crit-tier scaling
 - `abilities/`, `passives/` — per-character ability and passive definitions
 
 </details>

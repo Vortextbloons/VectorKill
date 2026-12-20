@@ -9,6 +9,8 @@ export interface BastionHost {
   radius: number;
   bastion: number;
   pulse: number;
+  bastionMode: 'ring' | 'conveyor' | 'pit';
+  pitRank: number;
   reach(w: WeaponWorld): number;
   shotSpeed(x: number, y: number): number;
   repair(w: WeaponWorld, n: number): void;
@@ -24,6 +26,7 @@ export interface BastionHost {
     aux?: number,
   ): void;
   hit(e: Enemy, amount: number, dx: number, dy: number, push: number, lift: number, q?: Projectile | null): boolean;
+  detonateChargeOn(w: WeaponWorld, e: Enemy, spread: boolean): boolean;
   spawnSiphonSpark(w: WeaponWorld, x: number, y: number, rank: number): void;
 }
 
@@ -79,7 +82,17 @@ export function performBastionCollapse(host: BastionHost, w: WeaponWorld): void 
 
 export function updateBastion(host: BastionHost, w: WeaponWorld, dt: number): void {
     const p = w.player;
-    const mobile = w.hasSkill('r_ab2_key');
+    const isPit = host.bastionMode === 'pit';
+    const isConveyor = host.bastionMode === 'conveyor';
+    if (isConveyor) {
+      host.bastion -= dt;
+      if (host.bastion <= 0) {
+        host.bastionMode = 'ring';
+        w.events.pushOnce('forge_vent', host.bx, host.by);
+      }
+      return;
+    }
+    const mobile = !isPit && w.hasSkill('r_ab2_key');
     const thunder = w.getSkillRank('r_ab2_2a');
     const smelter = w.getSkillRank('r_ab2_2b');
     const base = w.computedWeaponStats.damage;
@@ -125,23 +138,32 @@ export function updateBastion(host: BastionHost, w: WeaponWorld, dt: number): vo
       }
     }
 
-    // Enemy rim interactions: burn on entry, Walking Fortress shove, Thunderdome one-way magnetic cage.
+    // Enemy rim interactions: burn on entry, Walking Fortress shove, Thunderdome / Smelting Pit bumper walls.
     for (let i = 0; i < w.activeEnemyCount; i++) {
       const e = w.enemies[i]!;
       if (e.state !== 'alive' || e.spawnDelay > 0) continue;
       const ux = e.x - x;
       const uy = e.y - y;
       const d = Math.hypot(ux, uy);
-      if (d <= r && !e.bastionInside && d > r - 45) {
-        applyBurnStack(e, base * 0.18, 2);
-        w.events.pushOnce('ignite', e.x, e.y);
-        if (mobile && d > 0.001) {
-          e.vx += (ux / d) * 340 * (1 - e.displacementResist);
-          e.vy += (uy / d) * 340 * (1 - e.displacementResist);
+      if (d <= r) {
+        if (isPit) {
+          // Sinking heat pit: slow and continuously scorch enemies caught inside.
+          const sinkDps = base * (0.18 + 0.09 * host.pitRank);
+          applyBurnStack(e, sinkDps, 0.9);
+          e.vx *= Math.pow(0.45, dt);
+          e.vy *= Math.pow(0.45, dt);
+        }
+        if (!e.bastionInside && d > r - 45) {
+          applyBurnStack(e, base * 0.18, 2);
+          w.events.pushOnce('ignite', e.x, e.y);
+          if (mobile && d > 0.001) {
+            e.vx += (ux / d) * 340 * (1 - e.displacementResist);
+            e.vy += (uy / d) * 340 * (1 - e.displacementResist);
+          }
         }
       }
 
-      if (thunder && e.bastionInside) {
+      if ((thunder || isPit) && e.bastionInside) {
         const limit = Math.max(20, r - e.radius);
         if (d > limit && d > 0.001) {
           const nx = ux / d;
@@ -149,16 +171,24 @@ export function updateBastion(host: BastionHost, w: WeaponWorld, dt: number): vo
           const outward = e.vx * nx + e.vy * ny;
           e.x = x + nx * limit;
           e.y = y + ny * limit;
-          if ((outward > 165 || (e.maulFlight ?? 0) > 0) && e.wallSlamCooldown <= 0) {
-            e.wallSlamCooldown = 0.26;
-            const bounce = (280 + 115 * thunder) * (1 - e.displacementResist);
+          if ((outward > 150 || (e.maulFlight ?? 0) > 0) && e.wallSlamCooldown <= 0) {
+            e.wallSlamCooldown = isPit ? 0.18 : 0.26;
+            const pitBoost = isPit ? 1 + 0.25 * host.pitRank : 1;
+            const bounce = (isPit ? Math.max(460, Math.hypot(e.vx, e.vy) * 1.1) : 280 + 115 * thunder) * pitBoost * (1 - e.displacementResist * 0.65);
             e.vx = -nx * bounce;
             e.vy = -ny * bounce;
-            host.hit(e, base * (0.55 + 0.4 * thunder), -nx, -ny, 0, 80, null);
+            e.vz = Math.max(e.vz, isPit ? 165 : 80);
+            if (isPit) {
+              e.maulFlight = Math.max(e.maulFlight ?? 0, 1.3);
+              e.maulBounces = (e.maulBounces ?? 0) + 1;
+            }
+            host.detonateChargeOn(w, e, true);
+            host.hit(e, base * (isPit ? 0.65 + 0.4 * host.pitRank : 0.55 + 0.4 * thunder), -nx, -ny, 0, isPit ? 140 : 80, null);
             const siphon = w.getSkillRank('r_pas_2a');
             if (siphon) host.spawnSiphonSpark(w, e.x, e.y, siphon);
-            w.spawnRingParticle(e.x, e.y, e.z + 16, 8, 48, gold, 0.2, true);
-            w.events.pushOnce('wall_slam', e.x, e.y, e.z + 20);
+            w.spawnRingParticle(e.x, e.y, e.z + 16, 10, isPit ? 64 : 48, gold, 0.22, true);
+            w.spawnParticleBurst(e.x, e.y, e.z + 18, 9, gold, 80, 260, 2, 4.5, 0.12, 0.28, 170, 'spark', true);
+            w.events.push(isPit ? 'smelting_pit_bounce' : 'wall_slam', e.x, e.y, e.z + 20, -nx, -ny, e.maulBounces ?? 1, gold);
           } else {
             e.vx -= nx * Math.max(0, outward);
             e.vy -= ny * Math.max(0, outward);
@@ -177,6 +207,7 @@ export function updateBastion(host: BastionHost, w: WeaponWorld, dt: number): vo
 
     host.bastion -= dt;
     if (host.bastion <= 0) {
+      host.bastionMode = 'ring';
       if (mobile) {
         performBastionCollapse(host, w);
       } else {

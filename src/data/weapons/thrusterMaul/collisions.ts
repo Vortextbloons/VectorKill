@@ -2,17 +2,17 @@ import type { WeaponWorld } from '../../../engine/world/WorldPorts';
 import { damagePillar } from '../../../engine/PhysicsSystem';
 import type { Enemy, PillarState, Projectile } from '../../types';
 import type { WeaponCombatPort } from '../../weaponBehavior';
-import { gold } from './config';
+import { fire, gold } from './config';
 
 export interface MaulCollisionHost {
   readonly combat: WeaponCombatPort | null;
   addPressure(w: WeaponWorld, amount: number): void;
   bumpMeltdown(w: WeaponWorld, heatGain: number): void;
   spawnSiphonSpark(w: WeaponWorld, x: number, y: number, rank: number): void;
+  detonateChargeOn(w: WeaponWorld, e: Enemy, spread: boolean): boolean;
   hit(e: Enemy, amount: number, dx: number, dy: number, push: number, lift: number, q?: Projectile | null): boolean;
-  salvage(w: WeaponWorld, e: Enemy): void;
   place(
-    kind: 'blast' | 'scrap',
+    kind: 'blast',
     x: number,
     y: number,
     life: number,
@@ -37,14 +37,17 @@ export function resolveMaulCollision(host: MaulCollisionHost, w: WeaponWorld, e:
       return;
     }
     const ball = w.getMutationStacks('wrecking_ball');
+    const ricochet = w.getMutationStacks('ricochet_maul');
     const base = w.computedWeaponStats.damage;
-    const damage = base * (1 + (isHomeRun ? 0.35 * homeRun : 0));
+    const bounceCount = e.maulBounces ?? 0;
+    const bounceAmp = ricochet ? 1 + 0.35 * bounceCount : 1;
+    const damage = base * (1 + (isHomeRun ? 0.35 * homeRun : 0)) * bounceAmp;
 
     if (isHomeRun && other && (e.maulPierceLeft ?? 0) > 0) {
       e.maulPierceLeft = (e.maulPierceLeft ?? 0) - 1;
       e.maulCooldown = 0.065;
     } else {
-      e.maulCooldown = ball ? 0.065 : 0.28;
+      e.maulCooldown = ball || ricochet ? 0.065 : 0.28;
     }
     e.maulLastTarget = other?.id ?? -1;
     host.addPressure(w, 5);
@@ -56,11 +59,13 @@ export function resolveMaulCollision(host: MaulCollisionHost, w: WeaponWorld, e:
       host.spawnSiphonSpark(w, e.x, e.y, siphon);
     }
 
+    // Live Grenade (thermite_core): crashing a charged enemy chain-detonates immediately!
+    host.detonateChargeOn(w, e, true);
+
     if (other) {
       const bowlMult = isHomeRun ? 0.6 + 0.25 * homeRun : ball ? 0.35 + ball * 0.25 : 0.32;
-      if (host.hit(other, damage * bowlMult, dx, dy, isHomeRun ? 340 : ball ? 425 : 165, isHomeRun ? 95 : 120)) {
-        host.salvage(w, other);
-      }
+      host.hit(other, damage * bowlMult, dx, dy, isHomeRun ? 340 : ball ? 425 : 165, isHomeRun ? 95 : 120);
+      host.detonateChargeOn(w, other, true);
       if (ball >= 3 && (e.maulChain ?? 0) < 3 && !other.maulFlight) {
         other.maulFlight = 1;
         other.maulChain = (e.maulChain ?? 0) + 1;
@@ -74,9 +79,39 @@ export function resolveMaulCollision(host: MaulCollisionHost, w: WeaponWorld, e:
     }
 
     const selfScale = isHomeRun && other ? 0.1 : other ? 0.25 : 0.8;
-    if (e.state === 'alive' && host.hit(e, damage * selfScale, dx, dy, 0, 0)) {
-      host.salvage(w, e);
+    if (e.state === 'alive') {
+      host.hit(e, damage * selfScale, dx, dy, 0, 0);
     }
-    w.events.pushOnce('maul_crash', e.x, e.y, e.z);
-    w.spawnRingParticle(e.x, e.y, e.z + 15, 6, isHomeRun ? 64 : 53, gold, 0.18, true);
+
+    // Ricochet Maul: reflect velocity off walls, pillars, and other enemies like a pinball!
+    const maxBounces = ricochet ? 2 + ricochet : 0;
+    if (ricochet && bounceCount < maxBounces) {
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = dx / len;
+      const ny = dy / len;
+      const dot = e.vx * nx + e.vy * ny;
+      const speedBefore = Math.hypot(e.vx, e.vy);
+      if (dot > 0) {
+        e.vx -= 2 * dot * nx;
+        e.vy -= 2 * dot * ny;
+      } else {
+        e.vx = -nx * Math.max(420, speedBefore);
+        e.vy = -ny * Math.max(420, speedBefore);
+      }
+      const speedAfter = Math.hypot(e.vx, e.vy) || 1;
+      const boost = Math.max(460, Math.min(920, speedBefore * 1.12));
+      e.vx = (e.vx / speedAfter) * boost;
+      e.vy = (e.vy / speedAfter) * boost;
+      e.vz = Math.max(e.vz, 130);
+      e.maulBounces = bounceCount + 1;
+      e.maulFlight = Math.max(e.maulFlight ?? 0, 1.4);
+      e.maulCooldown = 0.09;
+      w.spawnRingParticle(e.x, e.y, e.z + 16, 10, 62 + bounceCount * 8, gold, 0.22, true);
+      w.spawnParticleBurst(e.x, e.y, e.z + 16, 10, fire, 90, 290, 2, 5, 0.14, 0.3, 180, 'spark', true);
+      w.events.push('maul_ricochet', e.x, e.y, e.z + 14, -nx, -ny, bounceCount + 1, gold);
+      w.addShake(4 + Math.min(4, bounceCount), -nx, -ny);
+    } else {
+      w.events.pushOnce('maul_crash', e.x, e.y, e.z);
+      w.spawnRingParticle(e.x, e.y, e.z + 15, 6, isHomeRun ? 64 : 53, gold, 0.18, true);
+    }
 }

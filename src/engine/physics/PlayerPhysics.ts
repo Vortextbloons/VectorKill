@@ -2,6 +2,7 @@ import { SHUTTER_FREEZE_DURATION, SHUTTER_FREEZE_RADIUS } from '../../data/mutat
 import { getZoneAt } from '../../data/maps';
 import { getAbilityBehavior } from '../../data/abilities';
 import { getPassiveBehavior, type PassiveContext } from '../../data/passives';
+import { isForgeWeapon } from '../../data/weaponBehavior';
 import type { MoveVector } from '../InputManager';
 import type { World } from '../world/World';
 import { GRAVITY_Z, type PhysicsCallbacks } from './types';
@@ -55,7 +56,12 @@ export function updatePlayer(
   if (p.shieldDelayTimer > 0) {
     p.shieldDelayTimer = Math.max(0, p.shieldDelayTimer - dt);
   } else if (p.shieldMax > 0 && p.shieldHp < p.shieldMax) {
-    p.shieldHp = Math.min(p.shieldMax, p.shieldHp + p.shieldMax * (passiveBehavior.rechargeRate?.(p) ?? 0.45) * dt);
+    const gambitSlow =
+      world.getMutationStacks('overpressure_gambit') > 0 &&
+      !(isForgeWeapon(world.weaponBehavior) && world.weaponBehavior.isBastionActive())
+        ? 0.25
+        : 1;
+    p.shieldHp = Math.min(p.shieldMax, p.shieldHp + p.shieldMax * (passiveBehavior.rechargeRate?.(p) ?? 0.45) * gambitSlow * dt);
     if (p.shieldHp === p.shieldMax) {
       world.spawnRingParticle(p.x, p.y, 20, 54, 18, 0x5eead4, 0.32, true);
       world.events.push('shield_ready', p.x, p.y, 20, 0, 0, p.shieldMax, 0x5eead4);
