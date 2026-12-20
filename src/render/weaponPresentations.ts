@@ -52,6 +52,8 @@ export interface WeaponDrawContext extends WeaponPoseContext {
   aimAngle: number;
   pull: number;
   fall: number;
+  /** Weapon-scoped mutation accent tint (0 = use character accent). */
+  weaponTint: number;
 }
 
 export interface WeaponPresentation {
@@ -118,6 +120,7 @@ const kineticSlashPresentation: WeaponPresentation = {
     const bladeLen = 26 + reach * 7;
     const bx = rHandX + Math.cos(bladeAngle) * bladeLen;
     const by = rHandY + Math.sin(bladeAngle) * bladeLen;
+    const bladeCol = player.wrathBuffTimer > 0 ? 0xf97316 : ctx.weaponTint || char.accentColor;
 
     if (attackT > 0.08) {
       const trailSpan = (backhand ? -1 : 1) * 1.25 * attackT;
@@ -133,7 +136,7 @@ const kineticSlashPresentation: WeaponPresentation = {
       }
       g.stroke({
         width: 8 * attackT,
-        color: player.wrathBuffTimer > 0 ? 0xf97316 : char.accentColor,
+        color: bladeCol,
         alpha: attackT * 0.55,
         cap: 'round',
         join: 'round',
@@ -152,7 +155,7 @@ const kineticSlashPresentation: WeaponPresentation = {
       .lineTo(bx, by)
       .stroke({
         width: attackT > 0 ? 4.2 : 3.0,
-        color: player.wrathBuffTimer > 0 ? 0xf97316 : char.accentColor,
+        color: bladeCol,
         alpha: blinkAlpha * 0.92,
         cap: 'round',
       })
@@ -204,6 +207,7 @@ const spiritBowPresentation: WeaponPresentation = {
   },
   drawWeapon(g, ctx) {
     const { char, player, aimAngle, pull, rHandX, rHandY, lHandX, lHandY, isCharging, chargeP, timeSec, blinkAlpha } = ctx;
+    const accent = player.wrathBuffTimer > 0 ? 0xf97316 : ctx.weaponTint || char.accentColor;
     const nx = Math.cos(aimAngle);
     const ny = Math.sin(aimAngle);
     const px = -ny;
@@ -232,7 +236,7 @@ const spiritBowPresentation: WeaponPresentation = {
       .quadraticCurveTo(rHandX - px * 8, rHandY - py * 8, tipBotX, tipBotY)
       .stroke({
         width: isCharging ? 2.8 + chargeP * 1.4 : 2.6,
-        color: isCharging && chargeP > 0.72 ? 0xfef08a : player.wrathBuffTimer > 0 ? 0xf97316 : char.accentColor,
+        color: isCharging && chargeP > 0.72 ? 0xfef08a : accent,
         alpha: blinkAlpha,
         cap: 'round',
       });
@@ -249,13 +253,13 @@ const spiritBowPresentation: WeaponPresentation = {
       });
     if (isCharging) {
       const orbR = 3.5 + chargeP * 7.5 + Math.sin(timeSec * 28) * 1.2;
-      const orbCol = chargeP > 0.75 ? 0xfef08a : char.accentColor;
+      const orbCol = chargeP > 0.75 ? 0xfef08a : accent;
       g.circle(arrowTipX, arrowTipY, orbR * 1.6).fill({ color: orbCol, alpha: 0.25 + chargeP * 0.2 });
       g.circle(arrowTipX, arrowTipY, orbR).fill({ color: orbCol, alpha: 0.85 });
       g.circle(arrowTipX, arrowTipY, orbR * 0.48).fill({ color: 0xffffff, alpha: 0.98 });
     } else {
       g.circle(arrowTipX, arrowTipY, 2.5).fill({
-        color: player.momentum > 0.9 ? 0xfef08a : char.accentColor,
+        color: player.momentum > 0.9 ? 0xfef08a : accent,
         alpha: blinkAlpha,
       });
     }

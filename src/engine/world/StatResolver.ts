@@ -25,6 +25,7 @@ import type {
 import { resetAbilityParamsFromConfig } from './PlayerState';
 import { createDefaultSkillMechanics, type SkillMechanics } from '../../data/types';
 import { HookBucket, rebuildHookBuckets, type ActiveHookEntry } from './HookRegistry';
+import { computeSynergyMask } from '../../data/visualSynergies';
 
 export type { ActiveHookEntry } from './HookRegistry';
 
@@ -94,6 +95,8 @@ export class StatResolver {
   abilityKnockbackSign = 1;
   abilityAccentColor: number | null = null;
   hasReviveItem = false;
+  /** Bitmask of active visual resonances (see data/visualSynergies.ts), rebuilt with permanent stats. */
+  synergyMask = 0;
 
   private permanentDirty = true;
   private readonly passiveBonuses: PassiveStatBonuses = {
@@ -138,6 +141,7 @@ export class StatResolver {
     this.permanentDirty = true;
     this.permanentStats = { ...baseWeaponStats };
     this.finalStats = { ...baseWeaponStats };
+    this.synergyMask = 0;
   }
 
   resolvePermanent(
@@ -241,6 +245,12 @@ export class StatResolver {
       if (def.abilityAccentColor !== undefined) this.abilityAccentColor = def.abilityAccentColor;
     }
 
+    this.synergyMask = computeSynergyMask(
+      activeMutations,
+      activeItems,
+      player.skillRanks,
+      char.id,
+    );
     this.permanentDirty = false;
   }
 

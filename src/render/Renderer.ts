@@ -33,6 +33,9 @@ import {
   type PlayerPoseSnapshot,
 } from './StickmanRig';
 import { VfxRenderer } from './VfxRenderer';
+import { MutationAuraRenderer } from './MutationAuraRenderer';
+import { getMutationDefinition } from '../data/mutations';
+import { MUTATION_SIGILS } from '../data/mutationVisuals';
 
 const MAX_AFTERIMAGES = 8;
 
@@ -108,6 +111,7 @@ export class Renderer implements GameRenderHost {
 
   private mapRenderer!: MapRenderer;
   private vfx!: VfxRenderer;
+  private aura!: MutationAuraRenderer;
   private damageTextPool!: DamageTextPool;
 
   private camX = 0;
@@ -242,6 +246,7 @@ export class Renderer implements GameRenderHost {
     this.entityLayer.addChild(this.playerG);
 
     this.vfx = new VfxRenderer(this.decalLayer, this.vfxLayer, this.textures, this.view);
+    this.aura = new MutationAuraRenderer(this.vfxLayer);
     this.titleFxG.blendMode = 'add';
     this.vfxLayer.addChild(this.titleFxG);
     for (let i = 0; i < this.emberX.length; i++) {
@@ -404,6 +409,15 @@ export class Renderer implements GameRenderHost {
       (world.getItemStacks('jade_ward') > 0 ? 1 : 0) |
       (world.skillMechanics.endlessFlowBlades && (p.momentum >= 0.99 || p.passiveOverdriveTimer > 0) ? 2 : 0) |
       (world.skillMechanics.overdraw && (p.standStillTimer >= 0.18 || (world.skillMechanics.ghostAnchor && p.ghostAnchorTimer > 0)) ? 4 : 0);
+    // Weapon mutations tint the held weapon toward the newest weapon-scoped accent.
+    let weaponTint = 0;
+    for (let i = 0; i < world.activeMutations.length; i++) {
+      const def = getMutationDefinition(world.activeMutations[i]!.id);
+      if (def?.weaponId === world.character.weaponId) {
+        const sigil = MUTATION_SIGILS[def.id];
+        if (sigil) weaponTint = sigil.color;
+      }
+    }
     drawPlayerStickman(
       this.playerG,
       p,
@@ -419,6 +433,7 @@ export class Renderer implements GameRenderHost {
       slot,
       hasPhoenixAura,
       visualFlags,
+      weaponTint,
     );
 
     if (capturePose) {
@@ -460,6 +475,10 @@ export class Renderer implements GameRenderHost {
     // 5) Enemy stickmen (pre-allocated pool)
     const showWildfire = world.getItemStacks('ashen_talisman') > 0;
     const showAirborneVuln = world.getItemStacks('seismic_anvil') > 0;
+    const markStyle =
+      (world.getMutationStacks('mark_of_ruin') > 0 ? 1 : 0) |
+      (world.getMutationStacks('hunters_mark') > 0 ? 2 : 0);
+    const frostfallMark = world.getMutationStacks('frostfall_ring') > 0;
     const activeE = world.activeEnemyCount;
     for (let i = 0; i < activeE; i++) {
       const e = world.enemies[i]!;
@@ -522,7 +541,7 @@ export class Renderer implements GameRenderHost {
         const lean = (left ? -1 : 1) * arch.speed * 0.016;
         drawEnemyStatus(g, e, this.timeSec, showWildfire, showAirborneVuln,
           lean * 1.22, (-41 - bob) * hs, ap.headRadius, 0, (-15 - bob) * hs,
-          lean, (-32 - bob) * hs, hs, ap.widthScale);
+          lean, (-32 - bob) * hs, hs, ap.widthScale, markStyle, frostfallMark);
         continue;
       }
       this.poseIds[i] = -1;
@@ -542,7 +561,7 @@ export class Renderer implements GameRenderHost {
         }
       }
       drawEnemyStickman(g, e, this.timeSec, showWildfire, showAirborneVuln,
-        summonPortals, world.map.halfWidth, world.map.halfHeight);
+        summonPortals, world.map.halfWidth, world.map.halfHeight, markStyle, frostfallMark);
     }
     for (let i = activeE; i < this.previousEnemies; i++) {
       this.showEntity(this.enemyGraphics[i]!, false);
@@ -551,8 +570,9 @@ export class Renderer implements GameRenderHost {
 
     this.previousEnemies = activeE;
 
-    // 6) VFX (decals, telegraphs, additive slashes & trails, particles)
+    // 6) VFX (decals, telegraphs, additive slashes & trails, particles) + mutation aura
     this.vfx.update(world, this.timeSec, this.quality.current);
+    this.aura.update(world, this.timeSec);
     this.renderTitleAtmosphere(isTitle, target.sx, target.sy, frameDt);
 
     // 7) Damage numbers
@@ -1454,6 +1474,7 @@ export class Renderer implements GameRenderHost {
       this.bloom?.destroy();
       this.mapRenderer.destroy();
       this.vfx.destroy();
+      this.aura.destroy();
       this.damageTextPool.destroy();
       this.app.destroy(true, { children: true });
       this.atlas.destroy();

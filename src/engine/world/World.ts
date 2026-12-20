@@ -301,6 +301,7 @@ export class World {
   get computedWeaponStats(): WeaponStats { return this.statResolver.finalStats; }
   get passiveParams(): PassiveParams { return this.statResolver.passiveParams; }
   get skillMechanics() { return this.statResolver.skillMechanics; }
+  get synergyMask(): number { return this.statResolver.synergyMask; }
 
   reset(characterId = 'kensei'): void {
     this.character = getCharacterConfig(characterId);

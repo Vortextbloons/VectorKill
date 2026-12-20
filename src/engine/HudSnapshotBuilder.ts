@@ -3,8 +3,9 @@ import { getCharacterConfig } from '../data/characters';
 import { getEnemyArchetype } from '../data/enemies';
 import { getItemDefinition } from '../data/items';
 import { DOJO_MAP, getZoneAt } from '../data/maps';
-import { getMutationDefinition } from '../data/mutations';
 import { getPassiveHudSpec } from '../data/passiveHud';
+import { getMutationDefinition } from '../data/mutations';
+import { activeSynergyDefs, computeSynergyMask } from '../data/visualSynergies';
 import { canUnlockSkillNode, getSkillTreeForCharacter } from '../data/skillTrees';
 import type {
   HudAbilityState,
@@ -292,6 +293,7 @@ export function createInitialHudSnapshot(characterId = 'kensei'): HudSnapshot {
     chestRevealCount: 0,
     activeMutations: [],
     activeItems: [],
+    activeSynergies: [],
     stats: {
       damage: Math.round(cs.damage),
       attackRate: summary.attackRate,
@@ -381,6 +383,15 @@ function buildProgression(w: World) {
         accentColor: def?.accentColor ?? '#94a3b8',
       };
     }),
+    activeSynergies: activeSynergyDefs(
+      computeSynergyMask(w.activeMutations, w.activeItems, w.player.skillRanks, w.character.id),
+    ).map((def) => ({
+      id: def.id,
+      name: def.name,
+      description: def.description,
+      accentA: def.accentA,
+      accentB: def.accentB,
+    })),
   };
 }
 
@@ -490,6 +501,7 @@ export function buildHudSnapshot(
     chestRevealCount: w.chestRevealCount,
     activeMutations: progression.activeMutations,
     activeItems: progression.activeItems,
+    activeSynergies: progression.activeSynergies,
     stats: {
       damage: Math.round(cs.damage),
       attackRate: summary.attackRate,

@@ -167,6 +167,14 @@ export interface HudMinimapPoint {
   opening?: boolean;
 }
 
+export interface HudSynergy {
+  id: string;
+  name: string;
+  description: string;
+  accentA: string;
+  accentB: string;
+}
+
 export interface HudShrineDot {
   id: string;
   kind: ShrineKind;
@@ -227,6 +235,8 @@ export interface HudSnapshot {
   chestRevealCount: number;
   activeMutations: HudActiveUpgrade[];
   activeItems: HudActiveUpgrade[];
+  /** Active visual resonances formed by paired mutations, items, and skills. */
+  activeSynergies: HudSynergy[];
   stats: HudComputedStats;
   pendingChoices: HudChoice[];
   muted: boolean;

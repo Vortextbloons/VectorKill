@@ -337,6 +337,31 @@
         </div>
 
         <div class="space-y-6 lg:flex-1 lg:overflow-y-auto lg:pr-1">
+          <!-- Resonance combos: visible in-world rings + sheet explanation -->
+          {#if hud.activeSynergies.length > 0 && (filter === 'all' || filter === 'mutations')}
+            <section>
+              <div class="mb-2.5 text-[10px] font-bold tracking-[0.24em] text-fuchsia-300 uppercase">
+                Resonances ({hud.activeSynergies.length})
+              </div>
+              <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                {#each hud.activeSynergies as syn (syn.id)}
+                  <div
+                    class="vk-chamfer-sm border p-3"
+                    style:border-color={`${syn.accentA}55`}
+                    style:background={`linear-gradient(135deg, ${syn.accentA}16, #10141f 55%, ${syn.accentB}16)`}
+                  >
+                    <div class="flex items-center gap-2">
+                      <span class="inline-block h-2.5 w-2.5 rotate-45" style:background={syn.accentA}></span>
+                      <span class="text-xs font-black text-white">{syn.name}</span>
+                      <span class="ml-auto inline-block h-2.5 w-2.5 rotate-45" style:background={syn.accentB}></span>
+                    </div>
+                    <p class="mt-1 text-[11px] leading-snug text-zinc-300">{syn.description}</p>
+                  </div>
+                {/each}
+              </div>
+            </section>
+          {/if}
+
           <!-- Mutations Section -->
           {#if filter === 'all' || filter === 'mutations'}
             <section>

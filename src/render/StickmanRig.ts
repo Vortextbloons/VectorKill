@@ -49,6 +49,7 @@ const weaponDrawCtx: WeaponDrawContext = {
   bodyCol: 0,
   outCol: 0,
   fall: 0,
+  weaponTint: 0,
 };
 
 /**
@@ -350,6 +351,7 @@ export function drawPlayerStickman(
   outPose?: PlayerPoseSnapshot,
   hasPhoenixAura = false,
   visualFlags = 0,
+  weaponTint = 0,
 ): void {
   g.clear();
   g.rotation = 0;
@@ -464,6 +466,7 @@ export function drawPlayerStickman(
   weaponDrawCtx.chargeP = chargeP;
   weaponDrawCtx.timeSec = timeSec;
   weaponDrawCtx.fall = fall;
+  weaponDrawCtx.weaponTint = weaponTint;
 
   let lHandX: number, lHandY: number, rHandX: number, rHandY: number;
   if (isDead) {
@@ -694,6 +697,50 @@ export function drawPlayerStickman(
         g.circle(ox - 1, oy - 1, 1.6).fill({ color: 0xffe4e6, alpha: 0.95 });
       }
     }
+    // Riposte Arc skill buff: twin silver-cyan parry crescents orbit the weapon hand.
+    if (player.riposteBuffTimer > 0) {
+      const rp = 0.7 + Math.sin(timeSec * 20) * 0.3;
+      for (let k = 0; k < 2; k++) {
+        const a = timeSec * 5 + k * Math.PI;
+        g.moveTo(rHandX - Math.cos(a) * 11, rHandY - Math.sin(a) * 7)
+          .quadraticCurveTo(rHandX + Math.cos(a + 0.8) * 15, rHandY + Math.sin(a + 0.8) * 8 - 4,
+            rHandX + Math.cos(a) * 11, rHandY + Math.sin(a) * 7)
+          .stroke({ width: 2.2, color: k === 0 ? 0x7dd3fc : 0xe2e8f0, alpha: 0.75 * rp, cap: 'round' });
+      }
+    }
+    // Skirmisher Eye skill buff: floating emerald hawk-eye mark + heel speed streaks.
+    if (player.skirmisherBuffTimer > 0) {
+      const sp = 0.72 + Math.sin(timeSec * 14) * 0.28;
+      const ey = headY - 20;
+      g.moveTo(headX - 7, ey)
+        .quadraticCurveTo(headX, ey - 5, headX + 7, ey)
+        .quadraticCurveTo(headX, ey + 5, headX - 7, ey)
+        .closePath()
+        .stroke({ width: 1.7, color: 0x34d399, alpha: 0.85 * sp });
+      g.circle(headX, ey, 2.2).fill({ color: 0xa7f3d0, alpha: 0.95 });
+      for (let k = 0; k < 2; k++) {
+        const x = -fDir * (22 + k * 7);
+        g.moveTo(x, -12 + k * 5).lineTo(x - fDir * 7, -12 + k * 5)
+          .stroke({ width: 1.8, color: 0x6ee7b7, alpha: 0.5 * sp, cap: 'round' });
+      }
+    }
+    // Crimson Price skill buff: crimson ring + rising blood embers while the sacrifice empowers hits.
+    if (player.crimsonPriceTimer > 0) {
+      const cp = 0.7 + Math.sin(timeSec * 18) * 0.3;
+      g.ellipse(0, 0, 26 + Math.sin(timeSec * 10) * 2, 13).stroke({
+        width: 2.2,
+        color: 0xf43f5e,
+        alpha: 0.62 * cp,
+      });
+      for (let k = 0; k < 3; k++) {
+        const ph = (timeSec * 1.5 + k * 0.33) % 1;
+        const ex = (k - 1) * 9 + Math.sin(timeSec * 12 + k) * 2;
+        const ey = -6 - ph * 32;
+        g.moveTo(ex, ey - 4).lineTo(ex + 2.6, ey).lineTo(ex, ey + 3).lineTo(ex - 2.6, ey)
+          .closePath()
+          .fill({ color: k === 1 ? 0xfecdd3 : 0xf43f5e, alpha: (1 - ph) * 0.8 * cp });
+      }
+    }
   }
 
   // Update Verlet twin headband anchored at back of head with velocity coupling
@@ -808,6 +855,9 @@ export function drawEnemyStickman(
   summonPortalCount?: number,
   mapHalfWidth?: number,
   mapHalfHeight?: number,
+  /** Bit 1 = Mark of Ruin owned, bit 2 = Hunter's Sight owned (different mark glyphs). */
+  markStyle = 1,
+  frostfall = false,
 ): void {
   g.clear();
   const arch = getEnemyArchetype(enemy.archetypeId);
@@ -1521,13 +1571,14 @@ export function drawEnemyStickman(
   }
 
   drawEnemyStatus(g, enemy, timeSec, showWildfireAura, showAirborneVuln,
-    headX, headY, headR, hipX, hipY, neckX, neckY, hs, ws);
+    headX, headY, headR, hipX, hipY, neckX, neckY, hs, ws, markStyle, frostfall);
 }
 
 export function drawEnemyStatus(
   g: Graphics, enemy: Enemy, timeSec: number, showWildfireAura: boolean, showAirborneVuln: boolean,
   headX: number, headY: number, headR: number, hipX: number, hipY: number,
   neckX: number, neckY: number, hs: number, ws: number,
+  markStyle = 1, frostfall = false,
 ): void {
   if (enemy.rallyTimer > 0 && enemy.state === 'alive') {
     const rAlpha = Math.min(1, enemy.rallyTimer * 4);
@@ -1555,17 +1606,84 @@ export function drawEnemyStatus(
         .closePath().fill({ color: k % 2 === 0 ? 0xff3b5c : 0xffb4be, alpha: (1 - phase) * 0.85 });
     }
   }
-  // Status indicators (Ruin Mark diamond above head, Snare frost ring under feet)
+  // Status indicators (Ruin Mark diamond / Hunter's Sight crosshair above head)
   if (enemy.state === 'alive' && enemy.markedTimer > 0) {
     const jumps = Math.min(6, enemy.markedJumps);
-    const my = headY - headR - 12 + Math.sin(timeSec * (10 + jumps * 2)) * 1.8;
-    const ms = 6 + jumps * 0.7;
-    g.poly([headX, my - ms, headX + ms * 0.75, my, headX, my + ms, headX - ms * 0.75, my])
-      .fill({ color: jumps >= 3 ? 0xff2b5c : 0xf43f5e, alpha: 0.94 })
-      .stroke({ width: jumps > 0 ? 1.6 : 1, color: jumps >= 4 ? 0xfef08a : 0xffffff, alpha: 0.9 });
-    if (jumps > 0) {
-      g.moveTo(headX - ms * 0.9, my - ms * 0.4).lineTo(headX + ms * 0.9, my + ms * 0.4)
-        .stroke({ width: 1.4, color: 0xfef08a, alpha: 0.8 });
+    const showRuin = (markStyle & 1) !== 0;
+    const showHunter = (markStyle & 2) !== 0;
+    if (showRuin) {
+      const my = headY - headR - 12 + Math.sin(timeSec * (10 + jumps * 2)) * 1.8 - (showHunter ? 8 : 0);
+      const ms = 6 + jumps * 0.7;
+      g.poly([headX, my - ms, headX + ms * 0.75, my, headX, my + ms, headX - ms * 0.75, my])
+        .fill({ color: jumps >= 3 ? 0xff2b5c : 0xf43f5e, alpha: 0.94 })
+        .stroke({ width: jumps > 0 ? 1.6 : 1, color: jumps >= 4 ? 0xfef08a : 0xffffff, alpha: 0.9 });
+      if (jumps > 0) {
+        g.moveTo(headX - ms * 0.9, my - ms * 0.4).lineTo(headX + ms * 0.9, my + ms * 0.4)
+          .stroke({ width: 1.4, color: 0xfef08a, alpha: 0.8 });
+      }
+    }
+    if (showHunter) {
+      // Hunter's Sight: violet crosshair reticle (tightens while the mark is fresh).
+      const hy = headY - headR - (showRuin ? 34 : 12) + Math.sin(timeSec * 8 + enemy.id) * 1.4;
+      const hr = 8.5 + Math.sin(timeSec * 12 + enemy.id) * 1.2;
+      g.circle(headX, hy, hr).stroke({ width: 1.8, color: 0xc084fc, alpha: 0.92 });
+      g.circle(headX, hy, 1.9).fill({ color: 0xf5d0fe, alpha: 0.96 });
+      for (let k = 0; k < 4; k++) {
+        const a = timeSec * 1.4 + k * Math.PI * 0.5;
+        const c = Math.cos(a);
+        const s = Math.sin(a);
+        g.moveTo(headX + c * (hr + 1.5), hy + s * (hr + 1.5) * 0.8)
+          .lineTo(headX + c * (hr + 6), hy + s * (hr + 6) * 0.8)
+          .stroke({ width: 2.0, color: 0xe9d5ff, alpha: 0.92, cap: 'round' });
+      }
+      if (jumps > 0) {
+        // Mark of Ruin + Hunter's Sight: orbiting gold-violet brand ring.
+        g.ellipse(headX, hy, hr + 5, (hr + 5) * 0.46).stroke({ width: 1.3, color: 0xfef08a, alpha: 0.7 });
+      }
+    }
+  }
+  // Hang-Time Anchor: suspended enemies hang inside an indigo stasis ring tethered to their shadow.
+  if (enemy.state === 'alive' && enemy.hangTimeTimer > 0) {
+    const pulse = 0.72 + Math.sin(timeSec * 15 + enemy.id) * 0.28;
+    const midY = neckY + 14 * hs;
+    g.ellipse(0, midY, 24 * ws, 8.5).stroke({ width: 2.2, color: 0x818cf8, alpha: 0.78 * pulse });
+    g.ellipse(0, midY, 15 * ws, 5.2).stroke({ width: 1.2, color: 0xc7d2fe, alpha: 0.55 });
+    if (enemy.z > 4) {
+      const drop = enemy.z;
+      g.moveTo(0, hipY + 6).lineTo(0, drop)
+        .stroke({ width: 1.6, color: 0x818cf8, alpha: 0.45, cap: 'round' });
+      g.ellipse(0, drop, 15, 7).stroke({ width: 1.8, color: 0xa5b4fc, alpha: 0.62 * pulse });
+      g.moveTo(0, drop - 8).lineTo(4, drop - 3).lineTo(0, drop + 2).lineTo(-4, drop - 3).closePath()
+        .fill({ color: 0xc7d2fe, alpha: 0.82 });
+    }
+    const cy = headY - headR - 15;
+    g.circle(headX, cy, 7).stroke({ width: 1.5, color: 0x818cf8, alpha: 0.65 });
+    const hand = -Math.PI * 0.5 + (1 - enemy.hangTimeTimer / 0.75) * Math.PI * 2;
+    g.moveTo(headX, cy).lineTo(headX + Math.cos(hand) * 5, cy + Math.sin(hand) * 5)
+      .stroke({ width: 1.6, color: 0xe0e7ff, alpha: 0.92, cap: 'round' });
+  } else if (enemy.state === 'alive' && enemy.hangTimeArmed && enemy.z > 8) {
+    const ay = headY - headR - 12 + Math.sin(timeSec * 10 + enemy.id) * 1.5;
+    g.moveTo(headX, ay - 4).lineTo(headX + 3.4, ay).lineTo(headX, ay + 4).lineTo(headX - 3.4, ay)
+      .closePath().stroke({ width: 1.4, color: 0x818cf8, alpha: 0.75 });
+  }
+  // Hangfire: enemies frozen at the apex of a launch tremble inside a gold-orange ember ring.
+  if (enemy.state === 'alive' && (enemy.maulHang ?? 0) > 0 && enemy.z > 5) {
+    const up = 0.7 + Math.sin(timeSec * 20 + enemy.id) * 0.3;
+    const ringY = neckY + 14 * hs;
+    g.ellipse(0, ringY, 23 * ws, 8.5).stroke({ width: 2.2, color: 0xffd166, alpha: 0.8 * up });
+    g.ellipse(0, ringY, 14 * ws, 5.2).stroke({ width: 1.3, color: 0xff7a18, alpha: 0.62 });
+    if (enemy.z > 4) {
+      const drop = enemy.z;
+      g.moveTo(0, hipY + 5).lineTo(0, drop)
+        .stroke({ width: 1.4, color: 0xff7a18, alpha: 0.4, cap: 'round' });
+      g.ellipse(0, drop, 16, 8).stroke({ width: 1.8, color: 0xffd166, alpha: 0.55 * up });
+    }
+    for (let k = 0; k < 3; k++) {
+      const a = timeSec * 4 + (k * Math.PI * 2) / 3;
+      const ex = Math.cos(a) * 15 * ws;
+      const ey = neckY + 10 * hs + Math.sin(a) * 5;
+      g.moveTo(ex, ey - 3).lineTo(ex + 2, ey).lineTo(ex, ey + 3).lineTo(ex - 2, ey)
+        .closePath().fill({ color: 0xfef08a, alpha: 0.85 * up });
     }
   }
   // Zero-G Biwa floating musical wave rings on levitated enemies.
@@ -1608,6 +1726,21 @@ export function drawEnemyStatus(
       if (enemy.slowTimer > 0) {
         g.ellipse(0, 0, 12, 6).stroke({ width: 1.2, color: 0xbae6fd, alpha: 0.46 * ringPulse });
       }
+      // Frostfall Ring: ice crystals orbit slowed enemies while the mutation is owned.
+      if (frostfall && enemy.slowTimer > 0) {
+        const fPulse = 0.7 + Math.sin(timeSec * 11 + enemy.id) * 0.25;
+        for (let k = 0; k < 3; k++) {
+          const a = timeSec * 1.7 + (k * Math.PI * 2) / 3 + enemy.id;
+          const fx = neckX + Math.cos(a) * 15 * ws;
+          const fy = neckY + 2 + Math.sin(a) * 9 * hs;
+          const r = 3.2 + Math.sin(timeSec * 9 + k) * 0.6;
+          g.moveTo(fx - r, fy).lineTo(fx + r, fy)
+            .moveTo(fx, fy - r).lineTo(fx, fy + r)
+            .moveTo(fx - r * 0.7, fy - r * 0.7).lineTo(fx + r * 0.7, fy + r * 0.7)
+            .moveTo(fx + r * 0.7, fy - r * 0.7).lineTo(fx - r * 0.7, fy + r * 0.7)
+            .stroke({ width: 1.1, color: 0xbae6fd, alpha: 0.62 * fPulse, cap: 'round' });
+        }
+      }
     }
     // Burning flame wisps & Wildfire Talisman heat-contagion aura (single merged pass).
     if (enemy.burnTimer > 0) {
@@ -1635,13 +1768,31 @@ export function drawEnemyStatus(
         .lineTo(headX + 6, vy - 3)
         .stroke({ width: 2.2, color: 0xfbbf24, alpha: 0.92, cap: 'round' });
     }
-    // Stunned orbiting spark stars (Ricochet Spurs shockwave)
+    // Enfeebling Edge hit cadence chevrons
     if (enemy.weakenStacks > 0) {
       const y = headY - headR - 6;
       for (let i = 0; i < enemy.weakenStacks; i++) {
         const x = headX + (i - (enemy.weakenStacks - 1) / 2) * 8;
         g.moveTo(x - 3, y - 2).lineTo(x, y + 1).lineTo(x + 3, y - 2)
           .stroke({ width: 2.4, color: 0xb794ff });
+      }
+    }
+    // Enfeebling Edge magnitude: violet fracture aura + orbiting broken-chain links.
+    if (enemy.weakenTimer > 0 && enemy.weakenPower > 0) {
+      const wp = Math.min(3, Math.max(1, enemy.weakenPower));
+      const wPulse = 0.7 + Math.sin(timeSec * 10 + enemy.id) * 0.25;
+      g.ellipse(0, 0, enemy.radius * (0.95 + wp * 0.08), enemy.radius * (0.46 + wp * 0.04)).stroke({
+        width: 1.3 + wp * 0.35,
+        color: 0xa78bfa,
+        alpha: (0.24 + wp * 0.15) * wPulse,
+      });
+      for (let k = 0; k < wp; k++) {
+        const a = timeSec * 1.3 + (k * Math.PI * 2) / wp + enemy.id * 0.5;
+        const px = neckX + Math.cos(a) * 12 * ws;
+        const py = neckY + 7 + Math.sin(a) * 5 * hs;
+        g.moveTo(px - 3, py - 2).lineTo(px + 3, py + 2)
+          .moveTo(px + 3, py - 2).lineTo(px - 3, py + 2)
+          .stroke({ width: 1.4, color: 0xc4b5fd, alpha: 0.78 * wPulse, cap: 'round' });
       }
     }
     if (enemy.vitalityTimer > 0) {

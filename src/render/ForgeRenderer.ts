@@ -97,6 +97,27 @@ export function drawForge(g: Graphics, w: World) {
       }
       g.closePath().fill({ color: gold, alpha: 0.17 }).stroke({ width: 1.4, color: gold, alpha: 0.72 });
     }
+    // Reverse Thrust: golden inward-pulling eddy around the sweet spot while winding up.
+    const reverse = w.getMutationStacks('reverse_thrust');
+    if (reverse > 0) {
+      const cx = (p.x + Math.cos(p.attackPoseAngle) * r * 0.62 - (p.y + Math.sin(p.attackPoseAngle) * r * 0.62)) * ISO_SCALE_X;
+      const cy = (p.x + Math.cos(p.attackPoseAngle) * r * 0.62 + p.y + Math.sin(p.attackPoseAngle) * r * 0.62) * ISO_SCALE_Y - 3;
+      const spin = t * 7;
+      const baseR = 30 + Math.min(26, reverse * 4);
+      for (let k = 0; k < 3; k++) {
+        const a0 = spin + k * (Math.PI * 2 / 3);
+        for (let s = 0; s <= 6; s++) {
+          const f = s / 6;
+          const aa = a0 - f * 1.0;
+          const rr = baseR * (1 - f * 0.62);
+          const px2 = cx + Math.cos(aa) * rr;
+          const py2 = cy + Math.sin(aa) * rr * 0.5;
+          if (s === 0) g.moveTo(px2, py2);
+          else g.lineTo(px2, py2);
+        }
+      }
+      g.stroke({ width: 2.1, color: 0xffd166, alpha: 0.62, cap: 'round' });
+    }
   }
   if (p.dashTimer > 0) {
     const x = (p.x - p.y) * ISO_SCALE_X, y = (p.x + p.y) * ISO_SCALE_Y;

@@ -77,6 +77,27 @@
                 </div>
               {/each}
             </div>
+            {#if hud.activeSynergies.length > 0}
+              <div class="mt-3">
+                <div class="mb-1.5 text-[10px] font-bold tracking-[0.22em] text-fuchsia-300 uppercase">
+                  Resonances ({hud.activeSynergies.length})
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  {#each hud.activeSynergies as syn (syn.id)}
+                    <div
+                      class="flex items-center gap-1.5 border px-2 py-1"
+                      style:border-color={`${syn.accentA}55`}
+                      style:background={`linear-gradient(120deg, ${syn.accentA}1c, ${syn.accentB}12)`}
+                      title={syn.description}
+                    >
+                      <span class="inline-block h-2 w-2 rotate-45" style:background={syn.accentA}></span>
+                      <span class="text-[11px] font-semibold text-zinc-100">{syn.name}</span>
+                      <span class="inline-block h-2 w-2 rotate-45" style:background={syn.accentB}></span>
+                    </div>
+                  {/each}
+                </div>
+              </div>
+            {/if}
           </div>
         {/if}
       </div>
