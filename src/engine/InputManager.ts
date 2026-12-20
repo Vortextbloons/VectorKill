@@ -127,7 +127,9 @@ export class InputManager {
       this.touchY = 0;
       return;
     }
-    const mag = Math.min(1, len);
+    // Radial deadzone rescale: [deadzone, 1] maps onto [0, 1] so small thumb
+    // deflections start from zero speed instead of jumping to deadzone speed.
+    const mag = Math.min(1, (len - TOUCH_STICK_DEADZONE) / (1 - TOUCH_STICK_DEADZONE));
     this.touchX = (x / len) * mag;
     this.touchY = (y / len) * mag;
   }

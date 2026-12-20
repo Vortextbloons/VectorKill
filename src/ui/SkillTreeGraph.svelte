@@ -139,9 +139,9 @@
   // Node boxes scale with the graph canvas width (cqw), clamped to the design sizes.
   // Floors stay thumb-sized: the canvas pans sideways on narrow screens instead of shrinking nodes.
   function nodeSizeCss(shape: HudSkillNode['shape']): string {
-    if (shape === 'keystone') return 'clamp(38px, 6.6cqw, 58px)';
-    if (shape === 'major') return 'clamp(36px, 5.7cqw, 50px)';
-    return 'clamp(34px, 5cqw, 44px)';
+    if (shape === 'keystone') return 'clamp(48px, 6.6cqw, 58px)';
+    if (shape === 'major') return 'clamp(46px, 5.7cqw, 52px)';
+    return 'clamp(44px, 5cqw, 46px)';
   }
 
   let graphScrollEl: HTMLDivElement | undefined = $state();
@@ -162,10 +162,219 @@
   /** Preview root nodes glow like available nodes so the paths read at a glance. */
   const isLit = (node: HudSkillNode): boolean =>
     node.canUnlock || (!interactive && node.prereqIds.length === 0);
+
+  // ---- Narrow-screen list mode (branch tabs + vertical path, no sideways pan) ----
+  let listBranchId = $state<string | null>(null);
+  const listBranch = $derived(
+    branches.find((b) => b.id === listBranchId) ??
+      branches.find((b) => b.nodes.some((n) => n.canUnlock)) ??
+      branches[0] ??
+      null,
+  );
+  const sortedBranchNodes = $derived(
+    listBranch ? [...listBranch.nodes].sort((a, b) => a.tier - b.tier || a.y - b.y || a.x - b.x) : [],
+  );
+  // Default-expanded row: first investable node in the branch, else its root.
+  const mobileExpandedId = $derived(
+    selectedId ?? listBranch?.nodes.find((n) => n.canUnlock)?.id ?? sortedBranchNodes[0]?.id ?? null,
+  );
+
+  function tierLabel(node: HudSkillNode): string {
+    if (node.isKeystone) return 'Keystone';
+    return `Tier ${['I', 'II', 'III', 'IV'][node.tier]}`;
+  }
+
+  /** Short plain-language reason a node cannot be invested right now. */
+  function lockReason(node: HudSkillNode): string {
+    if (node.prereqIds.length > 0) {
+      const unmet = node.prereqIds.filter((pid) => !nodeById.get(pid)?.unlocked);
+      const lockedByPrereq = node.prereqMode === 'all' ? unmet.length > 0 : unmet.length === node.prereqIds.length;
+      if (lockedByPrereq) {
+        return `Needs ${unmet.map((pid) => nodeById.get(pid)?.name ?? 'prerequisite').join(node.prereqMode === 'all' ? ' + ' : ' or ')}`;
+      }
+    }
+    const branch = branches.find((b) => b.id === node.branchId);
+    const requirement = TIER_BRANCH_INVESTMENT_REQUIREMENTS[node.tier];
+    if (branch && branch.investedPoints < requirement) {
+      return `Invest ${requirement - branch.investedPoints} more in ${branch.name}`;
+    }
+    if (interactive && skillPoints <= 0) return 'No Skill Points — earn more by leveling';
+    return 'Locked';
+  }
 </script>
 
 <div class="@container vk-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
-<div class="grid min-h-0 flex-1 grid-cols-1 {compact ? '' : '@min-[720px]:grid-cols-[1fr_300px]'}">
+  <!-- Narrow screens: branch-tabbed vertical path list (nodes stay thumb-sized, no sideways pan) -->
+  <div class="@min-[720px]:hidden">
+    <div class="vk-scroll flex gap-1.5 overflow-x-auto px-3 pt-3 pb-2" role="tablist" aria-label="Skill branches">
+      {#each branches as branch (branch.id)}
+        {@const isActiveBranch = listBranch?.id === branch.id}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={isActiveBranch}
+          onclick={() => {
+            listBranchId = branch.id;
+            const firstOpen = branch.nodes.find((n) => n.canUnlock) ?? branch.nodes[0];
+            if (firstOpen) selectedId = firstOpen.id;
+          }}
+          class="vk-chamfer-sm vk-tap flex shrink-0 cursor-pointer flex-col items-start justify-center border px-3 py-1.5 text-left transition {isActiveBranch
+            ? 'bg-white/10'
+            : 'border-white/10 bg-black/30 hover:border-white/25'}"
+          style:border-color={isActiveBranch ? branch.accentHex : undefined}
+        >
+          <span class="font-mono text-[8px] font-black tracking-[0.2em] uppercase" style:color={branch.accentHex}>
+            {branch.slotLabel}
+          </span>
+          <span class="text-[11px] leading-tight font-black tracking-wide whitespace-nowrap text-white uppercase">
+            {branch.name}
+            <span class="ml-1 font-mono text-[10px] font-bold text-zinc-400 tabular-nums">{branch.investedPoints}/{branch.maxPoints}</span>
+          </span>
+        </button>
+      {/each}
+    </div>
+
+    {#if listBranch}
+      <div class="relative px-3 pb-4">
+        <div class="pointer-events-none absolute top-3 bottom-6 left-9 w-px bg-white/10" aria-hidden="true"></div>
+        {#each sortedBranchNodes as node (node.id)}
+          {@const expanded = mobileExpandedId === node.id}
+          {@const lit = isLit(node)}
+          <div class="relative mb-2">
+            <button
+              type="button"
+              onclick={() => (selectedId = node.id)}
+              aria-expanded={expanded}
+              aria-label="{node.name}, {tierLabel(node)}, rank {node.rank} of {node.maxRank}"
+              class="vk-tap flex w-full cursor-pointer items-center gap-3 border p-2.5 text-left transition {expanded ? 'bg-[#121826]' : 'bg-[#0d1017]/92'}"
+              style:border-color={node.canUnlock ? '#fbbf24' : expanded ? `${node.accentHex}88` : node.unlocked ? `${node.accentHex}44` : 'rgba(255,255,255,0.1)'}
+            >
+              <span
+                class="relative flex h-12 w-12 shrink-0 items-center justify-center border-2 {node.isKeystone ? 'rotate-45' : node.shape === 'major' ? 'vk-chamfer-sm' : 'rounded-full'}"
+                style:border-color={node.unlocked || lit ? node.accentHex : 'rgba(148,163,184,0.4)'}
+                style:background={node.unlocked ? `radial-gradient(circle, ${node.accentHex}40 0%, #0d1422 85%)` : '#0a0e17'}
+              >
+                <span class="flex items-center justify-center {node.isKeystone ? '-rotate-45' : ''} {lit || node.unlocked ? '' : 'opacity-40 saturate-0'}">
+                  <SkillNodeIcon id={node.id} size={30} color={node.accentHex} />
+                </span>
+                {#if node.maxed}
+                  <span class="absolute -top-1.5 -right-1.5 z-10 flex h-4 w-4 items-center justify-center rounded-full border border-black/60 {node.isKeystone ? '-rotate-45' : ''}" style:background-color={node.accentHex}>
+                    <Check size={10} strokeWidth={3.5} class="text-[#0a0e17]" />
+                  </span>
+                {:else if !lit && !node.unlocked}
+                  <span class="absolute -top-1.5 -right-1.5 z-10 flex h-4 w-4 items-center justify-center rounded-full border border-zinc-500/70 bg-[#111827] {node.isKeystone ? '-rotate-45' : ''}">
+                    <Lock size={9} class="text-zinc-300" />
+                  </span>
+                {/if}
+              </span>
+
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-[13px] leading-tight font-black {node.unlocked || lit ? 'text-white' : 'text-zinc-400'}">
+                  {node.name}
+                </span>
+                <span class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span class="text-[9px] font-bold tracking-[0.16em] uppercase" style:color={node.accentHex}>{tierLabel(node)}</span>
+                  {#if node.maxRank > 1}
+                    <span class="flex items-center gap-0.5" aria-hidden="true">
+                      {#each Array(node.maxRank) as _, pipIdx (pipIdx)}
+                        <span class="h-1.5 w-2.5 border border-black/40" style:background-color={pipIdx < node.rank ? node.accentHex : 'rgba(255,255,255,0.16)'}></span>
+                      {/each}
+                    </span>
+                    <span class="font-mono text-[10px] font-bold text-zinc-400 tabular-nums">R{node.rank}/{node.maxRank}</span>
+                  {/if}
+                </span>
+              </span>
+
+              {#if node.canUnlock}
+                <span class="vk-pop flex shrink-0 items-center gap-1 border border-amber-300 bg-amber-400 px-2 py-1 font-mono text-[10px] font-black text-black tabular-nums">
+                  <Sparkles size={11} />
+                  1 SP
+                </span>
+              {:else if node.maxed}
+                <span class="shrink-0 text-[9px] font-black tracking-[0.18em] uppercase" style:color={node.accentHex}>Maxed</span>
+              {:else if node.unlocked}
+                <span class="shrink-0 text-[9px] font-black tracking-[0.18em] text-zinc-400 uppercase">Owned</span>
+              {:else}
+                <span class="shrink-0 text-zinc-500"><Lock size={13} /></span>
+              {/if}
+            </button>
+
+            {#if expanded}
+              <div class="space-y-2.5 border border-t-0 border-white/10 bg-[#0a0e17]/97 px-3 py-3">
+                <p class="text-xs leading-relaxed text-zinc-300">{node.description}</p>
+                {#if node.currentEffect}
+                  <div class="border-l-2 bg-white/5 px-2.5 py-2" style:border-left-color={node.accentHex}>
+                    <div class="text-[8px] font-bold tracking-[0.2em] text-zinc-400 uppercase">Current bonus</div>
+                    <div class="mt-0.5 font-mono text-xs font-bold" style:color={node.accentHex}>{node.currentEffect}</div>
+                  </div>
+                {/if}
+                {#if node.nextEffect}
+                  <div class="border-l-2 border-amber-400/60 bg-amber-500/8 px-2.5 py-2">
+                    <div class="text-[8px] font-bold tracking-[0.2em] text-amber-300/90 uppercase">
+                      {node.rank === 0 ? 'Unlock bonus' : `Next rank (${node.rank + 1}/${node.maxRank})`}
+                    </div>
+                    <div class="mt-0.5 font-mono text-xs font-bold text-amber-200">{node.nextEffect}</div>
+                  </div>
+                {/if}
+                {#if node.prereqIds.length > 0}
+                  <div class="space-y-1">
+                    {#each node.prereqIds as pid (pid)}
+                      {@const req = nodeById.get(pid)}
+                      {#if req}
+                        <div class="flex items-center gap-2 text-[11px]">
+                          <span class={req.unlocked ? '' : 'opacity-40 saturate-0'}><SkillNodeIcon id={req.id} size={18} color={req.accentHex} /></span>
+                          <span class="flex-1 {req.unlocked ? 'font-semibold text-zinc-200' : 'text-zinc-400'}">{req.name}</span>
+                          {#if req.unlocked}<Check size={12} style="color: {req.accentHex}" />{:else}<Lock size={11} class="text-zinc-500" />{/if}
+                        </div>
+                      {/if}
+                    {/each}
+                  </div>
+                {/if}
+                {#if node.tier > 0}
+                  {@const reqPoints = TIER_BRANCH_INVESTMENT_REQUIREMENTS[node.tier]}
+                  {@const invested = listBranch.investedPoints}
+                  <div>
+                    <div class="h-1.5 w-full bg-black/50">
+                      <div class="h-full transition-all duration-300" style:width={`${Math.min(100, (invested / Math.max(1, reqPoints)) * 100)}%`} style:background-color={invested >= reqPoints ? node.accentHex : '#f59e0b'}></div>
+                    </div>
+                    <div class="mt-1 font-mono text-[10px] font-bold tabular-nums" style:color={invested >= reqPoints ? node.accentHex : '#fbbf24'}>
+                      {Math.min(invested, reqPoints)}/{reqPoints} invested in {listBranch.name} to reach this tier
+                    </div>
+                  </div>
+                {/if}
+
+                {#if !interactive}
+                  <div class="flex min-h-11 items-center justify-center gap-2 border border-white/12 bg-black/40 px-3 py-2 text-center text-[11px] font-bold tracking-[0.14em] text-zinc-300 uppercase">
+                    <Sparkles size={13} /> Earn SP in a run (+1 every 2 levels) to unlock
+                  </div>
+                {:else if node.canUnlock}
+                  <button
+                    type="button"
+                    onclick={() => handleNodeClick(node)}
+                    class="vk-chamfer-sm flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 border border-amber-300 bg-amber-400/20 px-3 text-xs font-black tracking-[0.18em] text-amber-100 uppercase shadow-[0_0_20px_rgba(251,191,36,0.28)] transition active:scale-[0.99] hover:bg-amber-400/30"
+                  >
+                    <Sparkles size={15} />
+                    {node.rank === 0 ? 'Unlock node · 1 SP' : `Invest rank ${node.rank + 1} · 1 SP`}
+                  </button>
+                {:else if node.maxed}
+                  <div class="flex min-h-11 items-center justify-center gap-2 border border-white/15 bg-white/5 py-2 text-xs font-black tracking-[0.18em] uppercase" style:color={node.accentHex}>
+                    <Check size={14} /> Maxed out
+                  </div>
+                {:else}
+                  <div class="flex min-h-11 items-center justify-center gap-2 border border-white/12 bg-black/40 px-3 py-2 text-center text-[11px] font-bold tracking-[0.14em] text-zinc-400 uppercase">
+                    <Lock size={13} class="shrink-0 text-amber-300/80" />
+                    {lockReason(node)}
+                  </div>
+                {/if}
+              </div>
+            {/if}
+          </div>
+        {/each}
+      </div>
+    {/if}
+  </div>
+
+<div class="hidden min-h-0 flex-1 grid-cols-1 @min-[720px]:grid {compact ? '' : '@min-[720px]:grid-cols-[1fr_300px]'}">
   <!-- Interactive Skill Graph Canvas (sideways pan on narrow screens keeps nodes tappable) -->
   <div
     bind:this={graphScrollEl}
@@ -432,7 +641,7 @@
               : lit
                 ? 'text-amber-200'
                 : 'text-zinc-400 group-hover:text-zinc-200'}"
-            style="font-size: clamp(7px, 1.15cqw, 9px)"
+            style="font-size: clamp(9px, 1.4cqw, 11px)"
           >
             {node.name}
           </span>
@@ -573,7 +782,7 @@
           <button
             type="button"
             onclick={() => handleNodeClick(activeNode)}
-            class="vk-chamfer-sm flex cursor-pointer items-center justify-center gap-2 border border-amber-300 bg-amber-400/20 py-2.5 text-xs font-black tracking-[0.2em] text-amber-100 uppercase shadow-[0_0_20px_rgba(251,191,36,0.28)] transition hover:bg-amber-400/30"
+            class="vk-chamfer-sm flex min-h-[48px] cursor-pointer items-center justify-center gap-2 border border-amber-300 bg-amber-400/20 py-2.5 text-xs font-black tracking-[0.2em] text-amber-100 uppercase shadow-[0_0_20px_rgba(251,191,36,0.28)] transition hover:bg-amber-400/30"
           >
             <Sparkles size={14} />
             {activeNode.rank === 0 ? 'Unlock Node (1 SP)' : `Invest Rank ${activeNode.rank + 1} (1 SP)`}
@@ -588,7 +797,7 @@
         {#if interactive}
           <div class="text-center text-[10px] font-semibold tracking-[0.18em] text-zinc-500 uppercase">
             <span class="vk-no-touch">Click any lit node to invest directly</span>
-            <span class="vk-touch-only">Tap any lit node to invest · drag the graph sideways to pan</span>
+            <span class="vk-touch-only">Tap any lit node to invest</span>
           </div>
         {/if}
       </div>

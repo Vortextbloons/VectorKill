@@ -52,7 +52,7 @@
       <div class="flex items-center gap-2.5">
         <button
           type="button"
-          class="vk-chamfer-sm flex cursor-pointer items-center gap-1.5 border border-white/35 bg-white/10 px-3.5 py-2 text-[11px] font-black tracking-[0.18em] text-white uppercase"
+          class="vk-chamfer-sm flex min-h-11 cursor-pointer items-center gap-1.5 border border-white/35 bg-white/10 px-3.5 py-2 text-[11px] font-black tracking-[0.18em] text-white uppercase"
         >
           <User size={13} />
           <span>Sheet</span>
@@ -62,7 +62,7 @@
         <button
           type="button"
           onclick={() => hudStore.toggleSkillTree()}
-          class="vk-chamfer-sm flex cursor-pointer items-center gap-1.5 border px-3.5 py-2 text-[11px] font-black tracking-[0.18em] uppercase transition {hud.skillPoints > 0
+          class="vk-chamfer-sm flex min-h-11 cursor-pointer items-center gap-1.5 border px-3.5 py-2 text-[11px] font-black tracking-[0.18em] uppercase transition {hud.skillPoints > 0
             ? 'border-amber-300/75 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
             : 'border-white/14 bg-black/40 text-zinc-300 hover:border-white/35 hover:text-white'}"
         >
@@ -74,7 +74,7 @@
         <button
           type="button"
           onclick={() => hudStore.toggleCharacterSheet()}
-          class="vk-chamfer-sm flex h-9 w-9 cursor-pointer items-center justify-center border border-white/15 bg-white/5 text-zinc-300 transition hover:border-white/40 hover:text-white"
+          class="vk-chamfer-sm flex h-11 w-11 cursor-pointer items-center justify-center border border-white/15 bg-white/5 text-zinc-300 transition hover:border-white/40 hover:text-white"
           aria-label="Close character screen"
         >
           <X size={17} />
@@ -85,7 +85,7 @@
     <!-- Body Grid: Left Live Stats Column | Right Equipped Loadout -->
     <div class="vk-scroll grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[360px_1fr] lg:overflow-hidden">
       <!-- Left: Computed Stats & Abilities -->
-      <div class="space-y-5 border-b border-white/10 bg-[#0d111a]/75 p-5 lg:overflow-y-auto lg:border-r lg:border-b-0">
+      <div class="space-y-5 border-b border-white/10 bg-[#0d111a]/75 p-4 sm:p-5 lg:overflow-y-auto lg:border-r lg:border-b-0">
         <!-- Vitals & Passive -->
         <div class="space-y-2.5">
           <div>
@@ -133,45 +133,45 @@
             <Swords size={12} class="text-red-400" />
             <span>Offense</span>
           </div>
-          <div class="grid grid-cols-1 gap-x-4 gap-y-2 min-[430px]:grid-cols-2 font-mono text-[11px] tabular-nums">
+          <div class="grid grid-cols-2 gap-x-3 gap-y-2 font-mono text-[11px] tabular-nums sm:gap-x-4">
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Damage</span>
+              <span class="min-w-0 truncate text-zinc-500">Damage</span>
               <span class="font-bold text-white">{hud.stats.damage}</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Damage per second</span>
+              <span class="min-w-0 truncate text-zinc-500">Damage per second</span>
               <span class="font-bold text-amber-300">{hud.stats.dpsEstimate}</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Attacks per second</span>
+              <span class="min-w-0 truncate text-zinc-500">Attacks per second</span>
               <span class="font-bold text-white">{hud.stats.attackRate.toFixed(2)}/s</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Critical-hit chance</span>
+              <span class="min-w-0 truncate text-zinc-500">Critical-hit chance</span>
               <span class="font-bold text-sky-300">{Math.round(hud.stats.critChance * 100)}%</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Critical-hit damage</span>
+              <span class="min-w-0 truncate text-zinc-500">Critical-hit damage</span>
               <span class="font-bold text-white">{hud.stats.critMultiplier.toFixed(2)}×</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Attacks at once</span>
+              <span class="min-w-0 truncate text-zinc-500">Attacks at once</span>
               <span class="font-bold text-white">{hud.stats.projectileCount}</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Enemies pierced</span>
+              <span class="min-w-0 truncate text-zinc-500">Enemies pierced</span>
               <span class="font-bold text-white">{hud.stats.pierce}</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Attack size</span>
+              <span class="min-w-0 truncate text-zinc-500">Attack size</span>
               <span class="font-bold text-white">{Math.round(hud.stats.area * 100)}%</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">How far attacks reach</span>
+              <span class="min-w-0 truncate text-zinc-500">How far attacks reach</span>
               <span class="font-bold text-white">{hud.stats.range < 350 ? 'Short' : hud.stats.range < 550 ? 'Medium' : 'Long'}</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">How fast attacks fly</span>
+              <span class="min-w-0 truncate text-zinc-500">How fast attacks fly</span>
               <span class="font-bold text-white">{hud.stats.projectileSpeed < 700 ? 'Slow' : hud.stats.projectileSpeed < 950 ? 'Medium' : 'Fast'}</span>
             </div>
           </div>
@@ -183,33 +183,33 @@
             <Shield size={12} class="text-sky-400" />
             <span>Defense &amp; Utility</span>
           </div>
-          <div class="grid grid-cols-1 gap-x-4 gap-y-2 min-[430px]:grid-cols-2 font-mono text-[11px] tabular-nums">
+          <div class="grid grid-cols-2 gap-x-3 gap-y-2 font-mono text-[11px] tabular-nums sm:gap-x-4">
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Damage reduction</span>
+              <span class="min-w-0 truncate text-zinc-500">Damage reduction</span>
               <span class="font-bold text-emerald-300">{Math.round(hud.stats.damageReduction * 100)}%</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Displacement resist</span>
+              <span class="min-w-0 truncate text-zinc-500">Displacement resist</span>
               <span class="font-bold text-emerald-300">{Math.round(hud.stats.displacementResist * 100)}%</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Move speed</span>
+              <span class="min-w-0 truncate text-zinc-500">Move speed</span>
               <span class="font-bold text-white">{hud.stats.moveSpeed}</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Experience gem pull</span>
+              <span class="min-w-0 truncate text-zinc-500">Experience gem pull</span>
               <span class="font-bold text-white">{hud.stats.magnetRadius < 180 ? 'Small' : hud.stats.magnetRadius < 320 ? 'Medium' : 'Large'}</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Ability recharge time</span>
+              <span class="min-w-0 truncate text-zinc-500">Ability recharge time</span>
               <span class="font-bold text-white">{Math.round(hud.stats.abilityCooldownMult * 100)}%</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Pushback</span>
+              <span class="min-w-0 truncate text-zinc-500">Pushback</span>
               <span class="font-bold text-white">{hud.stats.knockbackXY}</span>
             </div>
             <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="text-zinc-500">Launch height</span>
+              <span class="min-w-0 truncate text-zinc-500">Launch height</span>
               <span class="font-bold text-white">{hud.stats.knockbackZ}</span>
             </div>
           </div>
@@ -267,8 +267,8 @@
       </div>
 
       <!-- Right: Filterable Equipped Items / Mutations / Skills -->
-      <div class="flex min-h-0 flex-col p-5 lg:overflow-hidden">
-        <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+      <div class="flex min-h-0 flex-col p-4 sm:p-5 lg:overflow-hidden">
+        <div class="sticky top-0 z-10 -mx-4 mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#0a0d14]/97 px-4 pt-1 pb-3 backdrop-blur-md sm:-mx-5 sm:px-5 lg:static lg:mx-0 lg:mb-4 lg:bg-transparent lg:px-0 lg:pt-0 lg:backdrop-blur-none">
           <div class="vk-scroll -mx-1 flex max-w-full items-center gap-1.5 overflow-x-auto px-1 pb-0.5">
             {#each [
               { id: 'all', label: 'All' },
@@ -325,7 +325,7 @@
                             {m.infinite ? `LV ${m.stacks} ∞` : `RK ${m.stacks}/${m.maxStacks}`}
                           </span>
                         </div>
-                        <p class="mt-1 text-[11px] leading-snug text-zinc-300">{m.description}</p>
+                        <p class="mt-1 text-xs leading-snug text-zinc-300">{m.description}</p>
                       </div>
                     </div>
                   {/each}
@@ -430,7 +430,7 @@
                           {sk.maxRank > 1 ? `R${sk.rank}/${sk.maxRank}` : sk.isKeystone ? 'Keystone' : sk.branchName}
                         </span>
                       </div>
-                      <p class="mt-1 text-[11px] leading-snug text-zinc-300">{sk.currentEffect || sk.description}</p>
+                      <p class="mt-1 text-xs leading-snug text-zinc-300">{sk.currentEffect || sk.description}</p>
                     </div>
                   {/each}
                 </div>
@@ -443,7 +443,7 @@
     </div>
 
     <!-- Footer -->
-    <div class="flex items-center justify-between border-t border-white/10 px-6 py-3 text-[10px] font-semibold tracking-[0.2em] text-zinc-400 uppercase">
+    <div class="flex items-center justify-between border-t border-white/10 px-4 py-2.5 text-[10px] font-semibold tracking-[0.2em] text-zinc-400 uppercase [padding-bottom:max(0.625rem,env(safe-area-inset-bottom))] sm:px-6">
       <span>Simulation Paused While Viewing Sheet</span>
       <span class="flex items-center gap-2">
         <span class="vk-no-touch border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">C</span>

@@ -20,10 +20,14 @@ describe('virtual touch stick', () => {
     expect(move.y).toBeCloseTo(Math.SQRT1_2);
   });
 
-  it('keeps analog magnitude for partial deflection and clamps over-deflection', () => {
+  it('rescales analog magnitude past the deadzone and clamps over-deflection', () => {
     const input = new InputManager();
     input.setTouchMoveVector(0.5, 0);
-    expect(input.getWorldMoveVector().magnitude).toBeCloseTo(0.5);
+    // Radial rescale maps [0.12, 1] onto [0, 1]: (0.5 - 0.12) / 0.88.
+    expect(input.getWorldMoveVector().magnitude).toBeCloseTo((0.5 - TOUCH_STICK_DEADZONE) / (1 - TOUCH_STICK_DEADZONE));
+
+    input.setTouchMoveVector(1, 0);
+    expect(input.getWorldMoveVector().magnitude).toBeCloseTo(1);
 
     input.setTouchMoveVector(3, 4);
     expect(input.getWorldMoveVector().magnitude).toBeCloseTo(1);

@@ -185,8 +185,8 @@ describe('Thruster Maul', () => {
       combat.triggerAbility(w, 0);
       run(510);
       expect(Number.isFinite(p.shieldHp)).toBe(true);
+      expect(Number.isFinite(p.redlineHeat)).toBe(true);
       expect(w.enemies[0]!.hp).toBeLessThan(3000);
-      expect(p.passiveOverdriveTimer).toBe(0);
       w.reset('kensei');
       expect(w.weaponBehavior.shotSpeed).toBeUndefined();
       expect(w.player.shieldMax).toBe(0);

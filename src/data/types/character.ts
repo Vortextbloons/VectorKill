@@ -159,6 +159,8 @@ export interface PlayerState {
   bountyTimer: number;
   temporaryShield: number;
   guardTimer: number;
+  /** Meltdown Redline heat (0..1) steadily growing swing speed and size while engaged in Overdrive. */
+  redlineHeat: number;
   shieldHp: number;
   shieldMax: number;
   shieldDelayTimer: number;

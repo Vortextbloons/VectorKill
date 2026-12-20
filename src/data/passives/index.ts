@@ -9,7 +9,9 @@ export const PASSIVE_BEHAVIORS = {
     id: 'furnace_pressure',
     onUpdate({ player, params }) {
       if (player.passiveOverdriveTimer > 0) {
-        player.momentum = player.passiveOverdriveTimer / params.decayTime;
+        player.momentum = player.redlineHeat > 0 || (player.skillRanks.r_pas_key ?? 0) > 0
+          ? 1
+          : player.passiveOverdriveTimer / params.decayTime;
       }
     },
     shieldBonus: p => 10 * (p.skillRanks.r_pas_1 ?? 0),

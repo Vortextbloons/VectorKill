@@ -3,7 +3,7 @@ import type { World } from '../engine/world/World';
 import { ThrusterMaul } from '../data/thrusterMaul';
 import { ISO_SCALE_X, ISO_SCALE_Y } from './IsoMath';
 
-const orange = 0xff741b, gold = 0xffd166, iron = 0x141d2b;
+const orange = 0xff741b, gold = 0xffd166, iron = 0x141d2b, slag = 0xff5a1f, redline = 0xff5252;
 
 export function drawMaul(g: Graphics, x: number, y: number, angle: number, side: number,
   thrust: number, heat: number, t: number, length = 31) {
@@ -43,19 +43,47 @@ export function drawForge(g: Graphics, w: World) {
   if (!(m instanceof ThrusterMaul)) return;
   const t = w.elapsedSeconds;
   const p = w.player;
+  // Meltdown Redline pulsing heat aura around Raigo
+  if (m.currentRedlineHeat > 0) {
+    const px = (p.x - p.y) * ISO_SCALE_X, py = (p.x + p.y) * ISO_SCALE_Y;
+    const h = m.currentRedlineHeat;
+    const pulse = 0.8 + 0.2 * Math.sin(t * (10 + h * 18));
+    const ar = (34 + h * 26) * pulse;
+    g.ellipse(px, py, ar, ar * 0.5).stroke({ width: 2 + h * 2.5, color: redline, alpha: 0.4 + h * 0.45 });
+    g.ellipse(px, py, ar * 0.72, ar * 0.36).stroke({ width: 1.5, color: 0xfff5cc, alpha: 0.25 + h * 0.4 });
+  }
+  // Home Run batted enemy comet trails
+  for (let i = 0; i < w.activeEnemyCount; i++) {
+    const e = w.enemies[i]!;
+    if (!e.maulHomeRun || e.state === 'dying' && e.bounced) continue;
+    const spd = Math.hypot(e.vx, e.vy);
+    if (spd < 100) continue;
+    const ex = (e.x - e.y) * ISO_SCALE_X, ey = (e.x + e.y) * ISO_SCALE_Y - e.z - 16;
+    const ux = ((e.vx - e.vy) / spd) * ISO_SCALE_X;
+    const uy = ((e.vx + e.vy) / spd) * ISO_SCALE_Y;
+    g.moveTo(ex, ey).lineTo(ex - ux * 42, ey - uy * 42).stroke({ width: 7, color: orange, alpha: 0.45, cap: 'round' });
+    g.moveTo(ex, ey).lineTo(ex - ux * 26, ey - uy * 26).stroke({ width: 3, color: 0xfff4c4, alpha: 0.85, cap: 'round' });
+    g.ellipse(ex, ey, e.radius * 0.9, e.radius * 0.55).stroke({ width: 2, color: gold, alpha: 0.75 });
+  }
   if (m.windingUp && p.dashTimer <= 0) {
     const r = m.swingReach(w), half = m.swingHalfAngle(w);
-    // Highlight only the outer quarter where Perfect Impact will connect.
-    for (let i = 0; i <= 33; i++) {
-      const k = i <= 16 ? i : 33 - i;
-      const a = p.attackPoseAngle + half * (k / 8 - 1);
-      const radius = i <= 16 ? r : r * 0.75;
-      const x = p.x + Math.cos(a) * radius, y = p.y + Math.sin(a) * radius;
-      const sx = (x - y) * ISO_SCALE_X, sy = (x + y) * ISO_SCALE_Y - 2;
-      if (i === 0) g.moveTo(sx, sy);
-      else g.lineTo(sx, sy);
+    if (m.isWorldBreakerSwing) {
+      const px = (p.x - p.y) * ISO_SCALE_X, py = (p.x + p.y) * ISO_SCALE_Y - 2;
+      const rx = r * Math.SQRT2 * ISO_SCALE_X;
+      g.ellipse(px, py, rx, rx * 0.5).fill({ color: orange, alpha: 0.14 }).stroke({ width: 2.2, color: gold, alpha: 0.85 });
+    } else {
+      // Highlight only the outer quarter where Perfect Impact will connect.
+      for (let i = 0; i <= 33; i++) {
+        const k = i <= 16 ? i : 33 - i;
+        const a = p.attackPoseAngle + half * (k / 8 - 1);
+        const radius = i <= 16 ? r : r * 0.75;
+        const x = p.x + Math.cos(a) * radius, y = p.y + Math.sin(a) * radius;
+        const sx = (x - y) * ISO_SCALE_X, sy = (x + y) * ISO_SCALE_Y - 2;
+        if (i === 0) g.moveTo(sx, sy);
+        else g.lineTo(sx, sy);
+      }
+      g.closePath().fill({ color: gold, alpha: 0.17 }).stroke({ width: 1.4, color: gold, alpha: 0.72 });
     }
-    g.closePath().fill({ color: gold, alpha: 0.17 }).stroke({ width: 1.4, color: gold, alpha: 0.72 });
   }
   if (p.dashTimer > 0) {
     const x = (p.x - p.y) * ISO_SCALE_X, y = (p.x + p.y) * ISO_SCALE_Y;
@@ -97,6 +125,7 @@ export function drawForge(g: Graphics, w: World) {
     g.ellipse(x, y, r, h).fill({ color: orange, alpha: 0.075*a }).stroke({ color: orange, width: 8, alpha: 0.22*a });
     g.ellipse(x, y, r, h).stroke({ color: gold, width: 2.2, alpha: 0.92*a });
     g.ellipse(x, y, r*0.91, h*0.91).stroke({ color: orange, width: 1, alpha: 0.8*a });
+    const thunder = w.hasSkill('r_ab2_2a');
     for (let i = 0; i < 36; i++) {
       const angle = i * Math.PI / 18 + t*0.36;
       const u = Math.cos(angle)*r, v = Math.sin(angle)*h, big = i%3 === 0;
@@ -106,8 +135,8 @@ export function drawForge(g: Graphics, w: World) {
       if (big) {
         g.moveTo(x + u*0.8, y + v*0.8).lineTo(x + u*0.63 - v*0.1, y + v*0.63 + u*0.025)
           .lineTo(x + u*0.51, y + v*0.51).stroke({ width: 1.5, color: orange, alpha: a*0.6 });
-        const z = 13 + 9*Math.sin(i + t*6);
-        g.moveTo(x + u, y + v).lineTo(x + u, y + v - z).stroke({ width: 3, color: orange, alpha: a*0.5 });
+        const z = (thunder ? 32 : 13) + 9*Math.sin(i + t*6);
+        g.moveTo(x + u, y + v).lineTo(x + u, y + v - z).stroke({ width: thunder ? 3.4 : 3, color: thunder ? gold : orange, alpha: a*(thunder ? 0.72 : 0.5) });
       }
     }
   }
@@ -117,6 +146,50 @@ export function drawForge(g: Graphics, w: World) {
     const x = (f.x - f.y)*ISO_SCALE_X, y = (f.x + f.y)*ISO_SCALE_Y;
     const u = f.life / f.duration;
     if (f.kind === 'echo') continue;
+    if (f.kind === 'slag') {
+      const r = f.radius * 1.18;
+      const fade = Math.min(1, u * 3);
+      g.ellipse(x, y, r, r * 0.5).fill({ color: slag, alpha: 0.24 * fade }).stroke({ width: 1.8, color: gold, alpha: 0.42 * fade });
+      const bubble = 4 + 3 * Math.sin(t * 9 + i);
+      g.circle(x + Math.cos(i + t * 2) * r * 0.35, y + Math.sin(i + t * 2) * r * 0.16, bubble).fill({ color: 0xffc864, alpha: 0.45 * fade });
+      continue;
+    }
+    if (f.kind === 'slipstream') {
+      const r = f.radius * 1.1;
+      const fade = Math.min(1, u * 3);
+      g.ellipse(x, y, r, r * 0.5).fill({ color: orange, alpha: 0.18 * fade }).stroke({ width: 1.6, color: gold, alpha: 0.36 * fade });
+      continue;
+    }
+    if (f.kind === 'slag_orb') {
+      const z = 24 + 5 * Math.sin(t * 6 + i);
+      g.ellipse(x, y, 12, 6).fill({ color: iron, alpha: 0.42 });
+      g.circle(x, y - z, 15).fill({ color: slag, alpha: 0.26 });
+      g.circle(x, y - z, 10).stroke({ width: 1.8, color: gold, alpha: 0.85 });
+      g.circle(x, y - z, 6.5).fill(slag).stroke({ width: 1.4, color: 0xfff5cc });
+      continue;
+    }
+    if (f.kind === 'shrapnel' || f.kind === 'ember') {
+      const z = f.kind === 'ember' ? 22 : 20;
+      const a = Math.cos(f.angle), b = Math.sin(f.angle);
+      const len = f.kind === 'shrapnel' ? 30 : 24;
+      const col = f.kind === 'shrapnel' ? slag : gold;
+      g.moveTo(x, y - z).lineTo(x - (a - b) * len, y - z - (a + b) * (len * 0.5)).stroke({ color: orange, width: 6, alpha: 0.68, cap: 'round' });
+      g.moveTo(x, y - z).lineTo(x - (a - b) * len * 0.55, y - z - (a + b) * (len * 0.275)).stroke({ color: 0xfff6d2, width: 3, cap: 'round' });
+      g.circle(x, y - z, f.kind === 'ember' ? 7 : 5).fill(col).stroke({ color: 0xfff9e4, width: 1.4 });
+      continue;
+    }
+    if (f.kind === 'anvil_wave') {
+      const expand = 1 - u;
+      const rx = f.radius * Math.SQRT2 * ISO_SCALE_X * (0.2 + 0.8 * expand);
+      g.ellipse(x, y, rx, rx * 0.5).stroke({ width: 4 * u + 1.5, color: gold, alpha: 0.85 * Math.min(1, u * 2) });
+      continue;
+    }
+    if (f.kind === 'siphon') {
+      const z = 18 + 6 * Math.sin(t * 14 + i);
+      g.circle(x, y - z, 11).fill({ color: slag, alpha: 0.3 });
+      g.circle(x, y - z, 5.5).fill(gold).stroke({ color: 0xfff8df, width: 1.5 });
+      continue;
+    }
     if (f.kind === 'flame' || f.kind === 'well') {
       const r = f.radius * 1.2;
       g.ellipse(x, y, r, r/2).fill({ color: f.kind === 'well' ? 0x903ec9 : orange, alpha: 0.15 * Math.min(1,u*4) });

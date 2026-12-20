@@ -57,6 +57,8 @@ export interface AbilityContext {
 export interface AbilityBehavior {
   id: string;
   canCast?: (w: World) => boolean;
+  /** Optional early-recast hook invoked before checking or spending a charge. */
+  tryRecast?: (ctx: AbilityContext) => boolean;
   onCast: (ctx: AbilityContext) => void;
   onDashMove?: (world: World, moveX: number, moveY: number, dt: number) => void;
   onDashTick?: (ctx: AbilityContext, x: number, y: number, dirX: number, dirY: number) => void;

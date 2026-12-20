@@ -358,6 +358,11 @@ export class StatResolver {
       }
     }
 
+    // Meltdown Redline heat steadily boosts swing speed while engaged in Overdrive
+    if (player.redlineHeat > 0) {
+      this.finalStats.cooldown = Math.max(0.08, this.finalStats.cooldown / (1 + player.redlineHeat * 0.45));
+    }
+
     const slipstreamMult = player.slipstreamTimer > 0 ? (player.slipstreamPower ?? 1.55) : 1;
     player.moveSpeed = char.moveSpeed * this.finalStats.moveSpeedMult * slipstreamMult;
     player.magnetRadius = this.finalStats.magnetRadius;

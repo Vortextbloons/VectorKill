@@ -168,6 +168,7 @@ export function createInitialPlayerState(char: CharacterConfig, map: MapConfig):
     bountyTimer: 0,
     temporaryShield: 0,
     guardTimer: 0,
+    redlineHeat: 0,
     shieldHp: 0,
     shieldMax: 0,
     shieldDelayTimer: 0,

@@ -23,27 +23,59 @@ describe('Item rarity system & chest thresholds', () => {
   });
 
   it('rolls chest rarities with common as the heavy favorite and guarantees at least 1 matching rarity card', () => {
-    // Minute 0: regular 4/22/74, shrine 9/39/52, elite 12/56/32 (legendary/rare/common %).
+    // Minute 0: regular 3.5/19.5/77, shrine 7.5/36/56.5, elite 10/52/38 (legendary/rare/common %).
     expect(rollChestRarity('kill_threshold', 0, () => 0.03)).toBe('legendary');
     expect(rollChestRarity('kill_threshold', 0, () => 0.2)).toBe('rare');
+    expect(rollChestRarity('kill_threshold', 0, () => 0.24)).toBe('common');
     expect(rollChestRarity('kill_threshold', 0, () => 0.5)).toBe('common');
     expect(rollChestRarity('shrine', 0, () => 0.05)).toBe('legendary');
+    expect(rollChestRarity('shrine', 0, () => 0.08)).toBe('rare');
     expect(rollChestRarity('shrine', 0, () => 0.3)).toBe('rare');
     expect(rollChestRarity('shrine', 0, () => 0.9)).toBe('common');
     expect(rollChestRarity('elite', 0, () => 0.05)).toBe('legendary');
     expect(rollChestRarity('elite', 0, () => 0.5)).toBe('rare');
+    expect(rollChestRarity('elite', 0, () => 0.65)).toBe('common');
     expect(rollChestRarity('elite', 0, () => 0.99)).toBe('common');
-    // Time boost caps at +0.22 (minute ~7.3+): regular 12.8/19.8/67.4, elite 23/51.6/25.4.
+    // Time boost caps at +0.22 (minute ~7.3+): regular 12.3/17.3/70.4, elite 21/47.6/31.4.
     expect(rollChestRarity('kill_threshold', 10, () => 0.12)).toBe('legendary');
-    expect(rollChestRarity('kill_threshold', 10, () => 0.3)).toBe('rare');
+    expect(rollChestRarity('kill_threshold', 10, () => 0.25)).toBe('rare');
+    expect(rollChestRarity('kill_threshold', 10, () => 0.3)).toBe('common');
     expect(rollChestRarity('kill_threshold', 10, () => 0.9)).toBe('common');
-    expect(rollChestRarity('elite', 10, () => 0.22)).toBe('legendary');
-    expect(rollChestRarity('elite', 10, () => 0.74)).toBe('rare');
+    expect(rollChestRarity('elite', 10, () => 0.2)).toBe('legendary');
+    expect(rollChestRarity('elite', 10, () => 0.22)).toBe('rare');
+    expect(rollChestRarity('elite', 10, () => 0.6)).toBe('rare');
+    expect(rollChestRarity('elite', 10, () => 0.74)).toBe('common');
     expect(rollChestRarity('elite', 10, () => 0.75)).toBe('common');
     const legChoices = rollItemChoices([], 'legendary', 3);
     expect(legChoices.length).toBe(3);
     expect(legChoices.some((c) => c.rarity === 'legendary')).toBe(true);
     expect(legChoices.every((c) => c.kind === 'item')).toBe(true);
+  });
+
+  it('offers common items more often in rare/legendary chests while keeping their guaranteed matching card', () => {
+    // Seeded so the counts are deterministic; bounds sit between the old and new weights.
+    const mulberry32 = (seed: number) => () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const rng = mulberry32(123456789);
+    const trials = 500;
+    let legendaryCommons = 0;
+    let rareCommons = 0;
+    for (let i = 0; i < trials; i++) {
+      const leg = rollItemChoices([], 'legendary', 3, rng);
+      expect(leg.some((c) => c.rarity === 'legendary')).toBe(true);
+      legendaryCommons += leg.filter((c) => c.rarity === 'common').length;
+      const rare = rollItemChoices([], 'rare', 3, rng);
+      expect(rare.some((c) => c.rarity === 'rare')).toBe(true);
+      rareCommons += rare.filter((c) => c.rarity === 'common').length;
+    }
+    // First card is guaranteed, so commons only come from slots 2-3 (1000 slots per chest tier).
+    // New weights expect ~175 (legendary) / ~310 (rare); the previous weights gave ~80 / ~215.
+    expect(legendaryCommons).toBeGreaterThan(140);
+    expect(rareCommons).toBeGreaterThan(270);
   });
 
   it('keeps Hunter\'s Compass a Common 15%/rank stat stick and Rift Pendulum a Rare 6s-to-3.5s stall pull', () => {

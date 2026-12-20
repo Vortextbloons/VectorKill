@@ -46,22 +46,40 @@ export class AbilitySystem {
     if (p.chargeTimer > 0) return false;
     const cfg = world.character.abilities[slot];
     const rt = p.abilities[slot];
-    if (!cfg || !rt || rt.charges <= 0) return false;
+    if (!cfg || !rt) return false;
 
     const behavior = getAbilityBehavior(cfg.kind);
-    if (!behavior || behavior.canCast?.(world) === false) return false;
-
-    rt.charges--;
-    if (rt.cooldownLeft <= 0) {
-      rt.cooldownLeft = rt.cooldownMax;
-    }
-    rt.flashTimer = 0.25;
+    if (!behavior) return false;
 
     const stats = world.computedWeaponStats;
     const nearest = world.spatialHash.queryNearest(p.x, p.y, stats.range * 1.15);
     const aimAngle = nearest
       ? Math.atan2(nearest.y - p.y, nearest.x - p.x)
       : p.facingAngle;
+
+    if (behavior.tryRecast) {
+      const prevWorld = this.activeWorld;
+      this.activeWorld = world;
+      try {
+        this.ctx.world = world;
+        this.ctx.slot = slot;
+        this.ctx.params = rt.params;
+        this.ctx.stats = stats;
+        this.ctx.aimAngle = aimAngle;
+        this.ctx.nearest = nearest;
+        if (behavior.tryRecast(this.ctx)) return true;
+      } finally {
+        this.activeWorld = prevWorld;
+      }
+    }
+
+    if (rt.charges <= 0 || behavior.canCast?.(world) === false) return false;
+
+    rt.charges--;
+    if (rt.cooldownLeft <= 0) {
+      rt.cooldownLeft = rt.cooldownMax;
+    }
+    rt.flashTimer = 0.25;
 
     const prevWorld = this.activeWorld;
     this.activeWorld = world;

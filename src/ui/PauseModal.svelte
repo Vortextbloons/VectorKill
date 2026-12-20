@@ -88,7 +88,7 @@
       <div class="flex flex-col justify-center gap-2.5 md:border-l md:border-white/10 md:pl-10">
         <button
           type="button"
-          class="vk-chamfer-btn flex cursor-pointer items-center justify-between bg-red-500 px-5 py-3.5 text-sm font-black tracking-[0.2em] text-white uppercase transition hover:bg-red-400 active:scale-[0.99]"
+          class="vk-chamfer-btn flex min-h-[54px] cursor-pointer items-center justify-between bg-red-500 px-5 py-3.5 text-sm font-black tracking-[0.2em] text-white uppercase transition hover:bg-red-400 active:scale-[0.99]"
           onclick={() => hudStore.togglePause()}
         >
           <span>Resume</span>
@@ -97,7 +97,7 @@
 
         <button
           type="button"
-          class="vk-chamfer-sm flex cursor-pointer items-center justify-between border border-white/14 bg-[#10141e]/90 px-5 py-3 text-xs font-bold tracking-[0.2em] text-zinc-100 uppercase transition hover:border-white/35 hover:bg-[#19202f]"
+          class="vk-chamfer-sm flex min-h-[50px] cursor-pointer items-center justify-between border border-white/14 bg-[#10141e]/90 px-5 py-3 text-xs font-bold tracking-[0.2em] text-zinc-100 uppercase transition hover:border-white/35 hover:bg-[#19202f]"
           onclick={() => hudStore.toggleCharacterSheet()}
         >
           <span>Character Sheet</span>
@@ -106,7 +106,7 @@
 
         <button
           type="button"
-          class="vk-chamfer-sm flex cursor-pointer items-center justify-between border border-white/14 bg-[#10141e]/90 px-5 py-3 text-xs font-bold tracking-[0.2em] text-zinc-100 uppercase transition hover:border-white/35 hover:bg-[#19202f]"
+          class="vk-chamfer-sm flex min-h-[50px] cursor-pointer items-center justify-between border border-white/14 bg-[#10141e]/90 px-5 py-3 text-xs font-bold tracking-[0.2em] text-zinc-100 uppercase transition hover:border-white/35 hover:bg-[#19202f]"
           onclick={() => hudStore.toggleSkillTree()}
         >
           <span>Skill Tree {hud.skillPoints > 0 ? `(${hud.skillPoints})` : ''}</span>
@@ -115,7 +115,7 @@
 
         <button
           type="button"
-          class="vk-chamfer-sm flex cursor-pointer items-center justify-between border border-white/14 bg-[#10141e]/90 px-5 py-3 text-xs font-bold tracking-[0.2em] text-zinc-100 uppercase transition hover:border-white/35 hover:bg-[#19202f]"
+          class="vk-chamfer-sm flex min-h-[50px] cursor-pointer items-center justify-between border border-white/14 bg-[#10141e]/90 px-5 py-3 text-xs font-bold tracking-[0.2em] text-zinc-100 uppercase transition hover:border-white/35 hover:bg-[#19202f]"
           onclick={() => hudStore.restart()}
         >
           <span>Restart Run</span>
@@ -124,7 +124,7 @@
 
         <button
           type="button"
-          class="vk-chamfer-sm flex cursor-pointer items-center justify-between border border-white/12 bg-[#10141e]/75 px-5 py-3 text-xs font-bold tracking-[0.2em] text-zinc-200 uppercase transition hover:border-white/30 hover:bg-[#19202f]"
+          class="vk-chamfer-sm flex min-h-[50px] cursor-pointer items-center justify-between border border-white/12 bg-[#10141e]/75 px-5 py-3 text-xs font-bold tracking-[0.2em] text-zinc-200 uppercase transition hover:border-white/30 hover:bg-[#19202f]"
           onclick={() => hudStore.toggleMute()}
         >
           <span>Audio</span>
@@ -135,7 +135,7 @@
 
         <button
           type="button"
-          class="flex cursor-pointer items-center justify-between border-b border-white/10 px-5 py-3 text-xs font-bold tracking-[0.2em] text-zinc-400 uppercase transition hover:border-white/30 hover:text-white"
+          class="flex min-h-[50px] cursor-pointer items-center justify-between border-b border-white/10 px-5 py-3 text-xs font-bold tracking-[0.2em] text-zinc-400 uppercase transition hover:border-white/30 hover:text-white"
           onclick={() => hudStore.returnToTitle()}
         >
           <span>Main Menu</span>

@@ -87,6 +87,8 @@ export interface WeaponBehavior {
   reach?(world: World): number;
 }
 
+export type RamCrashKind = 'none' | 'wall' | 'pillar' | 'brute' | 'elite' | 'boss';
+
 /**
  * Capability port implemented by furnace-style maul weapons so Forge abilities
  * interact through a narrow, checked contract instead of casting to a concrete class.
@@ -95,16 +97,27 @@ export interface ForgeWeaponPort extends WeaponBehavior {
   readonly isForgeWeapon: true;
   beginRam(world: World, chainEligible: boolean): { ramId: number; shield: number };
   recordRamCarry(world: World, pressureGain: number): void;
-  markRamCrash(): void;
+  markRamCrash(kind?: RamCrashKind): void;
   isRamCrashed(): boolean;
+  getRamCrashKind(): RamCrashKind;
   getRamId(): number;
   getRamCarried(): number;
   isRamChained(): boolean;
+  addRamDriftStack(): number;
+  getRamDriftStacks(): number;
+  armRamEmpoweredSwing(): void;
+  armPiledriver(x: number, y: number, rank: number): void;
+  recordPinnedForCarry(world: World, ramId: number): void;
+  releaseCarriedPins(world: World): void;
+  leaveSlipstream(x: number, y: number, radius: number, life: number, rank: number): void;
+  detonateSlagAt(world: World, enemy: Enemy): void;
+  triggerAnvilResonance(world: World, x: number, y: number): void;
   addPressure(world: World, amount: number): void;
   consumeRamShield(): number;
   triggerRedirectWindow(): void;
-  queueRockets(count: number): void;
   deployBastion(x: number, y: number, radius: number, duration: number): void;
+  isBastionActive(): boolean;
+  collapseBastionEarly(world: World): boolean;
 }
 
 export function isForgeWeapon(behavior: WeaponBehavior | undefined): behavior is ForgeWeaponPort {

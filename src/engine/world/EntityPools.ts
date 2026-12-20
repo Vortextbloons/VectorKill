@@ -188,6 +188,8 @@ export class EntityPools {
     slot.bleedStacks = 0;
     slot.launchAoeDamage = 0;
     slot.maulFlight = slot.maulChain = slot.maulCooldown = slot.maulHang = 0;
+    slot.maulPierceLeft = slot.maulSpiked = slot.maulSlagCd = 0;
+    slot.maulHomeRun = false;
     slot.maulLastTarget = slot.ramId = slot.ramSlot = -1;
     slot.bastionInside = false;
     slot.launchAoeRadius = 0;

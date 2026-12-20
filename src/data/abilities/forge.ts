@@ -61,7 +61,6 @@ export const jetRam: AbilityBehavior = {
     p.dashDuration = p.dashTimer = params.dashDuration;
     p.dashTrailTimer = 0;
     p.dashSpeed = 0;
-    m.queueRockets(2 * w.getSkillRank('r_ab1_2b'));
     w.events.push('jet_ram', p.x, p.y, 16);
     w.addShake(4, p.dashDirX, p.dashDirY);
   },
@@ -69,11 +68,12 @@ export const jetRam: AbilityBehavior = {
     const p = w.player, m = w.weaponBehavior;
     if (!isForgeWeapon(m)) return;
     const elapsed = p.dashDuration - p.dashTimer;
-    // A short brace allows aim correction, then limit yaw to prevent instant reversals.
+    const drift = w.getSkillRank('r_ab1_2b');
+    // A short brace allows aim correction; Thruster Drift sharply tightens mid-charge steering.
     let angle = Math.atan2(p.dashDirY, p.dashDirX);
     if (mx * mx + my * my > 0.01) {
       const turn = Math.atan2(my * p.dashDirX - mx * p.dashDirY, mx * p.dashDirX + my * p.dashDirY);
-      const limit = dt * (elapsed < 0.16 ? 4 : 1.18);
+      const limit = dt * (elapsed < 0.16 ? 4 + 1.5 * drift : 1.18 + 1.65 * drift);
       angle += Math.max(-limit, Math.min(limit, turn));
     }
     p.facingAngle = angle;
@@ -90,19 +90,61 @@ export const jetRam: AbilityBehavior = {
     const m = w.weaponBehavior;
     const p = w.player;
     const scoop = w.getSkillRank('r_ab1_2a');
+    const drift = w.getSkillRank('r_ab1_2b');
+    const trail = w.getSkillRank('r_ab1_1');
     const ramId = m.getRamId();
+    // Base kit pins 1 foe; Cowcatcher pins up to 2 enemies per rank (2 at rank 1, 4 at rank 2).
+    const maxPins = scoop > 0 ? 2 * scoop : 1;
+
     if (p.dashSpeed < 1) {
       w.spawnParticleBurst(x, y, 8, 3, 0xffce68, 50, 150, 1, 3, 0.1, 0.23, 160, 'spark', true);
       return;
     }
+
     w.spawnParticleBurst(x - dx * 20, y - dy * 20, 18, 4, 0xff8726, 80, 230, 2, 6, 0.12, 0.28, 160, 'ember', true);
     w.spawnSlashLine(x - dx * 36, y - dy * 36, 19, Math.atan2(dy, dx), 60, 0xffd166, 0.17);
+
+    // Afterburner Trail (r_ab1_1): leave a blazing rocket slipstream behind you.
+    if (trail) {
+      m.leaveSlipstream(x - dx * 24, y - dy * 24, 46, 2.2 + 0.35 * trail, trail);
+    }
+
+    // Thruster Drift (r_ab1_2b): graze & vacuum enemy projectiles into the thruster.
+    if (drift) {
+      const grazeR = p.radius + 48 + 18 * drift;
+      const grazeRSq = grazeR * grazeR;
+      const vacuumR = grazeR + 42;
+      const vacuumRSq = vacuumR * vacuumR;
+      for (let i = w.activeEnemyProjectileCount - 1; i >= 0; i--) {
+        const ep = w.enemyProjectiles[i]!;
+        const ux = x - ep.x;
+        const uy = y - ep.y;
+        const dSq = ux * ux + uy * uy;
+        if (dSq > vacuumRSq) continue;
+        if (dSq <= grazeRSq) {
+          m.addRamDriftStack();
+          p.dashTimer = Math.min(p.dashDuration + 0.8 * drift, p.dashTimer + 0.14 + 0.08 * drift);
+          w.spawnParticleBurst(ep.x, ep.y, ep.z, 6, 0xffd166, 70, 210, 2, 4, 0.12, 0.26, 120, 'spark', true);
+          w.spawnRingParticle(x, y, 20, 42, 14, 0xff9a3c, 0.18, true);
+          w.events.pushOnce('edge_reflect', ep.x, ep.y);
+          w.releaseEnemyProjectile(i);
+        } else {
+          const d = Math.sqrt(dSq) || 1;
+          ep.x += (ux / d) * 32;
+          ep.y += (uy / d) * 32;
+        }
+      }
+    }
+
     let front = p.radius;
     let occupied = 0;
+    let pinnedCount = 0;
     for (let i = 0; i < w.activeEnemyCount; i++) {
       const e = w.enemies[i]!;
-      if (e.ramId === ramId && e.state === 'alive' && e.ramSlot !== undefined && e.ramSlot >= 0)
+      if (e.ramId === ramId && e.state === 'alive' && e.ramSlot !== undefined && e.ramSlot >= 0) {
         occupied |= 1 << e.ramSlot;
+        pinnedCount++;
+      }
     }
     for (let i = 0; i < w.activeEnemyCount; i++) {
       const e = w.enemies[i]!;
@@ -110,16 +152,21 @@ export const jetRam: AbilityBehavior = {
       if (e.ramId !== ramId) {
         const u = e.x - x, v = e.y - y;
         const along = u * dx + v * dy, side = v * dx - u * dy;
-        if (along < -5 || along > p.radius + e.radius + 12 || Math.abs(side) > e.radius + 25 + scoop * 7) continue;
+        if (along < -5 || along > p.radius + e.radius + 12 || Math.abs(side) > e.radius + 25 + scoop * 10) continue;
         e.ramId = ramId;
         e.ramSlot = -1;
         m.recordRamCarry(w, 3);
         const boss = !!getEnemyArchetype(e.archetypeId).boss;
+        const isBrute = e.archetypeId === 'brute';
+        const isElite = e.isElite;
+        // Cowcatcher: crashing into a Brute while carrying foes (or hitting an Elite/Boss) triggers a crash impact.
+        const shouldCrashBrute = scoop > 0 && isBrute && pinnedCount > 0;
         let slot = 0;
         while (occupied & (1 << slot)) slot++;
-        if (!boss && slot <= scoop && Math.abs(side) <= e.radius + 8 + scoop * 5) {
+        if (!boss && !shouldCrashBrute && slot < maxPins && Math.abs(side) <= e.radius + 10 + scoop * 8) {
           e.ramSlot = slot;
           occupied |= 1 << slot;
+          pinnedCount++;
           e.maulFlight = 0;
           w.events.pushOnce('jet_pin', e.x, e.y);
           w.spawnRingParticle(e.x, e.y, 18, 44, 12, 0xffd166, 0.22, true);
@@ -127,15 +174,18 @@ export const jetRam: AbilityBehavior = {
         } else {
           const sign = side >= 0 ? 1 : -1;
           ramBumpReq.target = e;
-          ramBumpReq.baseDamage = stats.damage * (boss ? 2 : 0.45);
+          ramBumpReq.baseDamage = stats.damage * (boss ? 2 : shouldCrashBrute ? 2.5 : 0.45);
           ramBumpReq.dirX = dx * 0.35 - dy * sign;
           ramBumpReq.dirY = dy * 0.35 + dx * sign;
           ctx.applyDamage(ramBumpReq);
-          if (boss) m.markRamCrash();
+          if (boss) m.markRamCrash('boss');
+          else if (shouldCrashBrute) m.markRamCrash('brute');
+          else if (isElite && slot >= maxPins) m.markRamCrash('elite');
         }
       }
       if ((e.ramSlot ?? -1) < 0) continue;
-      const side = e.ramSlot === 0 ? 0 : e.ramSlot === 1 ? 30 : -30;
+      const slotIdx = e.ramSlot!;
+      const side = slotIdx === 0 ? 0 : slotIdx === 1 ? 30 : slotIdx === 2 ? -30 : 48;
       const offset = p.radius + e.radius;
       e.x = x + dx * offset - dy * side;
       e.y = y + dy * offset + dx * side;
@@ -149,11 +199,13 @@ export const jetRam: AbilityBehavior = {
       if (!pil.destroyed && Math.hypot(fx - pil.x, fy - pil.y) <= pil.radius + p.radius + 4) {
         damagePillar(w, pil, stats.damage * 2, dx, dy);
         if (pil.destroyed) m.addPressure(w, 15);
-        m.markRamCrash();
+        m.markRamCrash('pillar');
         break;
       }
     }
-    if (Math.abs(fx) >= w.map.halfWidth - p.radius - 12 || Math.abs(fy) >= w.map.halfHeight - p.radius - 12) m.markRamCrash();
+    if (Math.abs(fx) >= w.map.halfWidth - p.radius - 12 || Math.abs(fy) >= w.map.halfHeight - p.radius - 12) {
+      m.markRamCrash('wall');
+    }
     if (m.isRamCrashed()) p.dashTimer = 0;
   },
   onDashEnd({ world: w, params, stats, dealRadialBurst, applyDamage }, x, y, dx, dy) {
@@ -165,32 +217,87 @@ export const jetRam: AbilityBehavior = {
     p.temporaryShield = 0;
     p.vx = p.vy = 0;
     w.recomputeStats(true);
+
     const crashed = m.isRamCrashed();
+    const crashKind = m.getRamCrashKind();
     const chained = m.isRamChained();
-    const bonus = Math.min(10, m.getRamCarried()) * w.getSkillRank('r_ab1_3');
-    const r = params.dashFinishBurstRadius * (1 + bonus * 0.02 + (crashed ? 0.35 : 0));
-    p.weaponCooldownTimer = Math.max(0.15, p.weaponCooldownTimer);
+    const scoop = w.getSkillRank('r_ab1_2a');
+    const driftStacks = m.getRamDriftStacks();
+    const piledriver = w.getSkillRank('r_ab1_3');
+    const hasFreightTrain = w.hasSkill('r_ab1_key');
+    const willCarryPins = hasFreightTrain && crashed && p.abilities[0].charges > 0 && !chained;
+
+    const r = params.dashFinishBurstRadius * (1 + driftStacks * 0.12 + (crashed ? 0.35 : 0));
+
+    // World Breaker synergy: first swing after Jet Ram is empowered!
+    if (w.hasSkill('r_wpn_key')) {
+      m.armRamEmpoweredSwing();
+      p.weaponCooldownTimer = 0;
+    } else if (hasFreightTrain && crashed) {
+      p.weaponCooldownTimer = 0;
+    } else {
+      p.weaponCooldownTimer = Math.max(0.15, p.weaponCooldownTimer);
+    }
+
+    const ramId = m.getRamId();
+    let pinnedTotal = 0;
     for (let i = 0; i < w.activeEnemyCount; i++) {
       const e = w.enemies[i]!;
-      if (e.ramId !== m.getRamId() || (e.ramSlot ?? -1) < 0 || e.state !== 'alive') continue;
-      e.ramSlot = -1;
-      e.stunTimer = crashed ? 1.4 : 0.45;
-      ramEndReq.target = e;
-      ramEndReq.baseDamage = stats.damage * (crashed ? 4.5 : 1.2);
-      ramEndReq.dirX = dx;
-      ramEndReq.dirY = dy;
-      ramEndReq.knockbackXY = crashed ? 60 : 420;
-      ramEndReq.knockbackZ = crashed ? 80 : 155;
-      applyDamage(ramEndReq);
+      if (e.ramId === ramId && (e.ramSlot ?? -1) >= 0 && e.state === 'alive') pinnedTotal++;
     }
-    const power = (crashed ? 1.2 : 0.3) * (chained ? 1.6 : 1);
-    dealRadialBurst(x, y, r, stats.damage * power * (1 + bonus * 0.1), 0xff9828, -1, 480, chained ? 390 : 230);
+
+    if (willCarryPins && pinnedTotal > 0) {
+      // Freight Train: keep pinned enemies attached through the redirect window into the next chained ram!
+      m.recordPinnedForCarry(w, ramId);
+      for (let i = 0; i < w.activeEnemyCount; i++) {
+        const e = w.enemies[i]!;
+        if (e.ramId !== ramId || (e.ramSlot ?? -1) < 0 || e.state !== 'alive') continue;
+        e.stunTimer = Math.max(e.stunTimer, 1.2);
+      }
+    } else {
+      const kbMult = chained ? 2 : 1;
+      for (let i = 0; i < w.activeEnemyCount; i++) {
+        const e = w.enemies[i]!;
+        if (e.ramId !== ramId || (e.ramSlot ?? -1) < 0 || e.state !== 'alive') continue;
+        e.ramSlot = -1;
+        e.stunTimer = crashed ? 1.4 + 0.25 * scoop : 0.45;
+        ramEndReq.target = e;
+        const cowBonus = scoop > 0 && pinnedTotal > 1 ? 0.75 * scoop * (pinnedTotal - 1) : 0;
+        ramEndReq.baseDamage = stats.damage * ((crashed ? 4.5 : 1.2) + cowBonus);
+        ramEndReq.dirX = dx;
+        ramEndReq.dirY = dy;
+        ramEndReq.knockbackXY = (crashed ? 60 : 420) * kbMult;
+        ramEndReq.knockbackZ = (crashed ? 80 : 155) * (chained ? 1.5 : 1);
+        applyDamage(ramEndReq);
+      }
+    }
+
+    const driftDmgMult = 1 + driftStacks * 0.15;
+    const kbBurstMult = chained ? 2 : 1;
+    const power = (crashed ? 1.2 : 0.3) * (chained ? 1.6 : 1) * driftDmgMult;
+    dealRadialBurst(x, y, r, stats.damage * power, 0xff9828, -1, 480 * kbBurstMult, chained ? 390 : 230);
+
     if (crashed) {
       m.triggerRedirectWindow();
       for (let i = 0; i < w.activeEnemyCount; i++) {
         const e = w.enemies[i]!;
-        if (Math.hypot(e.x - x, e.y - y) <= r) e.stunTimer = Math.max(e.stunTimer, 1);
+        if (e.state !== 'alive') continue;
+        if (Math.hypot(e.x - x, e.y - y) <= r) {
+          e.stunTimer = Math.max(e.stunTimer, 1);
+          if (e.burnTimer > 0) m.detonateSlagAt(w, e);
+        }
       }
+
+      // Anvil Resonance: crashing inside Forge Bastion sends a delayed lifting shockwave from the center.
+      m.triggerAnvilResonance(w, x, y);
+
+      // Piledriver Bounce: crashing into an Elite, Boss, or pillar launches you upward for a second slam!
+      if (piledriver && (crashKind === 'elite' || crashKind === 'boss' || crashKind === 'pillar')) {
+        p.vz = 390 + 35 * piledriver;
+        p.z = Math.max(p.z, 6);
+        m.armPiledriver(x, y, piledriver);
+      }
+
       w.addHitStop(0.07);
     }
     w.addShake(crashed ? 10 : 5, dx, dy);
@@ -201,14 +308,42 @@ export const jetRam: AbilityBehavior = {
 export const forgeBastion: AbilityBehavior = {
   id: 'forge_bastion',
   canCast: (w) => isForgeWeapon(w.weaponBehavior),
+  tryRecast({ world: w }) {
+    if (!isForgeWeapon(w.weaponBehavior)) return false;
+    return w.weaponBehavior.collapseBastionEarly(w);
+  },
   onCast({ world: w, params, stats, dealRadialBurst }) {
     if (!isForgeWeapon(w.weaponBehavior)) return;
     const bx = w.player.x;
     const by = w.player.y;
     const radius = params.radius * params.radiusMult;
+    const anvilRank = w.getSkillRank('r_ab2_1');
     w.weaponBehavior.deployBastion(bx, by, radius, 5);
-    dealRadialBurst(bx, by, radius, stats.damage * 0.65, 0xffb52a, -1, 160, 125);
+    dealRadialBurst(
+      bx,
+      by,
+      radius,
+      stats.damage * (0.65 + 0.25 * anvilRank),
+      0xffb52a,
+      -1,
+      160 + 45 * anvilRank,
+      125 + 65 * anvilRank,
+    );
+    // Anvil Foundation: dropping the ring cracks nearby pillars.
+    if (anvilRank) {
+      for (let i = 0; i < w.pillars.length; i++) {
+        const pil = w.pillars[i]!;
+        if (pil.destroyed) continue;
+        const dx = pil.x - bx;
+        const dy = pil.y - by;
+        const d = Math.hypot(dx, dy);
+        if (d > radius + pil.radius) continue;
+        damagePillar(w, pil, stats.damage * (0.6 + 0.4 * anvilRank), d > 0.001 ? dx / d : 1, d > 0.001 ? dy / d : 0);
+        if (pil.destroyed) w.weaponBehavior.addPressure(w, 15);
+      }
+      w.spawnRingParticle(bx, by, 6, 18, radius, 0xffd166, 0.34, true);
+    }
     w.events.push('forge_bastion', bx, by, 8);
-    w.addShake(6, 0, 1);
+    w.addShake(6 + anvilRank * 1.5, 0, 1);
   },
 };

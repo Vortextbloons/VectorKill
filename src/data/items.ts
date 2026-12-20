@@ -856,19 +856,20 @@ export function rollChestRarity(
 ): ItemRarity {
   const r = rng();
   const timeBoost = Math.min(0.22, elapsedMinutes * 0.03);
-  // Rates shifted toward common: legendary/rare roughly halved at run start, still rising with timeBoost.
+  // Common chests a few points likelier across every source (and at every minute,
+  // since only the base thresholds moved); rare/legendary correspondingly rarer.
   if (source === 'elite') {
-    if (r < 0.12 + timeBoost * 0.5) return 'legendary';
-    if (r < 0.68 + timeBoost * 0.3) return 'rare';
+    if (r < 0.1 + timeBoost * 0.5) return 'legendary';
+    if (r < 0.62 + timeBoost * 0.3) return 'rare';
     return 'common';
   }
   if (source === 'shrine') {
-    if (r < 0.09 + timeBoost * 0.5) return 'legendary';
-    if (r < 0.48 + timeBoost * 0.3) return 'rare';
+    if (r < 0.075 + timeBoost * 0.5) return 'legendary';
+    if (r < 0.435 + timeBoost * 0.3) return 'rare';
     return 'common';
   }
-  if (r < 0.04 + timeBoost * 0.4) return 'legendary';
-  if (r < 0.26 + timeBoost * 0.3) return 'rare';
+  if (r < 0.035 + timeBoost * 0.4) return 'legendary';
+  if (r < 0.23 + timeBoost * 0.3) return 'rare';
   return 'common';
 }
 
@@ -882,14 +883,16 @@ export function rollItemChoices(
   const pool = [...eligible];
   const picked: ItemDefinition[] = [];
 
+  // Weights for the non-guaranteed slots, flattened a little toward common so
+  // common items show up more everywhere and rare/legendary chests are less stacked.
   const weightForRarity = (rarity: ItemRarity): number => {
     if (chestRarity === 'legendary') {
-      return rarity === 'legendary' ? 5.5 : rarity === 'rare' ? 2.2 : 0.4;
+      return rarity === 'legendary' ? 4.6 : rarity === 'rare' ? 2.0 : 0.9;
     }
     if (chestRarity === 'rare') {
-      return rarity === 'legendary' ? 1.2 : rarity === 'rare' ? 4.8 : 1.4;
+      return rarity === 'legendary' ? 0.9 : rarity === 'rare' ? 4.2 : 2.0;
     }
-    return rarity === 'legendary' ? 0.5 : rarity === 'rare' ? 1.8 : 5.0;
+    return rarity === 'legendary' ? 0.4 : rarity === 'rare' ? 1.6 : 5.5;
   };
 
   while (picked.length < count && pool.length > 0) {

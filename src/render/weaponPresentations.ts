@@ -269,10 +269,10 @@ const thrusterMaulPresentation: WeaponPresentation = {
   outlineWidth: 9.6,
   bodyWidth: 6,
   computeHands(ctx, out) {
-    const slam = !!ctx.player.skillRanks.r_wpn_key && ctx.player.attackCounter % 5 === 0;
+    const slam = !!ctx.player.skillRanks.r_wpn_key && ctx.player.attackCounter > 0 && ctx.player.attackCounter % 4 === 0;
     const carry = -Math.PI / 2 - ctx.fDir * (0.73 + ctx.lift * 0.12);
     const sweep = Math.min(1, Math.max(0, (ctx.sweepProg - 0.1) / 0.45));
-    const width = WEAPONS.thruster_maul.projectile.arcWidth + (ctx.player.skillRanks.r_wpn_2b ?? 0) * 0.36;
+    const width = WEAPONS.thruster_maul.projectile.arcWidth;
     const arc = (ctx.backhand ? 1 : -1) * (sweep - 0.5) * width;
     const target = slam ? -Math.PI / 2 + ctx.fDir * sweep * 2.75 : ctx.baseAtkAngle + arc;
     const weight = Math.min(1, ctx.sweepProg * 7, ctx.attackT * 3.3);
@@ -306,7 +306,8 @@ const thrusterMaulPresentation: WeaponPresentation = {
   },
   drawBodyOverlay(g, ctx) {
     const heat = ctx.player.passiveOverdriveTimer > 0 ? 1 : ctx.player.momentum;
-    const glow = heat >= 1 ? 0xfff6ce : heat > 0.75 ? 0xffbe36 : 0xff7a18;
+    const redline = ctx.player.redlineHeat > 0.25;
+    const glow = redline ? 0xffffff : heat >= 1 ? 0xfff6ce : heat > 0.75 ? 0xffbe36 : 0xff7a18;
     const vx = ctx.headX + ctx.fDir * 2;
     g.moveTo(ctx.headX, ctx.headY - 10)
       .lineTo(ctx.headX + ctx.fDir * 10, ctx.headY - 5)
