@@ -61,6 +61,7 @@ export const HORIZON_SWEEP_ARC_RAD = (75 * Math.PI) / 180;
 export const ORBITAL_HALO_RADIUS = 220;
 export const ORBITAL_HALO_DURATION = 4.5;
 export const CURTAIN_BARRAGE_DURATION = 3.0;
+export const ANCHORED_CYCLONE_DURATION = 3.5;
 
 export interface MutationHookContext {
   stacks: number;
@@ -500,6 +501,25 @@ export const MUTATION_REGISTRY = {
       ctx.grantSlipstream(Math.min(BLOOD_SLIPSTREAM_CAP, BLOOD_SLIPSTREAM_BASE + (ctx.stacks - 1) * BLOOD_SLIPSTREAM_STACK));
     },
   },
+  resonant_edge: {
+    id: 'resonant_edge',
+    name: 'Resonant Edge',
+    description: `When your sword slashes land a critical hit, a golden ring bursts out from that enemy and damages nearby enemies, knocking them back. Each extra rank makes the ring wider and deal more damage.`,
+    category: 'passive',
+    slotBadge: 'PASSIVE',
+    characterId: 'kensei',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['crit', 'slash'],
+    accentColor: '#fde047',
+    onHit: (proj, enemy, ctx) => {
+      if (!ctx.isCrit || proj.isAbility) return {};
+      const rad = Math.round(softCap(92, 70, ctx.stacks, 0.25));
+      const dmg = Math.max(8, Math.round(ctx.weaponDamage * (0.35 + (ctx.stacks - 1) * 0.15)));
+      ctx.triggerShockwave(enemy.x, enemy.y, rad, dmg, 0xfde047, false, 0, 150, 80);
+      return {};
+    },
+  },
   phantom_stride: {
     id: 'phantom_stride',
     name: 'Phantom Stride',
@@ -556,12 +576,34 @@ export const MUTATION_REGISTRY = {
     infinite: true,
     tags: ['launch', 'defense'],
     accentColor: '#06b6d4',
+    incompatibleWith: ['stillwater_step'],
     modifyAbility: (id, params, stacks) => {
       if (id === 'gale_step') {
         params.skyStepVault = true;
         params.dashDamageMult *= 1 + 0.18 * stacks;
         params.dashFinishBurstRadius = Math.max(params.dashFinishBurstRadius, 138 + (stacks - 1) * 18);
         params.dashFinishBurstDamageMult = Math.max(params.dashFinishBurstDamageMult, 1.35 + (stacks - 1) * 0.22);
+      }
+    },
+  },
+  stillwater_step: {
+    id: 'stillwater_step',
+    name: 'Stillwater Step',
+    description: `Gale Step (SPACE) deeply slows every enemy you dash through: slowed by 55% for 1.4 seconds the first time you take this. Each extra rank makes the slow stronger and longer, and makes Gale Step deal more damage.`,
+    category: 'ability',
+    slotBadge: 'SPACE',
+    characterId: 'kensei',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['slash', 'defense'],
+    accentColor: '#5eead4',
+    incompatibleWith: ['sky_step_vault'],
+    modifyAbility: (id, params, stacks) => {
+      if (id === 'gale_step') {
+        params.dashStilling = true;
+        params.dashStillDuration = Math.max(params.dashStillDuration, Math.min(4.5, 1.4 + (stacks - 1) * 0.35));
+        params.dashStillStrength = Math.max(params.dashStillStrength, Math.min(0.8, 0.55 + (stacks - 1) * 0.05));
+        params.dashDamageMult *= 1 + 0.16 * stacks;
       }
     },
   },
@@ -576,10 +618,30 @@ export const MUTATION_REGISTRY = {
     infinite: true,
     tags: ['slash', 'vacuum'],
     accentColor: '#e11d48',
+    incompatibleWith: ['anchored_cyclone'],
     modifyAbility: (id, params, stacks) => {
       if (id === 'tempest_draw') {
         params.rollingSquall = true;
         params.damageMult *= 1 + 0.18 * stacks;
+      }
+    },
+  },
+  anchored_cyclone: {
+    id: 'anchored_cyclone',
+    name: 'Anchored Cyclone',
+    description: `Tempest Draw (E) cuts enemies around you right away, then leaves a cyclone spinning where you stood for 3.5 seconds. The cyclone drags nearby enemies into its center and cuts them again and again. Each extra rank boosts Tempest Draw damage by 16%.`,
+    category: 'ability',
+    slotBadge: 'E',
+    characterId: 'kensei',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['slash', 'vacuum'],
+    accentColor: '#e879f9',
+    incompatibleWith: ['rolling_squall'],
+    modifyAbility: (id, params, stacks) => {
+      if (id === 'tempest_draw') {
+        params.anchoredCyclone = true;
+        params.damageMult *= 1 + 0.16 * stacks;
       }
     },
   },

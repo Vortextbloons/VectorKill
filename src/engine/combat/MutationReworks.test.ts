@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ANCHORED_CYCLONE_DURATION,
   BOOMERANG_RETURN_CRIT_BONUS,
   CURTAIN_BARRAGE_DURATION,
   HANG_TIME_DURATION,
@@ -380,5 +381,84 @@ describe('Mutation reworks & new kit mutations', () => {
     expect(collectEventTypes(world2)).toContain('orbital_halo');
     combat2.updateActiveSkillEffects(world2, 0.3);
     expect(world2.activeSkyArrowCount).toBeGreaterThan(0);
+  });
+
+  it('Resonant Edge bursts a ring that damages neighbors only when the slash critically hits', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.addMutation('resonant_edge');
+
+    const victim = spawnEnemy(world, 100, 0, 10000);
+    const neighbor = spawnEnemy(world, 150, 0, 10000);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+    const proj = combat.weapons.fireWeaponProjectile(world, 0, 0, 26, 0, 0)!;
+
+    const hit = (critChance: number) =>
+      combat.damage.applyDamage(world, {
+        source: 'projectile',
+        target: victim,
+        baseDamage: 50,
+        dirX: 1,
+        dirY: 0,
+        fromPlayer: true,
+        canCrit: critChance > 0,
+        critChance,
+        critMultiplier: 2.0,
+        applySourceModifiers: false,
+        applyTargetModifiers: false,
+        triggerOnHitHooks: true,
+        triggerOnKillHooks: false,
+        triggerPassiveHit: false,
+        showDamageNumber: false,
+      }, proj);
+
+    hit(0);
+    expect(neighbor.hp).toBe(10000);
+    hit(1);
+    expect(neighbor.hp).toBeLessThan(10000);
+  });
+
+  it('Stillwater Step deeply slows enemies Gale Step dashes through', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.addMutation('stillwater_step');
+
+    const foe = spawnEnemy(world, world.player.x + 20, world.player.y, 1000);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+
+    expect(combat.triggerAbility(world, 0)).toBe(true);
+    combat.handleDashHit(world, world.player.x, world.player.y, 1, 0, false);
+    expect(foe.hp).toBeLessThan(1000);
+    expect(foe.slowTimer).toBeGreaterThan(0);
+    expect(foe.slowStrength).toBeGreaterThanOrEqual(0.55);
+  });
+
+  it('Anchored Cyclone cuts around you at once, then drags a nearby foe in and keeps cutting', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.addMutation('anchored_cyclone');
+
+    expect(combat.triggerAbility(world, 1)).toBe(true);
+    expect(world.activeProjectileCount).toBe(1);
+    const cyclone = world.projectiles[0]!;
+    expect(cyclone.isSquall).toBe(true);
+    expect(cyclone.speed).toBe(0);
+    expect(cyclone.life).toBeCloseTo(ANCHORED_CYCLONE_DURATION, 4);
+    expect(collectEventTypes(world)).toContain('squall_cast');
+
+    const foe = spawnEnemy(world, cyclone.x + 70, cyclone.y + 40, 1000);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+    for (let s = 0; s < 5; s++) {
+      combat.updateProjectiles(world, 0.06);
+    }
+    expect(foe.hp).toBeLessThan(1000);
+    // Dragged inward: velocity points toward the cyclone center (position integrates in PhysicsSystem).
+    expect((cyclone.x - foe.x) * foe.vx + (cyclone.y - foe.y) * foe.vy).toBeGreaterThan(0);
   });
 });

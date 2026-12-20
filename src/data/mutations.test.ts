@@ -41,6 +41,18 @@ describe('Weapon mutations & decoupled stat resolution', () => {
       isMutationEligible(MUTATION_MAP.orbiting_edge!, [{ id: 'pinball_edge', stacks: 1 }], 'kinetic_slash'),
     ).toBe(false);
     expect(
+      isMutationEligible(MUTATION_MAP.stillwater_step!, [{ id: 'sky_step_vault', stacks: 1 }], 'kinetic_slash', 'kensei'),
+    ).toBe(false);
+    expect(
+      isMutationEligible(MUTATION_MAP.sky_step_vault!, [{ id: 'stillwater_step', stacks: 1 }], 'kinetic_slash', 'kensei'),
+    ).toBe(false);
+    expect(
+      isMutationEligible(MUTATION_MAP.anchored_cyclone!, [{ id: 'rolling_squall', stacks: 1 }], 'kinetic_slash', 'kensei'),
+    ).toBe(false);
+    expect(
+      isMutationEligible(MUTATION_MAP.rolling_squall!, [{ id: 'anchored_cyclone', stacks: 1 }], 'kinetic_slash', 'kensei'),
+    ).toBe(false);
+    expect(
       isMutationEligible(MUTATION_MAP.gravity_well!, [{ id: 'ricochet_fletching', stacks: 1 }], 'spirit_bow'),
     ).toBe(false);
     expect(
@@ -99,9 +111,14 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     expect(MUTATIONS.every((m) => m.infinite === true)).toBe(true);
     expect(MUTATIONS.filter((m) => m.weaponId === 'kinetic_slash').length).toBe(6);
     expect(MUTATIONS.filter((m) => m.weaponId === 'spirit_bow').length).toBe(5);
-    expect(MUTATIONS.filter((m) => m.category === 'passive').length).toBe(5);
-    expect(MUTATIONS.filter((m) => m.category === 'ability').length).toBe(11);
+    expect(MUTATIONS.filter((m) => m.category === 'passive').length).toBe(6);
+    expect(MUTATIONS.filter((m) => m.category === 'ability').length).toBe(13);
     expect(MUTATIONS.filter((m) => !m.weaponId && !m.characterId).length).toBe(8);
+    // Kensei and Yumi each have the same number of character-exclusive mutations.
+    const exclusive = (weaponId: string, characterId: string) =>
+      MUTATIONS.filter((m) => m.weaponId === weaponId || m.characterId === characterId).length;
+    expect(exclusive('kinetic_slash', 'kensei')).toBe(15);
+    expect(exclusive('kinetic_slash', 'kensei')).toBe(exclusive('spirit_bow', 'yumi'));
   });
 
   it('reflects Kensei range/lifespan nerfs and Yumi slower single-target baseline', () => {
@@ -278,5 +295,24 @@ describe('Pruned generic mutation patterns', () => {
     const far = makeCtx({ stacks: 2 });
     def.onHit!(fakeProj(), fakeEnemy({ x: 300 }), far.ctx);
     expect(far.calls.marked).toHaveLength(1);
+  });
+
+  it('Resonant Edge rings out only on weapon-slash critical hits', () => {
+    const def = MUTATION_MAP.resonant_edge!;
+    expect(def.modifyPassive).toBeUndefined();
+    expect(def.modifyStatsFlat).toBeUndefined();
+    expect(def.modifyStatsMult).toBeUndefined();
+
+    const plain = makeCtx({ isCrit: false });
+    def.onHit!(fakeProj(), fakeEnemy(), plain.ctx);
+    expect(plain.calls.shockwaves).toBe(0);
+
+    const crit = makeCtx({ isCrit: true });
+    def.onHit!(fakeProj(), fakeEnemy(), crit.ctx);
+    expect(crit.calls.shockwaves).toBe(1);
+
+    const abilityCrit = makeCtx({ isCrit: true });
+    def.onHit!(fakeProj({ isAbility: true }), fakeEnemy(), abilityCrit.ctx);
+    expect(abilityCrit.calls.shockwaves).toBe(0);
   });
 });

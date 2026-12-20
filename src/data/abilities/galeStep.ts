@@ -1,3 +1,4 @@
+import { applySlowEffect } from '../../engine/combat/StatusEffectSystem';
 import type { AbilityBehavior } from './types';
 
 export const galeStepBehavior: AbilityBehavior = {
@@ -126,6 +127,12 @@ export const galeStepBehavior: AbilityBehavior = {
         isDashStrike: true,
       });
       world.spawnSlashLine(e.x, e.y, e.z + 24, ang, 34, 0x7dd3fc, 0.16);
+      // Stillwater Step: dashing through an enemy leaves it deeply slowed in your wake.
+      if (params.dashStilling && e.state === 'alive') {
+        applySlowEffect(e, params.dashStillDuration, params.dashStillStrength);
+        world.spawnRingParticle(e.x, e.y, e.z + 16, 4, 26, 0x5eead4, 0.2, true);
+        world.events.pushOnce('frost_shatter', e.x, e.y, e.z + 20);
+      }
     }
   },
   onDashEnd(ctx, x, y) {

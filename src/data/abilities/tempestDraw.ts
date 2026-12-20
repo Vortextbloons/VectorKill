@@ -1,3 +1,4 @@
+import { ANCHORED_CYCLONE_DURATION } from '../mutations';
 import type { AbilityBehavior } from './types';
 
 export const tempestDrawBehavior: AbilityBehavior = {
@@ -31,6 +32,37 @@ export const tempestDrawBehavior: AbilityBehavior = {
 
     p.attackPoseTimer = 0.3;
     p.invulnTimer = Math.max(p.invulnTimer, 0.2);
+
+    // Anchored Cyclone: instant cut around you, then a stationary cyclone keeps dragging and cutting enemies in.
+    if (params.anchoredCyclone) {
+      const cycloneR = Math.max(135, Math.min(230, radius * 0.85));
+      ctx.dealRadialBurst(p.x, p.y, radius, Math.round(dmg * 0.7), color, -1, 320 * kbSign, 160, true);
+      const proj = ctx.fireProjectile(p.x, p.y, 26, ctx.aimAngle, 0, false, true, {
+        damage: Math.max(14, Math.round(dmg * 0.5)),
+        area: cycloneR / Math.max(1, world.weapon.projectile.radius),
+        radius: cycloneR,
+        speed: 0,
+        life: ANCHORED_CYCLONE_DURATION,
+        knockbackXY: 95,
+        knockbackZ: 70,
+        pierce: 999,
+        critChance: stats.critChance,
+        critMultiplier: stats.critMultiplier,
+        color,
+        coreColor: 0xfef2f2,
+      });
+      if (proj) {
+        proj.isSquall = true;
+        proj.squallTickTimer = 0.05;
+        proj.collisionScale = 1.25;
+      }
+      world.addHitStop(0.04);
+      world.addShake(9, 0, -1);
+      world.spawnRingParticle(p.x, p.y, 18, 22, cycloneR * 1.15, color, 0.34, true);
+      world.spawnParticleBurst(p.x, p.y, 24, 16, color, 100, 300, 2, 5, 0.16, 0.36, 90, 'spark', true);
+      world.events.push('squall_cast', p.x, p.y, 24, Math.cos(ctx.aimAngle), Math.sin(ctx.aimAngle), momScale, color);
+      return;
+    }
 
     // Rolling Squall: launch forward as a slow-moving traveling tornado that scoops enemies into walls and pillars
     if (params.rollingSquall) {

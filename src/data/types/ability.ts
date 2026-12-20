@@ -52,8 +52,12 @@ export interface AbilityParams {
   dashMomentumGain: number;
   dashWakeEcho: boolean;
   skyStepVault: boolean;
+  dashStilling: boolean;
+  dashStillDuration: number;
+  dashStillStrength: number;
   tempestDoubleRing: boolean;
   rollingSquall: boolean;
+  anchoredCyclone: boolean;
   horizonSweep: boolean;
   dawnLance: boolean;
   curtainBarrage: boolean;
@@ -199,8 +203,12 @@ export function createDefaultAbilityParams(): AbilityParams {
     dashMomentumGain: 0.2,
     dashWakeEcho: false,
     skyStepVault: false,
+    dashStilling: false,
+    dashStillDuration: 0,
+    dashStillStrength: 0,
     tempestDoubleRing: false,
     rollingSquall: false,
+    anchoredCyclone: false,
     horizonSweep: false,
     dawnLance: false,
     curtainBarrage: false,

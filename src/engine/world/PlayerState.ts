@@ -44,8 +44,12 @@ export function resetAbilityParamsFromConfig(out: AbilityParams, cfg: AbilityCon
   out.dashMomentumGain = cfg.params?.dashMomentumGain ?? def.dashMomentumGain;
   out.dashWakeEcho = cfg.params?.dashWakeEcho ?? def.dashWakeEcho;
   out.skyStepVault = cfg.params?.skyStepVault ?? def.skyStepVault;
+  out.dashStilling = cfg.params?.dashStilling ?? def.dashStilling;
+  out.dashStillDuration = cfg.params?.dashStillDuration ?? def.dashStillDuration;
+  out.dashStillStrength = cfg.params?.dashStillStrength ?? def.dashStillStrength;
   out.tempestDoubleRing = cfg.params?.tempestDoubleRing ?? def.tempestDoubleRing;
   out.rollingSquall = cfg.params?.rollingSquall ?? def.rollingSquall;
+  out.anchoredCyclone = cfg.params?.anchoredCyclone ?? def.anchoredCyclone;
   out.horizonSweep = cfg.params?.horizonSweep ?? def.horizonSweep;
   out.dawnLance = cfg.params?.dawnLance ?? def.dawnLance;
   out.curtainBarrage = cfg.params?.curtainBarrage ?? def.curtainBarrage;
