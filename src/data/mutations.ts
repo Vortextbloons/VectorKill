@@ -160,36 +160,32 @@ export interface MutationDefinition {
   onTick?: (dt: number, moveMagnitude: number, ctx: MutationHookContext) => void;
 }
 
+// Raigo's weapon pool is trimmed like the other weapons: the three deepest
+// identities per accent group (launch / furnace / shield / thruster). The
+// shallower stat sticks and skill-tree duplicates (fault line eruptions,
+// double-tap echoes, demolition fragments, ground-fire crescents, streak
+// damage, shield-break blasts, per-hit shield siphons, plating multipliers,
+// spin swings, rockets, backblast vents) were cut rather than diluted —
+// the kit mutations below give Raigo the same passive/ability depth Kensei
+// and Yumi get.
 function forgeMutation(id: string, name: string, description: string, accentColor = '#ff7a18'): MutationDefinition {
   return { id, name, description, category: 'weapon', weaponId: 'thruster_maul',
     infinite: true, maxStacks: 999, tags: ['melee', 'launch'], accentColor };
 }
 
 export const MUTATION_REGISTRY = {
-  wrecking_ball: forgeMutation('wrecking_ball', 'Wrecking Ball', 'Batted enemies plow through the swarm for 60% hammer damage. Add 25% per rank and pass momentum along at rank three.'),
-  fault_line: forgeMutation('fault_line', 'Fault Line', 'Rip a line of eruptions through the ground. Each rank increases their damage.'),
-  double_tap: forgeMutation('double_tap', 'Double Tap', 'Swing again after 0.3 seconds. Each rank strengthens the second strike.'),
-  meteor_driver: forgeMutation('meteor_driver', 'Meteor Driver', 'Smash launched foes back down into an explosive crater. Each rank increases landing damage.'),
-  demolition_crew: forgeMutation('demolition_crew', 'Demolition Crew', 'Smashing foes into walls or pillars sprays damaging fragments. Each rank adds damage.'),
-  bell_ringer: forgeMutation('bell_ringer', 'Bell Ringer', 'Every third swing stuns enemies and deals extra damage to heavy foes. Each rank increases that bonus.'),
-  afterburner: forgeMutation('afterburner', 'Afterburner', 'Leave a burning crescent behind each swing. Each rank increases fire damage.', '#ff5544'),
-  thermite_core: forgeMutation('thermite_core', 'Thermite Core', 'Embed molten charges that explode after 1.5 seconds. Each rank strengthens the explosion.', '#ff5544'),
-  flashpoint: forgeMutation('flashpoint', 'Flashpoint', 'Ignite enemies and explode any already on fire. Each rank increases burning and blast damage.', '#ff5544'),
-  boiler_rupture: forgeMutation('boiler_rupture', 'Boiler Rupture', 'Release a scalding steam wave when Overdrive starts. Each rank increases damage.', '#ff5544'),
-  molten_rain: forgeMutation('molten_rain', 'Molten Rain', 'Hurl molten fragments into the air with each swing. Each rank makes them hit harder.', '#ff5544'),
-  white_heat: forgeMutation('white_heat', 'White Heat', 'Each consecutive hit swing adds 6% damage per rank, up to five swings. Lose the bonus after a pause.', '#ff5544'),
-  reactive_armor: forgeMutation('reactive_armor', 'Reactive Armor', 'Shield blocks fire a blast back toward the attacker. Each rank adds damage.', '#5eead4'),
-  scrap_collector: forgeMutation('scrap_collector', 'Scrap Collector', 'Collision kills drop scrap that repairs your shield. Each rank restores more.', '#5eead4'),
-  pressure_vessel: forgeMutation('pressure_vessel', 'Pressure Vessel', 'Store excess shield recovery as extra damage for the next swing. Each rank stores more power.', '#5eead4'),
-  shatterproof: forgeMutation('shatterproof', 'Shatterproof', 'Breaking your shield blasts enemies away. Each rank adds damage.', '#5eead4'),
-  iron_harvest: forgeMutation('iron_harvest', 'Iron Harvest', 'Each hammer hit restores shield. Extra ranks increase recovery.', '#5eead4'),
-  blast_plating: forgeMutation('blast_plating', 'Blast Plating', 'Each point of shield adds 0.5% hammer damage per rank.', '#5eead4'),
-  reverse_thrust: forgeMutation('reverse_thrust', 'Reverse Thrust', 'Pull nearby enemies into the swing before impact. Each rank strengthens the pull.', '#ffd166'),
-  orbital_hammer: forgeMutation('orbital_hammer', 'Orbital Hammer', 'Every fourth swing spins all around you. Each rank increases spin damage.', '#ffd166'),
-  rocket_propelled: forgeMutation('rocket_propelled', 'Rocket Propelled', 'Fire a rocket along each swing. Each rank strengthens its explosion.', '#ffd166'),
-  hangfire: forgeMutation('hangfire', 'Hangfire', 'Suspend enemies at the top of their flight and detonate them. Each rank suspends them longer and increases detonation damage.', '#ffd166'),
-  recoil_engine: forgeMutation('recoil_engine', 'Recoil Engine', 'Blast enemies behind you with hammer exhaust. Each rank adds damage.', '#ffd166'),
-  graviton_anvil: forgeMutation('graviton_anvil', 'Graviton Anvil', 'Open a gravity well at the hammer head. Each rank adds crushing damage.', '#ffd166'),
+  wrecking_ball: forgeMutation('wrecking_ball', 'Wrecking Ball', 'Enemies your hammer sends flying plow through the swarm dealing 60% of hammer damage per body hit (25% more per rank), hitting far more often than normal collisions. At rank 3+, victims they crash through also go flying, chaining the carnage through the crowd.'),
+  meteor_driver: forgeMutation('meteor_driver', 'Meteor Driver', 'Batted enemies that crash to earth detonate a 110-radius crater dealing 76% of hammer damage (60% more per rank), and falling enemies are spiked downward. Every landing feeds the brawl.'),
+  bell_ringer: forgeMutation('bell_ringer', 'Bell Ringer', 'Every third swing resonates: enemies caught are stunned for 0.85 seconds, and heavies — brutes, elites, bosses — take 50% more damage per rank from that swing.'),
+  thermite_core: forgeMutation('thermite_core', 'Thermite Core', 'Your hits plant molten charges on their victims (84 radius). After 1.5 seconds they detonate for 75% of hammer damage per rank — position the crowd, then watch the fireworks.', '#ff5544'),
+  flashpoint: forgeMutation('flashpoint', 'Flashpoint', 'Your hits ignite enemies, burning them for 14% of hammer damage per rank. Hitting an already-burning enemy detonates them in an 80-radius blast dealing 60% of hammer damage per rank.', '#ff5544'),
+  boiler_rupture: forgeMutation('boiler_rupture', 'Boiler Rupture', 'When Furnace Pressure ignites into Overdrive, the boiler ruptures: a scalding steam wave blasts a 250-radius circle for 100% of hammer damage per rank.', '#ff5544'),
+  reactive_armor: forgeMutation('reactive_armor', 'Reactive Armor', 'While your shield drinks a hit, it answers: a counterblast fires back toward the attacker (95 radius) dealing 60% of hammer damage per rank, and hits even harder in Overdrive.', '#5eead4'),
+  scrap_collector: forgeMutation('scrap_collector', 'Scrap Collector', 'Enemies killed by flying-body collisions drop scrap that magnetizes to you and repairs 4 shield per rank. Keep batting, keep patching.', '#5eead4'),
+  pressure_vessel: forgeMutation('pressure_vessel', 'Pressure Vessel', 'Excess shield repair is banked as pressure: your next swing deals bonus damage equal to the bank (times your rank). While your shield is full, it keeps banking — faster in Overdrive.', '#5eead4'),
+  reverse_thrust: forgeMutation('reverse_thrust', 'Reverse Thrust', 'Your swings drag enemies toward the hammer head before impact — a pull that grows 95 stronger per rank and tightens as they near the sweet spot. Gather the crowd, then swing through all of it.', '#ffd166'),
+  hangfire: forgeMutation('hangfire', 'Hangfire', 'Launched enemies freeze at the top of their flight (0.3 seconds, +0.08 per rank), then detonate mid-air for 70% of hammer damage per rank. Suspend the swarm, then pop it.', '#ffd166'),
+  graviton_anvil: forgeMutation('graviton_anvil', 'Graviton Anvil', 'Each swing opens a gravity well at the hammer head for 1.4 seconds, dragging enemies in and crushing them for 17% of hammer damage per rank every 0.28 seconds.', '#ffd166'),
   // ---- KENSEI / KINETIC SLASH ----
   // Pruned patterns: pure stat-slug mutations were cut (razor_arc, siege_arrow,
   // aftershock_dash) — common items and skill-tree minors already serve as the
@@ -989,6 +985,142 @@ export const MUTATION_REGISTRY = {
         params.haloNodeCount = Math.min(6, 2 + Math.floor((stacks - 1) / 2));
         params.damageMult *= 1 + 0.12 * stacks;
       }
+    },
+  },
+
+  // ---- RAIGO PASSIVE & ABILITY MUTATIONS (6) ----
+  pressure_cooker: {
+    id: 'pressure_cooker',
+    name: 'Pressure Cooker',
+    description: `Kills feed your Pressure faster, and Overdrive hits harder. Kills made while in Overdrive vent a burst of steam at the corpse and patch you up. Each extra rank strengthens all of this.`,
+    category: 'passive',
+    slotBadge: 'PASSIVE',
+    characterId: 'raigo',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['defense', 'echo'],
+    accentColor: '#fb923c',
+    modifyPassive: (params, stacks) => {
+      params.momentumOnKill += Math.min(0.32, 0.06 + (stacks - 1) * 0.03);
+      params.overdriveDamageBonus += 0.14 * stacks;
+    },
+    onKill: (_proj, enemy, ctx) => {
+      if (!ctx.isOverdrive) return;
+      const dmg = Math.max(10, Math.round(ctx.weaponDamage * (0.35 + (ctx.stacks - 1) * 0.15)));
+      ctx.triggerShockwave(enemy.x, enemy.y, 90 + Math.min(60, ctx.stacks * 8), dmg, 0xfb923c, false, 0, 140, 40);
+      ctx.healPlayer(2 + ctx.stacks);
+    },
+  },
+  redline_vent: {
+    id: 'redline_vent',
+    name: 'Redline Vent',
+    description: `While in Overdrive, your boiler vents pressurized steam every few seconds — a shockwave that damages and slows nearby enemies, knocks them back, and destroys enemy shots. Abilities also recharge faster in Overdrive. Each extra rank vents more often and hits harder.`,
+    category: 'passive',
+    slotBadge: 'PASSIVE',
+    characterId: 'raigo',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['defense', 'ability'],
+    accentColor: '#ff5544',
+    modifyPassive: (params, stacks) => {
+      params.overdriveAbilityCdRate += 0.06 * stacks;
+    },
+    onTick: (dt, _moveMag, ctx) => {
+      if (!ctx.isOverdrive) return;
+      const interval = Math.max(1.6, 3.4 - (ctx.stacks - 1) * 0.25);
+      if (!ctx.tickTimer('trail', dt, interval)) return;
+      const dmg = Math.max(12, Math.round(ctx.weaponDamage * (0.7 + (ctx.stacks - 1) * 0.3)));
+      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 150 + Math.min(90, ctx.stacks * 12), dmg, 0xff5544, true, 1.2, 220, 70);
+    },
+  },
+  longburn_ram: {
+    id: 'longburn_ram',
+    name: 'Longburn Ram',
+    description: `Jet Ram (SPACE) burns longer and farther: more ram time and distance per rank, a wider finishing burst, and Jet Ram is ready again sooner. Pin victims early and drive them the whole way.`,
+    category: 'ability',
+    slotBadge: 'SPACE',
+    characterId: 'raigo',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['launch', 'defense'],
+    accentColor: '#ff7a18',
+    incompatibleWith: ['jetwash'],
+    modifyAbility: (id, params, stacks) => {
+      if (id === 'jet_ram') {
+        params.dashDuration = Math.min(2.8, params.dashDuration + 0.16 * stacks);
+        params.dashDistanceMult += 0.1 * stacks;
+        params.dashFinishBurstRadius += 14 * stacks;
+        params.cooldownMult *= Math.pow(0.95, stacks);
+      }
+    },
+  },
+  jetwash: {
+    id: 'jetwash',
+    name: 'Jetwash',
+    description: `After Jet Ram (SPACE) you ride its slipstream: a burst of speed after every ram. Jet Ram also recharges sooner and finishes wider per rank.`,
+    category: 'ability',
+    slotBadge: 'SPACE',
+    characterId: 'raigo',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['echo', 'ability'],
+    accentColor: '#ffb52a',
+    incompatibleWith: ['longburn_ram'],
+    modifyAbility: (id, params, stacks) => {
+      if (id === 'jet_ram') {
+        params.dashFinishBurstRadius += 10 * stacks;
+        params.cooldownMult *= Math.pow(0.94, stacks);
+      }
+    },
+    onAbilityCast: (slot, ctx) => {
+      if (slot !== 0) return;
+      ctx.grantSlipstream(Math.min(2.8, 1.1 + (ctx.stacks - 1) * 0.35));
+    },
+  },
+  anvil_drop: {
+    id: 'anvil_drop',
+    name: 'Anvil Drop',
+    description: `Forge Bastion (E) plants a wider ring per rank, and dropping it slams a shockwave that launches nearby enemies skyward.`,
+    category: 'ability',
+    slotBadge: 'E',
+    characterId: 'raigo',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['defense', 'launch'],
+    accentColor: '#ffd166',
+    incompatibleWith: ['overclocked_anvil'],
+    modifyAbility: (id, params, stacks) => {
+      if (id === 'forge_bastion') {
+        params.radiusMult += 0.16 * stacks;
+      }
+    },
+    onAbilityCast: (slot, ctx) => {
+      if (slot !== 1) return;
+      const dmg = Math.max(16, Math.round(ctx.weaponDamage * (0.9 + (ctx.stacks - 1) * 0.35)));
+      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 175 + Math.min(110, ctx.stacks * 16), dmg, 0xffd166, false, 0, 260, 190);
+    },
+  },
+  overclocked_anvil: {
+    id: 'overclocked_anvil',
+    name: 'Overclocked Anvil',
+    description: `Forge Bastion (E) returns sooner and stands wider per rank, and planting it overclocks you — a surge of attack speed while the ring burns.`,
+    category: 'ability',
+    slotBadge: 'E',
+    characterId: 'raigo',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['ability', 'echo'],
+    accentColor: '#ffce68',
+    incompatibleWith: ['anvil_drop'],
+    modifyAbility: (id, params, stacks) => {
+      if (id === 'forge_bastion') {
+        params.cooldownMult *= Math.pow(0.9, stacks);
+        params.radiusMult += 0.08 * stacks;
+      }
+    },
+    onAbilityCast: (slot, ctx) => {
+      if (slot !== 1) return;
+      ctx.triggerAdrenaline(Math.min(6, 2.5 + (ctx.stacks - 1) * 0.6));
     },
   },
 } as const satisfies Record<string, MutationDefinition>;

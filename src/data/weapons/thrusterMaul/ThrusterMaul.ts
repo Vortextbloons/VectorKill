@@ -84,8 +84,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
   swingHalfAngle(w: WeaponWorld, echo = false) {
     if (!echo && this.windup > 0 && this.swingIsSlam) return Math.PI;
     const n = w.player.attackCounter;
-    if (!echo && ((w.hasSkill('r_wpn_key') && n % 4 === 0 && n > 0) ||
-        (w.getMutationStacks('orbital_hammer') && n % 4 === 0))) return Math.PI;
+    if (!echo && w.hasSkill('r_wpn_key') && n % 4 === 0 && n > 0) return Math.PI;
     return w.weapon.projectile.arcWidth / 2;
   }
 
@@ -96,8 +95,6 @@ export class ThrusterMaul implements ForgeWeaponPort {
   private redlineHeat = 0;
   private disengageTimer = 0;
   redlineLock = false;
-  private streak = 0;
-  private idle = 0;
   private step = 0;
   private cursor = 0;
 
@@ -540,8 +537,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
       this.swingIsSlam = false;
       this.leapActive = false;
     }
-    const spin = !echo && p.attackCounter % 4 === 0 ? w.getMutationStacks('orbital_hammer') : 0;
-    const half = slam || spin ? Math.PI : w.weapon.projectile.arcWidth / 2;
+    const half = slam ? Math.PI : w.weapon.projectile.arcWidth / 2;
     const homeRun = w.getSkillRank('r_wpn_2a');
     const moltenWake = w.getSkillRank('r_wpn_2b');
     const meteorSpike = w.getSkillRank('r_wpn_3');
@@ -555,10 +551,6 @@ export class ThrusterMaul implements ForgeWeaponPort {
     const power =
       (q?.damage ?? stats.damage) * (echo ? 1 : this.swingPower) *
         (this.hot || p.momentum >= 0.75 ? 1.2 : 1) *
-        (1 +
-          0.005 * p.shieldHp * w.getMutationStacks('blast_plating') +
-          this.streak * 0.06 * w.getMutationStacks('white_heat') +
-          0.2 * spin) *
         (slam ? 3 : echo || 1) +
       this.overflow * w.getMutationStacks('pressure_vessel');
     this.overflow = 0;
@@ -686,9 +678,6 @@ export class ThrusterMaul implements ForgeWeaponPort {
 
     if (count) {
       this.addPressure(w, Math.min(25, 3 * (count + tips)));
-      this.repair(w, Math.min(10, count) * w.getMutationStacks('iron_harvest'));
-      this.streak = Math.min(5, this.streak + 1);
-      this.idle = stats.cooldown + 0.55;
       w.addHitStop(slam ? 0.085 : tips ? 0.06 : 0.035);
       w.addShake(slam ? 12 : tips ? 7 : 4, dx, dy);
       w.events.push(tips ? 'maul_perfect' : 'maul_hit', x, y, 22);
@@ -721,8 +710,6 @@ export class ThrusterMaul implements ForgeWeaponPort {
     }
 
     p.guardTimer = Math.max(0, p.guardTimer - dt);
-    this.idle -= dt;
-    if (this.idle <= 0) this.streak = 0;
 
     // Meltdown keep-alive vs. disengage nova
     const meltdown = w.hasSkill('r_pas_key');

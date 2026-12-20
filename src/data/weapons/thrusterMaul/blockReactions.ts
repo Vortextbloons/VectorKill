@@ -71,7 +71,6 @@ export function resolveMaulBlock(host: MaulBlockHost, ctx: WeaponBlockContext): 
   }
 
   const reactive = w.getMutationStacks('reactive_armor');
-  const shatter = broken ? w.getMutationStacks('shatterproof') : 0;
   if (reactive || host.hot) {
     dealRadialBurst(
       p.x - (dx * 65) / len,
@@ -82,9 +81,5 @@ export function resolveMaulBlock(host: MaulBlockHost, ctx: WeaponBlockContext): 
       -1,
     );
     w.events.pushOnce('forge_blast', p.x, p.y);
-  }
-  if (shatter) {
-    dealRadialBurst(p.x, p.y, 215, base * shatter, gold, -1, 700, 280);
-    w.events.pushOnce('maul_crash', p.x, p.y);
   }
 }

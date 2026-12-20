@@ -29,8 +29,8 @@ export function applySwingEffects(
   combat: WeaponCombatPort,
   x: number,
   y: number,
-  dx: number,
-  dy: number,
+  _dx: number,
+  _dy: number,
   angle: number,
   r: number,
   half: number,
@@ -96,45 +96,6 @@ export function applySwingEffects(
     host.place('blast', p.x, p.y, 0.32, r * 1.4, stats.damage * 1.5);
     w.events.pushOnce('maul_crash', p.x, p.y);
   }
-  const second = w.getMutationStacks('double_tap');
-  const line = w.getMutationStacks('fault_line');
-  if (second) host.place('echo', p.x, p.y, 0.3, r, 0.4 + second * 0.25, angle);
-  if (line) {
-    for (let j = 1; j <= 5; j++) {
-      host.place('blast', p.x + dx * j * 80, p.y + dy * j * 80, j * 0.085, 64, stats.damage * line * 0.5);
-    }
-  }
-  const burn = w.getMutationStacks('afterburner');
-  const rain = w.getMutationStacks('molten_rain');
-  if (burn || rain) {
-    for (let j = -2; j <= 2; j++) {
-      const a = angle + j * half * 0.46;
-      if (burn) {
-        host.place(
-          'flame',
-          p.x + Math.cos(a) * r * 0.76,
-          p.y + Math.sin(a) * r * 0.76,
-          2,
-          r * 0.26,
-          stats.damage * 0.18 * burn,
-        );
-      }
-      if (rain) {
-        host.place(
-          'rain',
-          p.x + Math.cos(a) * r * 1.35,
-          p.y + Math.sin(a) * r * 1.35,
-          0.48 + Math.abs(j) * 0.09,
-          70,
-          stats.damage * 0.55 * rain,
-        );
-      }
-    }
-  }
   const well = w.getMutationStacks('graviton_anvil');
-  const recoil = w.getMutationStacks('recoil_engine');
   if (well) host.place('well', x, y, 1.4, 145, stats.damage * 0.17 * well);
-  if (recoil) host.place('blast', p.x - dx * 88, p.y - dy * 88, 0.04, 98, stats.damage * recoil);
-  const rocket = w.getMutationStacks('rocket_propelled');
-  if (rocket) host.place('rocket', x, y, 0.46, 85, stats.damage * 0.8 * rocket, angle);
 }

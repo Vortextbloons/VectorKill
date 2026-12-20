@@ -119,14 +119,18 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     expect(MUTATIONS.every((m) => m.infinite === true)).toBe(true);
     expect(MUTATIONS.filter((m) => m.weaponId === 'kinetic_slash').length).toBe(6);
     expect(MUTATIONS.filter((m) => m.weaponId === 'spirit_bow').length).toBe(5);
-    expect(MUTATIONS.filter((m) => m.category === 'passive').length).toBe(6);
-    expect(MUTATIONS.filter((m) => m.category === 'ability').length).toBe(13);
+    // Raigo runs four 3-deep weapon identities (launch / furnace / shield / thruster).
+    expect(MUTATIONS.filter((m) => m.weaponId === 'thruster_maul').length).toBe(12);
+    expect(MUTATIONS.filter((m) => m.category === 'passive').length).toBe(8);
+    expect(MUTATIONS.filter((m) => m.category === 'ability').length).toBe(17);
     expect(MUTATIONS.filter((m) => !m.weaponId && !m.characterId).length).toBe(10);
-    // Kensei and Yumi each have the same number of character-exclusive mutations.
+    // Kensei and Yumi each have the same number of character-exclusive mutations;
+    // Raigo carries three extra weapon picks for his four sub-identities.
     const exclusive = (weaponId: string, characterId: string) =>
       MUTATIONS.filter((m) => m.weaponId === weaponId || m.characterId === characterId).length;
     expect(exclusive('kinetic_slash', 'kensei')).toBe(15);
     expect(exclusive('kinetic_slash', 'kensei')).toBe(exclusive('spirit_bow', 'yumi'));
+    expect(exclusive('thruster_maul', 'raigo')).toBe(18);
   });
 
   it('reflects Kensei range/lifespan nerfs and Yumi slower single-target baseline', () => {

@@ -145,7 +145,6 @@ export function drawForge(g: Graphics, w: World) {
     if (f.life <= 0) continue;
     const x = (f.x - f.y)*ISO_SCALE_X, y = (f.x + f.y)*ISO_SCALE_Y;
     const u = f.life / f.duration;
-    if (f.kind === 'echo') continue;
     if (f.kind === 'slag') {
       const r = f.radius * 1.18;
       const fade = Math.min(1, u * 3);
@@ -196,21 +195,11 @@ export function drawForge(g: Graphics, w: World) {
       continue;
     }
     if (f.kind === 'blast' && f.duration < 0.1) continue;
-    const z = f.kind === 'hammer' ? u*110 : f.kind === 'rain' ? 120*4*u*(1-u) :
-      f.kind === 'rocket' ? 24 : f.kind === 'charge' ? (f.target?.z ?? 0)+24 : 10 + 3*Math.sin(t*7);
+    const z = f.kind === 'charge' ? (f.target?.z ?? 0)+24 : 10 + 3*Math.sin(t*7);
     g.ellipse(x, y, 11, 5).fill({ color: iron, alpha: 0.4 });
-    if (f.kind !== 'rocket' && f.kind !== 'scrap') {
+    if (f.kind !== 'scrap') {
       g.ellipse(x, y, f.radius, f.radius/2).stroke({ width: 1.5, color: orange, alpha: 0.55 });
       g.ellipse(x, y, f.radius*u, f.radius*u/2).stroke({ width: 2, color: gold, alpha: 0.75 });
-    }
-    if (f.kind === 'hammer') {
-      drawMaul(g, x-24, y-z-20, 0, 1, 0.62, 1, t, 24);
-      continue;
-    }
-    if (f.kind === 'rocket') {
-      const a = Math.cos(f.angle), b = Math.sin(f.angle);
-      g.moveTo(x, y-z).lineTo(x - (a-b)*26, y-z - (a+b)*13).stroke({ color: orange, width: 5, alpha: 0.66 });
-      g.moveTo(x, y-z).lineTo(x - (a-b)*12, y-z - (a+b)*6).stroke({ color: 0xfff4cb, width: 3 });
     }
     const color = f.kind === 'scrap' ? 0x5eead4 : orange;
     g.circle(x, y-z, 10).fill({ color, alpha: 0.25 });

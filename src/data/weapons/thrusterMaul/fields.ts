@@ -22,7 +22,6 @@ export interface ForgeFieldHost {
   repair(w: WeaponWorld, n: number): void;
   addPressure(w: WeaponWorld, n: number): void;
   detonateSlagAt(w: WeaponWorld, enemy: Enemy): void;
-  swing(w: WeaponWorld, combat: WeaponCombatPort, angle: number, echo?: number): void;
 }
 
 export function updateForgeFields(host: ForgeFieldHost, w: WeaponWorld, combat: WeaponCombatPort, dt: number): void {
@@ -185,23 +184,7 @@ export function updateForgeFields(host: ForgeFieldHost, w: WeaponWorld, combat: 
         continue;
       }
 
-      if (f.kind === 'rocket') {
-        f.x += Math.cos(f.angle) * 680 * dt;
-        f.y += Math.sin(f.angle) * 680 * dt;
-        const near = w.spatialHash.queryNearest(f.x, f.y, 32);
-        if (near) f.life = 0;
-        if (f.life > 0) continue;
-        combat.dealRadialBurst(f.x, f.y, f.radius, f.damage, fire, -1, 130, 95);
-        if (near && near.burnTimer > 0) host.detonateSlagAt(w, near);
-        w.events.pushOnce('forge_blast', f.x, f.y);
-        continue;
-      }
-
       if (f.life > 0) continue;
-      if (f.kind === 'echo') {
-        host.swing(w, combat, f.angle, f.damage);
-        continue;
-      }
       combat.dealRadialBurst(f.x, f.y, f.radius, f.damage, fire, -1, 130, 95);
       w.events.pushOnce('forge_blast', f.x, f.y);
     }

@@ -71,11 +71,6 @@ export function resolveMaulCollision(host: MaulCollisionHost, w: WeaponWorld, e:
         damagePillar(w, pillar, isHomeRun ? pillar.hp : damage, dx, dy);
         if (pillar.destroyed) host.addPressure(w, 15);
       }
-      const demo = w.getMutationStacks('demolition_crew');
-      if (demo) {
-        host.place('blast', e.x, e.y, 0.05, 135, damage * demo);
-        w.spawnParticleBurst(e.x, e.y, 28, 18, gold, 100, 320, 2, 6, 0.18, 0.5, 290, 'shard', true);
-      }
     }
 
     const selfScale = isHomeRun && other ? 0.1 : other ? 0.25 : 0.8;

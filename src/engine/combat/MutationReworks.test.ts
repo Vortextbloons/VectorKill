@@ -595,4 +595,61 @@ describe('Mutation reworks & new kit mutations', () => {
     expect(squall.speed).toBe(285); // 225 + 4 * 15
     expect(squall.life).toBeCloseTo(4.0, 4); // 2.8 + 4 * 0.3
   });
+
+  it('Raigo pool is trimmed to deep identities plus a furnace kit', () => {
+    const cut = [
+      'fault_line', 'double_tap', 'demolition_crew', 'afterburner', 'molten_rain',
+      'white_heat', 'shatterproof', 'iron_harvest', 'blast_plating', 'orbital_hammer',
+      'rocket_propelled', 'recoil_engine',
+    ];
+    for (const id of cut) expect(MUTATION_MAP[id], id).toBeUndefined();
+    const keepers = [
+      'wrecking_ball', 'meteor_driver', 'bell_ringer', 'thermite_core', 'flashpoint',
+      'boiler_rupture', 'reactive_armor', 'scrap_collector', 'pressure_vessel',
+      'reverse_thrust', 'hangfire', 'graviton_anvil',
+    ];
+    for (const id of keepers) expect(MUTATION_MAP[id]!.weaponId, id).toBe('thruster_maul');
+    const kit = ['pressure_cooker', 'redline_vent', 'longburn_ram', 'jetwash', 'anvil_drop', 'overclocked_anvil'];
+    for (const id of kit) expect(MUTATION_MAP[id]!.characterId, id).toBe('raigo');
+  });
+
+  it('Longburn Ram lengthens Jet Ram and widens its finish burst', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('raigo');
+    world.phase = 'PLAYING';
+    world.addMutation('longburn_ram');
+
+    const params = world.player.abilities[0].params;
+    expect(params.dashDuration).toBeGreaterThan(1.45); // base Jet Ram duration
+    expect(params.dashDistanceMult).toBeGreaterThan(1);
+    expect(params.dashFinishBurstRadius).toBeGreaterThan(88); // base finish burst
+    expect(combat.triggerAbility(world, 0)).toBe(true);
+    expect(world.player.dashTimer).toBeGreaterThan(0);
+  });
+
+  it('Jetwash rides a slipstream after Jet Ram', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('raigo');
+    world.phase = 'PLAYING';
+    world.addMutation('jetwash');
+
+    expect(combat.triggerAbility(world, 0)).toBe(true);
+    expect(world.player.slipstreamTimer).toBeGreaterThan(0);
+  });
+
+  it('Anvil Drop widens Forge Bastion and shockwaves on cast', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('raigo');
+    world.phase = 'PLAYING';
+    world.addMutation('anvil_drop');
+
+    expect(world.player.abilities[1].params.radiusMult).toBeGreaterThan(1);
+    const foe = spawnEnemy(world, 70, 0, 100000);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+    expect(combat.triggerAbility(world, 1)).toBe(true);
+    expect(foe.hp).toBeLessThan(100000);
+  });
 });
