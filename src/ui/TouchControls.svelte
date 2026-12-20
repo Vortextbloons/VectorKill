@@ -145,9 +145,10 @@
 </script>
 
 <!-- Thumb zone: lower-left play area. Must re-enable pointer events — the App shell
-     overlay is pointer-events-none so HUD buttons stay tappable above it. -->
+     overlay is pointer-events-none so HUD buttons stay tappable above it. Width stops
+     short of the right-thumb ability pads so a stick press never lands under a pad. -->
 <div
-  class="pointer-events-auto absolute bottom-0 left-0 h-[64%] w-[56%] touch-none select-none"
+  class="pointer-events-auto absolute bottom-0 left-0 h-[64%] w-[50%] touch-none select-none"
   style="-webkit-touch-callout: none"
   role="presentation"
   aria-hidden="true"

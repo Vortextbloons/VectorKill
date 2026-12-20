@@ -22,6 +22,26 @@
     return `${prefix}_ab${slot + 1}_1`;
   }
 
+  // Cast on press (pointerdown), not release (click): the free thumb can fire an
+  // ability mid-stick-drag without a precise lift, and touch-none on the pads stops
+  // the browser stealing the two-thumb pair as a pinch gesture (which cancelled
+  // the stick and swallowed the tap). preventDefault keeps focus off the pad so
+  // Space/E stay on their player bindings instead of re-clicking a focused pad.
+  function pressPad(e: PointerEvent, slot: 0 | 1, buzzMs: number): void {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    if (navigator.vibrate) navigator.vibrate(buzzMs);
+    hudStore.triggerAbility(slot);
+  }
+
+  // Enter still activates a keyboard-focused pad (Space belongs to InputManager).
+  function enterPad(e: KeyboardEvent, slot: 0 | 1, buzzMs: number): void {
+    if (e.key !== 'Enter' || e.repeat) return;
+    e.preventDefault();
+    if (navigator.vibrate) navigator.vibrate(buzzMs);
+    hudStore.triggerAbility(slot);
+  }
+
   let trailHpPct = $state(100);
   let levelPopKey = $state(0);
   let prevLevel = 1;
@@ -295,11 +315,10 @@
         {#if hud.phase === 'CHEST_OPENING'}
           <button
             type="button"
-            onclick={() => {
-              if (navigator.vibrate) navigator.vibrate(10);
-              hudStore.triggerAbility(0);
-            }}
-            class="pointer-events-auto vk-chamfer-sm flex min-h-9 cursor-pointer items-center gap-1.5 border border-amber-300/60 bg-[#0d1017]/88 px-2.5 py-1.5 text-[10px] font-bold tracking-wider text-amber-200 uppercase backdrop-blur-sm transition hover:border-amber-200"
+            onpointerdown={(e) => pressPad(e, 0, 10)}
+            onkeydown={(e) => enterPad(e, 0, 10)}
+            oncontextmenu={(e) => e.preventDefault()}
+            class="pointer-events-auto touch-none vk-chamfer-sm flex min-h-9 cursor-pointer items-center gap-1.5 border border-amber-300/60 bg-[#0d1017]/88 px-2.5 py-1.5 text-[10px] font-bold tracking-wider text-amber-200 uppercase backdrop-blur-sm transition hover:border-amber-200"
           >
             <Gift size={12} class="animate-pulse" />
             <span>Cracking the seal…</span>
@@ -401,12 +420,11 @@
           {@const cdPct = ready ? 0 : Math.min(100, (ab.cooldownLeft / Math.max(0.01, ab.cooldownMax)) * 100)}
           <button
             type="button"
-            onclick={() => {
-              if (navigator.vibrate) navigator.vibrate(ready ? 12 : 5);
-              hudStore.triggerAbility(ab.slot);
-            }}
+            onpointerdown={(e) => pressPad(e, ab.slot, ready ? 12 : 5)}
+            onkeydown={(e) => enterPad(e, ab.slot, ready ? 12 : 5)}
+            oncontextmenu={(e) => e.preventDefault()}
             aria-label={`${ab.name} ability${ready ? ', ready' : `, ${ab.cooldownLeft.toFixed(1)} seconds`}`}
-            class="pointer-events-auto vk-chamfer-sm relative flex h-[72px] w-[72px] cursor-pointer shrink-0 flex-col items-center justify-center gap-1 overflow-hidden border-2 bg-[#090c12]/88 px-1.5 py-2 backdrop-blur-md transition active:scale-95 min-[480px]:h-[84px] min-[480px]:w-[84px] sm:h-[80px] sm:w-[96px]"
+            class="pointer-events-auto touch-none vk-chamfer-sm relative flex h-[72px] w-[72px] cursor-pointer shrink-0 flex-col items-center justify-center gap-1 overflow-hidden border-2 bg-[#090c12]/88 px-1.5 py-2 backdrop-blur-md transition active:scale-95 min-[480px]:h-[84px] min-[480px]:w-[84px] sm:h-[80px] sm:w-[96px]"
             style:border-color={ready ? ab.accentHex : 'rgba(255,255,255,0.14)'}
             style:box-shadow={ready ? `0 0 14px ${ab.accentHex}45, inset 0 0 14px ${ab.accentHex}26` : 'none'}
           >

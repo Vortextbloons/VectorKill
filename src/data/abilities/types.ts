@@ -12,6 +12,7 @@ export interface AbilityProjectileOptions {
   pierce: number;
   critChance: number;
   critMultiplier: number;
+  procCoeff?: number;
   color?: number;
   coreColor?: number;
   isChargedShot?: boolean;

@@ -505,8 +505,8 @@ export class ThrusterMaul implements ForgeWeaponPort {
     req.dirY = dy;
     req.preferredDeathKind = 'launch';
     req.source = q ? 'projectile' : 'wall_slam';
-    // Swing hits are primary (1.0); batted-body wall slams are child procs of the launch hit.
-    req.procCoeff = q ? 1 : childProcCoeff(e.lastProcCoeff, SOURCE_PROC_COEFF.wall_slam);
+    // Swing hits carry the swing projectile's coefficient (1.0 primary, 0.5 echo); batted-body slams are child procs.
+    req.procCoeff = q ? q.procCoeff : childProcCoeff(e.lastProcCoeff, SOURCE_PROC_COEFF.wall_slam);
     req.inheritedCritTier = q ? undefined : e.lastCritTier || undefined;
     req.canCrit = !!q;
     req.critChance = q?.critChance ?? 0;

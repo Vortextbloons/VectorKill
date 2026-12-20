@@ -5,6 +5,7 @@ import {
   CURTAIN_BARRAGE_DURATION,
   HANG_TIME_DURATION,
   ORBITAL_HALO_DURATION,
+  MUTATION_MAP,
   ORBITAL_HALO_RADIUS,
   SHUTTER_FREEZE_CD_SHAVE,
   SHUTTER_FREEZE_DURATION,
@@ -142,7 +143,53 @@ describe('Mutation reworks & new kit mutations', () => {
     expect(bolt.isOverkillBolt).toBe(true);
     expect(bolt.pierceLeft).toBeGreaterThanOrEqual(3);
     expect(bolt.damage).toBe(125); // 100 overkill * 1.25
+    expect(bolt.procCoeff).toBe(0.5); // child of the parent kill (1.0 x 0.5): bolt kills cannot re-chain at full strength
     expect(collectEventTypes(world)).toContain('overkill_bolt');
+  });
+
+  it('Soul Reaper execute threshold keeps scaling past the old 45% cap', () => {
+    const world = new World();
+    world.reset('kensei');
+    const def = MUTATION_MAP.executioners_edge!;
+    const e = spawnEnemy(world, 0, 0, 1000);
+
+    e.hp = 500; // 50%: above the old 45% cap, below the rank-20 threshold (35% + 19%)
+    expect(def.getDamageMult!(e, 20)).toBeGreaterThan(1);
+    e.hp = 600; // 60%: above the rank-20 threshold
+    expect(def.getDamageMult!(e, 20)).toBe(1);
+    e.hp = 440; // 44%: above the rank-1 threshold (35%)
+    expect(def.getDamageMult!(e, 1)).toBe(1);
+  });
+
+  it('Soul Reaper carry-over spawns no bolt on an exact-lethal kill (no flat fallback)', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.addMutation('executioners_edge');
+
+    const victim = spawnEnemy(world, 60, 0, 140);
+    spawnEnemy(world, 180, 0, 1000);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+
+    combat.damage.applyDamage(world, {
+      source: 'projectile',
+      target: victim,
+      baseDamage: 140, // exactly lethal: 0 overkill to carry over
+      dirX: 1,
+      dirY: 0,
+      fromPlayer: true,
+      canCrit: false,
+      applySourceModifiers: false,
+      applyTargetModifiers: false,
+      triggerOnHitHooks: false,
+      triggerOnKillHooks: true,
+      triggerPassiveHit: false,
+      showDamageNumber: false,
+    });
+
+    expect(victim.state).toBe('dying');
+    expect(world.activeProjectileCount).toBe(0);
   });
 
   it('Mark of Ruin Bouncing Brand transfers mark behind target and amps damage by +12% per jump up to 6 jumps', () => {

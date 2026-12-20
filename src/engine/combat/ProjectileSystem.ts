@@ -1,4 +1,5 @@
 import type { DamageRequest, Enemy, Projectile, StormCoil } from '../../data/types';
+import { childProcCoeff } from '../../data/procScaling';
 import { damageBrazier, damagePillar } from '../PhysicsSystem';
 import { MAX_PROJ_HIT_IDS, PROJ_TRAIL_LENGTH, type World } from '../world/World';
 import type { CombatHooks } from './CombatHooks';
@@ -288,6 +289,7 @@ export class ProjectileSystem {
             dirY,
             critChance: proj.critChance,
             critMultiplier: proj.critMultiplier,
+            procCoeff: proj.procCoeff,
             knockbackXY: proj.knockbackXY,
             knockbackZ: proj.knockbackZ,
             color: proj.color,
@@ -402,7 +404,7 @@ export class ProjectileSystem {
     let spawned = 0;
     let shaved = 0;
     for (let i = 0; i < unused; i++) {
-      if (spawned < cap && this.weapons.spawnHomingSpiritShard(world, proj.x, proj.y, proj.z, shardDamage)) {
+      if (spawned < cap && this.weapons.spawnHomingSpiritShard(world, proj.x, proj.y, proj.z, shardDamage, childProcCoeff(proj.procCoeff, 0.5))) {
         spawned++;
       } else {
         const rt = world.player.abilities[1];

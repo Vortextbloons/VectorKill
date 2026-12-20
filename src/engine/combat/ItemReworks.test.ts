@@ -340,6 +340,33 @@ describe('Rare & Legendary Item Reworks', () => {
     expect(neighbor.slowTimer).toBeGreaterThan(0);
   });
 
+  it('Catalyst Core fracture below the proc floor still damages but does not spread conditions', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.addItem('catalyst_core');
+
+    const src = spawnEnemy(world, 0, 0, 1000);
+    const neighbor = spawnEnemy(world, 60, 0, 1000);
+    src.lastProcCoeff = 0.1; // fracture lineage 0.1 x 0.6 = 0.06 < floor: no chain-spread
+    combat.statuses.applyBurn(src, 15, 4);
+    combat.statuses.applySlow(src, 3, 0.35);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+
+    combat.statuses.tickEnemyStatuses(
+      world,
+      src,
+      0.016,
+      () => {},
+      (e, rad, dmg) => combat.damage.triggerCatalystFracture(world, e, rad, dmg),
+    );
+
+    expect(neighbor.hp).toBeLessThan(1000); // fracture damage still applies
+    expect(neighbor.burnTimer).toBe(0);
+    expect(neighbor.slowTimer).toBe(0);
+  });
+
   it('Lead Weight boosts vertical launch height by 20% and airborne damage by 15%', () => {
     const world = new World();
     const combat = new CombatSystem();

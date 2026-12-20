@@ -455,14 +455,19 @@ export class UpgradeMechanics {
       for (let i = 0; i < count; i++) {
         const other = scratch[i]!;
         if (other.id === source.id || other.state !== 'alive' || other.spawnDelay > 0) continue;
-        if (hasBleed && this.statusesRef) {
-          this.statusesRef.applyBleed(other, Math.max(4, source.bleedBaseDps), 3.5, source.bleedStackBonus || 0.35);
-        }
-        if (hasBurn) {
-          applyBurnStack(other, Math.max(5, source.burnDps), BURN_DURATION);
-        }
-        if (hasSlow) {
-          applySlowEffect(other, Math.max(2.0, source.slowTimer), Math.max(BASE_SLOW_STRENGTH, source.slowStrength));
+        // Spread is a spawned proc: only cascades while the fracture lineage is above the floor.
+        // Recipients take the fracture damage below, which stamps this generation's coefficient
+        // as their lastProcCoeff, so chain-spread decays generation by generation.
+        if (canProc(fractureCoeff)) {
+          if (hasBleed && this.statusesRef) {
+            this.statusesRef.applyBleed(other, Math.max(4, source.bleedBaseDps), 3.5, source.bleedStackBonus || 0.35);
+          }
+          if (hasBurn) {
+            applyBurnStack(other, Math.max(5, source.burnDps), BURN_DURATION);
+          }
+          if (hasSlow) {
+            applySlowEffect(other, Math.max(2.0, source.slowTimer), Math.max(BASE_SLOW_STRENGTH, source.slowStrength));
+          }
         }
         this.damage.applyDamage(world, applyDamagePolicyInto(this.aoeReq, 'explosion', {
           source: 'radial_burst',

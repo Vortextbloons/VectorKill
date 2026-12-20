@@ -460,7 +460,7 @@ export const MUTATION_REGISTRY = {
   executioners_edge: {
     id: 'executioners_edge',
     name: 'Soul Reaper',
-    description: `Enemies below 35% health (rising to 45% with extra ranks) take much more damage from you. Excess damage on a killing blow launches as a piercing spirit bolt into the next enemy, carrying 100% of that excess damage (plus 25% more per rank). Every 8th kill heals you.`,
+    description: `Enemies below 35% health (each extra rank raises that threshold by 1%) take much more damage from you. Excess damage on a killing blow launches as a piercing spirit bolt into the next enemy, carrying 100% of that excess damage (plus 25% more per rank). Every 8th kill heals you.`,
     slotBadge: 'KILL',
     category: 'universal',
     maxStacks: 999,
@@ -469,17 +469,20 @@ export const MUTATION_REGISTRY = {
     accentColor: '#ef4444',
     getDamageMult: (enemy, stacks) => {
       const ratio = enemy.hp / Math.max(1, enemy.maxHp);
-      const threshold = 0.35 + Math.min(0.1, (stacks - 1) * 0.01);
+      // Uncapped: threshold keeps rising 1%/rank past the old 45% ceiling (bonus still scales at 100%+).
+      const threshold = 0.35 + (stacks - 1) * 0.01;
       if (ratio <= threshold) return 1 + EXEC_LOW_BONUS_BASE + (stacks - 1) * EXEC_LOW_BONUS_STACK;
       return 1;
     },
     onKill: (_proj, enemy, ctx) => {
       if (!canProc(ctx.procCoeff)) return;
+      // Carry-over only: bolt is pure overkill scaled by stacks, no flat weapon-damage fallback.
       const carryRatio = 1 + (ctx.stacks - 1) * 0.25;
-      const excess = ctx.overkillDamage > 0 ? ctx.overkillDamage * carryRatio : ctx.weaponDamage * 0.35 * carryRatio;
-      const dmg = Math.max(10, Math.round(excess));
-      const pierce = Math.min(8, 2 + ctx.stacks);
-      ctx.spawnOverkillBolt(enemy.x, enemy.y, enemy.z + 20, enemy.id, dmg, pierce);
+      if (ctx.overkillDamage > 0) {
+        const dmg = Math.max(10, Math.round(ctx.overkillDamage * carryRatio));
+        const pierce = Math.min(8, 2 + ctx.stacks);
+        ctx.spawnOverkillBolt(enemy.x, enemy.y, enemy.z + 20, enemy.id, dmg, pierce);
+      }
       ctx.tickSoulHeal(8, 3 + (ctx.stacks - 1) * 2);
     },
   },
@@ -604,7 +607,7 @@ export const MUTATION_REGISTRY = {
     onKill: (_proj, enemy, ctx) => {
       if (!ctx.isOverdrive) return;
       ctx.grantSlipstream(Math.min(BLOOD_SLIPSTREAM_CAP, BLOOD_SLIPSTREAM_BASE + (ctx.stacks - 1) * BLOOD_SLIPSTREAM_STACK));
-      if (ctx.isSlipstreaming) {
+      if (ctx.isSlipstreaming && canProc(ctx.procCoeff)) {
         const dmg = Math.max(10, Math.round(ctx.weaponDamage * (0.4 + (ctx.stacks - 1) * 0.12)));
         ctx.triggerShockwave(enemy.x, enemy.y, 72 + Math.min(80, (ctx.stacks - 1) * 8), dmg, 0xc084fc, false, 0, 140, 60);
       }

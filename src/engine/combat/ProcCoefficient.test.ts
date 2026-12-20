@@ -159,6 +159,28 @@ describe('proc cascades (integration)', () => {
     expect(b.hp).toBe(1000);
   });
 
+  it('Blood Tempo kill shockwave respects the proc floor', () => {
+    const setup = (coeff: number) => {
+      const world = new World();
+      const combat = new CombatSystem();
+      world.reset('kensei');
+      world.phase = 'PLAYING';
+      world.addMutation('blood_tempo');
+      world.player.momentum = 1; // Flow State (overdrive)
+      world.player.slipstreamTimer = 2; // slipstreaming
+      const a = spawnEnemy(world, 0, 0, 10);
+      const bystander = spawnEnemy(world, 60, 0, 1000);
+      world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+      combat.damage.applyDamage(world, createDamageRequest('explosion', {
+        ...baseReq(a, 50), procCoeff: coeff,
+      }));
+      return bystander.hp;
+    };
+    // 0.08 x1.5 (full passive) = 0.12 < floor: no shockwave. Primary-strength kill: shockwave fires.
+    expect(setup(0.08)).toBe(1000);
+    expect(setup(1)).toBeLessThan(1000);
+  });
+
   it('full passive boost applies exactly once — a below-floor cascade is not revived', () => {
     const setup = (coeff: number) => {
       const world = new World();

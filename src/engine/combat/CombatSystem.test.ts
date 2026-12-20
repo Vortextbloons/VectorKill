@@ -1000,6 +1000,34 @@ describe('Signature weapon mutations', () => {
     expect(q.critChance).toBe(1);
     expect(q.bounces).toBe(3);
   });
+  it('caps cumulative bounce growth and restores base values on dash-refresh', () => {
+    const { world: w, combat: c } = setup('pinball_edge');
+    const q = c.weapons.fireWeaponProjectile(w, w.map.halfWidth - 30, 0, 26, 0, 0)!;
+    const baseDamage = q.damage;
+    const baseScale = q.scale;
+    const baseSpeed = q.speed;
+    // Bounce off the east wall repeatedly (bounce count topped up as a dash-refresh would).
+    for (let i = 0; i < 30; i++) {
+      q.x = w.map.halfWidth - 5;
+      q.y = 0;
+      q.vx = Math.abs(q.vx);
+      q.vy = 0;
+      q.angle = 0;
+      q.bounces = 9;
+      c.updateProjectiles(w, 0.05);
+    }
+    expect(q.damage).toBeLessThanOrEqual(baseDamage * 2 + 1e-9);
+    expect(q.scale).toBeLessThanOrEqual(baseScale * 2 + 1e-9);
+    expect(q.speed).toBeLessThanOrEqual(baseSpeed * 2 + 1e-9);
+    // Dash-refresh restores the base values instead of compounding further.
+    w.player.x = q.x;
+    w.player.y = q.y;
+    w.player.dashTimer = 0.2;
+    c.updateProjectiles(w, 0.01);
+    expect(q.damage).toBeCloseTo(baseDamage);
+    expect(q.scale).toBeCloseTo(baseScale);
+    expect(q.speed).toBeCloseTo(baseSpeed);
+  });
   it('juggles airborne targets ahead of closer enemies and slams on landing', () => {
     const { world: w, combat: c } = setup('sky_juggler');
     spawnTestEnemy(w, 40, 0);
@@ -1043,6 +1071,7 @@ describe('Signature weapon mutations', () => {
     w.arts.pillar(w, q, -1, 0, c.weapons);
     expect(w.activeProjectileCount).toBe(8);
     expect(w.projectiles[1]!.critChance).toBe(1);
+    expect(w.projectiles[1]!.procCoeff).toBeCloseTo(0.5); // splinters inherit parent coeff x 0.5
   });
   it('pulls enemies and curves other arrows toward a well', () => {
     const { world: w, combat: c } = setup('gravity_well', true);

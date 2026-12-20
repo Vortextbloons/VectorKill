@@ -121,6 +121,7 @@ export class WeaponSystem {
     child.alpha = 0.95;
     child.isSplitChild = true;
     child.hasSplit = true;
+    child.procCoeff = parent.procCoeff * 0.5;
     child.vacuumMode = parent.vacuumMode;
     child.impactPopMode = parent.impactPopMode;
     child.swingIndex = parent.swingIndex;
@@ -132,7 +133,7 @@ export class WeaponSystem {
     }
   }
 
-  spawnPrismShard(world: World, x: number, y: number, z: number, excludeId: number, damage: number): void {
+  spawnPrismShard(world: World, x: number, y: number, z: number, excludeId: number, damage: number, procCoeff = 1): void {
     const count = world.spatialHash.queryRadius(x, y, 280, world.queryScratch);
     let target = null;
     let bestDSq = Number.POSITIVE_INFINITY;
@@ -179,6 +180,7 @@ export class WeaponSystem {
     child.coreColor = 0xffffff;
     child.alpha = 0.96;
     child.isSplitChild = true;
+    child.procCoeff = procCoeff;
     child.hitIds[0] = excludeId;
     child.hitCount = 1;
     world.spawnParticleBurst(x, y, z, 5, 0xe879f9, 50, 160, 1.5, 3, 0.1, 0.2, 40, 'spark', true);
@@ -193,6 +195,7 @@ export class WeaponSystem {
     excludeId: number,
     damage: number,
     pierce: number,
+    procCoeff = 1,
   ): void {
     const count = world.spatialHash.queryRadius(x, y, 420, world.queryScratch);
     let target = null;
@@ -241,6 +244,7 @@ export class WeaponSystem {
     child.alpha = 1;
     child.isSplitChild = true;
     child.isOverkillBolt = true;
+    child.procCoeff = procCoeff;
     child.hitIds[0] = excludeId;
     child.hitCount = 1;
     child.trailX[0] = x;
@@ -252,7 +256,7 @@ export class WeaponSystem {
   }
 
   /** Over-Pierce Refraction homing spirit shard: seeks the nearest enemy and refracts off arrival. */
-  spawnHomingSpiritShard(world: World, x: number, y: number, z: number, damage: number): boolean {
+  spawnHomingSpiritShard(world: World, x: number, y: number, z: number, damage: number, procCoeff = 1): boolean {
     const target = world.spatialHash.queryNearest(x, y, 560);
     if (!target) return false;
     const child = world.acquireProjectile();
@@ -287,6 +291,7 @@ export class WeaponSystem {
     child.coreColor = 0xffffff;
     child.alpha = 0.97;
     child.isSplitChild = true;
+    child.procCoeff = procCoeff;
     child.homing = true;
     child.tags.push('arrow', 'pierce');
     child.trailX[0] = x;
@@ -417,6 +422,8 @@ export class WeaponSystem {
     proj.damage = override?.damage ?? stats.damage;
     proj.critChance = override?.critChance ?? stats.critChance;
     proj.critMultiplier = override?.critMultiplier ?? stats.critMultiplier;
+    // Primary/ability shots carry full cascade strength; echo copies are child procs.
+    proj.procCoeff = override?.procCoeff ?? (isEcho ? 0.5 : 1);
     proj.knockbackXY = override?.knockbackXY ?? stats.knockbackXY;
     proj.knockbackZ = override?.knockbackZ ?? stats.knockbackZ;
     proj.pierceLeft = override?.pierce ?? stats.pierce;

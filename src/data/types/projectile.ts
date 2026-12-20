@@ -60,6 +60,11 @@ export interface Projectile {
   boomerangReturnCritBonus: number;
   /** Soul Reaper Overkill Conduit piercing spirit bolt. */
   isOverkillBolt: boolean;
+  /** Cascade coefficient this projectile's hits carry: 1.0 primary, diminished for spawned/echo projectiles. */
+  procCoeff: number;
+  /** Pinball Edge cumulative bounce multipliers (capped); dividing them out restores base values on dash-refresh. */
+  pinballDamageMult: number;
+  pinballScaleMult: number;
   /** Dawn Lance primary beam tracking for forward pull on completion. */
   isDawnLance: boolean;
   /** Rolling Squall traveling tornado projectile. */

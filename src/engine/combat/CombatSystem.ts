@@ -62,11 +62,11 @@ export class CombatSystem {
       },
       spawnPrismShard: (x, y, z, excludeId, damage) => {
         const w = this.resolveWorld();
-        if (w) this.weapons.spawnPrismShard(w, x, y, z, excludeId, damage);
+        if (w) this.weapons.spawnPrismShard(w, x, y, z, excludeId, damage, childProcCoeff(this.hooks.currentProcCoeff(), 0.5));
       },
       spawnOverkillBolt: (x, y, z, excludeId, damage, pierce) => {
         const w = this.resolveWorld();
-        if (w) this.weapons.spawnOverkillBolt(w, x, y, z, excludeId, damage, pierce);
+        if (w) this.weapons.spawnOverkillBolt(w, x, y, z, excludeId, damage, pierce, childProcCoeff(this.hooks.currentProcCoeff(), 0.5));
       },
       applySlow: (enemy, duration) => {
         applySlowEffect(enemy, duration);

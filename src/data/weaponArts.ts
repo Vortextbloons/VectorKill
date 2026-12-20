@@ -95,7 +95,7 @@ export class WeaponArts {
     r.baseDamage = power;
     r.color = color;
     r.source = q ? 'projectile' : 'radial_burst';
-    r.procCoeff = q ? 1 : SOURCE_PROC_COEFF.radial_burst;
+    r.procCoeff = q ? q.procCoeff : SOURCE_PROC_COEFF.radial_burst;
     r.inheritedCritTier = undefined;
     r.canCrit = r.applySourceModifiers = r.applyTargetModifiers = r.triggerOnHitHooks = r.triggerPassiveHit = !!q;
     r.critChance = q?.critChance ?? 0;
@@ -333,13 +333,21 @@ export class WeaponArts {
     q.bounces--;
     q.hitCount = 0;
     const bounceFactor = Math.min(1.5, 1.25 + (Math.max(1, w.getMutationStacks('pinball_edge')) - 1) * 0.03);
-    q.vx = (q.vx - 2 * dot * nx) * bounceFactor;
-    q.vy = (q.vy - 2 * dot * ny) * bounceFactor;
+    // Cumulative growth is capped per slash (x2 damage, x2 speed/size); dash-refresh restores base values.
+    const prevScaleMult = q.pinballScaleMult;
+    const nextScaleMult = Math.min(2, prevScaleMult * bounceFactor);
+    const appliedScale = nextScaleMult / prevScaleMult;
+    q.pinballScaleMult = nextScaleMult;
+    const prevDmgMult = q.pinballDamageMult;
+    const nextDmgMult = Math.min(2, prevDmgMult * 1.1);
+    q.pinballDamageMult = nextDmgMult;
+    q.vx = (q.vx - 2 * dot * nx) * appliedScale;
+    q.vy = (q.vy - 2 * dot * ny) * appliedScale;
     q.angle = Math.atan2(q.vy, q.vx);
-    q.speed *= bounceFactor;
-    q.scale *= bounceFactor;
-    q.radius *= bounceFactor;
-    q.damage *= 1.1;
+    q.speed *= appliedScale;
+    q.scale *= appliedScale;
+    q.radius *= appliedScale;
+    q.damage *= nextDmgMult / prevDmgMult;
     q.life = q.maxLife;
     pulse(w, q.x, q.y, gold, 55);
   }
@@ -490,6 +498,20 @@ export class WeaponArts {
       }
       if (p.dashTimer > 0 && near(p.x, p.y, x, y, q.x, q.y, q.radius + 18) && !q.refreshed) {
         q.refreshed = true;
+        // Refresh restores base damage/speed/size so repeated refreshes cannot compound growth.
+        if (q.pinballDamageMult !== 1) {
+          q.damage /= q.pinballDamageMult;
+          q.pinballDamageMult = 1;
+        }
+        const scaleMult = q.pinballScaleMult;
+        if (scaleMult !== 1) {
+          q.speed /= scaleMult;
+          q.scale /= scaleMult;
+          q.radius /= scaleMult;
+          q.vx /= scaleMult;
+          q.vy /= scaleMult;
+          q.pinballScaleMult = 1;
+        }
         q.bounces = Math.min(9, 3 + Math.floor((Math.max(1, w.getMutationStacks('pinball_edge')) - 1) / 2));
         q.critChance = 1;
         q.color = 0xfff7bf;

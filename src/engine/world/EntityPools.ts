@@ -278,6 +278,9 @@ export class EntityPools {
     slot.boomerangPauseTimer = 0;
     slot.boomerangReturnCritBonus = 0;
     slot.isOverkillBolt = false;
+    slot.procCoeff = 1;
+    slot.pinballDamageMult = 1;
+    slot.pinballScaleMult = 1;
     slot.isDawnLance = false;
     slot.isSquall = false;
     slot.squallTickTimer = 0;
