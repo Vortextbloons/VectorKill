@@ -1,3 +1,4 @@
+import { drawForge } from './ForgeRenderer';
 import { drawWeaponArts } from './WeaponArtsRenderer';
 import { Graphics, type Container } from 'pixi.js';
 import { SpritePool, type EffectTextures } from './SpritePool';
@@ -347,6 +348,7 @@ export class VfxRenderer {
   private renderSlashes(world: World): void {
     const g = this.slashG;
     g.clear();
+    if (world.weaponBehavior) drawForge(g, world);
     if (world.activeMutations.length) drawWeaponArts(g, world);
 
     // Active Horizon Sweep 75-degree sweeping scythe beam

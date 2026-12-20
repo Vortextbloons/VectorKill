@@ -85,6 +85,20 @@ export const WEAPONS = {
       attackDuration: 0.15,
     },
   },
+  thruster_maul: {
+    id: 'thruster_maul', name: 'Thruster Maul', kind: 'slash', tags: ['melee', 'launch'],
+    description: 'Launch enemies into each other with a focused swing. The outer quarter deals 50% more damage and doubles knockback.',
+    color: 0xff7a18, coreColor: 0xffedab,
+    stats: {
+      damage: 42, cooldown: 1.15, range: 80, projectileSpeed: 620, projectileCount: 1,
+      spreadAngle: 0.24, area: 1, duration: 0.48, pierce: 3, knockbackXY: 620, knockbackZ: 255,
+      critChance: 0.08, critMultiplier: 2, magnetRadius: 135, moveSpeedMult: 1,
+      damageReduction: 0, displacementResist: 0.75, maxHpBonus: 0, abilityCooldownMult: 1,
+    },
+    projectile: { radius: 34, collisionScale: 0.85, trailInterval: 0.02, arcWidth: 70 * Math.PI / 180,
+      spawnOffset: 0, echoRadius: 34, mirrorRadius: 34 },
+    animation: { attackDuration: 0.44 },
+  },
 } as const satisfies Record<string, WeaponConfig>;
 
 export function getWeaponConfig(id: string): WeaponConfig {

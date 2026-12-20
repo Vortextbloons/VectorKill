@@ -19,6 +19,8 @@ export interface PassiveContext {
 }
 
 export interface PassiveBehavior {
+  shieldBonus?: (player: PlayerState) => number;
+  rechargeRate?: (player: PlayerState) => number;
   id: string;
   onUpdate?: (ctx: PassiveContext, moveMagnitude: number, dt: number) => void;
   getAbilityCooldownRate?: (ctx: PassiveContext) => number;

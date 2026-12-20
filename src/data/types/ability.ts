@@ -1,4 +1,4 @@
-import type { AbilityBehaviorId } from './ids';
+import type { AbilityBehaviorId, WeaponId } from './ids';
 
 export interface AbilityConfig {
   id: string;
@@ -11,6 +11,8 @@ export interface AbilityConfig {
   accentHex: string;
   accentColor: number;
   kind: AbilityBehaviorId;
+  /** Optional weapon compatibility constraint verified by registry validation. */
+  requiredWeaponId?: WeaponId;
   params?: Partial<AbilityParams>;
 }
 

@@ -1,5 +1,6 @@
 import { ITEM_MAP } from './items';
 import { getSkillNode } from './skillTrees';
+import { pickWeighted } from './weightedRoll';
 import type {
   AbilityParams,
   ActiveUpgrade,
@@ -153,7 +154,36 @@ export interface MutationDefinition {
   onTick?: (dt: number, moveMagnitude: number, ctx: MutationHookContext) => void;
 }
 
+function forgeMutation(id: string, name: string, description: string, accentColor = '#ff7a18'): MutationDefinition {
+  return { id, name, description, category: 'weapon', weaponId: 'thruster_maul',
+    infinite: true, maxStacks: 999, tags: ['melee', 'launch'], accentColor };
+}
+
 export const MUTATION_REGISTRY = {
+  wrecking_ball: forgeMutation('wrecking_ball', 'Wrecking Ball', 'Batted enemies plow through the swarm for 60% hammer damage. Add 25% per rank and pass momentum along at rank three.'),
+  fault_line: forgeMutation('fault_line', 'Fault Line', 'Rip a line of eruptions through the ground. Each rank increases their damage.'),
+  double_tap: forgeMutation('double_tap', 'Double Tap', 'Swing again after 0.3 seconds. Each rank strengthens the second strike.'),
+  meteor_driver: forgeMutation('meteor_driver', 'Meteor Driver', 'Smash launched foes back down into an explosive crater. Each rank increases landing damage.'),
+  demolition_crew: forgeMutation('demolition_crew', 'Demolition Crew', 'Smashing foes into walls or pillars sprays damaging fragments. Each rank adds damage.'),
+  bell_ringer: forgeMutation('bell_ringer', 'Bell Ringer', 'Every third swing stuns enemies and deals extra damage to heavy foes. Each rank increases that bonus.'),
+  afterburner: forgeMutation('afterburner', 'Afterburner', 'Leave a burning crescent behind each swing. Each rank increases fire damage.', '#ff5544'),
+  thermite_core: forgeMutation('thermite_core', 'Thermite Core', 'Embed molten charges that explode after 1.5 seconds. Each rank strengthens the explosion.', '#ff5544'),
+  flashpoint: forgeMutation('flashpoint', 'Flashpoint', 'Ignite enemies and explode any already on fire. Each rank increases blast damage.', '#ff5544'),
+  boiler_rupture: forgeMutation('boiler_rupture', 'Boiler Rupture', 'Release a scalding steam wave when Overdrive starts. Each rank increases damage.', '#ff5544'),
+  molten_rain: forgeMutation('molten_rain', 'Molten Rain', 'Hurl molten fragments into the air with each swing. Each rank makes them hit harder.', '#ff5544'),
+  white_heat: forgeMutation('white_heat', 'White Heat', 'Each consecutive hit swing adds 4% damage per rank, up to five swings. Lose the bonus after a pause.', '#ff5544'),
+  reactive_armor: forgeMutation('reactive_armor', 'Reactive Armor', 'Shield blocks fire a blast back toward the attacker. Each rank adds damage.', '#5eead4'),
+  scrap_collector: forgeMutation('scrap_collector', 'Scrap Collector', 'Collision kills drop scrap that repairs your shield. Each rank restores more.', '#5eead4'),
+  pressure_vessel: forgeMutation('pressure_vessel', 'Pressure Vessel', 'Store excess shield recovery as extra damage for the next swing. Each rank stores more power.', '#5eead4'),
+  shatterproof: forgeMutation('shatterproof', 'Shatterproof', 'Breaking your shield blasts enemies away. Each rank adds damage.', '#5eead4'),
+  iron_harvest: forgeMutation('iron_harvest', 'Iron Harvest', 'Each hammer hit restores shield. Extra ranks increase recovery.', '#5eead4'),
+  blast_plating: forgeMutation('blast_plating', 'Blast Plating', 'Each point of shield adds 0.5% hammer damage per rank.', '#5eead4'),
+  reverse_thrust: forgeMutation('reverse_thrust', 'Reverse Thrust', 'Pull nearby enemies into the swing before impact. Each rank strengthens the pull.', '#ffd166'),
+  orbital_hammer: forgeMutation('orbital_hammer', 'Orbital Hammer', 'Every fourth swing spins all around you. Each rank increases spin damage.', '#ffd166'),
+  rocket_propelled: forgeMutation('rocket_propelled', 'Rocket Propelled', 'Fire a rocket along each swing. Each rank strengthens its explosion.', '#ffd166'),
+  hangfire: forgeMutation('hangfire', 'Hangfire', 'Suspend enemies at the top of their flight and detonate them. Each rank increases damage.', '#ffd166'),
+  recoil_engine: forgeMutation('recoil_engine', 'Recoil Engine', 'Blast enemies behind you with hammer exhaust. Each rank adds damage.', '#ffd166'),
+  graviton_anvil: forgeMutation('graviton_anvil', 'Graviton Anvil', 'Open a gravity well at the hammer head. Each rank adds crushing damage.', '#ffd166'),
   // ---- KENSEI / KINETIC SLASH ----
   // Pruned patterns: pure stat-slug mutations were cut (razor_arc, siege_arrow,
   // aftershock_dash) — common items and skill-tree minors already serve as the
@@ -1113,6 +1143,24 @@ export function isMutationEligible(
   return true;
 }
 
+function getMutationCategory(def: MutationDefinition): 'weapon' | 'passive' | 'ability' | 'universal' {
+  return def.category ?? (def.weaponId ? 'weapon' : 'universal');
+}
+
+function getMutationWeight(
+  def: MutationDefinition,
+  activeMutations: ActiveUpgrade[],
+  usedCats: Set<string>,
+  weaponId: string,
+  characterId?: string,
+): number {
+  const owned = activeMutations.some((u) => u.id === def.id);
+  const cat = getMutationCategory(def);
+  const diversityBoost = usedCats.has(cat) ? 0.55 : 1.45;
+  const sigBonus = def.weaponId === weaponId || def.characterId === characterId ? 1.3 : 0.95;
+  return (owned ? 1.35 : 2.0) * sigBonus * diversityBoost;
+}
+
 export function rollMutationChoices(
   activeMutations: ActiveUpgrade[],
   weaponId: string,
@@ -1126,30 +1174,13 @@ export function rollMutationChoices(
   const usedCats = new Set<string>();
 
   while (picked.length < count && pool.length > 0) {
-    let totalWeight = 0;
-    for (const def of pool) {
-      const owned = activeMutations.some((u) => u.id === def.id);
-      const cat = def.category ?? (def.weaponId ? 'weapon' : 'universal');
-      const diversityBoost = usedCats.has(cat) ? 0.55 : 1.45;
-      const sigBonus = def.weaponId === weaponId || def.characterId === characterId ? 1.3 : 0.95;
-      totalWeight += (owned ? 1.35 : 2.0) * sigBonus * diversityBoost;
-    }
-    let roll = rng() * totalWeight;
-    let idx = pool.length - 1;
-    for (let i = 0; i < pool.length; i++) {
-      const def = pool[i]!;
-      const owned = activeMutations.some((u) => u.id === def.id);
-      const cat = def.category ?? (def.weaponId ? 'weapon' : 'universal');
-      const diversityBoost = usedCats.has(cat) ? 0.55 : 1.45;
-      const sigBonus = def.weaponId === weaponId || def.characterId === characterId ? 1.3 : 0.95;
-      roll -= (owned ? 1.35 : 2.0) * sigBonus * diversityBoost;
-      if (roll <= 0) {
-        idx = i;
-        break;
-      }
-    }
-    const chosen = pool.splice(idx, 1)[0]!;
-    usedCats.add(chosen.category ?? (chosen.weaponId ? 'weapon' : 'universal'));
+    const chosen = pickWeighted(
+      pool,
+      (def) => getMutationWeight(def, activeMutations, usedCats, weaponId, characterId),
+      rng,
+    );
+    if (!chosen) break;
+    usedCats.add(getMutationCategory(chosen));
     picked.push(chosen);
   }
 

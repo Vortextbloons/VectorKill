@@ -6,8 +6,10 @@
   import { getSkillTreeForCharacter } from '../data/skillTrees';
   import type { HudSkillBranch } from '../data/types';
   import { getWeaponConfig } from '../data/weapons';
+  import { deriveCombatSummary } from '../data/weaponStats';
   import { hudStore } from '../state/hudStore.svelte';
   import CharacterPortrait from './CharacterPortrait.svelte';
+  import SkillNodeIcon from './SkillNodeIcon.svelte';
   import SkillTreeGraph from './SkillTreeGraph.svelte';
   import UpgradeIcon from './UpgradeIcon.svelte';
 
@@ -60,26 +62,23 @@
   // Normalize comparative stat bars against the roster maxima from the registries (0..100%)
   const statBars = $derived.by(() => {
     const rosterStats = CHARACTERS.map((c) => getWeaponConfig(c.weaponId).stats);
-    const dpsOf = (st: (typeof rosterStats)[number]): number =>
-      st.damage *
-      st.projectileCount *
-      (1 / Math.max(0.05, st.cooldown)) *
-      (1 + st.critChance * (st.critMultiplier - 1));
     const max = {
       damage: Math.max(...rosterStats.map((st) => st.damage)),
-      rate: Math.max(...rosterStats.map((st) => 1 / Math.max(0.05, st.cooldown))),
-      dps: Math.max(...rosterStats.map(dpsOf)),
+      rate: Math.max(...rosterStats.map((st) => deriveCombatSummary(st).attackRate)),
+      dps: Math.max(...rosterStats.map((st) => deriveCombatSummary(st).dpsEstimate)),
       range: Math.max(...rosterStats.map((st) => st.range)),
       crit: Math.max(...rosterStats.map((st) => st.critChance)),
       hp: Math.max(...CHARACTERS.map((c) => c.maxHp)),
+      shield: Math.max(...CHARACTERS.map((c) => c.passive.baseShield ?? 0)),
       speed: Math.max(...CHARACTERS.map((c) => c.moveSpeed)),
     };
     const pctOf = (value: number, ceiling: number): number =>
       Math.min(100, (value / Math.max(0.0001, ceiling)) * 100);
 
     const s = weapon.stats;
-    const rate = 1 / Math.max(0.05, s.cooldown);
-    const dps = dpsOf(s);
+    const summary = deriveCombatSummary(s);
+    const rate = summary.attackRate;
+    const dps = summary.dpsEstimate;
     return [
       { label: 'Damage', value: `${s.damage}`, pct: pctOf(s.damage, max.damage) },
       { label: 'Fire Rate', value: `${rate.toFixed(2)}/s`, pct: pctOf(rate, max.rate) },
@@ -87,6 +86,9 @@
       { label: 'Range', value: `${s.range}`, pct: pctOf(s.range, max.range) },
       { label: 'Critical-hit chance', value: `${Math.round(s.critChance * 100)}%`, pct: pctOf(s.critChance, max.crit) },
       { label: 'Health', value: `${selected.maxHp}`, pct: pctOf(selected.maxHp, max.hp) },
+      ...(selected.passive.baseShield ? [{
+        label: 'Blast Shield', value: String(selected.passive.baseShield), pct: pctOf(selected.passive.baseShield, max.shield),
+      }] : []),
       { label: 'Mobility', value: `${selected.moveSpeed}`, pct: pctOf(selected.moveSpeed, max.speed) },
     ];
   });
@@ -199,6 +201,7 @@
           <button
             type="button"
             onclick={() => choose(char.id)}
+            aria-pressed={active}
             class="vk-chamfer-sm group relative flex min-w-[248px] snap-start cursor-pointer items-center gap-3 border p-3 text-left transition duration-150 lg:min-w-0 lg:gap-4 lg:p-4 {active
               ? 'border-white/40 bg-[#131824]/95 shadow-[0_12px_32px_rgba(0,0,0,0.45)]'
               : 'border-white/10 bg-[#0b0e16]/80 hover:border-white/25 hover:bg-[#111622]/90'}"
@@ -234,7 +237,7 @@
       </div>
 
       <!-- Column 2: Hero Spotlight -->
-      <div class="relative flex flex-col items-center justify-between overflow-hidden border border-white/10 bg-[#0a0d14]/45 p-4 backdrop-blur-[2px] sm:p-7">
+      <div class="vk-scroll relative flex min-h-0 flex-col items-center justify-between overflow-x-hidden overflow-y-auto border border-white/10 bg-[#0a0d14]/45 p-4 backdrop-blur-[2px] sm:p-7 lg:p-4 lg:[@media(min-height:800px)]:p-7">
         <div
           class="pointer-events-none absolute inset-x-0 top-[26%] mx-auto h-72 w-72 rounded-full blur-3xl opacity-20"
           style:background-color={selected.accentHex}
@@ -264,18 +267,22 @@
           </p>
         </div>
 
-        <div class="relative z-10 flex flex-1 items-center justify-center py-3 sm:py-4">
-          <div class="h-28 w-28 sm:h-36 sm:w-36 lg:h-[212px] lg:w-[212px]">
+        <div class="relative z-10 flex min-h-[144px] flex-1 items-center justify-center py-3 sm:py-4">
+          <div class="h-28 w-28 sm:h-36 sm:w-36 lg:h-full lg:max-h-[212px] lg:w-[212px]">
             <CharacterPortrait characterId={selected.id} size={212} class="h-full w-full" />
           </div>
         </div>
 
-        <div class="relative z-10 flex w-full items-center justify-between gap-3 border-t border-white/12 pt-4 text-xs">
+        <div class="relative z-10 w-full border-t border-white/12 pt-3 text-xs">
           <div class="flex items-center gap-2">
-            <Swords size={16} style="color: {selected.accentHex}" />
+            {#if selected.id === 'raigo'}
+              <SkillNodeIcon id="r_wpn_1" size={20} color={selected.accentHex} />
+            {:else}
+              <Swords size={16} style="color: {selected.accentHex}" />
+            {/if}
             <span class="font-bold whitespace-nowrap tracking-wider text-white uppercase">{weapon.name}</span>
           </div>
-          <span class="max-w-[60%] truncate text-right text-xs text-zinc-400">
+          <span class="mt-1 block text-xs text-zinc-300">
             {weapon.description}
           </span>
         </div>
@@ -367,15 +374,18 @@
                     style:border-left-width="3px"
                     style:border-left-color={ab.accentHex}
                   >
-                    <div class="flex items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
                       <div class="flex items-center gap-2">
+                        {#if selected.id === 'raigo'}
+                          <SkillNodeIcon id={ab.slot === 0 ? 'r_ab1_1' : 'r_ab2_1'} size={24} color={ab.accentHex} />
+                        {/if}
                         <span class="border border-white/20 bg-white/8 px-2 py-1 font-mono text-[10px] font-black text-white">
                           {ab.keyLabel}
                         </span>
                         <span class="text-sm font-black tracking-wide text-white uppercase">{ab.name}</span>
                       </div>
                       <span class="font-mono text-[11px] font-bold whitespace-nowrap text-zinc-400 tabular-nums">
-                        Ready again after {ab.cooldown.toFixed(1)} seconds{#if ab.maxCharges > 1} · {ab.maxCharges} saved uses{/if}
+                        {ab.cooldown.toFixed(1)}s cooldown{#if ab.maxCharges > 1} · {ab.maxCharges} charges{/if}
                       </span>
                     </div>
                     <p class="mt-2 text-[13px] leading-relaxed text-zinc-300">
@@ -395,14 +405,16 @@
               {/each}
             </div>
 
-            <div class="mt-7 mb-3.5 border-t border-white/10 pt-5 text-[11px] font-bold tracking-[0.22em] text-zinc-500 uppercase">
-              {selected.name} Kit Mutations ({kitMutations.length}) · Passive &amp; Abilities
-            </div>
-            <div class="grid grid-cols-1 gap-3.5 @xl:grid-cols-2 2xl:grid-cols-2">
-              {#each kitMutations as mut (mut.id)}
-                {@render mutationCard(mut)}
-              {/each}
-            </div>
+            {#if kitMutations.length > 0}
+              <div class="mt-7 mb-3.5 border-t border-white/10 pt-5 text-[11px] font-bold tracking-[0.22em] text-zinc-500 uppercase">
+                {selected.name} Kit Mutations ({kitMutations.length}) · Passive &amp; Abilities
+              </div>
+              <div class="grid grid-cols-1 gap-3.5 @xl:grid-cols-2 2xl:grid-cols-2">
+                {#each kitMutations as mut (mut.id)}
+                  {@render mutationCard(mut)}
+                {/each}
+              </div>
+            {/if}
 
             <div class="mt-7 mb-3.5 border-t border-white/10 pt-5 text-[11px] font-bold tracking-[0.22em] text-zinc-500 uppercase">
               Universal Mutations ({universalMutations.length})

@@ -3,6 +3,8 @@ import { WeaponArts } from '../../data/weaponArts';
 import { getCharacterConfig } from '../../data/characters';
 import { DOJO_MAP } from '../../data/maps';
 import { getSkillNode, canUnlockSkillNode } from '../../data/skillTrees';
+import { createWeaponBehavior } from '../../data/weaponBehaviors';
+import type { WeaponBehavior } from '../../data/weaponBehavior';
 import { getWeaponConfig } from '../../data/weapons';
 import type {
   ActiveUpgrade,
@@ -111,6 +113,7 @@ export class World {
   readonly braziers: BrazierState[];
 
   character: CharacterConfig = getCharacterConfig('kensei');
+  weaponBehavior: WeaponBehavior;
   weapon: WeaponConfig = getWeaponConfig('kinetic_slash');
   player: PlayerState;
 
@@ -181,6 +184,7 @@ export class World {
     }));
 
     this.player = createInitialPlayerState(this.character, this.map);
+    this.weaponBehavior = createWeaponBehavior(this.character.weaponId);
     this.recomputeStats(true);
   }
 
@@ -297,6 +301,7 @@ export class World {
   reset(characterId = 'kensei'): void {
     this.character = getCharacterConfig(characterId);
     this.weapon = getWeaponConfig(this.character.weaponId);
+    this.weaponBehavior = createWeaponBehavior(this.character.weaponId);
     this.arts = new WeaponArts();
     this.travel = new TravelItems();
     this.pools.reset();

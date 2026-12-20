@@ -185,7 +185,7 @@ export class StatResolver {
     this.itemOnFatalDamageHooks.length = 0;
     this.itemGetTargetDamageMultHooks.length = 0;
     this.hasReviveItem = false;
-    let totalShieldMax = 0;
+    let totalShieldMax = (char.passive.baseShield ?? 0) + (getPassiveBehavior(char.passive.id).shieldBonus?.(player) ?? 0) + player.temporaryShield;
 
     for (let i = 0; i < activeItems.length; i++) {
       const up = activeItems[i]!;

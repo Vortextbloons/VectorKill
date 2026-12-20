@@ -237,4 +237,23 @@ export const piercingDawnBehavior: AbilityBehavior = {
     );
     world.events.push('charged_shot', p.x, p.y, 26, dirX, dirY, 1.4, 0x34d399);
   },
+  onTimeGhostReplay(ctx, x, y, angle, powerMult) {
+    const { params, stats } = ctx;
+    ctx.fireProjectile(x, y, 26, angle, 0, true, true, {
+      damage: Math.max(24, Math.round(stats.damage * params.chargeDamageMult * powerMult)),
+      area: stats.area * 1.15,
+      radius: params.chargeArrowRadius,
+      speed: params.chargeArrowSpeed * 0.96,
+      life: 0.9,
+      knockbackXY: 260,
+      knockbackZ: 120,
+      pierce: Math.max(8, params.chargePierce),
+      critChance: stats.critChance + 0.15,
+      critMultiplier: stats.critMultiplier,
+      color: 0xfbbf24,
+      coreColor: 0xfef9c3,
+      isChargedShot: true,
+      chargeBlastRadius: params.chargeExplosionRadius,
+    });
+  },
 };

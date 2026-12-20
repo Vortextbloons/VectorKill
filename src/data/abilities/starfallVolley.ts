@@ -123,4 +123,29 @@ export const starfallVolleyBehavior: AbilityBehavior = {
       }
     }
   },
+  onTimeGhostReplay(ctx, x, y, _angle, powerMult) {
+    const { world, params, stats } = ctx;
+    const count = Math.max(4, Math.round(params.arrowCount * 0.75));
+    const r = params.radius * params.radiusMult;
+    for (let i = 0; i < count; i++) {
+      const sa = world.acquireSkyArrow();
+      if (!sa) break;
+      const a = Math.random() * Math.PI * 2;
+      const d = Math.sqrt(Math.random()) * r * 0.85;
+      sa.x = x + Math.cos(a) * d;
+      sa.y = y + Math.sin(a) * d;
+      sa.z = 480;
+      sa.vz = -1450;
+      sa.radius = 60;
+      sa.damage = Math.max(16, Math.round(stats.damage * params.damageMult * powerMult * 0.65));
+      sa.critChance = stats.critChance;
+      sa.critMultiplier = stats.critMultiplier;
+      sa.isFinal = i === count - 1;
+      sa.color = 0xfbbf24;
+      sa.delay = i * 0.045;
+      sa.slowDuration = 0.8;
+      sa.burnDuration = 0;
+      sa.implodePull = false;
+    }
+  },
 };

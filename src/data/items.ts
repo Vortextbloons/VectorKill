@@ -1,3 +1,4 @@
+import { pickWeighted } from './weightedRoll';
 import type {
   ActiveUpgrade,
   ChestSource,
@@ -902,24 +903,15 @@ export function rollItemChoices(
       }
     }
 
-    let totalWeight = 0;
-    for (const def of pool) {
-      const owned = activeItems.some((u) => u.id === def.id);
-      totalWeight += weightForRarity(def.rarity) * (owned ? 0.85 : 1.2);
-    }
-
-    let roll = rng() * totalWeight;
-    let idx = pool.length - 1;
-    for (let i = 0; i < pool.length; i++) {
-      const def = pool[i]!;
-      const owned = activeItems.some((u) => u.id === def.id);
-      roll -= weightForRarity(def.rarity) * (owned ? 0.85 : 1.2);
-      if (roll <= 0) {
-        idx = i;
-        break;
-      }
-    }
-    picked.push(pool.splice(idx, 1)[0]!);
+    const chosen = pickWeighted(
+      pool,
+      (def) => {
+        const owned = activeItems.some((u) => u.id === def.id);
+        return weightForRarity(def.rarity) * (owned ? 0.85 : 1.2);
+      },
+      rng,
+    );
+    if (chosen) picked.push(chosen);
   }
 
   return picked.map((def) => {

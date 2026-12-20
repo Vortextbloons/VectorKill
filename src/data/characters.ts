@@ -68,6 +68,7 @@ export const CHARACTER_MAP = {
         accentHex: '#38bdf8',
         accentColor: 0x38bdf8,
         kind: 'gale_step',
+        requiredWeaponId: 'kinetic_slash',
         params: {
           // 1080 * 0.25 = 270px base dash
           dashSpeed: 1080,
@@ -88,6 +89,7 @@ export const CHARACTER_MAP = {
         accentHex: '#f43f5e',
         accentColor: 0xf43f5e,
         kind: 'tempest_draw',
+        requiredWeaponId: 'kinetic_slash',
         params: {
           radius: 215,
           damageMult: 1.0,
@@ -124,6 +126,7 @@ export const CHARACTER_MAP = {
         accentHex: '#34d399',
         accentColor: 0x34d399,
         kind: 'piercing_dawn',
+        requiredWeaponId: 'spirit_bow',
         params: {
           chargeDuration: 1.0,
           chargeDamageMult: 5.0,
@@ -144,12 +147,35 @@ export const CHARACTER_MAP = {
         accentHex: '#fbbf24',
         accentColor: 0xfbbf24,
         kind: 'starfall_volley',
+        requiredWeaponId: 'spirit_bow',
         params: {
           radius: 185,
           arrowCount: 12,
           damageMult: 1.0,
         },
       },
+    ],
+  },
+  raigo: {
+    id: 'raigo', name: 'Raigo', title: 'Furnace Vanguard',
+    description: 'A shielded brawler who bats crowds into walls. Catch enemies with the tip of the hammer for a Perfect Impact.',
+    weaponId: 'thruster_maul', maxHp: 135, moveSpeed: 225, radius: 22, magnetRadius: 135,
+    bodyColor: 0x465469, outlineColor: 0x111827, headbandColor: 0xff7a18, headbandTipColor: 0xffd166,
+    accentColor: 0xff7a18, accentHex: '#ff7a18',
+    passive: {
+      id: 'furnace_pressure', name: 'Furnace Pressure', shortLabel: 'Heat',
+      description: 'Hits, collisions and shield blocks build Pressure. Your swing grows wider and stronger and your shield recharges faster. At full Pressure, restore 20 shield and unleash shockwaves for 6 seconds.',
+      accentColor: 0xff7a18, accentHex: '#ff7a18', maxSpeedBonus: 0, maxAttackRateBonus: 0,
+      maxCritBonus: 0, buildTime: 0, decayTime: 6, baseShield: 40,
+    },
+    abilities: [
+      { id: 'jet_ram', slot: 0, name: 'Jet Ram', keyLabel: 'SPACE', kind: 'jet_ram', requiredWeaponId: 'thruster_maul',
+        description: 'Brace behind 25 extra shield, then steer a heavy charge. Pin a foe and drive them into a wall or pillar for crushing damage.',
+        cooldown: 7, maxCharges: 1, accentHex: '#ff7a18', accentColor: 0xff7a18,
+        params: { dashSpeed: 480, dashDuration: 1.45, dashFinishBurstRadius: 88 } },
+      { id: 'forge_bastion', slot: 1, name: 'Forge Bastion', keyLabel: 'E', kind: 'forge_bastion', requiredWeaponId: 'thruster_maul',
+        description: 'Plant a furnace ring for 5 seconds. Inside, regain shield, slow enemy shots and shake the ground with each swing.',
+        cooldown: 16, maxCharges: 1, accentHex: '#ffd166', accentColor: 0xffd166, params: { radius: 195 } },
     ],
   },
 } as const satisfies Record<string, CharacterConfig>;

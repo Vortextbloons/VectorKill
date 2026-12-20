@@ -5,7 +5,9 @@ import { ITEMS } from './items';
 import { MUTATIONS } from './mutations';
 import { PASSIVE_BEHAVIORS } from './passives';
 import { SKILL_TREES } from './skillTrees';
+import { WEAPON_BEHAVIORS } from './weaponBehaviors';
 import { WEAPONS } from './weapons';
+import { WEAPON_PRESENTATIONS } from '../render/weaponPresentations';
 
 export interface ValidationIssue {
   registry: string;
@@ -30,12 +32,18 @@ export function validateRegistries(): ValidationIssue[] {
     }
   };
 
-  // Weapons
+  // Weapons (including behavior and presentation registration)
   const weaponIds = Object.keys(WEAPONS);
   checkUnique('weapons', weaponIds);
   for (const [key, w] of Object.entries(WEAPONS)) {
     if (w.id !== key) {
       issues.push({ registry: 'weapons', id: key, message: `Weapon id "${w.id}" does not match key "${key}"` });
+    }
+    if (!(key in WEAPON_BEHAVIORS)) {
+      issues.push({ registry: 'weapons', id: key, message: `Missing weapon behavior registration for "${key}"` });
+    }
+    if (!(key in WEAPON_PRESENTATIONS)) {
+      issues.push({ registry: 'weapons', id: key, message: `Missing weapon presentation registration for "${key}"` });
     }
     if (w.projectile.radius <= 0 || w.projectile.collisionScale <= 0 || w.projectile.trailInterval <= 0) {
       issues.push({ registry: 'weapons', id: key, message: 'Projectile profile values must be positive' });
@@ -57,6 +65,13 @@ export function validateRegistries(): ValidationIssue[] {
     for (const ab of c.abilities) {
       if (!(ab.kind in ABILITY_BEHAVIORS)) {
         issues.push({ registry: 'abilities', id: ab.id, message: `Unknown ability behavior "${ab.kind}"` });
+      }
+      if (ab.requiredWeaponId && ab.requiredWeaponId !== c.weaponId) {
+        issues.push({
+          registry: 'abilities',
+          id: ab.id,
+          message: `Ability "${ab.id}" requires weapon "${ab.requiredWeaponId}" but character "${c.id}" uses "${c.weaponId}"`,
+        });
       }
       if (ab.cooldown <= 0 || ab.maxCharges < 1) {
         issues.push({ registry: 'abilities', id: ab.id, message: 'Invalid cooldown or maxCharges' });
@@ -80,6 +95,9 @@ export function validateRegistries(): ValidationIssue[] {
     }
     if (mut.weaponId && !(mut.weaponId in WEAPONS)) {
       issues.push({ registry: 'mutations', id: mut.id, message: `Unknown weaponId "${mut.weaponId}"` });
+    }
+    if (mut.characterId && !CHARACTERS.some((c) => c.id === mut.characterId)) {
+      issues.push({ registry: 'mutations', id: mut.id, message: `Unknown characterId "${mut.characterId}"` });
     }
     if (mut.incompatibleWith) {
       for (const other of mut.incompatibleWith) {

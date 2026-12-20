@@ -45,7 +45,63 @@ export interface SkillTreeConfig {
 
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
 
+type ForgeNode = Pick<SkillNodeConfig, 'name' | 'description' | 'modifyStatsMult' | 'modifyAbility' | 'modifyPassive'>;
+
+function forgeBranch(id: string, prefix: string, name: string, slotLabel: string, accentHex: string,
+  x: number, skills: [ForgeNode, ForgeNode, ForgeNode, ForgeNode, ForgeNode]): SkillBranchConfig {
+  const base = 'r_' + prefix + '_';
+  return { id, name, slotLabel, accentHex, nodes: skills.map((skill, i): SkillNodeConfig => ({
+    ...skill, characterId: 'raigo', branchId: id, accentHex,
+    id: base + ['1', '2a', '2b', '3', 'key'][i],
+    tier: ([0, 1, 1, 2, 3] as const)[i]!,
+    shape: i === 0 ? 'minor' : i === 4 ? 'keystone' : 'major',
+    isKeystone: i === 4, maxRank: [4, 2, 2, 3, 1][i]!,
+    prereqMode: 'any', prereqIds: i === 0 ? [] : i < 3 ? [base + '1'] :
+      i === 3 ? [base + '2a', base + '2b'] : [base + '3'],
+    x: x + (i === 1 ? -53 : i === 2 ? 53 : 0), y: [175, 300, 300, 422, 530][i]!,
+  })) };
+}
+
 export const SKILL_TREES: Record<string, SkillTreeConfig> = {
+  raigo: {
+    characterId: 'raigo', name: 'Forge Mastery', originName: 'Forge Core', originX: 500, originY: 66,
+    branches: [
+      forgeBranch('weapon', 'wpn', 'Thruster Maul', 'WEAPON', '#ff7a18', 135, [
+        { name: 'Heavy Machinery', description: 'Each rank adds 10% hammer damage and 5% swing size.',
+          modifyStatsMult(s, r) { s.damage *= 1 + 0.1 * r; s.area *= 1 + 0.05 * r; } },
+        { name: 'Piston Drive', description: 'Each rank launches enemies 15% faster upward and adds 30% collision damage.',
+          modifyStatsMult(s, r) { s.knockbackZ *= 1 + 0.15 * r; } },
+        { name: 'Wide Load', description: 'Each rank widens your arc and adds 25% damage to Perfect Impacts.' },
+        { name: 'Seismic Impact', description: 'Every third swing shakes the ground for 40% hammer damage per rank.' },
+        { name: 'World Breaker', description: 'Every fifth swing becomes a leaping slam for triple damage. Split the ground, crush pillars and erupt again.' },
+      ]),
+      forgeBranch('passive', 'pas', 'Furnace Pressure', 'PASSIVE', '#ff5252', 378, [
+        { name: 'Reinforced Boiler', description: 'Each rank adds 5 shield and builds Pressure 5% faster.' },
+        { name: 'Heat Recycling', description: 'Collision kills restore 3 shield and grant 5 more Pressure per rank.' },
+        { name: 'Safety Valve', description: 'When your shield breaks, gain 15 Pressure and take 20% less damage for 3 seconds per rank.' },
+        { name: 'Supercharger', description: 'Each rank adds 0.75 seconds and 10% damage to Overdrive.',
+          modifyPassive(p, r) { p.decayTime += r * 0.75; p.overdriveDamageBonus += r * 0.1; } },
+        { name: 'Meltdown', description: 'Store damage dealt and blocked during Overdrive. When it ends, explode, scorch the floor and regain shield for each kill.' },
+      ]),
+      forgeBranch('ability1', 'ab1', 'Jet Ram', 'SPACE', '#fb923c', 622, [
+        { name: 'High Octane', description: 'Each rank adds 8% charge speed and makes Jet Ram ready 6% sooner.',
+          modifyAbility(id, p, r) { if (id === 'jet_ram') { p.dashSpeed *= 1 + 0.08 * r; p.cooldownMult *= 1 - 0.06 * r; } } },
+        { name: 'Cowcatcher', description: 'Each rank lets you pin one more foe and widens your charge.' },
+        { name: 'Rocket Barrage', description: 'Fire a seeking salvo of two rockets per rank during your charge.' },
+        { name: 'Impact Detonator', description: 'Each enemy struck makes your final blast larger and adds 10% damage per rank, up to ten enemies.' },
+        { name: 'Freight Train', description: 'Store a second charge. Ram again within 2 seconds of a crash for more speed, shield and impact.',
+          modifyAbility(id, p) { if (id === 'jet_ram') p.maxChargesBonus++; } },
+      ]),
+      forgeBranch('ability2', 'ab2', 'Forge Bastion', 'E', '#ffd166', 865, [
+        { name: 'Fortification', description: 'Each rank expands the ring by 8% and restores 2 more shield each second.',
+          modifyAbility(id, p, r) { if (id === 'forge_bastion') p.radius *= 1 + 0.08 * r; } },
+        { name: 'Magnetic Foundry', description: 'Pull enemies toward the ring center every second. Rank two doubles the pull.' },
+        { name: 'Flak Cannon', description: 'Shatter enemy shots into damaging sparks. Rank two doubles the firing rate.' },
+        { name: 'Hammerworks', description: 'Drop a spectral hammer on a foe inside the ring every second for 65% hammer damage per rank.' },
+        { name: 'Walking Fortress', description: 'Carry the ring as you move. Its rim repels enemies and it collapses into a final blast.' },
+      ]),
+    ],
+  },
   kensei: {
     characterId: 'kensei',
     name: 'Ronin Mastery',

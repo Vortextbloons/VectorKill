@@ -1,3 +1,4 @@
+import { jetRam, forgeBastion } from './forge';
 import { galeStepBehavior } from './galeStep';
 import { piercingDawnBehavior } from './piercingDawn';
 import { starfallVolleyBehavior } from './starfallVolley';
@@ -7,6 +8,8 @@ import type { AbilityBehavior } from './types';
 export * from './types';
 
 export const ABILITY_BEHAVIORS = {
+  jet_ram: jetRam,
+  forge_bastion: forgeBastion,
   gale_step: galeStepBehavior,
   tempest_draw: tempestDrawBehavior,
   piercing_dawn: piercingDawnBehavior,

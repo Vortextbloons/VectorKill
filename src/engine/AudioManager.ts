@@ -129,6 +129,63 @@ export class AudioManager {
       case 'chest_card':
         this.playChestCardFlip(Math.round(ev.magnitude));
         break;
+      case 'maul_ignite':
+        if (!this.canPlay(ev.type, 90)) break;
+        this.noiseSweep(400, 5400, 0.14, 0.14);
+        this.tone(62, 215, 0, 0.13, 0.105, 'sawtooth');
+        break;
+      case 'maul_hit':
+      case 'maul_perfect':
+      case 'maul_crash':
+        if (!this.canPlay(ev.type, 85)) break;
+        this.tone(164, 36, 0, 0.31, 0.37);
+        this.tone(93, 42, 0.035, 0.22, 0.17, 'triangle');
+        this.noiseSweep(3500, 110, 0.15, 0.2);
+        if (ev.type === 'maul_perfect') {
+          this.tone(1400, 1070, 0, 0.37, 0.115);
+          this.tone(2124, 2080, 0.02, 0.42, 0.058);
+        } else this.tone(610, 320, 0.02, 0.095, 0.065, 'triangle');
+        break;
+      case 'jet_pin':
+        if (!this.canPlay(ev.type, 100)) break;
+        this.tone(670, 190, 0, 0.085, 0.14, 'square');
+        this.tone(122, 47, 0.02, 0.19, 0.26);
+        break;
+      case 'jet_burn':
+        if (!this.canPlay(ev.type, 195)) break;
+        this.noiseSweep(1450, 320, 0.29, 0.12);
+        this.tone(72, 54, 0, 0.27, 0.125, 'triangle');
+        break;
+      case 'jet_ram':
+        if (!this.canPlay(ev.type, 110)) break;
+        this.noiseSweep(5800, 270, 0.42, 0.24);
+        this.tone(48, 173, 0, 0.34, 0.13, 'sawtooth');
+        this.tone(168, 45, 0.02, 0.32, 0.2);
+        break;
+      case 'forge_start':
+        if (!this.canPlay(ev.type, 300)) break;
+        this.noiseSweep(240, 6200, 0.54, 0.17);
+        this.tone(60, 196, 0, 0.65, 0.17, 'triangle');
+        this.tone(196, 392, 0.12, 0.56, 0.12, 'triangle');
+        this.tone(588, 784, 0.28, 0.43, 0.085);
+        break;
+      case 'forge_vent':
+        if (!this.canPlay(ev.type, 220)) break;
+        this.noiseSweep(7400, 800, 0.59, 0.16);
+        this.tone(240, 48, 0.04, 0.44, 0.14, 'triangle');
+        break;
+      case 'forge_bastion':
+        if (!this.canPlay(ev.type, 540)) break;
+        this.tone(92, 55, 0, 0.44, 0.21);
+        this.tone(330, 326, 0.04, 0.55, 0.062);
+        this.tone(495, 490, 0.08, 0.48, 0.052);
+        this.noiseSweep(1700, 110, 0.22, 0.12);
+        break;
+      case 'forge_blast':
+        if (!this.canPlay(ev.type, 130)) break;
+        this.tone(128, 43, 0, 0.17, 0.15);
+        this.noiseSweep(2400, 180, 0.18, 0.145);
+        break;
       case 'dash':
         this.playDash();
         break;
@@ -234,6 +291,12 @@ export class AudioManager {
         this.tone(1100, 92, 0, 0.19, 0.095, 'sawtooth');
         this.tone(190, 48, 0.02, 0.27, 0.24);
         this.noiseSweep(5500, 400, 0.18, 0.22);
+        break;
+      case 'sky_bolt':
+        if (!this.canPlay(ev.type, 120)) break;
+        this.noiseSweep(7200, 260, 0.22, 0.28);
+        this.tone(1800, 140, 0, 0.12, 0.1, 'sawtooth');
+        this.tone(170, 38, 0.02, 0.3, 0.24, 'triangle');
         break;
       case 'coil_plant':
         if (!this.canPlay(ev.type, 120)) break;
@@ -659,8 +722,11 @@ export class AudioManager {
       case 'zone_enter':
         this.playZoneEnter();
         break;
-      default:
+      default: {
+        const exhaustive: never = ev.type;
+        void exhaustive;
         break;
+      }
     }
   }
 

@@ -1,5 +1,4 @@
 import type { DamageSource, Enemy, EnemyDeathKind, Projectile, StormCoil, TimeGhost } from '../../data/types';
-import { getAbilityBehavior } from '../../data/abilities';
 import type { World } from '../world/World';
 import { AbilitySystem } from './AbilitySystem';
 import { CombatHooks } from './CombatHooks';
@@ -782,73 +781,6 @@ export class CombatSystem {
   }
 
   private replayTimeGhost(world: World, g: TimeGhost): void {
-    this.withWorld(world, () => {
-      const stats = world.computedWeaponStats;
-      const params = world.player.abilities[g.slot].params;
-      const dmg = Math.max(18, Math.round(stats.damage * params.damageMult * g.powerMult));
-      const behavior = getAbilityBehavior(g.abilityKind);
-
-      world.spawnRingParticle(g.x, g.y, 16, 12, g.slowRadius * 0.72, 0xfbbf24, 0.36, true);
-      world.spawnRingParticle(g.x, g.y, 18, 8, g.slowRadius * 0.45, 0x38bdf8, 0.24, true);
-      world.spawnParticleBurst(g.x, g.y, 24, 14, 0xfef08a, 80, 260, 2, 5, 0.16, 0.36, 100, 'spark', true);
-      world.events.push('time_ghost_replay', g.x, g.y, 24, Math.cos(g.angle), Math.sin(g.angle), 1.2, 0xfbbf24);
-
-      if (g.abilityKind === 'piercing_dawn') {
-        this.weapons.fireWeaponProjectile(world, g.x, g.y, 26, g.angle, 0, true, true, {
-          damage: Math.max(24, Math.round(stats.damage * params.chargeDamageMult * g.powerMult)),
-          area: stats.area * 1.15,
-          radius: params.chargeArrowRadius,
-          speed: params.chargeArrowSpeed * 0.96,
-          life: 0.9,
-          knockbackXY: 260,
-          knockbackZ: 120,
-          pierce: Math.max(8, params.chargePierce),
-          critChance: stats.critChance + 0.15,
-          critMultiplier: stats.critMultiplier,
-          color: 0xfbbf24,
-          coreColor: 0xfef9c3,
-          isChargedShot: true,
-          chargeBlastRadius: params.chargeExplosionRadius,
-        });
-      } else if (g.abilityKind === 'starfall_volley') {
-        const count = Math.max(4, Math.round(params.arrowCount * 0.75));
-        const r = params.radius * params.radiusMult;
-        for (let i = 0; i < count; i++) {
-          const sa = world.acquireSkyArrow();
-          if (!sa) break;
-          const a = Math.random() * Math.PI * 2;
-          const d = Math.sqrt(Math.random()) * r * 0.85;
-          sa.x = g.x + Math.cos(a) * d;
-          sa.y = g.y + Math.sin(a) * d;
-          sa.z = 480;
-          sa.vz = -1450;
-          sa.radius = 60;
-          sa.damage = Math.max(16, Math.round(stats.damage * params.damageMult * g.powerMult * 0.65));
-          sa.critChance = stats.critChance;
-          sa.critMultiplier = stats.critMultiplier;
-          sa.isFinal = i === count - 1;
-          sa.color = 0xfbbf24;
-          sa.delay = i * 0.045;
-          sa.slowDuration = 0.8;
-          sa.burnDuration = 0;
-          sa.implodePull = false;
-        }
-      } else if (g.abilityKind === 'gale_step') {
-        const burstR = Math.max(115, params.dashFinishBurstRadius * params.radiusMult);
-        const ex = g.x + Math.cos(g.angle) * 140;
-        const ey = g.y + Math.sin(g.angle) * 140;
-        world.spawnSlashLine(g.x, g.y, 24, g.angle, 130, 0xfbbf24, 0.24);
-        world.spawnRingParticle(ex, ey, 14, 12, burstR, 0xfbbf24, 0.3, true);
-        this.damage.dealRadialBurst(world, ex, ey, burstR, dmg, 0xfbbf24, -1, 220, 120, true, 'ability');
-      } else if (behavior) {
-        const r = Math.max(145, params.radius * params.radiusMult);
-        for (let k = 0; k < 6; k++) {
-          world.spawnSlashLine(g.x, g.y, 24, (k / 6) * Math.PI * 2 + g.angle, r * 0.62, 0xfbbf24, 0.22);
-        }
-        this.damage.dealRadialBurst(world, g.x, g.y, r, dmg, 0xfbbf24, -1, 240, 145, true, 'ability');
-      } else {
-        this.damage.dealRadialBurst(world, g.x, g.y, 140, dmg, 0xfbbf24, -1, 200, 110, true, 'ability');
-      }
-    });
+    this.withWorld(world, () => this.abilities.replayTimeGhost(world, g));
   }
 }

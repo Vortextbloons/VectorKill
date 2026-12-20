@@ -2,7 +2,9 @@ import { HANG_TIME_DURATION, HANG_TIME_GRAVITY_MULT, HANG_TIME_TRIGGER_Z, SHUTTE
 import { RICOCHET_SLAM_BONUS } from '../data/items';
 import { getEnemyArchetype } from '../data/enemies';
 import { getZoneAt } from '../data/maps';
+import { getAbilityBehavior } from '../data/abilities';
 import { getPassiveBehavior, type PassiveContext } from '../data/passives';
+import type { WeaponCollisionContext } from '../data/weaponBehavior';
 import type { BrazierState, DamageSource, Enemy, PillarState } from '../data/types';
 import { getEnemySlowFraction } from './combat/StatusEffectSystem';
 import type { MoveVector } from './InputManager';
@@ -12,6 +14,34 @@ export const GRAVITY_Z = 720;
 const BOUNCE_RESTITUTION = 0.45;
 const WALL_SLAM_SPEED_THRESHOLD = 210;
 const WALL_SLAM_BONUS_DAMAGE = 22;
+
+const collisionCtxScratch: WeaponCollisionContext = {
+  world: null!,
+  enemy: null!,
+  other: null,
+  dx: 0,
+  dy: 0,
+  pillar: undefined,
+};
+
+function notifyWeaponCollision(
+  world: World,
+  enemy: Enemy,
+  other: Enemy | null,
+  dx: number,
+  dy: number,
+  pillar?: PillarState,
+): void {
+  const onCollision = world.weaponBehavior.onCollision;
+  if (!onCollision) return;
+  collisionCtxScratch.world = world;
+  collisionCtxScratch.enemy = enemy;
+  collisionCtxScratch.other = other;
+  collisionCtxScratch.dx = dx;
+  collisionCtxScratch.dy = dy;
+  collisionCtxScratch.pillar = pillar;
+  onCollision.call(world.weaponBehavior, collisionCtxScratch);
+}
 
 export function damageBrazier(
   world: World,
@@ -197,7 +227,7 @@ export class PhysicsSystem {
     if (p.shieldDelayTimer > 0) {
       p.shieldDelayTimer = Math.max(0, p.shieldDelayTimer - dt);
     } else if (p.shieldMax > 0 && p.shieldHp < p.shieldMax) {
-      p.shieldHp = Math.min(p.shieldMax, p.shieldHp + p.shieldMax * 0.45 * dt);
+      p.shieldHp = Math.min(p.shieldMax, p.shieldHp + p.shieldMax * (passiveBehavior.rechargeRate?.(p) ?? 0.45) * dt);
       if (p.shieldHp === p.shieldMax) {
         world.spawnRingParticle(p.x, p.y, 20, 54, 18, 0x5eead4, 0.32, true);
         world.events.push('shield_ready', p.x, p.y, 20, 0, 0, p.shieldMax, 0x5eead4);
@@ -348,6 +378,7 @@ export class PhysicsSystem {
         callbacks?.onChargeStep?.(dt, progress, false);
       }
     } else if (p.dashTimer > 0) {
+      getAbilityBehavior(p.dashKind)?.onDashMove?.(world, move.x, move.y, dt);
       p.dashTimer = Math.max(0, p.dashTimer - dt);
       p.vx = p.dashDirX * p.dashSpeed;
       p.vy = p.dashDirY * p.dashSpeed;
@@ -841,6 +872,9 @@ export class PhysicsSystem {
             slamNx = nx;
             slamNy = ny;
           }
+          if (world.weaponBehavior.onCollision && -(e.vx * nx + e.vy * ny) > WALL_SLAM_SPEED_THRESHOLD) {
+            notifyWeaponCollision(world, e, other, -nx, -ny);
+          }
           world.travel.collide(world, e, other, nx, ny);
         }
       }
@@ -899,6 +933,9 @@ export class PhysicsSystem {
         wallNy = -1;
       }
       if (
+        hitArenaWall && wallSpeed > WALL_SLAM_SPEED_THRESHOLD
+      ) notifyWeaponCollision(world, e, null, -wallNx, -wallNy);
+      if (
         hitArenaWall &&
         ricochetStacks > 0 &&
         e.wallSlamCooldown <= 0 &&
@@ -942,6 +979,7 @@ export class PhysicsSystem {
             world.events.push('wall_slam', e.x, e.y, e.z + 24, -nx, -ny, 1, 0xfbbf24);
             world.addShake(4.5, -nx, -ny);
             damagePillar(world, pil, 18, -nx, -ny);
+            notifyWeaponCollision(world, e, null, -nx, -ny, pil);
             e.vx += nx * 160;
             e.vy += ny * 160;
 

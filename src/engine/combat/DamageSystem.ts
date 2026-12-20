@@ -18,6 +18,7 @@ import {
 import { ELITE_MODIFIERS } from '../../data/enemies';
 import { RUIN_BRAND_AMP_PER_JUMP, RUIN_MARK_CRIT_BONUS } from '../../data/mutations';
 import { getPassiveBehavior, type PassiveContext, type PassiveHitModifier } from '../../data/passives';
+import type { WeaponBlockContext, WeaponDamageContext } from '../../data/weaponBehavior';
 import type { DamageRequest, DamageResult, DamageSource, Enemy, EnemyDeathKind, Projectile, StormCoil } from '../../data/types';
 import type { World } from '../world/World';
 import type { CombatHooks } from './CombatHooks';
@@ -62,6 +63,21 @@ export class DamageSystem {
     },
   };
   private dirtyWorldRef: World | null = null;
+  private readonly damageCtxScratch: WeaponDamageContext = {
+    world: null!,
+    enemy: null!,
+    damage: 0,
+    killed: false,
+  };
+  private readonly blockCtxScratch: WeaponBlockContext = {
+    world: null!,
+    amount: 0,
+    broken: false,
+    dx: 0,
+    dy: 0,
+    dealRadialBurst: (x, y, radius, damage, color, excludeId, kbXY, kbZ, skipRing) =>
+      this.dealRadialBurst(this.blockCtxScratch.world, x, y, radius, damage, color, excludeId ?? -1, kbXY, kbZ, skipRing),
+  };
   // Depth-indexed scratch buffers prevent hostile AoE queries from corrupting outer hit loops.
   private readonly scratchPool: Enemy[][] = Array.from({ length: 8 }, () => new Array<Enemy>(128));
   private scratchDepth = 0;
@@ -513,6 +529,14 @@ export class DamageSystem {
     }
 
     res.applied = true;
+    if (world.weaponBehavior.onDamage) {
+      const ctx = this.damageCtxScratch;
+      ctx.world = world;
+      ctx.enemy = enemy;
+      ctx.damage = finalDmg;
+      ctx.killed = killed;
+      world.weaponBehavior.onDamage(ctx);
+    }
     res.finalDamage = finalDmg;
     res.isCrit = isCrit;
     res.killed = killed;
@@ -989,7 +1013,7 @@ export class DamageSystem {
       p.chargeTimer > 0 && (p.chargeSlot === 0 || p.chargeSlot === 1)
         ? p.abilities[p.chargeSlot].params.chargeArmorBonus
         : 0;
-    const totalDr = Math.min(0.75, world.computedWeaponStats.damageReduction + chargeArmor);
+    const totalDr = Math.min(0.75, world.computedWeaponStats.damageReduction + chargeArmor + (p.guardTimer > 0 ? 0.2 : 0));
     const mitigated = Math.max(1, Math.round(damage * (1 - totalDr)));
 
     // Jade Ward barrier absorbs incoming damage before health and resets recharge delay
@@ -1001,6 +1025,15 @@ export class DamageSystem {
       p.shieldHp -= absorbed;
       remaining -= absorbed;
       const broken = p.shieldHp === 0;
+      if (world.weaponBehavior.onBlock) {
+        const ctx = this.blockCtxScratch;
+        ctx.world = world;
+        ctx.amount = absorbed;
+        ctx.broken = broken;
+        ctx.dx = fromX;
+        ctx.dy = fromY;
+        world.weaponBehavior.onBlock(ctx);
+      }
       world.spawnRingParticle(p.x, p.y, 20, 16, broken ? 74 : 48, 0x5eead4, 0.22, true);
       world.spawnParticleBurst(p.x, p.y, 28, broken ? 16 : 5, 0x99f6e4, 75, 210, 2, 4, 0.15, 0.38, 330, 'spark', true);
       world.events.push(broken ? 'shield_break' : 'shield_block', p.x, p.y, 24, fromX, fromY, absorbed, 0x5eead4);

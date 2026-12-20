@@ -98,6 +98,18 @@
             </div>
           </div>
 
+          {#if hud.shieldMax > 0}
+            <div>
+              <div class="flex justify-between text-[10px] font-bold tracking-[0.2em] text-teal-200 uppercase">
+                <span>{hud.characterId === 'raigo' ? 'Blast Shield' : 'Ward'}</span>
+                <span class="font-mono tabular-nums">{Math.ceil(hud.shieldHp)} / {hud.shieldMax}</span>
+              </div>
+              <div class="mt-1 h-1.5 overflow-hidden bg-teal-950">
+                <div class="h-full bg-teal-300" style:width={100 * hud.shieldHp / hud.shieldMax + '%'}></div>
+              </div>
+            </div>
+          {/if}
+
           <div>
             <div class="flex justify-between text-[10px] font-bold tracking-[0.2em] uppercase">
               <span style:color={hud.passiveAccentHex}>

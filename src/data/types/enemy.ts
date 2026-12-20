@@ -157,6 +157,14 @@ export interface Enemy {
   stridePhase: number;
   /** Used by onEnemyLaunch / onEnemyLanding hooks (e.g. Seismic Anvil) */
   launchAoeDamage: number;
+  maulFlight?: number;
+  maulChain?: number;
+  maulCooldown?: number;
+  maulLastTarget?: number;
+  maulHang?: number;
+  ramId?: number;
+  ramSlot?: number;
+  bastionInside?: boolean;
   launchAoeRadius: number;
   lastLaunchVz: number;
   seismicChainDepth: number;

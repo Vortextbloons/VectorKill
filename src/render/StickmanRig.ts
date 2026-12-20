@@ -3,13 +3,51 @@ import type { CharacterConfig, Enemy, PlayerState } from '../data/types';
 import { ELITE_MODIFIERS, getEnemyArchetype, getEnemyAttack, orbitAngle } from '../data/enemies';
 import { getWeaponConfig } from '../data/weapons';
 import { ISO_SCALE_X, ISO_SCALE_Y } from './IsoMath';
+import { getWeaponPresentation, type WeaponDrawContext, type WeaponHandOut } from './weaponPresentations';
 
 const HEADBAND_NODES = 6;
 const HEADBAND_SPACING = 6.2;
 const HEADBAND_DRAG = 0.87;
 
-// Shared scratch object for zero-allocation two-bone joint solving
+// Shared scratch objects for zero-allocation two-bone joint and weapon pose solving
 const jointOut = { x: 0, y: 0 };
+const weaponHandOut: WeaponHandOut = { lHandX: 0, lHandY: 0, rHandX: 0, rHandY: 0, aimAngle: 0, pull: 0 };
+const weaponDrawCtx: WeaponDrawContext = {
+  player: null!,
+  char: null!,
+  neckX: 0,
+  neckY: 0,
+  hipX: 0,
+  hipY: 0,
+  headX: 0,
+  headY: 0,
+  fDir: 1,
+  fallDir: 1,
+  facingX: 1,
+  adx: 1,
+  ady: 0,
+  swing: 0,
+  lift: 0,
+  reach: 0,
+  attackT: 0,
+  sweepProg: 0,
+  backhand: false,
+  curAtkAngle: 0,
+  baseAtkAngle: 0,
+  isCharging: false,
+  chargeP: 0,
+  timeSec: 0,
+  blinkAlpha: 1,
+  rHandX: 0,
+  rHandY: 0,
+  lHandX: 0,
+  lHandY: 0,
+  aimAngle: 0,
+  pull: 0,
+  bodyCol: 0,
+  outCol: 0,
+  fall: 0,
+};
 
 /**
  * Analytic 2D two-bone IK solver (writes knee/elbow position into `out`).
@@ -314,8 +352,8 @@ export function drawPlayerStickman(
   g.rotation = 0;
 
   const isDead = deathProgress > 0;
-  const bow = char.weaponId === 'spirit_bow';
-  const isCharging = bow && player.chargeTimer > 0 && player.chargeDuration > 0;
+  const presentation = getWeaponPresentation(char.weaponId);
+  const isCharging = !!presentation.supportsChargePose && player.chargeTimer > 0 && player.chargeDuration > 0;
   const chargeP = isCharging ? Math.min(1, 1 - player.chargeTimer / player.chargeDuration) : 0;
   const duration = getWeaponConfig(char.weaponId).animation.attackDuration;
   const liveAtkT = player.attackPoseTimer > 0 ? Math.min(1, player.attackPoseTimer / duration) : 0;
@@ -377,7 +415,7 @@ export function drawPlayerStickman(
     : neckY - 9.2;
 
   // Foot contact coincides with the step events at multiples of pi.
-  const spread = walkDir * (8 - gait * 5);
+  const spread = walkDir * ((presentation.stanceWidth ?? 8) - gait * 5);
   const stepX = swing * travelX * 8;
   const stepY = swing * travelY * 7;
   const lFootX = isDead ? -11 * (0.6 + easeFall * 0.5) : -spread - stepX;
@@ -398,40 +436,53 @@ export function drawPlayerStickman(
   const baseAtkAngle = Math.atan2(ady, adx);
   const curAtkAngle = baseAtkAngle + sweepArc * 0.65;
   const reach = Math.min(1, attackT * 3);
+  weaponDrawCtx.player = player;
+  weaponDrawCtx.char = char;
+  weaponDrawCtx.neckX = neckX;
+  weaponDrawCtx.neckY = neckY;
+  weaponDrawCtx.hipX = hipX;
+  weaponDrawCtx.hipY = hipY;
+  weaponDrawCtx.headX = headX;
+  weaponDrawCtx.headY = headY;
+  weaponDrawCtx.fDir = fDir;
+  weaponDrawCtx.fallDir = fallDir;
+  weaponDrawCtx.facingX = facingX;
+  weaponDrawCtx.adx = adx;
+  weaponDrawCtx.ady = ady;
+  weaponDrawCtx.swing = swing;
+  weaponDrawCtx.lift = lift;
+  weaponDrawCtx.reach = reach;
+  weaponDrawCtx.attackT = attackT;
+  weaponDrawCtx.sweepProg = sweepProg;
+  weaponDrawCtx.backhand = backhand;
+  weaponDrawCtx.curAtkAngle = curAtkAngle;
+  weaponDrawCtx.baseAtkAngle = baseAtkAngle;
+  weaponDrawCtx.isCharging = isCharging;
+  weaponDrawCtx.chargeP = chargeP;
+  weaponDrawCtx.timeSec = timeSec;
+  weaponDrawCtx.fall = fall;
+
   let lHandX: number, lHandY: number, rHandX: number, rHandY: number;
-  let bowAngle = 0;
-  let pull = 0;
   if (isDead) {
     lHandX = neckX - fallDir * 10;
     lHandY = neckY + 8 * easeFall + 4;
     rHandX = neckX + fallDir * (14 + easeFall * 6);
     rHandY = neckY + 4 + easeFall * 4;
-  } else if (bow) {
-    const carry = (fDir > 0 ? 0 : Math.PI) + fDir * (0.14 + lift * 0.06);
-    const aim = isCharging
-      ? Math.atan2((player.facingX + player.facingY) * ISO_SCALE_Y, facingX * ISO_SCALE_X)
-      : baseAtkAngle;
-    const draw = isCharging ? 1 : reach;
-    bowAngle = carry + Math.atan2(Math.sin(aim - carry), Math.cos(aim - carry)) * draw;
-    pull = isCharging ? 4.5 + chargeP * 13.5 : 3.5 + 7.5 * attackT;
-    const nx = Math.cos(bowAngle);
-    const ny = Math.sin(bowAngle);
-    const extension = 15.5 + draw * 3 - swing * (1 - draw);
-    const offset = fDir * (8 - draw * 2);
-    rHandX = neckX + nx * extension - ny * offset;
-    rHandY = neckY + ny * extension + nx * offset;
-    // The string hand stays on the nock as the bow rotates and releases.
-    lHandX = rHandX - nx * (16.5 + pull);
-    lHandY = rHandY - ny * (16.5 + pull);
+    weaponHandOut.aimAngle = 0;
+    weaponHandOut.pull = 0;
   } else {
-    const carryX = fDir * (12.5 - swing * 3);
-    const carryY = 9.5 + lift * 1.5;
-    const freeX = -fDir * (7 - swing * 6);
-    lHandX = neckX + freeX * (1 - reach) - adx * 14 * reach;
-    lHandY = neckY + (11.5 - lift * 1.5) * (1 - reach) + 9 * reach;
-    rHandX = neckX + carryX * (1 - reach) + Math.cos(curAtkAngle) * 20 * reach;
-    rHandY = neckY + carryY * (1 - reach) + (Math.sin(curAtkAngle) * 15 + 1) * reach;
+    presentation.computeHands(weaponDrawCtx, weaponHandOut);
+    lHandX = weaponHandOut.lHandX;
+    lHandY = weaponHandOut.lHandY;
+    rHandX = weaponHandOut.rHandX;
+    rHandY = weaponHandOut.rHandY;
   }
+  weaponDrawCtx.lHandX = lHandX;
+  weaponDrawCtx.lHandY = lHandY;
+  weaponDrawCtx.rHandX = rHandX;
+  weaponDrawCtx.rHandY = rHandY;
+  weaponDrawCtx.aimAngle = weaponHandOut.aimAngle;
+  weaponDrawCtx.pull = weaponHandOut.pull;
 
   solveJoint2D(neckX, neckY, lHandX, lHandY, 9.5, 9.5, fDir, jointOut);
   const lElbowX = jointOut.x;
@@ -583,36 +634,21 @@ export function drawPlayerStickman(
   const hbAnchorY = screenY + headY - 1.5;
   headband.update(hbAnchorX, hbAnchorY, fScreenX, velSX, velSY, dt);
 
-  // Draw headband trailing behind body
-  headband.draw(g, screenX, screenY, char.headbandColor, char.headbandTipColor, blinkAlpha * 0.96);
+  // Draw headband trailing behind body (when weapon presentation uses it)
+  weaponDrawCtx.blinkAlpha = blinkAlpha;
+  weaponDrawCtx.bodyCol = bodyCol;
+  weaponDrawCtx.outCol = outCol;
+  if (presentation.drawsHeadband) {
+    headband.draw(g, screenX, screenY, char.headbandColor, char.headbandTipColor, blinkAlpha * 0.96);
+  }
 
-  // Back accessory silhouette: katana scabbard for melee, spirit quiver for archer
+  // Back accessory silhouette delegated to the weapon presentation registry
   if (!isDead) {
-    const sx0 = neckX - fDir * 4;
-    const sy0 = neckY + 5;
-    const sx1 = hipX - fDir * 14;
-    const sy1 = hipY + 9;
-    if (bow) {
-      g.moveTo(sx0 - fDir * 2, sy0 - 4)
-        .lineTo(sx1, sy1)
-        .stroke({ width: 5.5, color: 0x064e3b, alpha: blinkAlpha * 0.92, cap: 'round' })
-        .moveTo(sx0 - fDir * 2, sy0 - 4)
-        .lineTo(sx0 - fDir * 5, sy0 - 9)
-        .moveTo(sx0, sy0 - 2)
-        .lineTo(sx0 - fDir * 2, sy0 - 8)
-        .stroke({ width: 1.8, color: 0x6ee7b7, alpha: blinkAlpha * 0.92, cap: 'round' });
-    } else {
-      g.moveTo(sx0, sy0)
-        .lineTo(sx1, sy1)
-        .stroke({ width: 3.4, color: 0x0f172a, alpha: blinkAlpha * 0.9, cap: 'round' })
-        .moveTo(sx0, sy0)
-        .lineTo(sx1, sy1)
-        .stroke({ width: 1.3, color: char.headbandColor, alpha: blinkAlpha * 0.85, cap: 'round' });
-    }
+    presentation.drawBackAccessory(g, weaponDrawCtx);
   }
 
   // Outline pass (thick crisp silhouette)
-  const outW = 7.4;
+  const outW = presentation.outlineWidth;
   g.moveTo(hipX, hipY)
     .lineTo(lKneeX, lKneeY)
     .lineTo(lFootX, lFootY)
@@ -630,7 +666,7 @@ export function drawPlayerStickman(
     .stroke({ width: outW, color: outCol, alpha: blinkAlpha, cap: 'round', join: 'round' });
 
   // Inner ivory stickman body pass
-  const bodyW = 4.3;
+  const bodyW = presentation.bodyWidth;
   g.moveTo(hipX, hipY)
     .lineTo(lKneeX, lKneeY)
     .lineTo(lFootX, lFootY)
@@ -677,133 +713,12 @@ export function drawPlayerStickman(
     });
   }
 
-  // Signature weapon held in hand — katana for Kensei, recurve Spirit Bow for Yumi!
+  presentation.drawBodyOverlay?.(g, weaponDrawCtx);
+
   if (isDead) {
-    const dropT = Math.min(1, fall * 1.4);
-    const dropX = fallDir * (22 + dropT * 24);
-    const dropY = -Math.sin(dropT * Math.PI) * 28 - 2;
-    const dropAng = dropT * Math.PI * 2.2 * fallDir + 0.25;
-    const bx = dropX + Math.cos(dropAng) * 26;
-    const by = dropY + Math.sin(dropAng) * 26;
-    g.moveTo(dropX, dropY)
-      .lineTo(bx, by)
-      .stroke({ width: 3.2, color: char.accentColor, alpha: 0.78, cap: 'round' })
-      .moveTo(dropX, dropY)
-      .lineTo(bx, by)
-      .stroke({ width: 1.5, color: 0xffffff, alpha: 0.95, cap: 'round' });
-  } else if (bow) {
-    const nx = Math.cos(bowAngle);
-    const ny = Math.sin(bowAngle);
-    const px = -ny;
-    const py = nx;
-    const halfH = 19;
-    const midX = rHandX;
-    const midY = rHandY;
-    const tipTopX = lHandX + nx * pull + px * halfH;
-    const tipTopY = lHandY + ny * pull + py * halfH;
-    const tipBotX = lHandX + nx * pull - px * halfH;
-    const tipBotY = lHandY + ny * pull - py * halfH;
-    const stringMidX = lHandX;
-    const stringMidY = lHandY;
-
-    // Glowing bowstring
-    g.moveTo(tipTopX, tipTopY)
-      .lineTo(stringMidX, stringMidY)
-      .lineTo(tipBotX, tipBotY)
-      .stroke({
-        width: isCharging ? 1.8 + chargeP * 1.2 : 1.6,
-        color: isCharging && chargeP > 0.75 ? 0xfef08a : 0xecfdf5,
-        alpha: blinkAlpha * 0.94,
-      });
-
-    // Recurve spirit bow limbs
-    g.moveTo(tipTopX, tipTopY)
-      .quadraticCurveTo(midX + px * 8, midY + py * 8, midX, midY)
-      .quadraticCurveTo(midX - px * 8, midY - py * 8, tipBotX, tipBotY)
-      .stroke({ width: 5.2, color: 0x064e3b, alpha: blinkAlpha, cap: 'round' })
-      .moveTo(tipTopX, tipTopY)
-      .quadraticCurveTo(midX + px * 8, midY + py * 8, midX, midY)
-      .quadraticCurveTo(midX - px * 8, midY - py * 8, tipBotX, tipBotY)
-      .stroke({
-        width: isCharging ? 2.8 + chargeP * 1.4 : 2.6,
-        color: isCharging && chargeP > 0.72 ? 0xfef08a : player.wrathBuffTimer > 0 ? 0xf97316 : char.accentColor,
-        alpha: blinkAlpha,
-        cap: 'round',
-      });
-
-    // Nocked glowing spirit arrow (+ swelling energy orb while charging!)
-    const arrowTipX = midX + nx * (14 + pull * 0.32);
-    const arrowTipY = midY + ny * (14 + pull * 0.32);
-    g.moveTo(stringMidX, stringMidY)
-      .lineTo(arrowTipX, arrowTipY)
-      .stroke({
-        width: isCharging ? 2.4 + chargeP * 2.4 : 2.1,
-        color: isCharging && chargeP > 0.72 ? 0xfef08a : 0xecfdf5,
-        alpha: blinkAlpha * 0.96,
-        cap: 'round',
-      });
-    if (isCharging) {
-      const orbR = 3.5 + chargeP * 7.5 + Math.sin(timeSec * 28) * 1.2;
-      const orbCol = chargeP > 0.75 ? 0xfef08a : char.accentColor;
-      g.circle(arrowTipX, arrowTipY, orbR * 1.6).fill({ color: orbCol, alpha: 0.25 + chargeP * 0.2 });
-      g.circle(arrowTipX, arrowTipY, orbR).fill({ color: orbCol, alpha: 0.85 });
-      g.circle(arrowTipX, arrowTipY, orbR * 0.48).fill({ color: 0xffffff, alpha: 0.98 });
-    } else {
-      g.circle(arrowTipX, arrowTipY, 2.5).fill({
-        color: player.momentum > 0.9 ? 0xfef08a : char.accentColor,
-        alpha: blinkAlpha,
-      });
-    }
+    presentation.drawDroppedWeapon(g, weaponDrawCtx);
   } else {
-    const carryAngle = (fDir > 0 ? 0 : Math.PI) + fDir * (-0.42 + swing * 0.08);
-    const delta = curAtkAngle - carryAngle;
-    const bladeAngle = carryAngle + Math.atan2(Math.sin(delta), Math.cos(delta)) * reach;
-    const bladeLen = 26 + reach * 7;
-    const bx = rHandX + Math.cos(bladeAngle) * bladeLen;
-    const by = rHandY + Math.sin(bladeAngle) * bladeLen;
-
-    // Blade motion-blur trail crescent during active swing!
-    if (attackT > 0.08) {
-      const trailSpan = (backhand ? -1 : 1) * 1.25 * attackT;
-      const startAng = bladeAngle - trailSpan;
-      const segs = 7;
-      for (let s = 0; s <= segs; s++) {
-        const u = s / segs;
-        const a = startAng + u * trailSpan;
-        const px = rHandX + Math.cos(a) * (bladeLen + 4);
-        const py = rHandY + Math.sin(a) * (bladeLen + 4);
-        if (s === 0) g.moveTo(px, py);
-        else g.lineTo(px, py);
-      }
-      g.stroke({
-        width: 8 * attackT,
-        color: player.wrathBuffTimer > 0 ? 0xf97316 : char.accentColor,
-        alpha: attackT * 0.55,
-        cap: 'round',
-        join: 'round',
-      });
-    }
-
-    // Hilt + tsuba guard
-    const guardX = rHandX + Math.cos(bladeAngle) * 3;
-    const guardY = rHandY + Math.sin(bladeAngle) * 3;
-    const gx = -Math.sin(bladeAngle) * 4.2;
-    const gy = Math.cos(bladeAngle) * 4.2;
-    g.moveTo(guardX - gx, guardY - gy)
-      .lineTo(guardX + gx, guardY + gy)
-      .stroke({ width: 2.2, color: 0xfbbf24, alpha: blinkAlpha, cap: 'round' });
-
-    g.moveTo(guardX, guardY)
-      .lineTo(bx, by)
-      .stroke({
-        width: attackT > 0 ? 4.2 : 3.0,
-        color: player.wrathBuffTimer > 0 ? 0xf97316 : char.accentColor,
-        alpha: blinkAlpha * 0.92,
-        cap: 'round',
-      })
-      .moveTo(guardX, guardY)
-      .lineTo(bx, by)
-      .stroke({ width: 1.5, color: 0xffffff, alpha: blinkAlpha, cap: 'round' });
+    presentation.drawWeapon(g, weaponDrawCtx);
   }
 }
 

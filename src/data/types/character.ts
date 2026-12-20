@@ -4,6 +4,7 @@ import type { ItemRarity } from './item';
 
 export interface CharacterPassiveConfig {
   id: PassiveBehaviorId;
+  baseShield?: number;
   name: string;
   shortLabel: string;
   description: string;
@@ -156,6 +157,8 @@ export interface PlayerState {
   mirrorTimer: number;
   metronomeTimer: number;
   bountyTimer: number;
+  temporaryShield: number;
+  guardTimer: number;
   shieldHp: number;
   shieldMax: number;
   shieldDelayTimer: number;

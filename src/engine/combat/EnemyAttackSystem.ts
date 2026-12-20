@@ -86,6 +86,7 @@ export class EnemyAttackSystem {
         epi++;
         continue;
       }
+      stepDt *= world.weaponBehavior.shotSpeed?.(ep.x, ep.y) ?? 1;
       ep.life -= stepDt;
       ep.x += ep.vx * stepDt;
       ep.y += ep.vy * stepDt;

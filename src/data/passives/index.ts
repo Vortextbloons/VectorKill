@@ -5,6 +5,16 @@ import type { PassiveBehavior } from './types';
 export * from './types';
 
 export const PASSIVE_BEHAVIORS = {
+  furnace_pressure: {
+    id: 'furnace_pressure',
+    onUpdate({ player, params }) {
+      if (player.passiveOverdriveTimer > 0) {
+        player.momentum = player.passiveOverdriveTimer / params.decayTime;
+      }
+    },
+    shieldBonus: p => 5 * (p.skillRanks.r_pas_1 ?? 0),
+    rechargeRate: p => p.momentum >= 0.5 || p.passiveOverdriveTimer > 0 ? 0.32 : 0.18,
+  },
   momentum: momentumPassive,
   keen_sight: keenSightPassive,
 } as const satisfies Record<string, PassiveBehavior>;

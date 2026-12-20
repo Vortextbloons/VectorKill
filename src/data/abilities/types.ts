@@ -56,9 +56,12 @@ export interface AbilityContext {
 
 export interface AbilityBehavior {
   id: string;
+  canCast?: (w: World) => boolean;
   onCast: (ctx: AbilityContext) => void;
+  onDashMove?: (world: World, moveX: number, moveY: number, dt: number) => void;
   onDashTick?: (ctx: AbilityContext, x: number, y: number, dirX: number, dirY: number) => void;
   onDashEnd?: (ctx: AbilityContext, x: number, y: number, dirX: number, dirY: number) => void;
   onChargeTick?: (ctx: AbilityContext, dt: number, progress: number) => void;
   onChargeRelease?: (ctx: AbilityContext) => void;
+  onTimeGhostReplay?: (ctx: AbilityContext, x: number, y: number, angle: number, powerMult: number) => void;
 }

@@ -1,4 +1,5 @@
 import { getAbilityBehavior, type AbilityContext } from '../../data/abilities';
+import type { TimeGhost } from '../../data/types';
 import type { World } from '../world/World';
 import type { CombatHooks } from './CombatHooks';
 import type { DamageSystem } from './DamageSystem';
@@ -48,7 +49,7 @@ export class AbilitySystem {
     if (!cfg || !rt || rt.charges <= 0) return false;
 
     const behavior = getAbilityBehavior(cfg.kind);
-    if (!behavior) return false;
+    if (!behavior || behavior.canCast?.(world) === false) return false;
 
     rt.charges--;
     if (rt.cooldownLeft <= 0) {
@@ -143,6 +144,45 @@ export class AbilitySystem {
       }
     } finally {
       this.activeWorld = prevWorld;
+    }
+  }
+
+  replayTimeGhost(world: World, g: TimeGhost): void {
+    const stats = world.computedWeaponStats;
+    const params = world.player.abilities[g.slot].params;
+    const dmg = Math.max(18, Math.round(stats.damage * params.damageMult * g.powerMult));
+    const behavior = getAbilityBehavior(g.abilityKind);
+
+    world.spawnRingParticle(g.x, g.y, 16, 12, g.slowRadius * 0.72, 0xfbbf24, 0.36, true);
+    world.spawnRingParticle(g.x, g.y, 18, 8, g.slowRadius * 0.45, 0x38bdf8, 0.24, true);
+    world.spawnParticleBurst(g.x, g.y, 24, 14, 0xfef08a, 80, 260, 2, 5, 0.16, 0.36, 100, 'spark', true);
+    world.events.push('time_ghost_replay', g.x, g.y, 24, Math.cos(g.angle), Math.sin(g.angle), 1.2, 0xfbbf24);
+
+    if (behavior?.onTimeGhostReplay) {
+      const prevWorld = this.activeWorld;
+      this.activeWorld = world;
+      try {
+        this.ctx.world = world;
+        this.ctx.slot = g.slot;
+        this.ctx.params = params;
+        this.ctx.stats = stats;
+        this.ctx.aimAngle = g.angle;
+        this.ctx.nearest = null;
+        behavior.onTimeGhostReplay(this.ctx, g.x, g.y, g.angle, g.powerMult);
+      } finally {
+        this.activeWorld = prevWorld;
+      }
+      return;
+    }
+
+    if (behavior) {
+      const r = Math.max(145, params.radius * params.radiusMult);
+      for (let k = 0; k < 6; k++) {
+        world.spawnSlashLine(g.x, g.y, 24, (k / 6) * Math.PI * 2 + g.angle, r * 0.62, 0xfbbf24, 0.22);
+      }
+      this.damage.dealRadialBurst(world, g.x, g.y, r, dmg, 0xfbbf24, -1, 240, 145, true, 'ability');
+    } else {
+      this.damage.dealRadialBurst(world, g.x, g.y, 140, dmg, 0xfbbf24, -1, 200, 110, true, 'ability');
     }
   }
 }

@@ -3,9 +3,11 @@
   import { formatRunTime, hudStore } from '../state/hudStore.svelte';
   import Minimap from './Minimap.svelte';
   import LootDisplay from './LootDisplay.svelte';
+  import SkillNodeIcon from './SkillNodeIcon.svelte';
   import UpgradeIcon from './UpgradeIcon.svelte';
 
   const hud = $derived(hudStore.state);
+  const furnace = $derived(hud.characterId === 'raigo');
   const hpPct = $derived(Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100)));
   const xpPct = $derived(Math.max(0, Math.min(100, (hud.xp / Math.max(1, hud.xpToNext)) * 100)));
   const momPct = $derived(Math.round(hud.momentum * 100));
@@ -93,24 +95,24 @@
 
       {#if hud.shieldMax > 0}
         <div class="mt-1 flex items-center gap-2 text-teal-200">
-          <span class="text-[9px] font-bold tracking-widest uppercase">Ward</span>
+          <span class="text-[9px] font-bold tracking-widest uppercase">{furnace ? 'Shield' : 'Ward'}</span>
           <div class="h-1 flex-1 bg-teal-950">
             <div class="h-full bg-teal-300 transition-[width] duration-100"
-              style:width={(100 * hud.shieldHp / hud.shieldMax) + '%'}></div>
+              style:width={Math.min(100, 100 * hud.shieldHp / hud.shieldMax) + '%'}></div>
           </div>
           <span class="font-mono text-[10px] font-bold">{Math.ceil(hud.shieldHp)}/{hud.shieldMax}</span>
         </div>
       {/if}
 
-      <!-- Character Passive Meter (Momentum / Focus) -->
+      <!-- Character passive meter -->
       <div class="mt-2 flex items-center gap-2">
         <span
           class="text-[9px] font-bold tracking-[0.18em] uppercase"
           style:color={hud.passiveOverdrive ? hud.passiveAccentHex : '#94a3b8'}
         >
-          {hud.passiveShortLabel}
+          {furnace && hud.passiveOverdrive ? 'Overdrive' : hud.passiveShortLabel}
         </span>
-        <div class="h-1 flex-1 overflow-hidden bg-zinc-900">
+        <div class={['h-1 flex-1 overflow-hidden bg-zinc-900', { furnace, venting: furnace && hud.passiveOverdrive }]}>
           <div
             class="h-full transition-[width] duration-75"
             style:width={`${momPct}%`}
@@ -360,6 +362,10 @@
             : 'opacity-75'}"
           style:border-color={ready ? ab.accentHex : 'rgba(255,255,255,0.12)'}
         >
+          {#if furnace}
+            <SkillNodeIcon id={ab.slot === 0 ? 'r_ab1_1' : 'r_ab2_1'} size={48} color={ab.accentHex}
+              class="pointer-events-none absolute -right-1 -bottom-1 opacity-25" />
+          {/if}
           {#key ab.charges}
             {#if ab.flashing}
               <span class="charge-glint pointer-events-none absolute inset-0" style:background-color={ab.accentHex}></span>
@@ -414,6 +420,17 @@
 </div>
 
 <style>
+  .furnace {
+    height: 6px;
+    background-color: #3e211a;
+    mask-image: repeating-linear-gradient(to right, black 0 calc(25% - 2px), transparent calc(25% - 2px) 25%);
+  }
+  .furnace > div {
+    background-image: linear-gradient(to right, #d94811, transparent 70%, #ffd166);
+  }
+  .venting > div {
+    background-image: linear-gradient(to right, #ff8e1d, #fff5cf);
+  }
   @media (prefers-reduced-motion: no-preference) {
     .reward { animation: reward-in 2.2s ease-out both; }
     .build-chip { animation: stamp 380ms ease-out; }

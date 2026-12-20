@@ -183,4 +183,14 @@ export const galeStepBehavior: AbilityBehavior = {
       ctx.dealRadialBurst(x, y, echoR, Math.round(stats.damage * 2.0), 0xf43f5e, -1, 200, 120, true);
     }
   },
+  onTimeGhostReplay(ctx, x, y, angle, powerMult) {
+    const { world, params, stats } = ctx;
+    const dmg = Math.max(18, Math.round(stats.damage * params.damageMult * powerMult));
+    const burstR = Math.max(115, params.dashFinishBurstRadius * params.radiusMult);
+    const ex = x + Math.cos(angle) * 140;
+    const ey = y + Math.sin(angle) * 140;
+    world.spawnSlashLine(x, y, 24, angle, 130, 0xfbbf24, 0.24);
+    world.spawnRingParticle(ex, ey, 14, 12, burstR, 0xfbbf24, 0.3, true);
+    ctx.dealRadialBurst(ex, ey, burstR, dmg, 0xfbbf24, -1, 220, 120, true);
+  },
 };

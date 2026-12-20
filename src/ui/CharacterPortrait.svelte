@@ -17,7 +17,56 @@
   class={className}
   aria-hidden="true"
 >
-  {#if characterId === 'yumi'}
+  {#if characterId === 'raigo'}
+    <circle cx="60" cy="60" r="47" fill="#ff7a18" fill-opacity=".12" />
+    <ellipse cx="52" cy="101" rx="40" ry="5" fill="#070a0e" fill-opacity=".65" />
+    <path d="M11 71A49 49 0 0 1 84 17M105 47A49 49 0 0 1 90 97" stroke="#ff7a18" stroke-width="3" stroke-dasharray="14 4 3 4" opacity=".52" />
+
+    <!-- Triple exhaust stack and cinders -->
+    <g stroke-linejoin="round">
+      <path d="M32 65L15 42L21 38L30 48L22 30L29 27L37 45L33 25L40 24L46 54Z" fill="#273342" stroke="#0a0f17" stroke-width="3" />
+      <path d="M15 42L21 38M22 30L29 27M33 25L40 24" stroke="#ff7a18" stroke-width="3" />
+      <path class="cinders" d="M15 36L12 32M23 24L21 17M32 19L31 15M93 86L97 80M101 88L102 86M20 80L16 76" stroke="#ffd166" stroke-width="2" />
+
+      <!-- Braced legs, steel toe caps and furnace breastplate -->
+      <path d="M48 72L32 84L24 99H35M49 72L69 82L74 98H85M48 72L47 50L66 60" stroke="#090f17" stroke-width="13" stroke-linecap="round" />
+      <path d="M48 72L32 84L24 99H35M49 72L69 82L74 98H85M48 72L47 50L66 60" stroke="#758498" stroke-width="7" stroke-linecap="round" />
+      <path d="M20 98L26 86L35 90L33 95L39 98V103H20ZM66 86L76 83L80 94L88 97V102H71Z" fill="#283140" stroke="#0a0f17" stroke-width="2.5" />
+      <path d="M26 89L34 92M68 89L77 86M21 101H38M72 100H87" stroke="#ff7a18" stroke-width="2" />
+      <path d="M32 48L40 43H55L63 49L55 73H40Z" fill="#374559" stroke="#0a0f17" stroke-width="3" />
+      <path d="M45 53L57 51L53 65H47Z" fill="#ff7a18" />
+      <path d="M48 55L53 54L51 61Z" fill="#fff4c4" />
+      <path d="M40 70H55" stroke="#f36d19" stroke-width="4" />
+
+      <!-- Welding mask -->
+      <circle cx="49" cy="34" r="12" fill="#455266" stroke="#090f17" stroke-width="3" />
+      <path d="M39 30Q46 20 56 26" stroke="#b7c3ce" stroke-width="2" />
+      <path d="M39 31L63 30L62 39L45 41Z" fill="#ff6500" stroke="#0a0f17" stroke-width="2" />
+      <path class="ignition" d="M44 34L61 33L60 36L46 37Z" fill="#fff6b7" />
+
+      <!-- Twin-band rocket maul -->
+      <g transform="translate(87 33) rotate(35)">
+        <path d="M0 5V68" stroke="#0a0f17" stroke-width="8" stroke-linecap="round" />
+        <path d="M0 5V68" stroke="#acbbc5" stroke-width="3" />
+        <path d="M-4 65H4" stroke="#ff7a18" stroke-width="4" />
+        <path class="ignition" d="M-18 -7L-35 -4L-30 -1L-43 2L-19 7Z" fill="#ff7015" />
+        <path d="M-19 -4L-32 1L-18 4Z" fill="#fff4bb" />
+        <path d="M-23 -8H-15L-10 -13H11L15 -17H23V17H15L11 13H-10L-15 8H-23Z" fill="#344050" stroke="#090f17" stroke-width="3" />
+        <path d="M-10 -11H12V-7H-13ZM16 -15H21V13L16 8Z" fill="#aab7c8" />
+        <path d="M-20 -8V8M11 -12V12" stroke="#ff7a18" stroke-width="4" />
+        <path d="M-9 0L-5 -7H3L7 0L3 7H-5Z" fill="#101722" stroke="#ff7a18" stroke-width="2" />
+        <circle cx="-1" r="3.5" fill="#ffd166" />
+        <path d="M-21 -6V6M11 -9V9" stroke="#fff6b7" stroke-width="1.4" />
+      </g>
+
+      <!-- Shoulder guard and two-handed grip -->
+      <path d="M36 54L31 69L54 79" stroke="#0a0f17" stroke-width="13" />
+      <path d="M36 54L31 69L54 79" stroke="#8492a1" stroke-width="7" />
+      <path d="M24 57L28 46L39 44L45 50L40 61H28ZM33 75L39 63L58 72L60 80L54 86ZM57 61L64 51L74 58L70 68L62 69Z" fill="#354255" stroke="#090f17" stroke-width="2.6" />
+      <path d="M27 54L31 48L39 47M41 66L36 76M47 69L42 79M61 62L66 55" stroke="#ff7a18" stroke-width="3" />
+      <path d="M50 73L56 76M67 59L71 61" stroke="#cbd5e1" stroke-width="2" />
+    </g>
+  {:else if characterId === 'yumi'}
     <!-- Ambient emerald focus aura -->
     <circle cx="60" cy="60" r="46" fill="#10b981" fill-opacity="0.1" />
     <circle cx="60" cy="60" r="38" stroke="#34d399" stroke-opacity="0.28" stroke-dasharray="5 5" stroke-width="1.2" />
@@ -81,3 +130,19 @@
     <path d="M78 58L108 32" stroke="#ffffff" stroke-width="2" stroke-linecap="round" />
   {/if}
 </svg>
+
+<style>
+  @media (prefers-reduced-motion: no-preference) {
+    .ignition { animation: burn 1.45s ease-in-out infinite alternate; }
+    .cinders { animation: vent 2.3s ease-out infinite; }
+    @keyframes burn {
+      from { opacity: .75; }
+      to { filter: drop-shadow(0 0 3px #ff9722); }
+    }
+    @keyframes vent {
+      0% { opacity: 0; }
+      22% { opacity: 1; }
+      100% { opacity: 0; transform: translate(-3px, -10px); }
+    }
+  }
+</style>

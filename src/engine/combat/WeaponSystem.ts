@@ -3,11 +3,50 @@ import { BLOOD_OVERCHARGE_DMG_PER_STACK, BLOOD_OVERCHARGE_SIZE_PER_STACK } from 
 import type { AbilityProjectileOptions } from '../../data/abilities';
 import type { MutationHookContext } from '../../data/mutations';
 import type { Projectile } from '../../data/types';
+import type { WeaponFireContext, WeaponUpdateContext } from '../../data/weaponBehavior';
 import { MAX_PROJ_HIT_IDS, type World } from '../world/World';
 import type { CombatHooks } from './CombatHooks';
 
 export class WeaponSystem {
-  constructor(private readonly hooks: CombatHooks, private readonly damage: DamageSystem) {}
+  private activeWorld: World | null = null;
+  private readonly updateCtx: WeaponUpdateContext;
+  private readonly fireCtx: WeaponFireContext;
+
+  constructor(private readonly hooks: CombatHooks, private readonly damage: DamageSystem) {
+    const port = {
+      fireProjectile: (
+        x: number,
+        y: number,
+        z: number,
+        angle: number,
+        swingIndex: number,
+        isEcho = false,
+        isAbility = false,
+        override?: AbilityProjectileOptions,
+        ray = false,
+      ) => this.fireWeaponProjectile(this.activeWorld!, x, y, z, angle, swingIndex, isEcho, isAbility, override, ray),
+      spawnVolleyArrow: (angleOffset: number, damageMult: number) =>
+        this.spawnVolleyArrow(this.activeWorld!, angleOffset, damageMult),
+      applyDamage: (req: Parameters<DamageSystem['applyDamage']>[1], proj?: Projectile | null, out?: Parameters<DamageSystem['applyDamage']>[3]) =>
+        this.damage.applyDamage(this.activeWorld ?? this.updateCtx.world, req, proj ?? null, out),
+      dealRadialBurst: (
+        x: number,
+        y: number,
+        radius: number,
+        damage: number,
+        color: number,
+        excludeId = -1,
+        kbXY?: number,
+        kbZ?: number,
+        skipRing?: boolean,
+      ) => this.damage.dealRadialBurst(this.activeWorld!, x, y, radius, damage, color, excludeId, kbXY, kbZ, skipRing),
+      clearSwing: (projId: number) => this.damage.clearSwing(projId),
+      runAbilityKill: (enemy: Parameters<CombatHooks['runOnKill']>[2], dmg: number) =>
+        this.hooks.runOnKill(this.activeWorld!, null, enemy, 'ability', false, dmg, 1),
+    };
+    this.updateCtx = { ...port, world: null!, dt: 0 };
+    this.fireCtx = { ...port, world: null!, angle: 0, bloodStacks: 0, bloodDmgMult: 1, bloodSizeMult: 1 };
+  }
 
   spawnDelayedSlash(world: World, opts: Parameters<MutationHookContext['spawnDelayedSlash']>[0]): void {
     const slot = world.acquireDelayedSlash();
@@ -409,207 +448,83 @@ export class WeaponSystem {
   updateAutoFire(world: World, dt: number): void {
     const p = world.player;
     const stats = world.computedWeaponStats;
-
-    let dIdx = 0;
-    while (dIdx < world.activeDelayedSlashCount) {
-      const ds = world.delayedSlashes[dIdx]!;
-      ds.timer -= dt;
-      if (ds.timer <= 0) {
-        this.fireWeaponProjectile(world, p.x, p.y, 26, ds.angle, ds.swingIndex, true, false, {
-          damage: ds.damage,
-          area: ds.area,
-          radius: ds.radius,
-          speed: ds.speed,
-          life: ds.life,
-          knockbackXY: ds.knockbackXY,
-          knockbackZ: ds.knockbackZ,
-          pierce: ds.pierce,
-          critChance: ds.critChance,
-          critMultiplier: ds.critMultiplier,
-        });
-        world.releaseDelayedSlash(dIdx);
-        continue;
+    const behavior = world.weaponBehavior;
+    const prevWorld = this.activeWorld;
+    this.activeWorld = world;
+    try {
+      if (behavior.onUpdate) {
+        this.updateCtx.world = world;
+        this.updateCtx.dt = dt;
+        behavior.onUpdate(this.updateCtx);
       }
-      dIdx++;
-    }
 
-    if (world.activeMutations.length && world.arts.update(world, this.damage, this, dt)) return;
-
-    // Pause auto-fire while standing still to charge a heavy ability shot
-    if (p.chargeTimer > 0) return;
-
-    p.weaponCooldownTimer -= dt;
-    if (p.weaponCooldownTimer > 0) return;
-
-    const nearest = world.arts.target(world, p.x, p.y, stats.range);
-    let aimAngle = p.facingAngle;
-    if (nearest) {
-      aimAngle = Math.atan2(nearest.y - p.y, nearest.x - p.x);
-      p.facingX = Math.cos(aimAngle);
-      p.facingY = Math.sin(aimAngle);
-      p.facingAngle = aimAngle;
-    }
-
-    p.attackCounter++;
-    p.weaponCooldownTimer = stats.cooldown;
-    p.attackPoseTimer = world.weapon.animation.attackDuration;
-    p.attackPoseAngle = aimAngle;
-
-    const mech = world.skillMechanics;
-    const isMoving = Math.hypot(p.vx, p.vy) > 40;
-    // Ghost Anchor keeps Overdraw active for 1.5s after a Piercing Dawn vault.
-    const isStill = p.standStillTimer >= 0.18 || (mech.ghostAnchor && p.ghostAnchorTimer > 0);
-
-    // Momentum Cashout (Kensei Weapon Keystone): pausing 0.35s drains all stored
-    // Momentum into a massive crit wave (+2.5% damage per 1% Momentum spent) & refunds 1s of Gale Step
-    let cashoutActive = false;
-    let cashoutMult = 1;
-    if (mech.momentumCashout && p.standStillTimer >= 0.35) {
-      cashoutActive = true;
-      const spent = p.momentum;
-      cashoutMult = 1.6 + spent * 2.5;
-      p.momentum = 0;
-      p.standStillTimer = 0;
-      const ab0 = p.abilities[0];
-      if (ab0.charges < ab0.maxCharges) {
-        ab0.cooldownLeft = Math.max(0.05, ab0.cooldownLeft - 1.0);
+      let dIdx = 0;
+      while (dIdx < world.activeDelayedSlashCount) {
+        const ds = world.delayedSlashes[dIdx]!;
+        ds.timer -= dt;
+        if (ds.timer <= 0) {
+          this.fireWeaponProjectile(world, p.x, p.y, 26, ds.angle, ds.swingIndex, true, false, {
+            damage: ds.damage,
+            area: ds.area,
+            radius: ds.radius,
+            speed: ds.speed,
+            life: ds.life,
+            knockbackXY: ds.knockbackXY,
+            knockbackZ: ds.knockbackZ,
+            pierce: ds.pierce,
+            critChance: ds.critChance,
+            critMultiplier: ds.critMultiplier,
+          });
+          world.releaseDelayedSlash(dIdx);
+          continue;
+        }
+        dIdx++;
       }
-      world.spawnRingParticle(p.x, p.y, 20, 12, 128, 0x38bdf8, 0.3, true);
-      world.spawnParticleBurst(p.x, p.y, 20, 10, 0xfef08a, 90, 240, 2, 4.5, 0.16, 0.32, 120, 'spark', true);
-      world.events.push('momentum_cashout', p.x, p.y, 26, 0, 0, spent, 0xfef08a);
-      world.addShake(5, 0, -1);
-      world.addHitStop(0.03);
-    }
 
-    // Overdraw (Yumi Weapon Mastery): standing still adds +2 pierce & shaves 0.25s off Piercing Dawn CD
-    const overdrawActive = mech.overdraw && isStill;
-    if (overdrawActive) {
-      const ab0 = p.abilities[0];
-      if (ab0.charges < ab0.maxCharges) {
-        ab0.cooldownLeft = Math.max(0.05, ab0.cooldownLeft - 0.25);
+      if (world.activeMutations.length && world.arts.update(world, this.damage, this, dt)) return;
+
+      // Pause auto-fire while standing still to charge a heavy ability shot
+      if (p.chargeTimer > 0) return;
+
+      p.weaponCooldownTimer -= dt;
+      if (p.weaponCooldownTimer > 0) return;
+
+      const reach = behavior.reach?.(world) ?? stats.range;
+      const nearest = world.arts.target(world, p.x, p.y, reach);
+      if (behavior.requiresTargetInRange && (!nearest || p.dashTimer > 0)) return;
+
+      let aimAngle = p.facingAngle;
+      if (nearest) {
+        aimAngle = Math.atan2(nearest.y - p.y, nearest.x - p.x);
+        p.facingX = Math.cos(aimAngle);
+        p.facingY = Math.sin(aimAngle);
+        p.facingAngle = aimAngle;
       }
-    }
 
-    // Velocity Edge (Kensei Weapon Style): while moving, slashes streak with wind
-    // (the damage / crit / width scaling itself is applied in StatResolver).
-    const velocityActive = mech.velocityEdge && isMoving;
-    if (velocityActive) {
-      world.spawnParticleBurst(p.x, p.y, 22, 2, 0x7dd3fc, 30, 90, 1.5, 3, 0.1, 0.2, 40, 'spark', true);
-      world.events.pushOnce('velocity_edge', p.x, p.y, 24);
-    }
+      p.attackCounter++;
+      p.weaponCooldownTimer = stats.cooldown;
+      p.attackPoseTimer = world.weapon.animation.attackDuration;
+      p.attackPoseAngle = aimAngle;
 
-    // Stored Kinetic: a dash banks a guaranteed crit for the next slash.
-    const kineticReady = mech.storedKinetic && p.kineticCritReady && world.weapon.kind === 'slash';
-    let kineticSpent = false;
-
-    // Blood Tether overcharge: full-HP Blood Orb pickups buff the next weapon attack (+50% dmg / +30% size per stack, max 3)
-    const bloodStacks = p.bloodOverchargeStacks;
-    if (bloodStacks > 0) {
-      p.bloodOverchargeStacks = 0;
-      world.spawnRingParticle(p.x, p.y, 20, 14, 58 + bloodStacks * 14, 0xf43f5e, 0.24, true);
-      world.spawnParticleBurst(p.x, p.y, 24, 6 + bloodStacks * 3, 0xfb7185, 70, 220, 2, 4.5, 0.14, 0.28, 90, 'spark', true);
-      world.events.push('blood_overcharge_release', p.x, p.y, 24, Math.cos(aimAngle), Math.sin(aimAngle), bloodStacks, 0xf43f5e);
-      world.addShake(2.6 + bloodStacks * 1.1, Math.cos(aimAngle), Math.sin(aimAngle));
-      world.addHitStop(0.016);
-    }
-    const bloodDmgMult = 1 + BLOOD_OVERCHARGE_DMG_PER_STACK * bloodStacks;
-    const bloodSizeMult = 1 + BLOOD_OVERCHARGE_SIZE_PER_STACK * bloodStacks;
-
-    const count = stats.projectileCount;
-    const spread = stats.spreadAngle;
-    for (let i = 0; i < count; i++) {
-      const offset = count > 1 ? (i - (count - 1) * 0.5) * spread : 0;
-      const proj = this.fireWeaponProjectile(world, p.x, p.y, 26, aimAngle + offset, i, false, false);
-      if (!proj) continue;
+      // Shared Blood Tether overcharge: full-HP Blood Orb pickups empower the next attack.
+      const bloodStacks = p.bloodOverchargeStacks;
       if (bloodStacks > 0) {
-        proj.damage *= bloodDmgMult;
-        proj.scale *= bloodSizeMult;
-        proj.radius *= bloodSizeMult;
-        proj.color = 0xf43f5e;
-        proj.coreColor = 0xffe4e6;
-      }
-      if (kineticReady && !kineticSpent) {
-        kineticSpent = true;
-        p.kineticCritReady = false;
-        proj.damage *= 1.5;
-        proj.critChance = 1;
-        proj.color = 0xfef08a;
-        world.spawnRingParticle(p.x, p.y, 22, 10, 52, 0xfef08a, 0.2, true);
-      }
-      if (cashoutActive) {
-        proj.damage *= cashoutMult;
-        proj.critChance = 1;
-        proj.scale *= 1.45;
-        proj.radius *= 1.45;
-        proj.pierceLeft += 2;
-        proj.color = 0xfef08a;
-      }
-      if (overdrawActive) {
-        proj.pierceLeft += 2;
+        p.bloodOverchargeStacks = 0;
+        world.spawnRingParticle(p.x, p.y, 20, 14, 58 + bloodStacks * 14, 0xf43f5e, 0.24, true);
+        world.spawnParticleBurst(p.x, p.y, 24, 6 + bloodStacks * 3, 0xfb7185, 70, 220, 2, 4.5, 0.14, 0.28, 90, 'spark', true);
+        world.events.push('blood_overcharge_release', p.x, p.y, 24, Math.cos(aimAngle), Math.sin(aimAngle), bloodStacks, 0xf43f5e);
+        world.addShake(2.6 + bloodStacks * 1.1, Math.cos(aimAngle), Math.sin(aimAngle));
+        world.addHitStop(0.016);
       }
 
-      // Folding Mirror Silhouette: mimics 100% of your weapon attacks from an opposite angle!
-      for (let mi = 0; mi < world.activeMirrorSilhouetteCount; mi++) {
-        const m = world.mirrorSilhouettes[mi]!;
-        if (!m.active) continue;
-        m.attackPoseTimer = world.weapon.animation.attackDuration;
-        m.angle = proj.angle + Math.PI;
-        const mirrorShot = this.fireWeaponProjectile(
-          world,
-          m.x,
-          m.y,
-          26,
-          proj.angle + Math.PI,
-          i,
-          true,
-          false,
-          {
-            damage: proj.damage * m.damageMult,
-            area: proj.scale,
-            radius: proj.radius,
-            speed: proj.speed,
-            life: proj.maxLife,
-            knockbackXY: proj.knockbackXY * 0.8,
-            knockbackZ: proj.knockbackZ * 0.8,
-            pierce: Math.max(1, Math.round(proj.pierceLeft)),
-            critChance: proj.critChance,
-            critMultiplier: proj.critMultiplier,
-            color: 0xe2e8f0,
-            coreColor: 0x38bdf8,
-          },
-        );
-        if (mirrorShot) {
-          mirrorShot.alpha = 0.88;
-        }
-      }
-    }
-
-    // Volley Cadence (Yumi Weapon Style): every 3rd bow shot automatically fans 2 extra angled arrows (3 at rank 2)
-    if (mech.volleyCadence && world.weapon.kind === 'arrow' && p.attackCounter % 3 === 0) {
-      this.spawnVolleyArrow(world, -0.17, 0.65);
-      this.spawnVolleyArrow(world, 0.17, 0.65);
-      if (mech.volleyCadenceRank >= 2) this.spawnVolleyArrow(world, 0, 0.65);
-    }
-
-    // Momentum Sheathe (Kensei Weapon Mastery): every 4th slash spends a sliver of Momentum to fire a mini Tempest wave
-    if (mech.momentumSheathe && world.weapon.kind === 'slash' && p.attackCounter % 4 === 0 && p.momentum >= 0.15) {
-      p.momentum = Math.max(0, p.momentum - 0.12);
-      const r = 135;
-      world.spawnRingParticle(p.x, p.y, 18, 16, r, 0xf43f5e, 0.28, true);
-      const cnt = world.spatialHash.queryRadius(p.x, p.y, r, world.queryScratch);
-      for (let h = 0; h < cnt; h++) {
-        const e = world.queryScratch[h]!;
-        if (e.state !== 'alive' || e.spawnDelay > 0) continue;
-        const dmg = Math.round(stats.damage * 1.15);
-        e.hp -= dmg;
-        e.hitFlashTimer = 0.05;
-        world.acquireDamageNumber(e.x, e.y, e.z + 32, dmg, false, false, false);
-        if (e.hp <= 0) {
-          this.hooks.runOnKill(world, null, e, 'ability', false, dmg, 1);
-          e.state = 'dying';
-          e.deathTimer = 0.55;
-        }
-      }
+      this.fireCtx.world = world;
+      this.fireCtx.angle = aimAngle;
+      this.fireCtx.bloodStacks = bloodStacks;
+      this.fireCtx.bloodDmgMult = 1 + BLOOD_OVERCHARGE_DMG_PER_STACK * bloodStacks;
+      this.fireCtx.bloodSizeMult = 1 + BLOOD_OVERCHARGE_SIZE_PER_STACK * bloodStacks;
+      behavior.onFire(this.fireCtx);
+    } finally {
+      this.activeWorld = prevWorld;
     }
   }
 }
