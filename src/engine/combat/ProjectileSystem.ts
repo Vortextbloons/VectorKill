@@ -1,6 +1,7 @@
 import type { DamageRequest, Enemy, Projectile, StormCoil } from '../../data/types';
 import { childProcCoeff } from '../../data/procScaling';
 import { damageBrazier, damagePillar } from '../PhysicsSystem';
+import { StaticObstacleIndex } from '../physics/StaticObstacleIndex';
 import { MAX_PROJ_HIT_IDS, PROJ_TRAIL_LENGTH, type World } from '../world/World';
 import type { CombatHooks } from './CombatHooks';
 import { applyDamagePolicyInto, createDamageRequest } from './DamagePolicies';
@@ -16,6 +17,10 @@ export class ProjectileSystem {
   });
   private readonly hitScratch: Enemy[] = new Array<Enemy>(128);
   private readonly skyScratch: Enemy[] = new Array<Enemy>(128);
+  // Static-obstacle broad phase: candidates are still exact-checked in
+  // original array order below; the index only skips untouchable obstacles.
+  // Validated once per updateProjectiles call, plus after obstacle hits.
+  private readonly obstacleIndex = new StaticObstacleIndex();
   private onCoilArc: ((world: World, coil: StormCoil, fromX: number, fromY: number, fromZ: number, procCoeff?: number, critTier?: number) => void) | null = null;
   private onDawnLanceExpire: ((world: World) => void) | null = null;
 
@@ -50,6 +55,7 @@ export class ProjectileSystem {
   updateProjectiles(world: World, dt: number): void {
     const boundX = world.map.halfWidth + 80;
     const boundY = world.map.halfHeight + 80;
+    this.obstacleIndex.ensureCurrent(world.pillars, world.braziers);
 
     let i = 0;
     while (i < world.activeProjectileCount) {
@@ -206,7 +212,10 @@ export class ProjectileSystem {
         else proj.trailStart = (proj.trailStart + 1) % PROJ_TRAIL_LENGTH;
       }
 
-      for (let pk = 0; pk < world.pillars.length; pk++) {
+      let pillarCount = this.obstacleIndex.queryPillarsNear(proj.x, proj.y, proj.radius * 0.58, -1);
+      let pillarCursor = 0;
+      while (pillarCursor < pillarCount) {
+        const pk = this.obstacleIndex.pillarCandidates[pillarCursor++]!;
         const pil = world.pillars[pk]!;
         if (pil.destroyed) continue;
         const pillarKey = 1000000 + pil.id;
@@ -219,10 +228,19 @@ export class ProjectileSystem {
           const dLen = Math.hypot(dx, dy) || 1;
           world.arts.pillar(world, proj, -dx / dLen, -dy / dLen, this.weapons);
           damagePillar(world, pil, Math.max(12, proj.damage * 0.65), dx / dLen, dy / dLen);
+          // The hit may have bounced/grown the projectile (pinball scale) or
+          // run callbacks: later pillars were tested against the resulting
+          // state by the linear scan, so revalidate and re-query the rest.
+          this.obstacleIndex.ensureCurrent(world.pillars, world.braziers);
+          pillarCount = this.obstacleIndex.queryPillarsNear(proj.x, proj.y, proj.radius * 0.58, pk);
+          pillarCursor = 0;
         }
       }
 
-      for (let bk = 0; bk < world.braziers.length; bk++) {
+      let brazierCount = this.obstacleIndex.queryBraziersNear(proj.x, proj.y, proj.radius * 0.62, -1);
+      let brazierCursor = 0;
+      while (brazierCursor < brazierCount) {
+        const bk = this.obstacleIndex.brazierCandidates[brazierCursor++]!;
         const br = world.braziers[bk]!;
         if (br.destroyed || br.ignited) continue;
         const brazierKey = 2000000 + br.id;
@@ -234,6 +252,9 @@ export class ProjectileSystem {
           this.recordHitId(proj, brazierKey);
           const dLen = Math.hypot(dx, dy) || 1;
           damageBrazier(world, br, Math.max(14, proj.damage * 0.8), dx / dLen, dy / dLen);
+          this.obstacleIndex.ensureCurrent(world.pillars, world.braziers);
+          brazierCount = this.obstacleIndex.queryBraziersNear(proj.x, proj.y, proj.radius * 0.62, bk);
+          brazierCursor = 0;
         }
       }
 

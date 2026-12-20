@@ -18,6 +18,14 @@ export const FIXED_DT = 1 / 60;
 const MAX_STEPS = 4;
 const MAX_FRAME_DT = MAX_STEPS * FIXED_DT;
 const HUD_PUSH_INTERVAL = 1 / 15; // 15Hz snapshot push
+const RENDER_INTERVAL = 1 / 60; // cap Pixi submission at 60Hz on higher-refresh displays (simulation already fixed-steps at 60Hz)
+const RENDER_TOLERANCE = 0.0015; // absorb fractional-timestamp jitter (e.g. 16.6ms ticks against the 1/60 grid)
+const STATIC_RENDER_INTERVAL = 0.25; // frozen modal scenes only need a slow heartbeat frame
+
+/** Phases with a live animated scene; all others are frozen modals behind a scrim. */
+function isDynamicPhase(phase: RunPhase): boolean {
+  return phase === 'PLAYING' || phase === 'TITLE' || phase === 'CHARACTER_SELECT' || phase === 'CHEST_OPENING';
+}
 
 export interface GameRenderHost {
   render(world: World, frameDt: number): void;
@@ -41,6 +49,14 @@ export class Game {
   private lastTimestamp = 0;
   private accumulator = 0;
   private hudTimer = 0;
+  private renderClock = 0;
+  private renderElapsedDt = 0;
+  private nextRenderTime = 0;
+  private lastSubmitTime = 0;
+  private lastRenderPhase: RunPhase | null = null;
+  private lastViewportW = 0;
+  private lastViewportH = 0;
+  private lastPixelRatio = 0;
   private running = false;
   private recentRewards: readonly HudChoice[] = [];
   private rewardsUntil = 0;
@@ -163,7 +179,17 @@ export class Game {
 
   attachRenderer(renderer: GameRenderHost): void {
     this.renderer = renderer;
+    this.resetRenderSchedule();
     renderer.resetCamera(this.world);
+  }
+
+  private resetRenderSchedule(): void {
+    this.renderElapsedDt = 0;
+    this.nextRenderTime = this.renderClock + RENDER_INTERVAL;
+    this.lastSubmitTime = this.renderClock;
+    this.lastRenderPhase = null;
+    this.lastViewportW = this.lastViewportH = 0;
+    this.lastPixelRatio = 0;
   }
 
   startLoop(): void {
@@ -174,6 +200,7 @@ export class Game {
       document.addEventListener('visibilitychange', this.handleVisibilityChange);
     }
     this.lastTimestamp = performance.now();
+    this.resetRenderSchedule();
     this.pushSnapshot();
     this.rafId = requestAnimationFrame(this.rafTick);
   }
@@ -202,7 +229,7 @@ export class Game {
       if (burst && !this.flow.checkPendingModals()) {
         this.transitionTo('PLAYING', null);
       }
-      this.renderer?.render(w, frameDt);
+      this.renderFrame(frameDt);
       return;
     }
 
@@ -243,7 +270,66 @@ export class Game {
       w.events.drain(this.handleAudioEvent);
     }
 
-    this.renderer?.render(w, frameDt);
+    this.renderFrame(frameDt);
+  }
+
+  /**
+   * Single render schedule: this RAF is the only driver (Pixi autoStart is off, Renderer submits manually).
+   * Dynamic phases submit on a carried 1/60s cadence grid (nextRenderTime advances by one interval per
+   * submit, keeping the fractional remainder) and receive the real elapsed dt since the last submit, so
+   * fractional RAF times (16.6ms ticks, 144Hz) average a true 60Hz with no speed drift. Frozen modal
+   * phases submit on entry, resize, or a slow heartbeat — a pending hitStopTimer never forces submits
+   * there (it only decrements in PLAYING, so it would otherwise pin the modal at full refresh forever).
+   * Simulation and flow timers above run every tick regardless of submission.
+   */
+  private renderFrame(frameDt: number): void {
+    this.renderClock += frameDt;
+    this.renderElapsedDt += frameDt;
+    const phase = this.world.phase;
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 0;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 0;
+    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const resized = vw !== this.lastViewportW || vh !== this.lastViewportH || dpr !== this.lastPixelRatio;
+    const prevPhase = this.lastRenderPhase;
+    const phaseChanged = phase !== prevPhase;
+    this.lastViewportW = vw;
+    this.lastViewportH = vh;
+    this.lastPixelRatio = dpr;
+    this.lastRenderPhase = phase;
+    const dynamic = isDynamicPhase(phase);
+    // Returning from a throttled static modal: drop the accumulated heartbeat gap so the first dynamic
+    // submit passes only this tick's dt and never pollutes RenderQuality sampling with a ~250ms frame.
+    if (phaseChanged && dynamic && prevPhase !== null && !isDynamicPhase(prevPhase)) {
+      this.renderElapsedDt = frameDt;
+    }
+    const renderer = this.renderer;
+    if (!renderer) {
+      this.renderElapsedDt = 0;
+      this.nextRenderTime = this.renderClock + RENDER_INTERVAL;
+      this.lastSubmitTime = this.renderClock;
+      return;
+    }
+    // Hit-stop freeze frames stay responsive only while actually playing; frozen modals stay throttled.
+    const hitStopLive = phase === 'PLAYING' && this.world.hitStopTimer > 0;
+    const forced = resized || phaseChanged || hitStopLive;
+    const due =
+      forced ||
+      (dynamic
+        ? this.renderClock >= this.nextRenderTime - RENDER_TOLERANCE
+        : this.renderClock - this.lastSubmitTime >= STATIC_RENDER_INTERVAL);
+    if (!due) return;
+    renderer.render(this.world, this.renderElapsedDt);
+    this.renderElapsedDt = 0;
+    this.lastSubmitTime = this.renderClock;
+    if (forced) {
+      this.nextRenderTime = this.renderClock + RENDER_INTERVAL;
+    } else {
+      this.nextRenderTime += RENDER_INTERVAL;
+      // Stall (tab switch, long modal): resync instead of bursting catch-up submits.
+      if (this.nextRenderTime <= this.renderClock - RENDER_INTERVAL) {
+        this.nextRenderTime = this.renderClock + RENDER_INTERVAL;
+      }
+    }
   }
 
   private stepSimulation(dt: number): void {

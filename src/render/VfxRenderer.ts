@@ -3,19 +3,41 @@ import { drawForge } from './ForgeRenderer';
 import { drawWeaponArts } from './WeaponArtsRenderer';
 import { Graphics, type Container } from 'pixi.js';
 import { SpritePool, type EffectTextures } from './SpritePool';
-import { POOL_PARTICLES, PROJ_TRAIL_LENGTH, type World } from '../engine/world/World';
+import { BatchedVfxMesh } from './BatchedVfxMesh';
+import {
+  POOL_DECALS,
+  POOL_ENEMY_PROJECTILES,
+  POOL_PARTICLES,
+  PROJ_TRAIL_LENGTH,
+  type World,
+} from '../engine/world/World';
 import { ISO_SCALE_X, ISO_SCALE_Y, type ViewBounds, worldToScreenInto } from './IsoMath';
+import { rectVisible, segmentVisible } from './ViewCull';
 import { SYNERGY_COLOR_A, SYNERGY_COLOR_B, firstActiveSynergy, firstActiveSynergyFor } from '../data/visualSynergies';
 
-const SLASH_SEGS = 12;
-const SLASH_VERTS = (SLASH_SEGS + 1) * 2;
+// Batch capacities cover the theoretical worst case per pool so no primitive
+// is dropped in practice (Graphics fallbacks in renderParticles remain as
+// belt-and-braces for important effects): decals peak at 73 verts/216 indices
+// each x96; slashes at 520 projectiles x (4 crescents + 2 trail strips)
+// ~= 69k verts / 189k indices; particles at 900 large rings with ripple
+// (28-seg outer + 20-seg inner) = 86,400 verts / 259,200 indices.
+const DECAL_MAX_VERTS = POOL_DECALS * 86;
+const DECAL_MAX_INDICES = POOL_DECALS * 256;
+const SLASH_MAX_VERTS = 110_000;
+const SLASH_MAX_INDICES = 204_800;
+const PARTICLE_MAX_VERTS = 98_304;
+const PARTICLE_MAX_INDICES = 262_144;
 
 export class VfxRenderer {
-  private readonly decalG = new Graphics();
+  private readonly decalMesh = new BatchedVfxMesh(DECAL_MAX_VERTS, DECAL_MAX_INDICES, 'normal');
   private readonly telegraphG = new Graphics();
   private readonly dust: SpritePool;
   private readonly sparks: SpritePool;
+  private readonly enemyGlow: SpritePool;
   private readonly slashG = new Graphics();
+  private readonly slashMesh = new BatchedVfxMesh(SLASH_MAX_VERTS, SLASH_MAX_INDICES, 'add');
+  private readonly particleMesh = new BatchedVfxMesh(PARTICLE_MAX_VERTS, PARTICLE_MAX_INDICES, 'add');
+  // Fallback only: drawn when the particle batch saturates on important cues.
   private readonly particleG = new Graphics();
   private readonly endpoint = { sx: 0, sy: 0 };
   private readonly tmpScreen = { sx: 0, sy: 0 };
@@ -24,22 +46,40 @@ export class VfxRenderer {
   private readonly scr1 = { sx: 0, sy: 0 };
   private readonly scr2 = { sx: 0, sy: 0 };
   private readonly scr3 = { sx: 0, sy: 0 };
-
-  // Pre-allocated flat vertex buffer for tapered crescent slashes (zero per-frame alloc)
-  private readonly slashPoly = new Float32Array(SLASH_VERTS * 2);
+  private readonly playerScr = { sx: 0, sy: 0 };
+  // Screen-space trail points (oldest..newest) + per-point ribbon widths/alphas
+  private readonly trailPts = new Float32Array(PROJ_TRAIL_LENGTH * 2);
+  private readonly ribbonWidths = new Float32Array(PROJ_TRAIL_LENGTH);
+  private readonly ribbonAlphas = new Float32Array(PROJ_TRAIL_LENGTH);
+  // Lightning polyline scratch (start, two jitter mids, end)
+  private readonly boltPts = new Float32Array(8);
+  private readonly boltWidths = new Float32Array(4);
+  private readonly boltAlphas = new Float32Array(4);
+  // Separate visual-only RNG stream so lightning jitter never consumes gameplay rolls.
+  private visualRngState = 0x811c9dc5;
 
   constructor(decalLayer: Container, vfxLayer: Container,
     private readonly textures: EffectTextures, private readonly view: ViewBounds) {
-    decalLayer.addChild(this.decalG);
+    decalLayer.addChild(this.decalMesh.mesh);
     decalLayer.addChild(this.telegraphG);
     // Soft non-additive dust layer sits just below glowing slashes
     this.dust = new SpritePool(vfxLayer, POOL_PARTICLES);
 
     this.slashG.blendMode = 'add';
     this.particleG.blendMode = 'add';
+    vfxLayer.addChild(this.slashMesh.mesh);
     vfxLayer.addChild(this.slashG);
+    vfxLayer.addChild(this.particleMesh.mesh);
     vfxLayer.addChild(this.particleG);
+    this.enemyGlow = new SpritePool(vfxLayer, POOL_ENEMY_PROJECTILES * 4, true);
     this.sparks = new SpritePool(vfxLayer, POOL_PARTICLES, true);
+  }
+
+  private nextVisualRandom(): number {
+    let t = (this.visualRngState = (this.visualRngState + 0x6d2b79f5) | 0);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
 
   private proj(x: number, y: number, z: number): { sx: number; sy: number } {
@@ -55,8 +95,8 @@ export class VfxRenderer {
   }
 
   private renderDecals(world: World): void {
-    const g = this.decalG;
-    g.clear();
+    const b = this.decalMesh;
+    b.begin();
 
     for (let i = 0; i < world.activeDecalCount; i++) {
       const dc = world.decals[i]!;
@@ -68,47 +108,46 @@ export class VfxRenderer {
       const ry = dc.radius * ISO_SCALE_Y * 1.1;
 
       if (dc.kind === 'rubble') {
-        g.ellipse(p.sx, p.sy, rx, ry).fill({ color: 0x0f1218, alpha: 0.56 });
+        b.pushEllipseDisc(p.sx, p.sy, rx, ry, 0x0f1218, 0.56, 20);
         for (let s = 0; s < 6; s++) {
           const ang = dc.angle + s * 1.05;
           const ox = Math.cos(ang) * rx * (0.28 + (s % 2) * 0.34);
           const oy = Math.sin(ang) * ry * (0.28 + (s % 2) * 0.34);
           const sz = 6 + (s % 3) * 4;
-          g.rect(p.sx + ox - sz * 0.5, p.sy + oy - sz * 0.35, sz, sz * 0.7).fill({
-            color: s % 2 === 0 ? dc.color : 0x262c3a,
-            alpha: 0.9,
-          });
+          b.pushRect(p.sx + ox, p.sy + oy, sz, sz * 0.7, s % 2 === 0 ? dc.color : 0x262c3a, 0.9);
         }
       } else if (dc.kind === 'scorch') {
-        g.ellipse(p.sx, p.sy, rx, ry).fill({ color: dc.color, alpha: dc.alpha * fade });
+        b.pushEllipseDisc(p.sx, p.sy, rx, ry, dc.color, dc.alpha * fade, 20);
         // Radial fracture lines from impact epicenter
         for (let s = 0; s < 6; s++) {
           const ang = dc.angle + s * 1.047 + (s % 2) * 0.18;
           const len = 0.65 + (s % 3) * 0.28;
-          g.moveTo(p.sx, p.sy)
-            .lineTo(p.sx + Math.cos(ang) * rx * len, p.sy + Math.sin(ang) * ry * len)
-            .stroke({ width: 2.0, color: 0x05060a, alpha: dc.alpha * fade * 0.95, cap: 'round' });
+          b.pushThickLine(
+            p.sx, p.sy,
+            p.sx + Math.cos(ang) * rx * len, p.sy + Math.sin(ang) * ry * len,
+            2.0, 0x05060a, dc.alpha * fade * 0.95,
+          );
         }
       } else if (dc.kind === 'snare') {
-        g.ellipse(p.sx, p.sy, rx, ry)
-          .fill({ color: dc.color, alpha: dc.alpha * fade * 0.24 })
-          .stroke({ width: 2.2, color: dc.color, alpha: dc.alpha * fade * 0.8 });
+        b.pushEllipseDisc(p.sx, p.sy, rx, ry, dc.color, dc.alpha * fade * 0.24, 24);
+        b.pushEllipseRing(p.sx, p.sy, rx, ry, 2.2, dc.color, dc.alpha * fade * 0.8, 24);
       } else {
         // Multi-droplet ink splatter decal
-        g.ellipse(p.sx, p.sy, rx * 0.78, ry * 0.78).fill({ color: dc.color, alpha: dc.alpha * fade });
+        b.pushEllipseDisc(p.sx, p.sy, rx * 0.78, ry * 0.78, dc.color, dc.alpha * fade, 20);
         for (let s = 0; s < 4; s++) {
           const ang = dc.angle + s * 1.57 + (s & 1) * 0.45;
           const dist = 0.68 + (s % 3) * 0.25;
           const ox = Math.cos(ang) * rx * dist;
           const oy = Math.sin(ang) * ry * dist;
           const dr = Math.max(3, dc.radius * (0.16 + (s % 2) * 0.08));
-          g.ellipse(p.sx + ox, p.sy + oy, dr * ISO_SCALE_X * 1.1, dr * ISO_SCALE_Y * 1.1).fill({
-            color: dc.color,
-            alpha: dc.alpha * fade * 0.85,
-          });
+          b.pushEllipseDisc(
+            p.sx + ox, p.sy + oy, dr * ISO_SCALE_X * 1.1, dr * ISO_SCALE_Y * 1.1,
+            dc.color, dc.alpha * fade * 0.85, 12,
+          );
         }
       }
     }
+    b.finish();
   }
 
   private renderTelegraphs(world: World, timeSec: number): void {
@@ -124,6 +163,11 @@ export class VfxRenderer {
       // any smaller factor draws the hazard inside its true radius (1.16 was 18% small).
       const rx = tg.radius * ISO_SCALE_X * Math.SQRT2;
       const ry = tg.radius * ISO_SCALE_Y * Math.SQRT2;
+      // Conservative cull: spawn ring grows 1.18x, the hazard lightning bolt
+      // reaches ~170px above its ground point; every other glyph stays inside rx/ry.
+      const ext = Math.max(rx, ry) * (tg.kind === 'enemy_spawn' ? 1.18 : 1) +
+        (tg.kind === 'enemy_hazard' && tg.damage <= 0 ? 196 : 8);
+      if (!this.view.contains(p.sx, p.sy, ext)) continue;
 
       if (tg.kind === 'enemy_spawn') {
         // Shrinking arrival ring + crisp inner rotating reticle diamond
@@ -313,6 +357,12 @@ export class VfxRenderer {
       const nLen = Math.hypot(nx, ny) || 1;
       const ox = (nx / nLen) * spread;
       const oy = (ny / nLen) * spread;
+      // Every lance rail/rim/side-arrow lies within max(620, beamRange) world
+      // units of the player, so one player-centred disc test culls safely.
+      const lancePad = Math.max(620, p.abilities[0].params.horizonSweep ? p.abilities[0].params.beamRange : 0) * 1.202 + 48;
+      const lanceC = this.scr3;
+      worldToScreenInto(p.x, p.y, 22, lanceC);
+      if (this.view.contains(lanceC.sx, lanceC.sy, lancePad)) {
 
       // Converging guide rails that snap together at 100% charge
       g.moveTo(start.sx, start.sy)
@@ -418,6 +468,7 @@ export class VfxRenderer {
           });
         }
       }
+      }
     }
 
     // Active Curtain Barrage rectangular marching arrow-wall zone
@@ -435,6 +486,8 @@ export class VfxRenderer {
       worldToScreenInto(p.curtainX + perpX * hw - p.curtainDirX * depth, p.curtainY + perpY * hw - p.curtainDirY * depth, 2, c1);
       worldToScreenInto(p.curtainX + perpX * hw + p.curtainDirX * depth, p.curtainY + perpY * hw + p.curtainDirY * depth, 2, c2);
       worldToScreenInto(p.curtainX - perpX * hw + p.curtainDirX * depth, p.curtainY - perpY * hw + p.curtainDirY * depth, 2, c3);
+      const curtainC = this.proj(p.curtainX, p.curtainY, 2);
+      if (this.view.contains(curtainC.sx, curtainC.sy, (hw + depth) * 1.202 + 24)) {
       g.moveTo(c0.sx, c0.sy).lineTo(c1.sx, c1.sy).lineTo(c2.sx, c2.sy).lineTo(c3.sx, c3.sy)
         .closePath()
         .fill({ color: 0xfacc15, alpha: 0.12 * fade })
@@ -469,6 +522,7 @@ export class VfxRenderer {
             .fill({ color: col === 0 ? 0xffffff : 0xfef08a, alpha: a });
         }
       }
+      }
     }
 
     // Active Orbital Halo ring anchored around Yumi
@@ -477,6 +531,7 @@ export class VfxRenderer {
       const pp = this.proj(p.x, p.y, 4);
       const rx = p.orbitalHaloRadius * ISO_SCALE_X * Math.SQRT2;
       const ry = p.orbitalHaloRadius * ISO_SCALE_Y * Math.SQRT2;
+      if (this.view.contains(pp.sx, pp.sy, Math.max(rx, ry) + 16)) {
       g.ellipse(pp.sx, pp.sy, rx, ry).stroke({ width: 2.4, color: 0xfbbf24, alpha: 0.55 * fade });
       g.ellipse(pp.sx, pp.sy, rx * 0.92, ry * 0.92).stroke({ width: 1.4, color: 0x34d399, alpha: 0.42 * fade });
       const nodeCount = Math.min(6, Math.max(2, Math.round(p.haloNodeCount ?? 2)));
@@ -493,6 +548,7 @@ export class VfxRenderer {
           .closePath()
           .fill({ color: k % 2 === 0 ? 0xfbbf24 : 0x34d399, alpha: 0.88 * fade });
       }
+      }
     }
 
     // Active Dawn Lance retrieval tether (gold rail pulling Yumi toward the beam end)
@@ -503,6 +559,8 @@ export class VfxRenderer {
       const to = this.scr1;
       worldToScreenInto(p.x, p.y, 24, from);
       worldToScreenInto(tx, ty, 24, to);
+      // Segment test (not endpoints) so a tether crossing the view still draws.
+      if (segmentVisible(this.view, from.sx, from.sy, to.sx, to.sy, 16)) {
       const pulse = 0.72 + Math.sin(timeSec * 26) * 0.28;
       g.moveTo(from.sx, from.sy).lineTo(to.sx, to.sy)
         .stroke({ width: 9, color: 0xf59e0b, alpha: 0.2 * pulse, cap: 'round' })
@@ -531,11 +589,14 @@ export class VfxRenderer {
         .lineTo(to.sx - ux * 6 + uy * 9, to.sy - uy * 6 - ux * 9)
         .closePath()
         .fill({ color: 0xfef08a, alpha: 0.92 });
+      }
     }
 
     // Gale Step dash flourishes: Sky-Step Vault arc + landing reticle, or Stillwater ripples
     if (p.dashTimer > 0 && p.dashKind === 'gale_step') {
       const remaining = p.dashSpeed * p.dashTimer;
+      const dashC = this.proj(p.x, p.y, 24);
+      if (this.view.contains(dashC.sx, dashC.sy, remaining * 1.202 + p.dashArcHeight + 80)) {
       if (p.dashArcHeight > 0 && world.getMutationStacks('sky_step_vault') > 0) {
         const pr = 1 - p.dashTimer / Math.max(0.01, p.dashDuration);
         const peak = p.dashArcHeight;
@@ -582,59 +643,17 @@ export class VfxRenderer {
         );
         g.ellipse(bp.sx, bp.sy, 22, 11).stroke({ width: 1.6, color: 0x2dd4bf, alpha: 0.42 });
       }
+      }
     }
-  }
-
-  private renderCrescentPoly(
-    g: Graphics,
-    wx: number,
-    wy: number,
-    wz: number,
-    angle: number,
-    arcWidth: number,
-    outerR: number,
-    thickness: number,
-    color: number,
-    alpha: number,
-  ): void {
-    const halfArc = arcWidth * 0.5;
-    const verts = this.slashPoly;
-
-    const pt = this.tmpScreen;
-    // Outer curve forward (index 0..SLASH_SEGS)
-    for (let s = 0; s <= SLASH_SEGS; s++) {
-      const u = s / SLASH_SEGS;
-      const ang = angle - halfArc + u * arcWidth;
-      worldToScreenInto(wx + Math.cos(ang) * outerR, wy + Math.sin(ang) * outerR, wz, pt);
-      const idx = s * 2;
-      verts[idx] = pt.sx;
-      verts[idx + 1] = pt.sy;
-    }
-    // Inner curve backward tapering smoothly to razor tips at u=0 and u=1
-    for (let s = SLASH_SEGS; s >= 0; s--) {
-      const u = s / SLASH_SEGS;
-      const taper = Math.sin(u * Math.PI);
-      const innerR = Math.max(4, outerR - thickness * taper * taper);
-      const ang = angle - halfArc + u * arcWidth;
-      worldToScreenInto(wx + Math.cos(ang) * innerR, wy + Math.sin(ang) * innerR, wz, pt);
-      const revIdx = (SLASH_SEGS + 1 + (SLASH_SEGS - s)) * 2;
-      verts[revIdx] = pt.sx;
-      verts[revIdx + 1] = pt.sy;
-    }
-
-    // Graphics.poly accepts number[] or array-like; trace path directly to stay zero-alloc
-    g.moveTo(verts[0]!, verts[1]!);
-    for (let i = 1; i < SLASH_VERTS; i++) {
-      g.lineTo(verts[i * 2]!, verts[i * 2 + 1]!);
-    }
-    g.closePath().fill({ color, alpha });
   }
 
   private renderSlashes(world: World, trailLimit: number, timeSec: number): void {
     const g = this.slashG;
+    const b = this.slashMesh;
+    b.begin();
     g.clear();
-    if (world.weaponBehavior) drawForge(g, world);
-    if (world.activeMutations.length) drawWeaponArts(g, world);
+    if (world.weaponBehavior) drawForge(g, world, this.view);
+    if (world.activeMutations.length) drawWeaponArts(g, world, this.view);
 
     // Active Horizon Sweep 75-degree sweeping scythe beam
     const pl = world.player;
@@ -650,27 +669,13 @@ export class VfxRenderer {
         26,
         end,
       );
-      g.moveTo(start.sx, start.sy)
-        .lineTo(end.sx, end.sy)
-        .stroke({ width: 30, color: 0x10b981, alpha: 0.28 * fade, cap: 'round' })
-        .moveTo(start.sx, start.sy)
-        .lineTo(end.sx, end.sy)
-        .stroke({ width: 12, color: 0x6ee7b7, alpha: 0.72 * fade, cap: 'round' })
-        .moveTo(start.sx, start.sy)
-        .lineTo(end.sx, end.sy)
-        .stroke({ width: 4.5, color: 0xfef9c3, alpha: 0.98 * fade, cap: 'round' });
-      this.renderCrescentPoly(
-        g,
-        pl.x,
-        pl.y,
-        26,
-        curA - 0.16,
-        0.38,
-        pl.beamSweepRange * 0.96,
-        28,
-        0x34d399,
-        0.32 * fade,
-      );
+      // Beam + tip crescent both stay inside beamSweepRange of the player.
+      if (this.view.contains(start.sx, start.sy, pl.beamSweepRange * 1.202 + 40)) {
+        b.pushThickLine(start.sx, start.sy, end.sx, end.sy, 30, 0x10b981, 0.28 * fade);
+        b.pushThickLine(start.sx, start.sy, end.sx, end.sy, 12, 0x6ee7b7, 0.72 * fade);
+        b.pushThickLine(start.sx, start.sy, end.sx, end.sy, 4.5, 0xfef9c3, 0.98 * fade);
+        b.pushCrescent(pl.x, pl.y, 26, curA - 0.16, 0.38, pl.beamSweepRange * 0.96, 28, 0x34d399, 0.32 * fade);
+      }
     }
 
     const resonance = world.synergyMask !== 0 ? firstActiveSynergy(world.synergyMask) : undefined;
@@ -685,19 +690,84 @@ export class VfxRenderer {
       const alpha = proj.alpha * Math.min(1, lifeRatio * 1.75);
       const sScale = Math.min(2.1, proj.scale);
 
-      // Resonance-tinted outer ribbon: active visual combos leave a dual-color rim on every attack.
-      if (resColA !== 0 && !proj.isSquall && proj.trailCount >= 2) {
-        const resCount = Math.min(6, proj.trailCount);
-        for (let t = 0; t < resCount - 1; t++) {
-          const frac = (t + 1) / resCount;
-          const a = (proj.trailStart + proj.trailCount - resCount + t) % PROJ_TRAIL_LENGTH;
-          const b = (a + 1) % PROJ_TRAIL_LENGTH;
-          const ax = proj.trailX[a]!, ay = proj.trailY[a]!;
-          const bx = proj.trailX[b]!, by = proj.trailY[b]!;
-          g.moveTo((ax - ay) * ISO_SCALE_X, (ax + ay) * ISO_SCALE_Y - proj.z)
-            .lineTo((bx - by) * ISO_SCALE_X, (bx + by) * ISO_SCALE_Y - proj.z)
-            .stroke({ width: 4.4 * sScale * frac, color: resColA, alpha: alpha * frac * 0.24, cap: 'round' });
+      // Conservative cull: union of the head disc (per-kind extent incl.
+      // overlays), the trail AABB (+stroke half width), and — for boomerang
+      // return guides — the player anchor the guide/curve connects to.
+      const head = this.scr0;
+      worldToScreenInto(proj.x, proj.y, proj.z, head);
+      let extent: number;
+      if (proj.isSquall) {
+        extent = proj.radius * 1.5 + 120;
+      } else if (proj.kind === 'arrow') {
+        if (proj.isOverkillBolt) extent = 42 * 1.202 + 20;
+        else if (proj.homing) extent = 48;
+        else if (proj.isChargedShot) extent = 68 * 1.202 + 32;
+        else {
+          const longshot =
+            world.passiveParams.longshotRange > 0 &&
+            !proj.isSplitChild &&
+            (proj.x - proj.startX) ** 2 + (proj.y - proj.startY) ** 2 >=
+              world.passiveParams.longshotRange * world.passiveParams.longshotRange;
+          extent = (longshot ? 34 : 24) * sScale * 1.202 + 18;
+          if (proj.ricochetLeft > 0 && !proj.isSplitChild) {
+            extent = Math.max(extent, 22 * sScale * 1.202 + 24);
+          }
         }
+      } else {
+        extent = (proj.radius * 0.82 + 4 * sScale) * 1.202 + 24;
+      }
+      let minX = head.sx - extent;
+      let maxX = head.sx + extent;
+      let minY = head.sy - extent;
+      let maxY = head.sy + extent;
+      const tc = proj.trailCount;
+      if (tc >= 2) {
+        let tMinX = Infinity;
+        let tMaxX = -Infinity;
+        let tMinY = Infinity;
+        let tMaxY = -Infinity;
+        for (let k = 0; k < tc; k++) {
+          const ti = (proj.trailStart + k) % PROJ_TRAIL_LENGTH;
+          const tx = proj.trailX[ti]!;
+          const ty = proj.trailY[ti]!;
+          const sx = (tx - ty) * ISO_SCALE_X;
+          const sy = (tx + ty) * ISO_SCALE_Y - proj.z;
+          this.trailPts[k * 2] = sx;
+          this.trailPts[k * 2 + 1] = sy;
+          if (sx < tMinX) tMinX = sx;
+          if (sx > tMaxX) tMaxX = sx;
+          if (sy < tMinY) tMinY = sy;
+          if (sy > tMaxY) tMaxY = sy;
+        }
+        const trailPad = 8 * sScale + 6;
+        if (tMinX - trailPad < minX) minX = tMinX - trailPad;
+        if (tMaxX + trailPad > maxX) maxX = tMaxX + trailPad;
+        if (tMinY - trailPad < minY) minY = tMinY - trailPad;
+        if (tMaxY + trailPad > maxY) maxY = tMaxY + trailPad;
+      }
+      if (proj.boomerangMode && proj.boomerangState > 0) {
+        const pp = this.playerScr;
+        worldToScreenInto(world.player.x, world.player.y, 24, pp);
+        let anchorPad = 20;
+        if (proj.boomerangState === 2) {
+          anchorPad += Math.hypot(head.sx - pp.sx, head.sy - pp.sy) * 0.18 + 20;
+        }
+        if (pp.sx - anchorPad < minX) minX = pp.sx - anchorPad;
+        if (pp.sx + anchorPad > maxX) maxX = pp.sx + anchorPad;
+        if (pp.sy - anchorPad < minY) minY = pp.sy - anchorPad;
+        if (pp.sy + anchorPad > maxY) maxY = pp.sy + anchorPad;
+      }
+      if (!rectVisible(this.view, minX, minY, maxX, maxY)) continue;
+
+      // Resonance-tinted outer ribbon: active visual combos leave a dual-color rim on every attack.
+      if (resColA !== 0 && !proj.isSquall && tc >= 2) {
+        const resCount = Math.min(6, tc);
+        for (let j = 0; j < resCount; j++) {
+          const frac = (j + 1) / resCount;
+          this.ribbonWidths[j] = 4.4 * sScale * frac * 0.5;
+          this.ribbonAlphas[j] = alpha * frac * 0.24;
+        }
+        b.pushStrip(this.trailPts, (tc - resCount) * 2, resCount, this.ribbonWidths, this.ribbonAlphas, resColA);
       }
       // Small counter-orbiting resonance spark on the projectile body.
       if (resColB !== 0 && !proj.isSquall) {
@@ -711,23 +781,14 @@ export class VfxRenderer {
       }
 
       // Glowing ribbon smear trail connecting previous projectile positions
-      if (proj.trailCount >= 2) {
-        const count = Math.min(trailLimit, proj.trailCount);
-        for (let t = 0; t < count - 1; t++) {
-          const frac = (t + 1) / count;
-          const a = (proj.trailStart + proj.trailCount - count + t) % PROJ_TRAIL_LENGTH;
-          const b = (a + 1) % PROJ_TRAIL_LENGTH;
-          const ax = proj.trailX[a]!, ay = proj.trailY[a]!;
-          const bx = proj.trailX[b]!, by = proj.trailY[b]!;
-          g.moveTo((ax - ay) * ISO_SCALE_X, (ax + ay) * ISO_SCALE_Y - proj.z)
-            .lineTo((bx - by) * ISO_SCALE_X, (bx + by) * ISO_SCALE_Y - proj.z)
-            .stroke({
-              width: 12 * sScale * frac * 0.58,
-              color: proj.color,
-              alpha: alpha * frac * 0.34,
-              cap: 'round',
-            });
+      if (tc >= 2) {
+        const count = Math.min(trailLimit, tc);
+        for (let j = 0; j < count; j++) {
+          const frac = (j + 1) / count;
+          this.ribbonWidths[j] = 12 * sScale * frac * 0.58 * 0.5;
+          this.ribbonAlphas[j] = alpha * frac * 0.34;
         }
+        b.pushStrip(this.trailPts, (tc - count) * 2, count, this.ribbonWidths, this.ribbonAlphas, proj.color);
       }
 
       // Rolling Squall: multi-tiered swirling traveling tornado funnel
@@ -836,15 +897,9 @@ export class VfxRenderer {
             proj.z,
             tail,
           );
-          g.moveTo(tail.sx, tail.sy)
-            .lineTo(tip.sx, tip.sy)
-            .stroke({ width: 14, color: 0xef4444, alpha: alpha * 0.42, cap: 'round' })
-            .moveTo(tail.sx, tail.sy)
-            .lineTo(tip.sx, tip.sy)
-            .stroke({ width: 6, color: 0xfca5a5, alpha: alpha * 0.85, cap: 'round' })
-            .moveTo(tail.sx, tail.sy)
-            .lineTo(tip.sx, tip.sy)
-            .stroke({ width: 2.8, color: 0xffffff, alpha: alpha * 0.99, cap: 'round' });
+          b.pushThickLine(tail.sx, tail.sy, tip.sx, tip.sy, 14, 0xef4444, alpha * 0.42);
+          b.pushThickLine(tail.sx, tail.sy, tip.sx, tip.sy, 6, 0xfca5a5, alpha * 0.85);
+          b.pushThickLine(tail.sx, tail.sy, tip.sx, tip.sy, 2.8, 0xffffff, alpha * 0.99);
           g.circle(tip.sx, tip.sy, 5.5).fill({ color: 0xfecaca, alpha: alpha * 0.95 });
           continue;
         }
@@ -857,15 +912,15 @@ export class VfxRenderer {
           const sn = Math.sin(spin) * 0.62;
           const tx = -Math.cos(proj.angle) * 18;
           const ty = Math.sin(proj.angle) * 9 - Math.sin(proj.angle) * 6;
-          g.moveTo(sp.sx + tx, sp.sy + ty)
-            .lineTo(sp.sx, sp.sy)
-            .stroke({ width: size * 0.9, color: 0x34d399, alpha: alpha * 0.32, cap: 'round' });
+          b.pushThickLine(sp.sx + tx, sp.sy + ty, sp.sx, sp.sy, size * 0.9, 0x34d399, alpha * 0.32);
           g.circle(sp.sx, sp.sy, size * 2.1).fill({ color: proj.color, alpha: alpha * 0.18 });
-          g.moveTo(sp.sx + cs * size * 1.45, sp.sy + sn * size * 1.45)
-            .lineTo(sp.sx - sn * size * 0.95, sp.sy + cs * size * 0.62)
-            .lineTo(sp.sx - cs * size * 1.45, sp.sy - sn * size * 1.45)
-            .lineTo(sp.sx + sn * size * 0.95, sp.sy - cs * size * 0.62)
-            .closePath().fill({ color: proj.color, alpha: alpha * 0.92 });
+          b.pushQuad(
+            sp.sx + cs * size * 1.45, sp.sy + sn * size * 1.45,
+            sp.sx - sn * size * 0.95, sp.sy + cs * size * 0.62,
+            sp.sx - cs * size * 1.45, sp.sy - sn * size * 1.45,
+            sp.sx + sn * size * 0.95, sp.sy - cs * size * 0.62,
+            proj.color, alpha * 0.92,
+          );
           g.circle(sp.sx, sp.sy, size * 0.42).fill({ color: 0xffffff, alpha: alpha * 0.98 });
           continue;
         }
@@ -884,20 +939,16 @@ export class VfxRenderer {
           const len = Math.hypot(dx, dy) || 1;
           const px = (-dy / len) * 12;
           const py = (dx / len) * 12;
-          g.moveTo(tail.sx, tail.sy)
-            .lineTo(tip.sx, tip.sy)
-            .stroke({ width: 26, color: proj.color, alpha: alpha * 0.28, cap: 'round' })
-            .moveTo(tail.sx, tail.sy)
-            .lineTo(tip.sx, tip.sy)
-            .stroke({ width: 12, color: 0x6ee7b7, alpha: alpha * 0.65, cap: 'round' })
-            .moveTo(tail.sx, tail.sy)
-            .lineTo(tip.sx, tip.sy)
-            .stroke({ width: 4.5, color: 0xffffff, alpha: alpha * 0.99, cap: 'round' });
-          g.moveTo(tip.sx + (dx / len) * 14, tip.sy + (dy / len) * 14)
-            .lineTo(tip.sx + px, tip.sy + py)
-            .lineTo(tip.sx - (dx / len) * 8, tip.sy - (dy / len) * 8)
-            .lineTo(tip.sx - px, tip.sy - py)
-            .closePath().fill({ color: 0xfef9c3, alpha: alpha * 0.95 });
+          b.pushThickLine(tail.sx, tail.sy, tip.sx, tip.sy, 26, proj.color, alpha * 0.28);
+          b.pushThickLine(tail.sx, tail.sy, tip.sx, tip.sy, 12, 0x6ee7b7, alpha * 0.65);
+          b.pushThickLine(tail.sx, tail.sy, tip.sx, tip.sy, 4.5, 0xffffff, alpha * 0.99);
+          b.pushQuad(
+            tip.sx + (dx / len) * 14, tip.sy + (dy / len) * 14,
+            tip.sx + px, tip.sy + py,
+            tip.sx - (dx / len) * 8, tip.sy - (dy / len) * 8,
+            tip.sx - px, tip.sy - py,
+            0xfef9c3, alpha * 0.95,
+          );
           continue;
         }
         // Sleek glowing spirit arrow with tapered tip & longshot golden-emerald flare
@@ -955,22 +1006,16 @@ export class VfxRenderer {
           proj.z,
           tail,
         );
-        g.moveTo(tail.sx, tail.sy)
-          .lineTo(tip.sx, tip.sy)
-          .stroke({
-            width: (isLongshot ? 9 : 5.5) * Math.min(1.5, proj.scale),
-            color: isLongshot ? 0xfef08a : proj.color,
-            alpha: alpha * (isLongshot ? 0.58 : 0.5),
-            cap: 'round',
-          })
-          .moveTo(tail.sx, tail.sy)
-          .lineTo(tip.sx, tip.sy)
-          .stroke({
-            width: (isLongshot ? 3.2 : 2.2) * Math.min(1.4, proj.scale),
-            color: isLongshot ? 0xffffff : proj.coreColor,
-            alpha: alpha * 0.98,
-            cap: 'round',
-          });
+        b.pushThickLine(
+          tail.sx, tail.sy, tip.sx, tip.sy,
+          (isLongshot ? 9 : 5.5) * Math.min(1.5, proj.scale),
+          isLongshot ? 0xfef08a : proj.color, alpha * (isLongshot ? 0.58 : 0.5),
+        );
+        b.pushThickLine(
+          tail.sx, tail.sy, tip.sx, tip.sy,
+          (isLongshot ? 3.2 : 2.2) * Math.min(1.4, proj.scale),
+          isLongshot ? 0xffffff : proj.coreColor, alpha * 0.98,
+        );
         g.circle(tip.sx, tip.sy, (isLongshot ? 4.8 : 3.2) * Math.min(1.4, proj.scale)).fill({
           color: isLongshot ? 0xfef08a : proj.coreColor,
           alpha: alpha * 0.96,
@@ -979,62 +1024,18 @@ export class VfxRenderer {
       }
 
       const outerR = proj.radius * 0.82;
-      // 1) Wide soft outer aura crescent
-      this.renderCrescentPoly(
-        g,
-        proj.x,
-        proj.y,
-        proj.z,
-        proj.angle,
-        proj.arcWidth * 1.04,
-        outerR + 4 * sScale,
-        24 * sScale,
-        proj.color,
-        alpha * 0.38,
-      );
-
+      // Layered crescents (additive: push order is irrelevant, so the razor
+      // core goes first and only the soft aura drops if the batch saturates).
+      // 1) Razor-sharp white-hot leading edge crescent
+      b.pushCrescent(proj.x, proj.y, proj.z, proj.angle, proj.arcWidth * 0.9, outerR + 1.5, 6.2 * Math.min(1.6, proj.scale), proj.coreColor, alpha * 0.98);
       // 2) Crisp saturated primary crescent wave
-      this.renderCrescentPoly(
-        g,
-        proj.x,
-        proj.y,
-        proj.z,
-        proj.angle,
-        proj.arcWidth,
-        outerR,
-        15 * sScale,
-        proj.color,
-        alpha * 0.78,
-      );
-
-      // 3) Razor-sharp white-hot leading edge crescent
-      this.renderCrescentPoly(
-        g,
-        proj.x,
-        proj.y,
-        proj.z,
-        proj.angle,
-        proj.arcWidth * 0.9,
-        outerR + 1.5,
-        6.2 * Math.min(1.6, proj.scale),
-        proj.coreColor,
-        alpha * 0.98,
-      );
+      b.pushCrescent(proj.x, proj.y, proj.z, proj.angle, proj.arcWidth, outerR, 15 * sScale, proj.color, alpha * 0.78);
+      // 3) Wide soft outer aura crescent
+      b.pushCrescent(proj.x, proj.y, proj.z, proj.angle, proj.arcWidth * 1.04, outerR + 4 * sScale, 24 * sScale, proj.color, alpha * 0.38);
 
       // Vacuum Cut inner vortex accent arc
       if (proj.vacuumMode) {
-        this.renderCrescentPoly(
-          g,
-          proj.x,
-          proj.y,
-          proj.z,
-          proj.angle + Math.PI * 0.04,
-          proj.arcWidth * 0.65,
-          outerR * 0.62,
-          6 * sScale,
-          0xc084fc,
-          alpha * 0.45,
-        );
+        b.pushCrescent(proj.x, proj.y, proj.z, proj.angle + Math.PI * 0.04, proj.arcWidth * 0.65, outerR * 0.62, 6 * sScale, 0xc084fc, alpha * 0.45);
       }
     }
     // Hostile bolts carry a streak opposite their travel direction.
@@ -1042,16 +1043,24 @@ export class VfxRenderer {
       const ep = world.enemyProjectiles[i]!;
       if (!ep.active) continue;
       const sp = this.proj(ep.x, ep.y, ep.z);
+      const sx = sp.sx;
+      const sy = sp.sy;
       const stalled = ep.stallTimer > 0;
-      if (!stalled) {
-        const tailX = (ep.vx - ep.vy) * ISO_SCALE_X * 0.07;
-        const tailY = (ep.vx + ep.vy) * ISO_SCALE_Y * 0.07;
-        g.moveTo(sp.sx - tailX, sp.sy - tailY).lineTo(sp.sx, sp.sy)
-          .stroke({ width: ep.radius * 0.85, color: ep.color, alpha: 0.45, cap: 'round' });
+      const tailX = (ep.vx - ep.vy) * ISO_SCALE_X * 0.07;
+      const tailY = (ep.vx + ep.vy) * ISO_SCALE_Y * 0.07;
+      const tailLen = Math.hypot(tailX, tailY);
+      // Streak reaches tailLen behind the head; containment rings reach 2.9r.
+      const boltPad = Math.max(ep.radius * 2.9, stalled ? 0 : tailLen) + 6;
+      if (!this.view.contains(sx, sy, boltPad)) continue;
+      if (!stalled && tailLen > 0.5) {
+        this.enemyGlow.draw(
+          this.textures.streak, sx - tailX * 0.5, sy - tailY * 0.5,
+          tailLen, ep.radius * 0.85, ep.color, 0.45, Math.atan2(tailY, tailX),
+        );
       }
-      g.circle(sp.sx, sp.sy, ep.radius * 1.45).fill({ color: ep.color, alpha: 0.36 });
-      g.circle(sp.sx, sp.sy, ep.radius * 0.9).fill({ color: ep.color, alpha: 0.92 });
-      g.circle(sp.sx, sp.sy, ep.radius * 0.45).fill({ color: 0xffffff, alpha: 0.98 });
+      this.enemyGlow.draw(this.textures.disc, sx, sy, ep.radius * 2.9, ep.radius * 2.9, ep.color, 0.36);
+      this.enemyGlow.draw(this.textures.disc, sx, sy, ep.radius * 1.8, ep.radius * 1.8, ep.color, 0.92);
+      this.enemyGlow.draw(this.textures.disc, sx, sy, ep.radius * 0.9, ep.radius * 0.9, 0xffffff, 0.98);
       // Shutter Freeze & Rift-stalled bolts sit frozen inside distinct containment rings.
       if (stalled && ep.frozenByShutter) {
         const cr = ep.radius * 2.5;
@@ -1082,9 +1091,10 @@ export class VfxRenderer {
           const sky = this.scr1;
           worldToScreenInto(sa.x, sa.y, 0, ground);
           worldToScreenInto(sa.x, sa.y, 320, sky);
-          g.moveTo(ground.sx, ground.sy)
-            .lineTo(sky.sx, sky.sy)
-            .stroke({ width: sa.isFinal ? 22 : 6, color: sa.color, alpha: beamAlpha, cap: 'round' });
+          const beamW = sa.isFinal ? 22 : 6;
+          if (segmentVisible(this.view, ground.sx, ground.sy, sky.sx, sky.sy, beamW * 0.5 + 2)) {
+            b.pushThickLine(ground.sx, ground.sy, sky.sx, sky.sy, beamW, sa.color, beamAlpha);
+          }
         }
         continue;
       }
@@ -1094,18 +1104,18 @@ export class VfxRenderer {
       worldToScreenInto(sa.x, sa.y, sa.z, head);
       worldToScreenInto(sa.x, sa.y, sa.z + tailLen, tail);
       const wings = sa.isFinal ? 15 : 7;
-      g.moveTo(tail.sx, tail.sy)
-        .lineTo(head.sx, head.sy)
-        .stroke({ width: sa.isFinal ? 16 : 7, color: sa.color, alpha: 0.42, cap: 'round' })
-        .moveTo(tail.sx, tail.sy)
-        .lineTo(head.sx, head.sy)
-        .stroke({ width: sa.isFinal ? 5.5 : 2.5, color: 0xffffff, alpha: 0.98, cap: 'round' });
+      // Vertical shaft segment test keeps arrows crossing the view edge.
+      if (segmentVisible(this.view, tail.sx, tail.sy, head.sx, head.sy, wings + (sa.isFinal ? 20 : 16))) {
+      b.pushThickLine(tail.sx, tail.sy, head.sx, head.sy, sa.isFinal ? 16 : 7, sa.color, 0.42);
+      b.pushThickLine(tail.sx, tail.sy, head.sx, head.sy, sa.isFinal ? 5.5 : 2.5, 0xffffff, 0.98);
       // Arrowhead diamond + feathered fletching wings
-      g.moveTo(head.sx, head.sy + wings * 0.9)
-        .lineTo(head.sx + wings * 0.72, head.sy - wings * 0.6)
-        .lineTo(head.sx, head.sy - wings * 0.15)
-        .lineTo(head.sx - wings * 0.72, head.sy - wings * 0.6)
-        .closePath().fill({ color: 0xffffff, alpha: 0.95 });
+      b.pushQuad(
+        head.sx, head.sy + wings * 0.9,
+        head.sx + wings * 0.72, head.sy - wings * 0.6,
+        head.sx, head.sy - wings * 0.15,
+        head.sx - wings * 0.72, head.sy - wings * 0.6,
+        0xffffff, 0.95,
+      );
       g.moveTo(tail.sx - wings, tail.sy - 6)
         .lineTo(tail.sx, tail.sy + 4)
         .lineTo(tail.sx + wings, tail.sy - 6)
@@ -1125,12 +1135,17 @@ export class VfxRenderer {
             .stroke({ width: 1.1, color: 0xbae6fd, alpha: 0.62 * fl, cap: 'round' });
         }
       }
+      }
     }
+    this.enemyGlow.finish();
+    b.finish();
   }
 
   private renderParticles(world: World, timeSec: number, remaining: number): void {
+    const b = this.particleMesh;
     const g = this.particleG;
     g.clear();
+    b.begin();
 
     for (let i = 0; i < world.activeParticleCount; i++) {
       const pt = world.particles[i]!;
@@ -1152,18 +1167,30 @@ export class VfxRenderer {
       } else if (pt.kind === 'ring') {
         const rx = size * ISO_SCALE_X;
         const ry = size * ISO_SCALE_Y;
-        g.ellipse(s.sx, s.sy, Math.max(2, rx), Math.max(1, ry)).stroke({
-          width: Math.max(1.0, 2.8 * (1 - t)),
-          color: pt.color,
-          alpha: pt.alpha * 0.85,
-        });
-        // Subtle inner ripple only for larger AoE shockwaves
-        if (Math.max(pt.size, pt.endSize) >= 70 && t < 0.55) {
-          g.ellipse(s.sx, s.sy, Math.max(1.5, rx * 0.78), Math.max(1, ry * 0.78)).stroke({
-            width: Math.max(0.8, 1.5 * (1 - t)),
-            color: 0xffffff,
-            alpha: pt.alpha * (1 - t / 0.55) * 0.38,
+        const large = Math.max(pt.size, pt.endSize) >= 70;
+        const ringW = Math.max(1.0, 2.8 * (1 - t));
+        // Rings are impact cues: if the batch ever saturates, fall back to
+        // the Graphics stroke rather than dropping the shockwave.
+        if (!b.pushEllipseRing(
+          s.sx, s.sy, Math.max(2, rx), Math.max(1, ry),
+          ringW, pt.color, pt.alpha * 0.85, large ? 28 : 20,
+        )) {
+          g.ellipse(s.sx, s.sy, Math.max(2, rx), Math.max(1, ry)).stroke({
+            width: ringW, color: pt.color, alpha: pt.alpha * 0.85,
           });
+        }
+        // Subtle inner ripple only for larger AoE shockwaves
+        if (large && t < 0.55) {
+          const ripW = Math.max(0.8, 1.5 * (1 - t));
+          const ripA = pt.alpha * (1 - t / 0.55) * 0.38;
+          if (!b.pushEllipseRing(
+            s.sx, s.sy, Math.max(1.5, rx * 0.78), Math.max(1, ry * 0.78),
+            ripW, 0xffffff, ripA, 20,
+          )) {
+            g.ellipse(s.sx, s.sy, Math.max(1.5, rx * 0.78), Math.max(1, ry * 0.78)).stroke({
+              width: ripW, color: 0xffffff, alpha: ripA,
+            });
+          }
         }
       } else if (pt.kind === 'slashLine') {
         // Razor tapered cross-cut hit flare
@@ -1177,15 +1204,26 @@ export class VfxRenderer {
         const by = s.sy + sn * len;
         const nx = -sn * thick;
         const ny = cs * thick * 0.6;
-        g.moveTo(ax, ay)
-          .lineTo(s.sx + nx, s.sy + ny)
-          .lineTo(bx, by)
-          .lineTo(s.sx - nx, s.sy - ny)
-          .closePath()
-          .fill({ color: pt.color, alpha: pt.alpha * 0.85 });
-        g.moveTo(ax * 0.72 + s.sx * 0.28, ay * 0.72 + s.sy * 0.28)
-          .lineTo(bx * 0.72 + s.sx * 0.28, by * 0.72 + s.sy * 0.28)
-          .stroke({ width: Math.max(1, thick * 0.45), color: 0xffffff, alpha: pt.alpha, cap: 'round' });
+        if (!b.pushQuad(
+          ax, ay, s.sx + nx, s.sy + ny, bx, by, s.sx - nx, s.sy - ny,
+          pt.color, pt.alpha * 0.85,
+        )) {
+          g.moveTo(ax, ay)
+            .lineTo(s.sx + nx, s.sy + ny)
+            .lineTo(bx, by)
+            .lineTo(s.sx - nx, s.sy - ny)
+            .closePath()
+            .fill({ color: pt.color, alpha: pt.alpha * 0.85 });
+        }
+        if (!b.pushThickLine(
+          ax * 0.72 + s.sx * 0.28, ay * 0.72 + s.sy * 0.28,
+          bx * 0.72 + s.sx * 0.28, by * 0.72 + s.sy * 0.28,
+          Math.max(1, thick * 0.45), 0xffffff, pt.alpha,
+        )) {
+          g.moveTo(ax * 0.72 + s.sx * 0.28, ay * 0.72 + s.sy * 0.28)
+            .lineTo(bx * 0.72 + s.sx * 0.28, by * 0.72 + s.sy * 0.28)
+            .stroke({ width: Math.max(1, thick * 0.45), color: 0xffffff, alpha: pt.alpha, cap: 'round' });
+        }
       } else if (pt.kind === 'shard') {
         // Spinning angular vector splinter diamond
         const r = Math.max(1.6, size);
@@ -1200,20 +1238,42 @@ export class VfxRenderer {
         const ez = pt.tz ?? 0;
         const end = this.endpoint;
         worldToScreenInto(pt.x + ex, pt.y + ey, pt.z + ez, end);
-        const mx1 = s.sx + (end.sx - s.sx) * 0.33 + (Math.random() - 0.5) * 18;
-        const my1 = s.sy + (end.sy - s.sy) * 0.33 + (Math.random() - 0.5) * 18;
-        const mx2 = s.sx + (end.sx - s.sx) * 0.66 + (Math.random() - 0.5) * 18;
-        const my2 = s.sy + (end.sy - s.sy) * 0.66 + (Math.random() - 0.5) * 18;
-        g.moveTo(s.sx, s.sy)
-          .lineTo(mx1, my1)
-          .lineTo(mx2, my2)
-          .lineTo(end.sx, end.sy)
-          .stroke({ width: 4.8 * (1 - t * 0.4), color: pt.color, alpha: pt.alpha * 0.55, cap: 'round', join: 'round' })
-          .moveTo(s.sx, s.sy)
-          .lineTo(mx1, my1)
-          .lineTo(mx2, my2)
-          .lineTo(end.sx, end.sy)
-          .stroke({ width: 2.0 * (1 - t * 0.4), color: 0xffffff, alpha: pt.alpha, cap: 'round', join: 'round' });
+        // Segment cull (jitter slack included) so bolts crossing the view draw.
+        if (!segmentVisible(this.view, s.sx, s.sy, end.sx, end.sy, 16)) continue;
+        const mx1 = s.sx + (end.sx - s.sx) * 0.33 + (this.nextVisualRandom() - 0.5) * 18;
+        const my1 = s.sy + (end.sy - s.sy) * 0.33 + (this.nextVisualRandom() - 0.5) * 18;
+        const mx2 = s.sx + (end.sx - s.sx) * 0.66 + (this.nextVisualRandom() - 0.5) * 18;
+        const my2 = s.sy + (end.sy - s.sy) * 0.66 + (this.nextVisualRandom() - 0.5) * 18;
+        this.boltPts[0] = s.sx;
+        this.boltPts[1] = s.sy;
+        this.boltPts[2] = mx1;
+        this.boltPts[3] = my1;
+        this.boltPts[4] = mx2;
+        this.boltPts[5] = my2;
+        this.boltPts[6] = end.sx;
+        this.boltPts[7] = end.sy;
+        for (let j = 0; j < 4; j++) {
+          this.boltWidths[j] = 4.8 * (1 - t * 0.4) * 0.5;
+          this.boltAlphas[j] = pt.alpha * 0.55;
+        }
+        if (!b.pushStrip(this.boltPts, 0, 4, this.boltWidths, this.boltAlphas, pt.color)) {
+          g.moveTo(s.sx, s.sy)
+            .lineTo(mx1, my1)
+            .lineTo(mx2, my2)
+            .lineTo(end.sx, end.sy)
+            .stroke({ width: 4.8 * (1 - t * 0.4), color: pt.color, alpha: pt.alpha * 0.55, cap: 'round', join: 'round' });
+        }
+        for (let j = 0; j < 4; j++) {
+          this.boltWidths[j] = 2.0 * (1 - t * 0.4) * 0.5;
+          this.boltAlphas[j] = pt.alpha;
+        }
+        if (!b.pushStrip(this.boltPts, 0, 4, this.boltWidths, this.boltAlphas, 0xffffff)) {
+          g.moveTo(s.sx, s.sy)
+            .lineTo(mx1, my1)
+            .lineTo(mx2, my2)
+            .lineTo(end.sx, end.sy)
+            .stroke({ width: 2.0 * (1 - t * 0.4), color: 0xffffff, alpha: pt.alpha, cap: 'round', join: 'round' });
+        }
       } else {
         // Velocity-stretched glowing spark
         const dx = (pt.vx - pt.vy) * 0.028;
@@ -1223,14 +1283,20 @@ export class VfxRenderer {
           width, pt.color, pt.alpha, Math.atan2(dy, dx));
       }
     }
+    b.finish();
     this.dust.finish();
     this.sparks.finish();
   }
 
   destroy(): void {
-    this.decalG.destroy();
+    this.decalMesh.destroy();
     this.telegraphG.destroy();
-    this.slashG.destroy();
+    this.slashMesh.destroy();
+    this.particleMesh.destroy();
     this.particleG.destroy();
+    this.slashG.destroy();
+    this.dust.destroy();
+    this.sparks.destroy();
+    this.enemyGlow.destroy();
   }
 }

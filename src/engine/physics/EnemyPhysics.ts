@@ -6,11 +6,17 @@ import { RALLY_SPEED_MULT, getEnemySlowFraction } from '../combat/StatusEffectSy
 import type { Enemy } from '../../data/types';
 import type { World } from '../world/World';
 import { damageBrazier, damagePillar, notifyWeaponCollision } from './WorldObstacles';
+import { StaticObstacleIndex } from './StaticObstacleIndex';
 import { GRAVITY_Z, type PhysicsCallbacks } from './types';
 
 const BOUNCE_RESTITUTION = 0.45;
 const WALL_SLAM_SPEED_THRESHOLD = 210;
 const WALL_SLAM_BONUS_DAMAGE = 22;
+
+// Static-obstacle broad phase: candidates are still exact-checked in original
+// array order below; the index only skips obstacles that cannot overlap.
+// Validated once per updateEnemies call, plus after obstacle-phase callbacks.
+const obstacleIndex = new StaticObstacleIndex();
 
 export function updateEnemies(
   world: World,
@@ -20,6 +26,7 @@ export function updateEnemies(
   const p = world.player;
   const boundX = world.map.halfWidth - 12;
   const boundY = world.map.halfHeight - 12;
+  obstacleIndex.ensureCurrent(world.pillars, world.braziers);
 
   const ricochetStacks = world.getItemStacks('ricochet_spurs');
   let i = 0;
@@ -445,7 +452,11 @@ export function updateEnemies(
     }
 
     // Pillar collision + wall-slam bonus damage when knocked hard into a pillar!
-    for (let k = 0; k < world.pillars.length; k++) {
+    let pillarCount = obstacleIndex.queryPillarsNear(e.x, e.y, e.radius, -1);
+    let pillarCursor = 0;
+    let pillarDead = false;
+    while (pillarCursor < pillarCount && !pillarDead) {
+      const k = obstacleIndex.pillarCandidates[pillarCursor++]!;
       const pil = world.pillars[k]!;
       if (pil.destroyed) continue;
       const dx = e.x - pil.x;
@@ -484,15 +495,26 @@ export function updateEnemies(
             callbacks.onBrittleShatter?.(e.x, e.y, slamCoeff, e.lastCritTier);
           }
           if (e.state !== 'alive') {
-            break;
+            pillarDead = true;
           }
+        }
+        if (!pillarDead) {
+          // Push-out (and any slam callbacks) changed the enemy position: the
+          // original scan tested later pillars against the new position, so
+          // revalidate after those callbacks and re-query the unvisited rest.
+          obstacleIndex.ensureCurrent(world.pillars, world.braziers);
+          pillarCount = obstacleIndex.queryPillarsNear(e.x, e.y, e.radius, k);
+          pillarCursor = 0;
         }
       }
     }
 
     // Explosive brazier collision + ignition on hard wall slam
     if (e.state === 'alive') {
-      for (let bIdx = 0; bIdx < world.braziers.length; bIdx++) {
+      let brazierCount = obstacleIndex.queryBraziersNear(e.x, e.y, e.radius, -1);
+      let brazierCursor = 0;
+      while (brazierCursor < brazierCount) {
+        const bIdx = obstacleIndex.brazierCandidates[brazierCursor++]!;
         const b = world.braziers[bIdx]!;
         if (b.destroyed) continue;
         const dx = e.x - b.x;
@@ -523,6 +545,10 @@ export function updateEnemies(
               damageBrazier(world, b, 30, -nx, -ny);
             }
           }
+          // Push-out changed the enemy position; revalidate and re-query rest.
+          obstacleIndex.ensureCurrent(world.pillars, world.braziers);
+          brazierCount = obstacleIndex.queryBraziersNear(e.x, e.y, e.radius, bIdx);
+          brazierCursor = 0;
         }
       }
     }

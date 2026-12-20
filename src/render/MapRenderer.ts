@@ -2,7 +2,7 @@ import { Graphics, type Container } from 'pixi.js';
 import { getZoneAt } from '../data/maps';
 import type { MapConfig, ToriiGateConfig } from '../data/types';
 import type { World } from '../engine/world/World';
-import { depthKey, ISO_SCALE_X, ISO_SCALE_Y, worldToScreen } from './IsoMath';
+import { depthKey, ISO_SCALE_X, ISO_SCALE_Y, worldToScreen, worldToScreenInto } from './IsoMath';
 
 const CHUNK_COUNT_X = 4;
 const CHUNK_COUNT_Y = 4;
@@ -16,14 +16,43 @@ interface FloorChunk {
   maxSy: number;
 }
 
+/** Screen-space bounds (unzoomed world projection) for frustum culling. */
+interface ScreenBounds {
+  minSx: number;
+  maxSx: number;
+  minSy: number;
+  maxSy: number;
+}
+
+function boundsIntersect(b: ScreenBounds, minSx: number, maxSx: number, minSy: number, maxSy: number): boolean {
+  return b.maxSx >= minSx && b.minSx <= maxSx && b.maxSy >= minSy && b.minSy <= maxSy;
+}
+
+/** True when the asymmetric box around (sx, sy) overlaps the view rect. */
+function pointBoxIntersects(
+  sx: number, sy: number,
+  padLeft: number, padRight: number, padTop: number, padBottom: number,
+  minSx: number, maxSx: number, minSy: number, maxSy: number,
+): boolean {
+  return sx + padRight >= minSx && sx - padLeft <= maxSx && sy + padBottom >= minSy && sy - padTop <= maxSy;
+}
+
 export class MapRenderer {
   private readonly chunks: FloorChunk[] = [];
   private readonly animatedFloorG = new Graphics();
   private readonly shrinePadG = new Graphics();
   private readonly toriiGraphics: Graphics[] = [];
+  private readonly toriiBounds: ScreenBounds[] = [];
   private readonly shrinePillarGraphics: Graphics[] = [];
+  private readonly shrineDaisGraphics: Graphics[] = [];
   private readonly brazierGraphics: Graphics[] = [];
+  private readonly brazierShadowGraphics: Graphics[] = [];
+  private readonly magmaChannelBounds: ScreenBounds[] = [];
+  private readonly waterPoolBounds: ScreenBounds[] = [];
   private readonly ambientG = new Graphics();
+  // Scratch projections (zero-allocation per-frame culling/drawing)
+  private readonly projA = { sx: 0, sy: 0 };
+  private readonly projB = { sx: 0, sy: 0 };
 
   // Pre-allocated ambient biome motes (screen-space offsets around camera, zero alloc)
   private readonly moteX = new Float32Array(AMBIENT_MOTE_COUNT);
@@ -44,7 +73,7 @@ export class MapRenderer {
     this.floorLayer.addChild(this.animatedFloorG);
     this.floorLayer.addChild(this.shrinePadG);
 
-    // Pre-allocate Torii gates inside sortable entityLayer
+    // Pre-allocate Torii gates inside sortable entityLayer (drawn once, culled per frame)
     for (let i = 0; i < world.map.toriiGates.length; i++) {
       const gate = world.map.toriiGates[i]!;
       const g = new Graphics();
@@ -52,17 +81,55 @@ export class MapRenderer {
       g.zIndex = depthKey(gate.x, gate.y);
       this.entityLayer.addChild(g);
       this.toriiGraphics.push(g);
+      this.toriiBounds.push(this.computeToriiBounds(gate));
     }
 
-    // Pre-allocate Shrine pedestals inside sortable entityLayer
+    // Screen bounds for animated floor features (magma pulse / pool ripples)
+    for (let i = 0; i < world.map.magmaChannels.length; i++) {
+      const ch = world.map.magmaChannels[i]!;
+      const a = worldToScreen(ch.x1, ch.y1, 0);
+      const b = worldToScreen(ch.x2, ch.y2, 0);
+      const pad = ch.width * 0.36 * 0.5 + 4;
+      this.magmaChannelBounds.push({
+        minSx: Math.min(a.sx, b.sx) - pad,
+        maxSx: Math.max(a.sx, b.sx) + pad,
+        minSy: Math.min(a.sy, b.sy) - pad,
+        maxSy: Math.max(a.sy, b.sy) + pad,
+      });
+    }
+    for (let i = 0; i < world.map.waterPools.length; i++) {
+      const wp = world.map.waterPools[i]!;
+      const c = worldToScreen(wp.x, wp.y, 0);
+      const rx = 20 + wp.halfW * 0.58 + 4;
+      const ry = 10 + wp.halfH * 0.58 + 4;
+      this.waterPoolBounds.push({ minSx: c.sx - rx, maxSx: c.sx + rx, minSy: c.sy - ry, maxSy: c.sy + ry });
+    }
+
+    // Shrine pedestals: static dais drawn once (cached) + dynamic crystal layer
     for (let i = 0; i < world.shrines.length; i++) {
+      const s = world.shrines[i]!;
+      const dais = new Graphics();
+      this.drawShrineDais(dais);
+      const base = worldToScreen(s.x, s.y, 0);
+      dais.position.set(base.sx, base.sy);
+      dais.zIndex = depthKey(s.x, s.y);
+      this.entityLayer.addChild(dais);
+      this.shrineDaisGraphics.push(dais);
       const g = new Graphics();
       this.entityLayer.addChild(g);
       this.shrinePillarGraphics.push(g);
     }
 
-    // Pre-allocate Explosive Braziers inside sortable entityLayer
+    // Explosive Braziers: cached static shadow + dynamic cauldron/flame layer
     for (let i = 0; i < world.braziers.length; i++) {
+      const b = world.braziers[i]!;
+      const shadow = new Graphics();
+      shadow.ellipse(0, 2, 22, 11).fill({ color: 0x05060a, alpha: 0.5 });
+      const base = worldToScreen(b.x, b.y, 0);
+      shadow.position.set(base.sx, base.sy);
+      shadow.zIndex = depthKey(b.x, b.y);
+      this.entityLayer.addChild(shadow);
+      this.brazierShadowGraphics.push(shadow);
       const g = new Graphics();
       this.entityLayer.addChild(g);
       this.brazierGraphics.push(g);
@@ -409,6 +476,43 @@ export class MapRenderer {
     });
   }
 
+  private computeToriiBounds(gate: ToriiGateConfig): ScreenBounds {
+    const halfSpan = gate.span * 0.5;
+    const h = gate.height;
+    const ax = gate.axis === 'x' ? -halfSpan : 0;
+    const ay = gate.axis === 'y' ? -halfSpan : 0;
+    const bx = gate.axis === 'x' ? halfSpan : 0;
+    const by = gate.axis === 'y' ? halfSpan : 0;
+    const pts = [
+      worldToScreen(gate.x + ax, gate.y + ay, 0),
+      worldToScreen(gate.x + bx, gate.y + by, 0),
+      worldToScreen(gate.x + ax, gate.y + ay, h),
+      worldToScreen(gate.x + bx, gate.y + by, h),
+      worldToScreen(gate.x + ax * 1.32, gate.y + ay * 1.32, h + 12),
+      worldToScreen(gate.x + bx * 1.32, gate.y + by * 1.32, h + 12),
+    ];
+    let minSx = Infinity;
+    let maxSx = -Infinity;
+    let minSy = Infinity;
+    let maxSy = -Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i]!;
+      if (p.sx < minSx) minSx = p.sx;
+      if (p.sx > maxSx) maxSx = p.sx;
+      if (p.sy < minSy) minSy = p.sy;
+      if (p.sy > maxSy) maxSy = p.sy;
+    }
+    return { minSx: minSx - 24, maxSx: maxSx + 24, minSy: minSy - 24, maxSy: maxSy + 24 };
+  }
+
+  /** Static shrine dais fills, drawn once; the ready-state top stroke stays dynamic. */
+  private drawShrineDais(g: Graphics): void {
+    g.ellipse(0, 0, 28, 14).fill({ color: 0x05060a, alpha: 0.5 });
+    g.poly([-24, 0, 0, 12, 24, 0, 0, -12]).fill({ color: 0x2a3142 });
+    g.poly([-24, 0, 0, 12, 0, 22, -24, 10]).fill({ color: 0x1a1f2b });
+    g.poly([0, 12, 24, 0, 24, 10, 0, 22]).fill({ color: 0x131720 });
+  }
+
   private drawToriiGate(g: Graphics, gate: ToriiGateConfig): void {
     const halfSpan = gate.span * 0.5;
     const h = gate.height;
@@ -493,23 +597,30 @@ export class MapRenderer {
         ch.maxSx >= minSx && ch.minSx <= maxSx && ch.maxSy >= minSy && ch.minSy <= maxSy;
     }
 
+    // Torii gates are static geometry; cull whole gates outside the view
+    for (let i = 0; i < this.toriiGraphics.length; i++) {
+      this.toriiGraphics[i]!.visible = boundsIntersect(this.toriiBounds[i]!, minSx, maxSx, minSy, maxSy);
+    }
+
     // 2) Animated magma pulse & Jade Garden koi water ripples
-    this.renderAnimatedFloorFeatures(world, timeSec);
+    this.renderAnimatedFloorFeatures(world, timeSec, minSx, maxSx, minSy, maxSy);
 
     // 3) Interactive Windstream pads & Shrine ground rings
-    this.renderWindstreamsAndShrinePads(world, timeSec);
+    this.renderWindstreamsAndShrinePads(world, timeSec, minSx, maxSx, minSy, maxSy);
 
     // 4) Sortable Shrine Altar Crystals
-    this.renderShrineAltars(world, timeSec);
+    this.renderShrineAltars(world, timeSec, minSx, maxSx, minSy, maxSy);
 
     // 5) Sortable Explosive Powder Braziers
-    this.renderBraziers(world, timeSec);
+    this.renderBraziers(world, timeSec, minSx, maxSx, minSy, maxSy);
 
     // 6) Ambient Biome Motes matched to current district
-    this.renderAmbientBiomeMotes(world, camX, camY, timeSec, dt);
+    this.renderAmbientBiomeMotes(world, camX, camY, timeSec, dt, minSx, maxSx, minSy, maxSy);
   }
 
-  private renderAnimatedFloorFeatures(world: World, timeSec: number): void {
+  private renderAnimatedFloorFeatures(
+    world: World, timeSec: number, minSx: number, maxSx: number, minSy: number, maxSy: number,
+  ): void {
     const g = this.animatedFloorG;
     g.clear();
 
@@ -519,11 +630,12 @@ export class MapRenderer {
       const pulse = 0.55 + Math.sin(timeSec * 3.4) * 0.3;
       const chans = world.map.magmaChannels;
       for (let i = 0; i < chans.length; i++) {
+        if (!boundsIntersect(this.magmaChannelBounds[i]!, minSx, maxSx, minSy, maxSy)) continue;
         const ch = chans[i]!;
-        const a = worldToScreen(ch.x1, ch.y1, 0);
-        const b = worldToScreen(ch.x2, ch.y2, 0);
-        g.moveTo(a.sx, a.sy)
-          .lineTo(b.sx, b.sy)
+        worldToScreenInto(ch.x1, ch.y1, 0, this.projA);
+        worldToScreenInto(ch.x2, ch.y2, 0, this.projB);
+        g.moveTo(this.projA.sx, this.projA.sy)
+          .lineTo(this.projB.sx, this.projB.sy)
           .stroke({
             width: ch.width * 0.36,
             color: 0xfb923c,
@@ -537,12 +649,13 @@ export class MapRenderer {
     if (p.y > 400) {
       const pools = world.map.waterPools;
       for (let i = 0; i < pools.length; i++) {
+        if (!boundsIntersect(this.waterPoolBounds[i]!, minSx, maxSx, minSy, maxSy)) continue;
         const wp = pools[i]!;
         const phase = (timeSec * 0.55 + i * 0.37) % 1;
-        const cp = worldToScreen(wp.x, wp.y, 0);
+        worldToScreenInto(wp.x, wp.y, 0, this.projA);
         const rx = 20 + phase * wp.halfW * 0.58;
         const ry = 10 + phase * wp.halfH * 0.58;
-        g.ellipse(cp.sx, cp.sy, rx, ry).stroke({
+        g.ellipse(this.projA.sx, this.projA.sy, rx, ry).stroke({
           width: 1.8,
           color: 0x5eead4,
           alpha: (1 - phase) * 0.38,
@@ -551,20 +664,23 @@ export class MapRenderer {
     }
   }
 
-  private renderWindstreamsAndShrinePads(world: World, timeSec: number): void {
+  private renderWindstreamsAndShrinePads(
+    world: World, timeSec: number, minSx: number, maxSx: number, minSy: number, maxSy: number,
+  ): void {
     const g = this.shrinePadG;
     g.clear();
 
     // Windstream slipstream pads
     for (let i = 0; i < world.windstreams.length; i++) {
       const ws = world.windstreams[i]!;
-      const sp = worldToScreen(ws.x, ws.y, 0);
-      const ready = ws.cooldownLeft <= 0;
       const rx = ws.radius * ISO_SCALE_X * Math.SQRT2;
       const ry = ws.radius * ISO_SCALE_Y * Math.SQRT2;
+      worldToScreenInto(ws.x, ws.y, 0, this.projA);
+      if (!pointBoxIntersects(this.projA.sx, this.projA.sy, rx + 4, rx + 4, ry + 4, ry + 4, minSx, maxSx, minSy, maxSy)) continue;
+      const ready = ws.cooldownLeft <= 0;
       const pulse = ready ? 0.65 + Math.sin(timeSec * 5 + i) * 0.3 : 0.18;
 
-      g.ellipse(sp.sx, sp.sy, rx, ry)
+      g.ellipse(this.projA.sx, this.projA.sy, rx, ry)
         .fill({ color: ws.color, alpha: ready ? 0.12 + pulse * 0.08 : 0.04 })
         .stroke({ width: ready ? 2.5 : 1.5, color: ws.color, alpha: ready ? 0.8 : 0.25 });
 
@@ -572,7 +688,7 @@ export class MapRenderer {
         // Animated inner converging wind rings
         const ringPhase = (timeSec * 1.15 + i * 0.25) % 1;
         const ir = 0.25 + ringPhase * 0.72;
-        g.ellipse(sp.sx, sp.sy, rx * ir, ry * ir).stroke({
+        g.ellipse(this.projA.sx, this.projA.sy, rx * ir, ry * ir).stroke({
           width: 2,
           color: 0xf8fafc,
           alpha: (1 - ringPhase) * 0.7,
@@ -583,13 +699,14 @@ export class MapRenderer {
     // Shrine ground charge circles
     for (let i = 0; i < world.shrines.length; i++) {
       const s = world.shrines[i]!;
-      const sp = worldToScreen(s.x, s.y, 0);
-      const ready = s.cooldownLeft <= 0;
       const rx = s.radius * ISO_SCALE_X * Math.SQRT2;
       const ry = s.radius * ISO_SCALE_Y * Math.SQRT2;
+      worldToScreenInto(s.x, s.y, 0, this.projA);
+      if (!pointBoxIntersects(this.projA.sx, this.projA.sy, rx + 4, rx + 4, ry + 4, ry + 4, minSx, maxSx, minSy, maxSy)) continue;
+      const ready = s.cooldownLeft <= 0;
       const pulse = 0.6 + Math.sin(s.pulseTimer) * 0.3;
 
-      g.ellipse(sp.sx, sp.sy, rx, ry)
+      g.ellipse(this.projA.sx, this.projA.sy, rx, ry)
         .fill({ color: s.color, alpha: ready ? 0.1 + s.chargeProgress * 0.22 : 0.04 })
         .stroke({
           width: ready ? 3 : 1.5,
@@ -599,31 +716,39 @@ export class MapRenderer {
 
       if (ready && s.chargeProgress > 0.01) {
         // Filling inner ring matching player charge progress
-        g.ellipse(sp.sx, sp.sy, rx * s.chargeProgress, ry * s.chargeProgress)
+        g.ellipse(this.projA.sx, this.projA.sy, rx * s.chargeProgress, ry * s.chargeProgress)
           .fill({ color: s.color, alpha: 0.26 })
           .stroke({ width: 2.8, color: 0xffffff, alpha: 0.9 });
       }
     }
   }
 
-  private renderShrineAltars(world: World, timeSec: number): void {
+  private renderShrineAltars(
+    world: World, timeSec: number, minSx: number, maxSx: number, minSy: number, maxSy: number,
+  ): void {
     for (let i = 0; i < world.shrines.length; i++) {
       const s = world.shrines[i]!;
       const g = this.shrinePillarGraphics[i]!;
+      const dais = this.shrineDaisGraphics[i]!;
+      worldToScreenInto(s.x, s.y, 0, this.projA);
+      // Crystal glow reaches ~96px above the base; dais bottom ~22px below
+      if (!pointBoxIntersects(this.projA.sx, this.projA.sy, 48, 48, 96, 32, minSx, maxSx, minSy, maxSy)) {
+        g.visible = false;
+        dais.visible = false;
+        continue;
+      }
+      g.visible = true;
+      dais.visible = true;
       g.clear();
-      const base = worldToScreen(s.x, s.y, 0);
-      g.position.set(base.sx, base.sy);
+      g.position.set(this.projA.sx, this.projA.sy);
       g.zIndex = depthKey(s.x, s.y);
 
       const ready = s.cooldownLeft <= 0;
 
-      // Stepped stone altar dais
-      g.ellipse(0, 0, 28, 14).fill({ color: 0x05060a, alpha: 0.5 });
+      // Dais fills are cached in the static layer; redraw only its top stroke
+      // (ready alpha is the cooldown cue) above the cached fill.
       g.poly([-24, 0, 0, 12, 24, 0, 0, -12])
-        .fill({ color: 0x2a3142 })
         .stroke({ width: 1.5, color: s.color, alpha: ready ? 0.8 : 0.25 });
-      g.poly([-24, 0, 0, 12, 0, 22, -24, 10]).fill({ color: 0x1a1f2b });
-      g.poly([0, 12, 24, 0, 24, 10, 0, 22]).fill({ color: 0x131720 });
 
       // Floating rotating shrine diamond crystal
       const bob = Math.sin(timeSec * 3.1 + i) * 7;
@@ -641,13 +766,25 @@ export class MapRenderer {
     }
   }
 
-  private renderBraziers(world: World, timeSec: number): void {
+  private renderBraziers(
+    world: World, timeSec: number, minSx: number, maxSx: number, minSy: number, maxSy: number,
+  ): void {
     for (let i = 0; i < world.braziers.length; i++) {
       const b = world.braziers[i]!;
       const g = this.brazierGraphics[i]!;
+      const shadow = this.brazierShadowGraphics[i]!;
+      worldToScreenInto(b.x, b.y, 0, this.projA);
+      // Ignited flame crown reaches ~84px above the base; shadow ~13px below
+      if (!pointBoxIntersects(this.projA.sx, this.projA.sy, 44, 44, 84, 20, minSx, maxSx, minSy, maxSy)) {
+        g.visible = false;
+        shadow.visible = false;
+        continue;
+      }
+      g.visible = true;
+      // Shadow is cached static geometry, shown only for intact braziers
+      shadow.visible = !b.destroyed;
       g.clear();
-      const base = worldToScreen(b.x, b.y, 0);
-      g.position.set(base.sx, base.sy);
+      g.position.set(this.projA.sx, this.projA.sy);
       g.zIndex = depthKey(b.x, b.y);
 
       if (b.destroyed) {
@@ -659,9 +796,6 @@ export class MapRenderer {
 
       const wobble = b.ignited ? Math.sin(timeSec * 75) * 3.5 : 0;
       const flash = b.hitFlashTimer > 0 || (b.ignited && Math.floor(timeSec * 24) % 2 === 0);
-
-      // Shadow
-      g.ellipse(0, 2, 22, 11).fill({ color: 0x05060a, alpha: 0.5 });
 
       // Cast-iron cauldron bowl
       g.poly([-18 + wobble, -18, 0 + wobble, -9, 18 + wobble, -18, 13 + wobble, 2, 0 + wobble, 8, -13 + wobble, 2])
@@ -702,10 +836,18 @@ export class MapRenderer {
     camY: number,
     timeSec: number,
     dt: number,
+    minSx: number,
+    maxSx: number,
+    minSy: number,
+    maxSy: number,
   ): void {
     const g = this.ambientG;
     g.clear();
-    if (world.phase === 'TITLE') return; // Renderer handles curated title embers
+    if (world.phase === 'TITLE') {
+      g.visible = false;
+      return; // Renderer handles curated title embers
+    }
+    g.visible = true;
 
     const zone = getZoneAt(world.map, world.player.x, world.player.y);
     const kind = zone.ambientKind;
@@ -738,9 +880,14 @@ export class MapRenderer {
       this.moteX[i] = mx;
       this.moteY[i] = my;
 
+      // Motion/wrapping above always advances; only the draw is culled
+      const sx = camX + mx;
+      const sy = camY + my;
+      const size = this.moteSize[i]!;
+      if (sx < minSx - size || sx > maxSx + size || sy < minSy - size || sy > maxSy + size) continue;
       const alpha = 0.22 + (0.5 + 0.5 * Math.sin(timeSec * 2.8 + this.motePhase[i]!)) * 0.35;
       const col = i % 3 === 0 ? 0xf8fafc : baseCol;
-      g.circle(camX + mx, camY + my, this.moteSize[i]!).fill({ color: col, alpha });
+      g.circle(sx, sy, size).fill({ color: col, alpha });
     }
   }
 
@@ -748,7 +895,9 @@ export class MapRenderer {
     for (let i = 0; i < this.chunks.length; i++) this.chunks[i]!.g.destroy();
     for (let i = 0; i < this.toriiGraphics.length; i++) this.toriiGraphics[i]!.destroy();
     for (let i = 0; i < this.shrinePillarGraphics.length; i++) this.shrinePillarGraphics[i]!.destroy();
+    for (let i = 0; i < this.shrineDaisGraphics.length; i++) this.shrineDaisGraphics[i]!.destroy();
     for (let i = 0; i < this.brazierGraphics.length; i++) this.brazierGraphics[i]!.destroy();
+    for (let i = 0; i < this.brazierShadowGraphics.length; i++) this.brazierShadowGraphics[i]!.destroy();
     this.animatedFloorG.destroy();
     this.shrinePadG.destroy();
     this.ambientG.destroy();

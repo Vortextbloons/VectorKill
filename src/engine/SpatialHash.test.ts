@@ -165,4 +165,180 @@ describe('SpatialHash', () => {
     hash.rebuild([], 0);
     expect(hash.queryRadius(-2760, -2760, 200, out)).toBe(0);
   });
+
+  it('queryNearest tie-breaks to the last enemy in row-major cell order (baseline <= semantics)', () => {
+    const hash = new SpatialHash();
+    // Equal distances, inserted right-cell first: traversal visits the left
+    // cell (smaller cx, same row) first, so the right enemy wins the tie.
+    const enemies = [makeEnemy(1, 50, 0), makeEnemy(2, -50, 0)];
+    hash.rebuild(enemies, enemies.length);
+    expect(hash.queryNearest(0, 0, 150)?.id).toBe(1);
+
+    // Same-cell tie (both inside cell [0,96)x[0,96), equidistant from its
+    // center): later insertion within the bucket wins.
+    const hash2 = new SpatialHash();
+    hash2.rebuild([makeEnemy(5, 48, 88), makeEnemy(6, 88, 48)], 2);
+    expect(hash2.queryNearest(48, 48, 150)?.id).toBe(6);
+  });
+
+  it('queryNearest stays exact after out-of-order public inserts post-rebuild and post-clear', () => {
+    // All three enemies are exactly 50u from the origin; baseline traversal
+    // order is (0,-50) [cy31] -> (-50,0) [cy32,cx31] -> (50,0) [cy32,cx32],
+    // so the last of them, id 1, must win every tie below.
+    const hash = new SpatialHash();
+    hash.rebuild([makeEnemy(1, 50, 0)], 1);
+    expect(hash.queryNearest(0, 0, 150)?.id).toBe(1);
+    // Out-of-order appends after rebuild (and after that first query):
+    // occupied order becomes [2080, 2079, 2016] until the lazy sort runs.
+    hash.insert(makeEnemy(2, -50, 0));
+    hash.insert(makeEnemy(3, 0, -50));
+    expect(hash.queryNearest(0, 0, 150)?.id).toBe(1);
+
+    // Same problem from a cleared hash, inserts in descending cell order.
+    const hash2 = new SpatialHash();
+    hash2.rebuild([makeEnemy(9, 2000, 2000)], 1);
+    hash2.clear();
+    hash2.insert(makeEnemy(1, 50, 0));
+    hash2.insert(makeEnemy(2, -50, 0));
+    hash2.insert(makeEnemy(3, 0, -50));
+    expect(hash2.queryNearest(0, 0, 150)?.id).toBe(1);
+
+    // Ascending appends need no sort but must give the identical answer.
+    const hash3 = new SpatialHash();
+    hash3.insert(makeEnemy(3, 0, -50));
+    hash3.insert(makeEnemy(2, -50, 0));
+    hash3.insert(makeEnemy(1, 50, 0));
+    expect(hash3.queryNearest(0, 0, 150)?.id).toBe(1);
+    // A later out-of-order insert into a fresh cell (appended after the list
+    // was already sorted by the query above) re-dirties it: id 4 at (-30,-30)
+    // is nearer (42u) in a brand-new cell and must be found.
+    hash3.insert(makeEnemy(4, -30, -30));
+    expect(hash3.queryNearest(0, 0, 150)?.id).toBe(4);
+  });
+
+  it('queryNearest is inclusive of maxRange and null just beyond it', () => {
+    const hash = new SpatialHash();
+    hash.rebuild([makeEnemy(1, 100, 0)], 1);
+    expect(hash.queryNearest(0, 0, 100)?.id).toBe(1);
+    expect(hash.queryNearest(0, 0, 99)).toBeNull();
+  });
+
+  it('queryNearest reads live positions for post-rebuild moves (no geometric early exit)', () => {
+    // Enemy inserted far away moves next to the query after rebuild. A
+    // ring-expansion search that stops at the snapshot-nearest enemy (id 1
+    // at 50u) would miss id 2, whose live distance is 10u.
+    const near = makeEnemy(1, 50, 0);
+    const far = makeEnemy(2, 600, 0);
+    const hash = new SpatialHash();
+    hash.rebuild([near, far], 2);
+    far.x = 10;
+    expect(hash.queryNearest(0, 0, 700)?.id).toBe(2);
+
+    // Baseline quirk preserved: an enemy whose *bucket* lies outside the
+    // scan rectangle is invisible even if it moved into range afterwards.
+    const moved = makeEnemy(4, 1000, 0);
+    const hash3 = new SpatialHash();
+    hash3.rebuild([makeEnemy(5, 50, 0), moved], 2);
+    moved.x = 10;
+    expect(hash3.queryNearest(0, 0, 700)?.id).toBe(5);
+
+    // And an enemy that moved far away from its near bucket no longer wins.
+    const fleeing = makeEnemy(6, 50, 0);
+    const staying = makeEnemy(7, 200, 0);
+    const hash4 = new SpatialHash();
+    hash4.rebuild([fleeing, staying], 2);
+    fleeing.x = 5000;
+    expect(hash4.queryNearest(0, 0, 300)?.id).toBe(7);
+    expect(hash4.queryNearest(0, 0, 60)).toBeNull();
+  });
+
+  it('queryNearest keeps clamped out-of-grid enemies in edge cells exactly like the rectangle scan', () => {
+    const hash = new SpatialHash();
+    const outside = makeEnemy(1, 4000, 0); // clamped into the +x edge cell at insert
+    hash.rebuild([outside], 1);
+    // Edge cell is inside this scan rectangle and live distance 1100 <= 1200.
+    expect(hash.queryNearest(2900, 0, 1200)?.id).toBe(1);
+    // From the origin the edge cell is outside the rectangle: invisible.
+    expect(hash.queryNearest(0, 0, 100)).toBeNull();
+  });
+
+  it('queryNearest matches the baseline rectangle-scan algorithm on randomized stale snapshots', () => {
+    // Deterministic RNG so the case is reproducible.
+    let state = 0x9e3779b9;
+    const rnd = () => {
+      state = (state * 1664525 + 1013904223) >>> 0;
+      return state / 0x100000000;
+    };
+
+    const enemies: Enemy[] = [];
+    // Engineered exact ties around the origin (dx*dx+dy*dy is an exact integer).
+    const tiePoints: Array<[number, number]> = [
+      [200, 0], [-200, 0], [0, 200], [0, -200],
+      [120, 160], [-120, 160], [120, -160], [-120, -160],
+      [160, 120], [-160, -120], [160, -120], [-160, 120],
+    ];
+    tiePoints.forEach(([x, y], i) => enemies.push(makeEnemy(1000 + i, x, y)));
+    for (let i = 0; i < 120; i++) {
+      enemies.push(makeEnemy(i + 1, -3200 + rnd() * 6400, -3200 + rnd() * 6400, 10 + rnd() * 30));
+    }
+
+    // Snapshot buckets exactly as rebuild() saw them, in insertion order.
+    const CELL = 96, MIN = -3072, COLS = 64, PAD = 48;
+    const snapshotCell = (e: Enemy) => {
+      let cx = Math.floor((e.x - MIN) / CELL), cy = Math.floor((e.y - MIN) / CELL);
+      cx = cx < 0 ? 0 : cx >= COLS ? COLS - 1 : cx;
+      cy = cy < 0 ? 0 : cy >= COLS ? COLS - 1 : cy;
+      return cy * COLS + cx;
+    };
+    const buckets: Enemy[][] = Array.from({ length: COLS * COLS }, () => []);
+    for (const e of enemies) buckets[snapshotCell(e)]!.push(e);
+
+    // Baseline reference: the pre-optimization rectangle scan, verbatim logic.
+    const baselineNearest = (x: number, y: number, maxRange: number): Enemy | null => {
+      const scanR = maxRange + PAD;
+      const minCx = Math.max(0, Math.floor((x - scanR - MIN) / CELL));
+      const maxCx = Math.min(COLS - 1, Math.floor((x + scanR - MIN) / CELL));
+      const minCy = Math.max(0, Math.floor((y - scanR - MIN) / CELL));
+      const maxCy = Math.min(COLS - 1, Math.floor((y + scanR - MIN) / CELL));
+      let best: Enemy | null = null;
+      let bestDistSq = maxRange * maxRange;
+      for (let cy = minCy; cy <= maxCy; cy++) {
+        for (let cx = minCx; cx <= maxCx; cx++) {
+          for (const e of buckets[cy * COLS + cx]!) {
+            const dx = e.x - x;
+            const dy = e.y - y;
+            const dSq = dx * dx + dy * dy;
+            if (dSq <= bestDistSq) {
+              bestDistSq = dSq;
+              best = e;
+            }
+          }
+        }
+      }
+      return best;
+    };
+
+    const hash = new SpatialHash();
+    hash.rebuild(enemies, enemies.length);
+
+    // Stale the snapshot: move a random subset after rebuild (live reads).
+    for (const e of enemies) {
+      if (rnd() < 0.4) {
+        e.x = -3200 + rnd() * 6400;
+        e.y = -3200 + rnd() * 6400;
+      }
+    }
+
+    const ranges = [0, 32, 100, 200, 420, 720, 2000, 5000];
+    for (let q = 0; q < 400; q++) {
+      const x = -3000 + rnd() * 6000;
+      const y = -3000 + rnd() * 6000;
+      const range = ranges[q % ranges.length]!;
+      expect(hash.queryNearest(x, y, range)?.id ?? null).toBe(baselineNearest(x, y, range)?.id ?? null);
+    }
+    // Include the engineered tie queries (post-move live positions still
+    // flow through both implementations identically).
+    expect(hash.queryNearest(0, 0, 200)?.id ?? null).toBe(baselineNearest(0, 0, 200)?.id ?? null);
+    expect(hash.queryNearest(0, 0, 720)?.id ?? null).toBe(baselineNearest(0, 0, 720)?.id ?? null);
+  });
 });

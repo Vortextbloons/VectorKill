@@ -66,7 +66,7 @@ import {
   grantsSkillPoint,
   xpToNextLevel,
 } from './EntityFactories';
-import { EntityPools } from './EntityPools';
+import { EntityPools, type ParticlePriority } from './EntityPools';
 import { createInitialPlayerState } from './PlayerState';
 import { ProgressionState } from './ProgressionState';
 import { RunState } from './RunState';
@@ -468,7 +468,15 @@ export class World {
   getOpeningChest(): Chest | null { return this.pools.getOpeningChest(); }
   acquireSkyArrow(): SkyArrow | null { return this.pools.acquireSkyArrow(); }
   releaseSkyArrow(index: number): void { this.pools.releaseSkyArrow(index); }
-  acquireParticle(): Particle | null { return this.pools.acquireParticle(); }
+  /**
+   * Quality contract: the renderer calls this at startup and on every quality
+   * change. Decorative bursts are rejected at the budget minus the important
+   * reserve; rings/lightning/slash lines keep their reserved slots. Defaults
+   * to the full pool and survives reset().
+   */
+  setParticleBudget(limit: number): void { this.pools.setParticleBudget(limit); }
+  getParticleBudget(): number { return this.pools.getParticleBudget(); }
+  acquireParticle(priority: ParticlePriority = 'decorative'): Particle | null { return this.pools.acquireParticle(priority); }
   releaseParticle(index: number): void { this.pools.releaseParticle(index); }
   acquireDelayedSlash(): DelayedSlash | null { return this.pools.acquireDelayedSlash(); }
   releaseDelayedSlash(index: number): void { this.pools.releaseDelayedSlash(index); }

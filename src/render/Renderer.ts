@@ -75,6 +75,17 @@ export class Renderer implements GameRenderHost {
   private shadows!: SpritePool;
   private readonly enemySprites: Sprite[] = [];
   private readonly poseIds = new Int32Array(POOL_ENEMIES);
+  // Stagger cache for distant vector enemies: last drawn enemy id + pose mode + frame per pool slot (zero alloc).
+  private readonly vectorPoseIds = new Int32Array(POOL_ENEMIES).fill(-1);
+  private readonly vectorPoseModes = new Int8Array(POOL_ENEMIES).fill(-1);
+  private readonly vectorPoseFrames = new Int32Array(POOL_ENEMIES).fill(-1);
+  private bloomFailed = false;
+  private lastHostW = 0;
+  private lastHostH = 0;
+  private lastDpr = 0;
+  // Visual-only PRNG (mulberry32): cosmetic jitter/embers must not consume the combat Math.random stream,
+  // so render-schedule changes (throttling) can never alter combat outcomes.
+  private visualRngState = 0x9e3779b9;
   private previousEnemies = 0;
   private previousGems = 0;
   private readonly gemTrails = new Graphics();
@@ -129,6 +140,8 @@ export class Renderer implements GameRenderHost {
       background: world.map.palette.voidBg,
       antialias: !coarsePointer,
       autoDensity: true,
+      // Manual submission only: Game's RAF is the single render schedule (see app.render() in render()).
+      autoStart: false,
       resolution: this.quality.resolution,
       resizeTo: canvas.parentElement ?? window,
     });
@@ -150,14 +163,7 @@ export class Renderer implements GameRenderHost {
     this.app.stage.addChild(this.worldRoot);
     this.app.stage.addChild(this.flashOverlay);
 
-    if (this.quality.bloom) {
-      try {
-        this.bloom = new BloomFilter({ strength: 2.3, quality: 3, kernelSize: 5 });
-        this.vfxLayer.filters = [this.bloom];
-      } catch (err) {
-        console.warn('[VectorKill] Bloom unavailable', err);
-      }
-    }
+    // Bloom is created lazily by syncQualityTier only when a tier actually enables it (ultra).
 
     // Build chunked multi-biome compound floor, Torii gates, shrines, braziers & ambient motes
     this.mapRenderer = new MapRenderer(
@@ -250,16 +256,45 @@ export class Renderer implements GameRenderHost {
     this.titleFxG.blendMode = 'add';
     this.vfxLayer.addChild(this.titleFxG);
     for (let i = 0; i < this.emberX.length; i++) {
-      this.emberX[i] = (Math.random() - 0.5) * 900;
-      this.emberY[i] = (Math.random() - 0.5) * 520;
-      this.emberSpeed[i] = 14 + Math.random() * 24;
-      this.emberSize[i] = 1.4 + Math.random() * 2.2;
-      this.emberPhase[i] = Math.random() * Math.PI * 2;
+      this.emberX[i] = (this.visualRandom() - 0.5) * 900;
+      this.emberY[i] = (this.visualRandom() - 0.5) * 520;
+      this.emberSpeed[i] = 14 + this.visualRandom() * 24;
+      this.emberSize[i] = 1.4 + this.visualRandom() * 2.2;
+      this.emberPhase[i] = this.visualRandom() * Math.PI * 2;
     }
     this.damageTextPool = new DamageTextPool(this.damageTextLayer);
 
     this.resetCamera(world);
+    this.syncQualityTier(world);
     this.ready = true;
+  }
+
+  private visualRandom(): number {
+    let t = (this.visualRngState = (this.visualRngState + 0x6d2b79f5) | 0);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
+  /** Applies the current quality tier: particle budget, bloom gate, and the CSS blur tier attribute. */
+  private syncQualityTier(world: World): void {
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.vkQuality = String(this.quality.tier);
+    }
+    world.setParticleBudget(this.quality.current.particles);
+    if (this.quality.bloom) {
+      if (!this.bloom && !this.bloomFailed) {
+        try {
+          this.bloom = new BloomFilter({ strength: 2.3, quality: 3, kernelSize: 5 });
+        } catch (err) {
+          this.bloomFailed = true;
+          console.warn('[VectorKill] Bloom unavailable', err);
+        }
+      }
+      this.vfxLayer.filters = this.bloom ? [this.bloom] : null;
+    } else {
+      this.vfxLayer.filters = null;
+    }
   }
 
   resetCamera(world: World): void {
@@ -275,6 +310,9 @@ export class Renderer implements GameRenderHost {
     this.camY = isShowcase ? p.sy - 10 : p.sy;
     this.pillarStates?.fill(-1);
     this.poseIds.fill(-1);
+    this.vectorPoseIds.fill(-1);
+    this.vectorPoseModes.fill(-1);
+    this.vectorPoseFrames.fill(-1);
     this.headband.reset(p.sx - 12, p.sy - 44);
     this.afterimageLife.fill(0);
     this.afterimageTimer = 0;
@@ -283,12 +321,24 @@ export class Renderer implements GameRenderHost {
   render(world: World, frameDt: number): void {
     if (!this.ready || this.destroyed) return;
     this.timeSec += frameDt;
+    // Snap the backing buffer to the canvas box on the submitting frame (ResizePlugin may lag one frame);
+    // Game forces a submit on viewport changes, so resize stays responsive even in static modals.
+    const hostEl = this.app.canvas.parentElement;
+    const hostW = hostEl?.clientWidth ?? (typeof window !== 'undefined' ? window.innerWidth : 0);
+    const hostH = hostEl?.clientHeight ?? (typeof window !== 'undefined' ? window.innerHeight : 0);
+    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    // DPR-only changes (browser zoom, moving between monitors) keep the CSS box but must re-apply resolution.
+    if (hostW > 0 && hostH > 0 && (hostW !== this.lastHostW || hostH !== this.lastHostH || dpr !== this.lastDpr)) {
+      this.lastHostW = hostW;
+      this.lastHostH = hostH;
+      this.lastDpr = dpr;
+      this.app.renderer.resize(hostW, hostH, this.quality.resolution);
+    }
     if (world.phase === 'PLAYING' && this.quality.sample(frameDt)) {
       // Fractional pixel ratios round the backing buffer. Reuse the layout size to avoid drift.
-      const host = this.app.canvas.parentElement;
-      this.app.renderer.resize(host?.clientWidth ?? window.innerWidth,
-        host?.clientHeight ?? window.innerHeight, this.quality.resolution);
-      this.vfxLayer.filters = this.quality.bloom && this.bloom ? [this.bloom] : null;
+      this.app.renderer.resize(hostW || window.innerWidth,
+        hostH || window.innerHeight, this.quality.resolution);
+      this.syncQualityTier(world);
     }
 
     const p = world.player;
@@ -332,7 +382,7 @@ export class Renderer implements GameRenderHost {
     let shakeX = 0;
     let shakeY = 0;
     if (world.shakeMag > 0.1) {
-      const jitter = (Math.random() - 0.5) * 0.7;
+      const jitter = (this.visualRandom() - 0.5) * 0.7;
       const sxDir = world.shakeDirX - world.shakeDirY;
       const syDir = (world.shakeDirX + world.shakeDirY) * 0.5;
       const sLen = Math.hypot(sxDir, syDir) || 1;
@@ -488,6 +538,7 @@ export class Renderer implements GameRenderHost {
       const sy = (e.x + e.y) * ISO_SCALE_Y - e.z;
       // Windup lines can cross the viewport even when the attacker is outside.
       if (e.spawnDelay > 0 || (e.aiPhase !== 'windup' && !this.view.contains(sx, sy, 160))) {
+        this.vectorPoseIds[i] = -1;
         this.showEntity(g, false);
         this.showEntity(sprite, false);
         continue;
@@ -497,6 +548,10 @@ export class Renderer implements GameRenderHost {
       const launch = ordinary && e.state === 'dying' && e.deathKind === 'launch';
       const chase = ordinary && e.state === 'alive' && e.aiPhase === 'chase';
       const left = e.facingX < e.facingY;
+      const dxP = e.x - p.x;
+      const dyP = e.y - p.y;
+      const distSqP = dxP * dxP + dyP * dyP;
+      const distant = distSqP > 200 * 200;
       const pose = launch
         ? this.atlas.launch(e.archetypeId, 1 - Math.max(0, e.deathTimer / e.deathMaxTime))
         : chase ? this.atlas.get(e.archetypeId, e.stridePhase, left, e.hitFlashTimer > 0) : undefined;
@@ -505,6 +560,8 @@ export class Renderer implements GameRenderHost {
       g.position.set(sx, sy);
       g.zIndex = pose ? depth + 0.001 : depth;
       if (pose) {
+        // Atlas path takes over this slot's shared Graphics (status overlay below): drop any vector cache.
+        this.vectorPoseIds[i] = -1;
         sprite.texture = pose;
         sprite.position.set(sx, sy);
         sprite.zIndex = depth;
@@ -529,9 +586,7 @@ export class Renderer implements GameRenderHost {
         // Keep transforms live while staggering distant status animations across frames.
         g.scale.copyFrom(sprite.scale);
         g.rotation = sprite.rotation;
-        const dx = e.x - p.x;
-        const dy = e.y - p.y;
-        if (g.visible && this.poseIds[i] === e.id && dx * dx + dy * dy > 160 * 160 &&
+        if (g.visible && this.poseIds[i] === e.id && distSqP > 160 * 160 &&
           (this.frameIndex + e.id) % 3 !== 0) continue;
         this.poseIds[i] = e.id;
         this.showEntity(g, true);
@@ -546,6 +601,26 @@ export class Renderer implements GameRenderHost {
       }
       this.poseIds[i] = -1;
       this.showEntity(g, true);
+      // Distant non-critical vector poses redraw every 3rd render (cached Graphics stay posed in between);
+      // windup telegraphs, hit reactions, spawns, deaths, and bosses always redraw frame-accurately.
+      // Position/zIndex above already updated, so movement and depth sorting stay responsive.
+      // Critical poses are never cached and the cache key includes the pose mode, so a windup telegraph
+      // can never leak into the frames after the windup (or any other phase) ends.
+      const critical = arch.boss || e.aiPhase === 'windup' || e.state !== 'alive' ||
+        e.hitFlashTimer > 0 || e.hitRecoilTimer > 0 || e.spawnPopTimer > 0;
+      const poseMode = (e.state === 'alive' ? 0 : 4) +
+        (e.aiPhase === 'chase' ? 0 : e.aiPhase === 'windup' ? 1 : e.aiPhase === 'action' ? 2 : 3);
+      if (!critical && distant && this.vectorPoseIds[i] === e.id && this.vectorPoseModes[i] === poseMode &&
+          this.frameIndex - this.vectorPoseFrames[i]! < 3 && (this.frameIndex + i) % 3 !== 0) {
+        continue;
+      }
+      if (critical) {
+        this.vectorPoseIds[i] = -1;
+      } else {
+        this.vectorPoseIds[i] = e.id;
+        this.vectorPoseModes[i] = poseMode;
+        this.vectorPoseFrames[i] = this.frameIndex;
+      }
       // Summoner windup previews only the portals that will open this cast
       // (living-cap aware, mirroring EnemyAttackSystem.summon).
       let summonPortals: number | undefined;
@@ -616,6 +691,9 @@ export class Renderer implements GameRenderHost {
           .rect(viewW - edge, 0, edge, viewH).fill({ color: 0x67e8f9, alpha: frost });
       }
     }
+
+    // Single manual submission on Game's RAF schedule (Pixi autoStart is disabled).
+    this.app.render();
   }
 
   private renderShadows(world: World): void {
@@ -697,6 +775,7 @@ export class Renderer implements GameRenderHost {
       const pil = world.pillars[i]!;
       if (pil.destroyed) continue;
       const sp = worldToScreen(pil.x, pil.y, 0);
+      if (!this.view.contains(sp.sx, sp.sy, 80)) continue;
       g.ellipse(sp.sx + 10, sp.sy + 6, pil.radius * ISO_SCALE_X * 1.15, pil.radius * ISO_SCALE_Y * 1.25).fill({
         color: 0x05060a,
         alpha: 0.46,
@@ -719,6 +798,7 @@ export class Renderer implements GameRenderHost {
       const ep = world.enemyProjectiles[i]!;
       const sx = (ep.x - ep.y) * ISO_SCALE_X;
       const sy = (ep.x + ep.y) * ISO_SCALE_Y;
+      if (!this.view.contains(sx, sy, ep.radius + 10)) continue;
       const size = ep.radius * shadowScaleForHeight(ep.z);
       g.ellipse(sx, sy, size, size * 0.5).fill({ color: 0x05060a, alpha: 0.35 });
     }
@@ -742,6 +822,7 @@ export class Renderer implements GameRenderHost {
       const ch = world.chests[i]!;
       if (!ch.active) continue;
       const cp = worldToScreen(ch.x, ch.y, 0);
+      if (!this.view.contains(cp.sx, cp.sy, 60)) continue;
       const sc = shadowScaleForHeight(ch.z);
       g.ellipse(cp.sx, cp.sy, 18 * sc, 9 * sc).fill({ color: 0x05060a, alpha: 0.44 * sc });
     }
@@ -751,6 +832,7 @@ export class Renderer implements GameRenderHost {
       const c = world.stormCoils[i]!;
       if (!c.active) continue;
       const cp = worldToScreen(c.x, c.y, 0);
+      if (!this.view.contains(cp.sx, cp.sy, 60)) continue;
       g.ellipse(cp.sx, cp.sy, 18, 9).fill({ color: 0x05060a, alpha: 0.46 });
     }
 
@@ -759,6 +841,7 @@ export class Renderer implements GameRenderHost {
       const o = world.bloodOrbs[i]!;
       if (!o.active) continue;
       const op = worldToScreen(o.x, o.y, 0);
+      if (!this.view.contains(op.sx, op.sy, 40)) continue;
       const sc = shadowScaleForHeight(o.z);
       g.ellipse(op.sx, op.sy, 8 * sc, 4 * sc).fill({ color: 0x05060a, alpha: 0.36 * sc });
     }
@@ -768,6 +851,7 @@ export class Renderer implements GameRenderHost {
       const tg = world.timeGhosts[i]!;
       if (!tg.active) continue;
       const gp = worldToScreen(tg.x, tg.y, 0);
+      if (!this.view.contains(gp.sx, gp.sy, 60)) continue;
       g.ellipse(gp.sx, gp.sy, 16, 8).fill({ color: 0x05060a, alpha: 0.3 });
     }
 
@@ -776,6 +860,7 @@ export class Renderer implements GameRenderHost {
       const m = world.mirrorSilhouettes[i]!;
       if (!m.active) continue;
       const mp = worldToScreen(m.x, m.y, 0);
+      if (!this.view.contains(mp.sx, mp.sy, 60)) continue;
       g.ellipse(mp.sx, mp.sy, 15, 7.5).fill({ color: 0x05060a, alpha: 0.34 });
     }
   }
@@ -792,6 +877,10 @@ export class Renderer implements GameRenderHost {
       g.visible = true;
       const shake = pil.shakeTimer > 0 ? Math.sin(this.timeSec * 90) * 3.5 : 0;
       const base = worldToScreen(pil.x, pil.y, 0);
+      if (!this.view.contains(base.sx, base.sy, 300)) {
+        g.visible = false;
+        continue;
+      }
       g.position.set(base.sx + shake, base.sy);
       g.zIndex = depthKey(pil.x, pil.y);
 
@@ -885,11 +974,14 @@ export class Renderer implements GameRenderHost {
     for (let i = 0; i < active; i++) {
       const o = world.bloodOrbs[i]!;
       const g = this.bloodOrbGraphics[i]!;
-      g.visible = true;
-      g.clear();
-
       const bob = Math.sin(o.bobPhase) * 3.5;
       const op = worldToScreen(o.x, o.y, o.z + 10 + bob);
+      if (!this.view.contains(op.sx, op.sy, 80)) {
+        g.visible = false;
+        continue;
+      }
+      g.visible = true;
+      g.clear();
       g.position.set(op.sx, op.sy);
       g.zIndex = depthKey(o.x, o.y);
 
@@ -944,6 +1036,7 @@ export class Renderer implements GameRenderHost {
       if (!pool.life) continue;
       const x = (pool.x - pool.y) * ISO_SCALE_X, y = (pool.x + pool.y) * ISO_SCALE_Y;
       const r = FLASK_RADIUS * Math.SQRT2 * ISO_SCALE_X;
+      if (!this.view.contains(x, y, r + 48)) continue;
       const alpha = Math.min(1, pool.life * 3);
       fx.ellipse(x, y, r, r / 2).fill({ color: 0x0fbf91, alpha: 0.2 * alpha })
         .stroke({ color: 0x42f5bb, width: 2, alpha });
@@ -958,8 +1051,10 @@ export class Renderer implements GameRenderHost {
     }
     const crane = this.craneG;
     const straw = this.strawG;
-    crane.visible = t.crane > 0;
-    straw.visible = t.decoy > 0;
+    crane.visible = t.crane > 0 &&
+      this.view.contains((t.craneX - t.craneY) * ISO_SCALE_X, (t.craneX + t.craneY) * ISO_SCALE_Y, 140);
+    straw.visible = t.decoy > 0 &&
+      this.view.contains((t.strawX - t.strawY) * ISO_SCALE_X, (t.strawX + t.strawY) * ISO_SCALE_Y, 120);
     if (crane.visible) {
       const x = (t.craneX - t.craneY) * ISO_SCALE_X;
       const y = (t.craneX + t.craneY) * ISO_SCALE_Y;
@@ -1000,6 +1095,7 @@ export class Renderer implements GameRenderHost {
       if (pad.life<=0) continue;
       const x = (pad.x-pad.y)*ISO_SCALE_X, y = (pad.x+pad.y)*ISO_SCALE_Y;
       const r = PAD_RADIUS*Math.SQRT2*ISO_SCALE_X;
+      if (!this.view.contains(x, y, r + 48)) continue;
       const alpha = Math.min(1,pad.life)*(pad.armed ? 0.95 : 0.48);
       // Stylized layered swirling cloud puffs.
       fx.ellipse(x,y,r,r/2).fill({color:0x38bdf8,alpha:alpha*0.14}).stroke({width:2,color:0x7dd3fc,alpha});
@@ -1012,9 +1108,11 @@ export class Renderer implements GameRenderHost {
         fx.moveTo(u-5,y-7).lineTo(u+4,y).lineTo(u-5,y+7).stroke({width:2.6,color:0xbae6fd,alpha});
       }
     }
-    if (t.dome>0) {
-      const x = (t.bellX-t.bellY)*ISO_SCALE_X, y = (t.bellX+t.bellY)*ISO_SCALE_Y;
-      const r = DOME_RADIUS*Math.SQRT2*ISO_SCALE_X;
+    const domeX = (t.bellX-t.bellY)*ISO_SCALE_X, domeY = (t.bellX+t.bellY)*ISO_SCALE_Y;
+    const domeR = DOME_RADIUS*Math.SQRT2*ISO_SCALE_X;
+    if (t.dome>0 && this.view.contains(domeX, domeY, domeR + 48)) {
+      const x = domeX, y = domeY;
+      const r = domeR;
       const alpha = Math.min(1,t.dome*2);
       fx.ellipse(x,y,r,r/2).fill({color:0xffca54,alpha:0.09*alpha}).stroke({width:3,color:0xffdc76,alpha});
       for (let j=1;j<=3;j++) {
@@ -1058,6 +1156,7 @@ export class Renderer implements GameRenderHost {
           if (!gem.active) continue;
           const gsx = (gem.x - gem.y) * ISO_SCALE_X;
           const gsy = (gem.x + gem.y) * ISO_SCALE_Y - gem.z - 10;
+          if (!this.view.contains(gsx, gsy, 64)) continue;
           fx.moveTo(lx, ly).lineTo(gsx, gsy).stroke({ width: 1.4, color: 0xfbbf24, alpha: 0.42 });
           drawn++;
         }
@@ -1096,10 +1195,15 @@ export class Renderer implements GameRenderHost {
     for (let i = 0; i < active; i++) {
       const c = world.stormCoils[i]!;
       const g = this.stormCoilGraphics[i]!;
+      const cp = worldToScreen(c.x, c.y, c.dropZ);
+      const rx = c.blastRadius * ISO_SCALE_X * Math.SQRT2;
+      const ry = c.blastRadius * ISO_SCALE_Y * Math.SQRT2;
+      if (!this.view.contains(cp.sx, cp.sy, Math.max(rx, ry) + 80)) {
+        g.visible = false;
+        continue;
+      }
       g.visible = true;
       g.clear();
-
-      const cp = worldToScreen(c.x, c.y, c.dropZ);
       g.position.set(cp.sx, cp.sy);
       g.zIndex = depthKey(c.x, c.y);
 
@@ -1107,8 +1211,6 @@ export class Renderer implements GameRenderHost {
       const lifeRatio = Math.max(0, c.life / Math.max(0.01, c.maxLife));
       const flash = c.pulseFlashTimer > 0;
       const pulse = 0.78 + Math.sin(this.timeSec * 12 + c.bobPhase) * 0.22;
-      const rx = c.blastRadius * ISO_SCALE_X * Math.SQRT2;
-      const ry = c.blastRadius * ISO_SCALE_Y * Math.SQRT2;
 
       // Subtle floor thunderclap radius ring + duration sweep
       g.ellipse(0, 0, rx, ry).stroke({
@@ -1170,10 +1272,13 @@ export class Renderer implements GameRenderHost {
     for (let i = 0; i < active; i++) {
       const tg = world.timeGhosts[i]!;
       const g = this.timeGhostGraphics[i]!;
+      const gp = worldToScreen(tg.x, tg.y, 0);
+      if (!this.view.contains(gp.sx, gp.sy, tg.slowRadius * 1.3 + 80)) {
+        g.visible = false;
+        continue;
+      }
       g.visible = true;
       g.clear();
-
-      const gp = worldToScreen(tg.x, tg.y, 0);
       g.position.set(gp.sx, gp.sy);
       g.zIndex = depthKey(tg.x, tg.y) - 0.2;
 
@@ -1219,10 +1324,13 @@ export class Renderer implements GameRenderHost {
     for (let i = 0; i < active; i++) {
       const m = world.mirrorSilhouettes[i]!;
       const g = this.mirrorGraphics[i]!;
+      const mp = worldToScreen(m.x, m.y, 0);
+      if (!this.view.contains(mp.sx, mp.sy, 110)) {
+        g.visible = false;
+        continue;
+      }
       g.visible = true;
       g.clear();
-
-      const mp = worldToScreen(m.x, m.y, 0);
       g.position.set(mp.sx, mp.sy);
       g.zIndex = depthKey(m.x, m.y);
 
@@ -1286,6 +1394,13 @@ export class Renderer implements GameRenderHost {
 
       const bob = isOpening ? charge * -4 + burstEase * -6 : Math.sin(ch.bobPhase) * 3.5;
       const cp = worldToScreen(ch.x, ch.y, ch.z + 10 + bob);
+      // Beam reaches ~400px upward: cull only when neither chest nor beam can enter the viewport.
+      if (Math.abs(cp.sx - this.view.x) > this.view.halfWidth + 160 ||
+          cp.sy - 420 > this.view.y + this.view.halfHeight ||
+          cp.sy < this.view.y - this.view.halfHeight - 60) {
+        g.visible = false;
+        continue;
+      }
       g.position.set(cp.sx + rattle, cp.sy);
       g.zIndex = depthKey(ch.x, ch.y);
 
@@ -1425,7 +1540,7 @@ export class Renderer implements GameRenderHost {
       let ey = this.emberY[i]! - this.emberSpeed[i]! * dt;
       if (ey < -260) {
         ey = 260;
-        this.emberX[i] = (Math.random() - 0.5) * 900;
+        this.emberX[i] = (this.visualRandom() - 0.5) * 900;
       }
       this.emberY[i] = ey;
       const ex = this.emberX[i]! + Math.sin(this.timeSec * 1.4 + this.emberPhase[i]!) * 16;

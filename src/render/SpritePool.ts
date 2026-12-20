@@ -5,6 +5,9 @@ export class SpritePool {
   private readonly sprites: Sprite[] = [];
   private used = 0;
   private previous = 0;
+  private lastTexture: Texture | null = null;
+  private invWidth = 1;
+  private invHeight = 1;
 
   constructor(layer: Container, capacity: number, additive = false) {
     for (let i = 0; i < capacity; i++) {
@@ -19,10 +22,17 @@ export class SpritePool {
 
   draw(texture: Texture, x: number, y: number, width: number, height: number,
     tint: number, alpha: number, rotation = 0): void {
+    // Saturated pools drop the excess draw instead of indexing past the array.
+    if (this.used >= this.sprites.length) return;
     const sprite = this.sprites[this.used++]!;
     sprite.texture = texture;
     sprite.position.set(x, y);
-    sprite.scale.set(width / texture.width, height / texture.height);
+    if (texture !== this.lastTexture) {
+      this.lastTexture = texture;
+      this.invWidth = 1 / (texture.width || 1);
+      this.invHeight = 1 / (texture.height || 1);
+    }
+    sprite.scale.set(width * this.invWidth, height * this.invHeight);
     sprite.rotation = rotation;
     sprite.tint = tint;
     sprite.alpha = alpha;
@@ -33,6 +43,15 @@ export class SpritePool {
     for (let i = this.used; i < this.previous; i++) this.sprites[i]!.visible = false;
     this.previous = this.used;
     this.used = 0;
+  }
+
+  /** Destroys pooled sprites only; textures stay owned by the caller. */
+  destroy(): void {
+    for (const sprite of this.sprites) sprite.destroy({ texture: false });
+    this.sprites.length = 0;
+    this.used = 0;
+    this.previous = 0;
+    this.lastTexture = null;
   }
 }
 

@@ -1,7 +1,8 @@
 ﻿import type { Graphics } from 'pixi.js';
 import type { World } from '../engine/world/World';
 import { ThrusterMaul } from '../data/weapons/thrusterMaul';
-import { ISO_SCALE_X, ISO_SCALE_Y } from './IsoMath';
+import { ISO_SCALE_X, ISO_SCALE_Y, type ViewBounds } from './IsoMath';
+import { circleVisible, segmentVisible } from './ViewCull';
 
 const orange = 0xff741b, gold = 0xffd166, iron = 0x141d2b, slag = 0xff5a1f, redline = 0xff5252;
 
@@ -38,7 +39,7 @@ export function drawMaul(g: Graphics, x: number, y: number, angle: number, side:
   g.circle(hx, hy, 1.8).fill(0xfff8df);
 }
 
-export function drawForge(g: Graphics, w: World) {
+export function drawForge(g: Graphics, w: World, view?: ViewBounds) {
   const m = w.weaponBehavior;
   if (!(m instanceof ThrusterMaul)) return;
   const t = w.elapsedSeconds;
@@ -50,17 +51,22 @@ export function drawForge(g: Graphics, w: World) {
     const h = auraHeat;
     const pulse = 0.8 + 0.2 * Math.sin(t * (10 + h * 18));
     const ar = (34 + h * 28) * pulse;
-    g.ellipse(px, py, ar, ar * 0.5).stroke({ width: 2 + h * 2.5, color: m.currentOverpressure > m.currentRedlineHeat ? gold : redline, alpha: 0.4 + h * 0.45 });
-    g.ellipse(px, py, ar * 0.72, ar * 0.36).stroke({ width: 1.5, color: 0xfff5cc, alpha: 0.25 + h * 0.4 });
+    if (!view || circleVisible(view, px, py, ar + 10)) {
+      g.ellipse(px, py, ar, ar * 0.5).stroke({ width: 2 + h * 2.5, color: m.currentOverpressure > m.currentRedlineHeat ? gold : redline, alpha: 0.4 + h * 0.45 });
+      g.ellipse(px, py, ar * 0.72, ar * 0.36).stroke({ width: 1.5, color: 0xfff5cc, alpha: 0.25 + h * 0.4 });
+    }
   }
   // Tether Tow glowing steel cable linking Raigo to the anchor pillar/point
   const tether = m.getTetherAnchor();
   if (tether.active) {
     const ax = (tether.x - tether.y) * ISO_SCALE_X, ay = (tether.x + tether.y) * ISO_SCALE_Y;
-    g.moveTo(ax, ay - 22).lineTo(px, py - 22).stroke({ width: 7, color: orange, alpha: 0.42, cap: 'round' });
-    g.moveTo(ax, ay - 22).lineTo(px, py - 22).stroke({ width: 2.5, color: 0xfff6d2, alpha: 0.95, cap: 'round' });
-    g.ellipse(ax, ay, 18, 9).stroke({ width: 2.5, color: gold, alpha: 0.9 });
-    g.circle(ax, ay - 22, 8).fill(gold).stroke({ width: 2, color: iron });
+    // Segment test (pad covers the anchor ellipse below the cable attach point).
+    if (!view || segmentVisible(view, ax, ay - 22, px, py - 22, 40)) {
+      g.moveTo(ax, ay - 22).lineTo(px, py - 22).stroke({ width: 7, color: orange, alpha: 0.42, cap: 'round' });
+      g.moveTo(ax, ay - 22).lineTo(px, py - 22).stroke({ width: 2.5, color: 0xfff6d2, alpha: 0.95, cap: 'round' });
+      g.ellipse(ax, ay, 18, 9).stroke({ width: 2.5, color: gold, alpha: 0.9 });
+      g.circle(ax, ay - 22, 8).fill(gold).stroke({ width: 2, color: iron });
+    }
   }
   // Home Run & Ricochet Maul batted enemy comet trails
   for (let i = 0; i < w.activeEnemyCount; i++) {
@@ -74,12 +80,15 @@ export function drawForge(g: Graphics, w: World) {
     const uy = ((e.vx + e.vy) / spd) * ISO_SCALE_Y;
     const trailCol = bounces > 0 ? gold : orange;
     const tailLen = 36 + Math.min(28, bounces * 8);
+    if (view && !segmentVisible(view, ex, ey, ex - ux * tailLen, ey - uy * tailLen, 16) &&
+      !circleVisible(view, ex, ey, e.radius + 10)) continue;
     g.moveTo(ex, ey).lineTo(ex - ux * tailLen, ey - uy * tailLen).stroke({ width: 7, color: trailCol, alpha: 0.48, cap: 'round' });
     g.moveTo(ex, ey).lineTo(ex - ux * (tailLen * 0.6), ey - uy * (tailLen * 0.6)).stroke({ width: 3, color: 0xfff4c4, alpha: 0.88, cap: 'round' });
     g.ellipse(ex, ey, e.radius * 0.95, e.radius * 0.58).stroke({ width: 2, color: gold, alpha: 0.8 });
   }
   if (m.windingUp && p.dashTimer <= 0) {
     const r = m.swingReach(w), half = m.swingHalfAngle(w);
+    if (!view || circleVisible(view, px, py, r * 1.202 + 64)) {
     if (m.isWorldBreakerSwing) {
       const px = (p.x - p.y) * ISO_SCALE_X, py = (p.x + p.y) * ISO_SCALE_Y - 2;
       const rx = r * Math.SQRT2 * ISO_SCALE_X;
@@ -118,6 +127,7 @@ export function drawForge(g: Graphics, w: World) {
       }
       g.stroke({ width: 2.1, color: 0xffd166, alpha: 0.62, cap: 'round' });
     }
+    }
   }
   if (p.dashTimer > 0) {
     const x = (p.x - p.y) * ISO_SCALE_X, y = (p.x + p.y) * ISO_SCALE_Y;
@@ -125,6 +135,7 @@ export function drawForge(g: Graphics, w: World) {
     const u = (dx - dy) * ISO_SCALE_X, v = (dx + dy) * ISO_SCALE_Y;
     const boost = Math.min(1, p.dashSpeed / p.abilities[0].params.dashSpeed);
     const pulse = 0.7 + Math.sin(t * 28) * 0.2;
+    if (!view || circleVisible(view, x, y, 240)) {
     // Parallel exhaust plumes sit to either side of the dash axis in world space.
     for (let sign = -1; sign <= 1; sign += 2) {
       const sx = x - sign * (dx + dy) * 12 * ISO_SCALE_X;
@@ -138,10 +149,12 @@ export function drawForge(g: Graphics, w: World) {
       g.moveTo(ax, ay).lineTo(ax - u * 17 - sign * (dx + dy) * 10, ay - v * 17 + sign * (dx - dy) * 5)
         .stroke({ width: 2.5, color: gold, alpha: pulse });
     }
+    }
     for (let i = 0; i < w.activeEnemyCount; i++) {
       const e = w.enemies[i]!;
       if (e.ramId !== m.getRamId() || (e.ramSlot ?? -1) < 0 || e.state !== 'alive') continue;
       const cx = (e.x - e.y) * ISO_SCALE_X, cy = (e.x + e.y) * ISO_SCALE_Y;
+      if (view && !circleVisible(view, cx, cy, e.radius * 1.45 + 24)) continue;
       g.ellipse(cx, cy, e.radius * 1.45, e.radius * 0.72).stroke({ width: 2, color: gold, alpha: pulse });
       for (let sign = -1; sign <= 1; sign += 2) {
         const edge = cx + sign * (e.radius + pulse * 5);
@@ -157,6 +170,7 @@ export function drawForge(g: Graphics, w: World) {
     const r = m.bastionRadius * Math.SQRT2 * ISO_SCALE_X, h = r * 0.5;
     const a = Math.min(1, m.bastionTime * 4);
     const isPit = m.getBastionMode() === 'pit';
+    if (!view || circleVisible(view, x, y, r + 48)) {
     g.ellipse(x, y, r, h).fill({ color: isPit ? 0x5c1808 : orange, alpha: (isPit ? 0.28 : 0.075) * a }).stroke({ color: isPit ? slag : orange, width: isPit ? 12 : 8, alpha: 0.28 * a });
     if (isPit) {
       g.ellipse(x, y, r * 0.72, h * 0.72).fill({ color: 0x1a0906, alpha: 0.34 * a });
@@ -178,12 +192,21 @@ export function drawForge(g: Graphics, w: World) {
         g.moveTo(x + u, y + v).lineTo(x + u, y + v - z).stroke({ width: thunder ? 3.4 : 3, color: thunder ? gold : orange, alpha: a*(thunder ? 0.72 : 0.5) });
       }
     }
+    }
   }
   for (let i = 0; i < m.fields.length; i++) {
     const f = m.fields[i]!;
     if (f.life <= 0) continue;
     const x = (f.x - f.y)*ISO_SCALE_X, y = (f.x + f.y)*ISO_SCALE_Y;
     const u = f.life / f.duration;
+    // Per-field conservative cull (thrown maul/harpoon chains are segment-tested
+    // in their branch so a cable crossing the view is never dropped).
+    if (view && f.kind !== 'thrown_maul' && f.kind !== 'harpoon') {
+      let fieldPad = f.radius * 1.3 + 64;
+      if (f.kind === 'charge') fieldPad += f.target?.z ?? 0;
+      else if (f.kind === 'conveyor') fieldPad = Math.hypot(f.radius, f.aux) * 1.202 + 24;
+      if (!circleVisible(view, x, y, fieldPad)) continue;
+    }
     if (f.kind === 'monolith') {
       const r = f.radius * 1.1;
       const h = 44 + 14 * Math.min(1, u * 4);
@@ -209,12 +232,14 @@ export function drawForge(g: Graphics, w: World) {
     if (f.kind === 'thrown_maul' || f.kind === 'harpoon') {
       const z = 22;
       const isHarpoon = f.kind === 'harpoon';
-      // Glowing rocket chain back to Raigo
-      g.moveTo(px, py - z).lineTo(x, y - z).stroke({ width: isHarpoon ? 6 : 5, color: orange, alpha: 0.38, cap: 'round' });
-      g.moveTo(px, py - z).lineTo(x, y - z).stroke({ width: 2, color: 0xfff4c4, alpha: 0.9, cap: 'round' });
-      g.ellipse(x, y, 18, 9).fill({ color: iron, alpha: 0.4 });
-      const spin = f.kind === 'thrown_maul' ? t * 26 : f.angle;
-      drawMaul(g, x, y - z, spin, 1, 1, 1, t, isHarpoon ? 36 : 30);
+      // Glowing rocket chain back to Raigo (segment test keeps crossing chains)
+      if (!view || segmentVisible(view, px, py - z, x, y - z, 90)) {
+        g.moveTo(px, py - z).lineTo(x, y - z).stroke({ width: isHarpoon ? 6 : 5, color: orange, alpha: 0.38, cap: 'round' });
+        g.moveTo(px, py - z).lineTo(x, y - z).stroke({ width: 2, color: 0xfff4c4, alpha: 0.9, cap: 'round' });
+        g.ellipse(x, y, 18, 9).fill({ color: iron, alpha: 0.4 });
+        const spin = f.kind === 'thrown_maul' ? t * 26 : f.angle;
+        drawMaul(g, x, y - z, spin, 1, 1, 1, t, isHarpoon ? 36 : 30);
+      }
       continue;
     }
     if (f.kind === 'conveyor') {

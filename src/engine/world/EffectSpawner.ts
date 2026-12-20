@@ -1,8 +1,25 @@
 import type { DamageNumber, GroundDecal, Particle, Telegraph } from '../../data/types';
-import type { EntityPools } from './EntityPools';
+import type { EntityPools, ParticlePriority } from './EntityPools';
+
+/** Kinds the cut-line renderer always draws; decorative bursts may not starve them. */
+function priorityForKind(kind: Particle['kind']): ParticlePriority {
+  return kind === 'ring' || kind === 'lightning' || kind === 'slashLine' ? 'important' : 'decorative';
+}
 
 export class EffectSpawner {
+  // Private fixed-seed cosmetic stream (mulberry32). Effect jitter, angles and
+  // burst sampling draw from here, never Math.random, so particle counts and
+  // quality-budget rejections cannot shift shared gameplay rolls (crits, procs).
+  private cosmeticState = 0x2545f491;
+
   constructor(private readonly pools: EntityPools) {}
+
+  private nextCosmetic(): number {
+    let t = (this.cosmeticState = (this.cosmeticState + 0x6d2b79f5) | 0);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
 
   acquireDamageNumber(
     x: number,
@@ -16,11 +33,11 @@ export class EffectSpawner {
   ): DamageNumber {
     const slot = this.pools.acquireDamageNumber();
     const tier = Math.max(0, Math.round(critTier));
-    slot.x = x + (Math.random() - 0.5) * 18;
-    slot.y = y + (Math.random() - 0.5) * 18;
+    slot.x = x + (this.nextCosmetic() - 0.5) * 18;
+    slot.y = y + (this.nextCosmetic() - 0.5) * 18;
     slot.z = z;
-    slot.vx = (Math.random() - 0.5) * 90;
-    slot.vy = (Math.random() - 0.5) * 60;
+    slot.vx = (this.nextCosmetic() - 0.5) * 90;
+    slot.vy = (this.nextCosmetic() - 0.5) * 60;
     slot.vz = isCrit ? 190 + 22 * Math.min(tier, 6) : 145;
     slot.value = Math.max(1, Math.round(value));
     slot.isCrit = isCrit;
@@ -53,7 +70,7 @@ export class EffectSpawner {
     slot.life = maxLife;
     slot.maxLife = maxLife;
     slot.alpha = alpha;
-    slot.angle = Math.random() * Math.PI * 2;
+    slot.angle = this.nextCosmetic() * Math.PI * 2;
   }
 
   spawnTelegraph(
@@ -94,29 +111,39 @@ export class EffectSpawner {
     kind: Particle['kind'] = 'spark',
     additive = true,
   ): void {
-    for (let i = 0; i < count; i++) {
-      const p = this.pools.acquireParticle();
-      if (!p) return;
-      const angle = Math.random() * Math.PI * 2;
-      const speed = speedMin + Math.random() * (speedMax - speedMin);
+    const requested = Math.floor(count);
+    if (!(requested > 0)) return;
+    const priority = priorityForKind(kind);
+    // Admission is decided up front: a saturated decorative burst returns
+    // before any trigonometric or random sampling work is spent on it, and a
+    // partial fit still emits the admitted prefix instead of going silent.
+    const admitted = Math.min(requested, this.pools.availableParticleSlots(priority));
+    for (let i = 0; i < admitted; i++) {
+      const p = this.pools.acquireParticle(priority);
+      if (!p) break;
+      const angle = this.nextCosmetic() * Math.PI * 2;
+      const speed = speedMin + this.nextCosmetic() * (speedMax - speedMin);
       p.x = x;
       p.y = y;
       p.z = z;
       p.vx = Math.cos(angle) * speed;
       p.vy = Math.sin(angle) * speed;
-      p.vz = 40 + Math.random() * 140;
+      p.vz = 40 + this.nextCosmetic() * 140;
       p.gravity = gravity;
-      p.life = lifeMin + Math.random() * (lifeMax - lifeMin);
+      p.life = lifeMin + this.nextCosmetic() * (lifeMax - lifeMin);
       p.maxLife = p.life;
-      p.size = sizeMin + Math.random() * (sizeMax - sizeMin);
+      p.size = sizeMin + this.nextCosmetic() * (sizeMax - sizeMin);
       p.endSize = 0.5;
       p.color = color;
       p.alpha = 1;
       p.drag = 0.9;
       p.kind = kind;
       p.angle = angle;
-      p.spin = (Math.random() - 0.5) * 10;
+      p.spin = (this.nextCosmetic() - 0.5) * 10;
       p.additive = additive;
+      p.tx = undefined;
+      p.ty = undefined;
+      p.tz = undefined;
     }
   }
 
@@ -130,7 +157,7 @@ export class EffectSpawner {
     life = 0.28,
     additive = true,
   ): void {
-    const p = this.pools.acquireParticle();
+    const p = this.pools.acquireParticle('important');
     if (!p) return;
     p.x = x;
     p.y = y;
@@ -150,6 +177,9 @@ export class EffectSpawner {
     p.angle = 0;
     p.spin = 0;
     p.additive = additive;
+    p.tx = undefined;
+    p.ty = undefined;
+    p.tz = undefined;
   }
 
   spawnSlashLine(
@@ -161,7 +191,7 @@ export class EffectSpawner {
     color: number,
     life = 0.16,
   ): void {
-    const p = this.pools.acquireParticle();
+    const p = this.pools.acquireParticle('important');
     if (!p) return;
     p.x = x;
     p.y = y;
@@ -181,6 +211,9 @@ export class EffectSpawner {
     p.angle = angle;
     p.spin = 0;
     p.additive = true;
+    p.tx = undefined;
+    p.ty = undefined;
+    p.tz = undefined;
   }
 
   spawnLightningBolt(
@@ -193,7 +226,7 @@ export class EffectSpawner {
     color = 0x7dd3fc,
     life = 0.16,
   ): void {
-    const p = this.pools.acquireParticle();
+    const p = this.pools.acquireParticle('important');
     if (!p) return;
     p.x = x1;
     p.y = y1;

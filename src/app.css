@@ -293,3 +293,36 @@
   animation: vk-seal-glow 1.6s ease-in-out infinite;
   transform-origin: bottom;
 }
+
+/*
+ * Adaptive HUD blur: RenderQuality publishes html[data-vk-quality] (0 low, 1 balanced, 2 ultra).
+ * backdrop-blur over the animated canvas is a major low-end cost, so balanced tiers soften it
+ * and low tiers drop it entirely; panel backgrounds already carry most of the opacity.
+ */
+html[data-vk-quality="0"] .backdrop-blur-md,
+html[data-vk-quality="0"] .backdrop-blur-sm {
+  --tw-backdrop-blur: none;
+  backdrop-filter: none;
+}
+
+html[data-vk-quality="1"] .backdrop-blur-md {
+  --tw-backdrop-blur: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+html[data-vk-quality="1"] .backdrop-blur-sm {
+  --tw-backdrop-blur: blur(2px);
+  backdrop-filter: blur(2px);
+}
+
+/* Coarse pointers (phones/low-end tablets) get the reduction even before the first quality sample. */
+@media (pointer: coarse) {
+  .backdrop-blur-md {
+    --tw-backdrop-blur: blur(3px);
+    backdrop-filter: blur(3px);
+  }
+  .backdrop-blur-sm {
+    --tw-backdrop-blur: blur(1px);
+    backdrop-filter: blur(1px);
+  }
+}

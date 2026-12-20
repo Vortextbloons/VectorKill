@@ -51,6 +51,25 @@ import {
   createXpGemSlot,
 } from './EntityFactories';
 
+/**
+ * Admission priority for particles. Decorative bursts (spark/dust/shard/ember)
+ * are stopped at the budget minus the important reserve; important cues
+ * (ring/lightning/slashLine) may use the reserve up to the full budget.
+ */
+export type ParticlePriority = 'decorative' | 'important';
+
+/** Maximum slots above the decorative ceiling held back for important cues. */
+export const PARTICLE_IMPORTANT_RESERVE_MAX = 96;
+
+/**
+ * Slots decorative particles may not use: 25% of the budget, clamped to
+ * [1, PARTICLE_IMPORTANT_RESERVE_MAX] (900 -> 96, 450 -> 96, 200 -> 50).
+ */
+export function particleReserveForBudget(budget: number): number {
+  if (!(budget > 0)) return 0;
+  return Math.min(PARTICLE_IMPORTANT_RESERVE_MAX, budget, Math.max(1, Math.floor(budget * 0.25)));
+}
+
 function swapRelease<T extends { active: boolean }>(pool: T[], count: number, index: number): number {
   const lastIdx = count - 1;
   if (index < 0 || index > lastIdx) return count;
@@ -85,6 +104,9 @@ export class EntityPools {
 
   readonly particles: Particle[];
   activeParticleCount = 0;
+  // Renderer-owned soft cap (quality tiers); defaults to the full pool and
+  // intentionally survives reset() so a new run keeps the current quality.
+  private particleBudget = POOL_PARTICLES;
 
   readonly damageNumbers: DamageNumber[];
   activeDamageNumberCount = 0;
@@ -363,10 +385,43 @@ export class EntityPools {
     this.activeSkyArrowCount = swapRelease(this.skyArrows, this.activeSkyArrowCount, index);
   }
 
-  acquireParticle(): Particle | null {
-    if (this.activeParticleCount >= this.particles.length) {
-      return this.particles[0]!;
-    }
+  /**
+   * Clamp and store the renderer particle budget. Lowering it below the live
+   * count never kills particles or touches the counter; admission simply
+   * rejects until the pool drains under the new ceilings.
+   */
+  setParticleBudget(limit: number): number {
+    const floored = Math.floor(limit);
+    this.particleBudget = Number.isNaN(floored)
+      ? 0
+      : Math.min(this.particles.length, Math.max(0, floored));
+    return this.particleBudget;
+  }
+
+  getParticleBudget(): number {
+    return this.particleBudget;
+  }
+
+  getParticleReserve(): number {
+    return particleReserveForBudget(this.particleBudget);
+  }
+
+  /** Slots admissible right now at this priority, without consuming one. */
+  availableParticleSlots(priority: ParticlePriority = 'decorative'): number {
+    const ceiling = priority === 'important'
+      ? this.particleBudget
+      : this.particleBudget - this.getParticleReserve();
+    return Math.max(0, ceiling - this.activeParticleCount);
+  }
+
+  /**
+   * Take the next free slot, or null when the priority ceiling is reached.
+   * Never recycles a live slot (the old particle-0 overwrite corrupted cues
+   * and could resurrect stale lightning endpoints). A failed acquire leaves
+   * activeParticleCount untouched.
+   */
+  acquireParticle(priority: ParticlePriority = 'decorative'): Particle | null {
+    if (this.availableParticleSlots(priority) <= 0) return null;
     const slot = this.particles[this.activeParticleCount++]!;
     slot.active = true;
     slot.tx = undefined;

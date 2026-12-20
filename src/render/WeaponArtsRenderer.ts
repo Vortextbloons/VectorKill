@@ -1,7 +1,8 @@
 import type { Graphics } from 'pixi.js';
 import type { World } from '../engine/world/World';
 import { linked } from '../data/weaponArts';
-import { ISO_SCALE_X as X, ISO_SCALE_Y as Y } from './IsoMath';
+import { ISO_SCALE_X as X, ISO_SCALE_Y as Y, type ViewBounds } from './IsoMath';
+import { circleVisible, segmentVisible } from './ViewCull';
 
 function strand(g: Graphics, x: number, y: number, u: number, v: number, c: number, a: number, width = 1.5) {
   g.moveTo(x, y)
@@ -13,34 +14,45 @@ function strand(g: Graphics, x: number, y: number, u: number, v: number, c: numb
   g.moveTo(x, y).lineTo(u, v).stroke({ color: 0xffffff, width, alpha: a, cap: 'round' });
 }
 
-export function drawWeaponArts(g: Graphics, w: World) {
+export function drawWeaponArts(g: Graphics, w: World, view?: ViewBounds) {
   const p = w.player,
     t = w.elapsedSeconds,
     px = (p.x - p.y) * X,
     py = (p.x + p.y) * Y - 24;
   for (let i = 0; i < w.activeProjectileCount; i++) {
     const q = w.projectiles[i]!;
-    if (q.z > 32) g.ellipse((q.x - q.y) * X, (q.x + q.y) * Y, 18, 7).fill({ color: 0x050913, alpha: 0.34 });
+    // Ground shadow is tested independently so it survives strand culling.
+    if (q.z > 32) {
+      const gx = (q.x - q.y) * X;
+      const gy = (q.x + q.y) * Y;
+      if (!view || circleVisible(view, gx, gy, 24)) {
+        g.ellipse(gx, gy, 18, 7).fill({ color: 0x050913, alpha: 0.34 });
+      }
+    }
     if (!q.orbitActive || q.life > 1.5) continue;
     const x = (q.x - q.y) * X,
       y = (q.x + q.y) * Y - q.z;
-    strand(g, px, py, x, y, 0x22d3ee, Math.min(1, q.life * 5));
-    const s = (t * 2) % 1;
-    g.circle(px + (x - px) * s, py + (y - py) * s, 3).fill(0xcffafe);
-    g.ellipse(x, y + q.z, 19, 8).fill({ color: 0x080a12, alpha: 0.44 });
+    if (!view || segmentVisible(view, px, py, x, y, 16)) {
+      strand(g, px, py, x, y, 0x22d3ee, Math.min(1, q.life * 5));
+      const s = (t * 2) % 1;
+      g.circle(px + (x - px) * s, py + (y - py) * s, 3).fill(0xcffafe);
+    }
+    if (!view || circleVisible(view, x, y + q.z, 24)) {
+      g.ellipse(x, y + q.z, 19, 8).fill({ color: 0x080a12, alpha: 0.44 });
+    }
   }
   for (let i = 0; i < w.activeEnemyCount; i++) {
     const e = w.enemies[i]!;
     if (e.state !== 'alive' || (!e.ink && !e.launched)) continue;
     const x = (e.x - e.y) * X,
       y = (e.x + e.y) * Y;
-    if (e.launched)
+    if (e.launched && (!view || circleVisible(view, x, y, 70 * (1 + 0.4 * e.airHits) + 10)))
       g.ellipse(x, y, 70 * (1 + 0.4 * e.airHits), 35 * (1 + 0.4 * e.airHits)).stroke({
         width: 1.3,
         color: 0x67e8f9,
         alpha: 0.42,
       });
-    if (e.ink) {
+    if (e.ink && (!view || circleVisible(view, x, y - e.z - 24, 64))) {
       const count = Math.min(5, Math.ceil(e.ink / w.computedWeaponStats.damage));
       for (let k = 0; k < count; k++) {
         const a = x + (k - (count - 1) / 2) * 4;
@@ -58,13 +70,17 @@ export function drawWeaponArts(g: Graphics, w: World) {
       u = (f.u - f.v) * X,
       v = (f.u + f.v) * Y;
     if (f.kind === 'anchor') {
-      g.ellipse(x, y, 8, 4).stroke({ color: 0x34d399, width: 2, alpha: a });
-      strand(g, x, y, x - 5, y - 21, 0x34d399, a);
+      if (!view || circleVisible(view, x, y, 40)) {
+        g.ellipse(x, y, 8, 4).stroke({ color: 0x34d399, width: 2, alpha: a });
+        strand(g, x, y, x - 5, y - 21, 0x34d399, a);
+      }
       for (let j = 0; j < i; j++) {
         const b = fields[j]!;
         if (!linked(f, b)) continue;
         const bx = (b.x - b.y) * X,
           by = (b.x + b.y) * Y;
+        // Segment test keeps anchor links that cross the view alive.
+        if (view && !segmentVisible(view, x, y - 7, bx, by - 7, 12)) continue;
         strand(
           g,
           x,
@@ -81,7 +97,7 @@ export function drawWeaponArts(g: Graphics, w: World) {
         }
       }
     }
-    if (f.kind === 'well') {
+    if (f.kind === 'well' && (!view || circleVisible(view, x, y, 140))) {
       const grow = Math.min(1, (2 - f.life) * 5, a);
       for (let arm = 0; arm < 3; arm++) {
         g.moveTo(x, y);
@@ -96,7 +112,7 @@ export function drawWeaponArts(g: Graphics, w: World) {
         .fill(0x100924)
         .stroke({ color: 0xddd6fe, width: 2, alpha: a });
     }
-    if (f.kind === 'clone') {
+    if (f.kind === 'clone' && (!view || circleVisible(view, x, y - 28, 52))) {
       const c = 0xa5b4fc,
         bob = Math.sin(t * 4 + i) * 2,
         dir = f.u >= f.v ? 1 : -1;
