@@ -57,6 +57,7 @@ export function resolveMaulCollision(host: MaulCollisionHost, w: WeaponWorld, e:
     const siphon = w.getSkillRank('r_pas_2a');
     if (siphon) {
       host.spawnSiphonSpark(w, e.x, e.y, siphon);
+      w.spawnLightningBolt(e.x, e.y, e.z + 20, w.player.x, w.player.y, 24, 0xffd166, 0.16);
     }
 
     // Live Grenade (thermite_core): crashing a charged enemy chain-detonates immediately!

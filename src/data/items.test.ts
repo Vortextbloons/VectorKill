@@ -94,6 +94,7 @@ describe('Item rarity system & chest thresholds', () => {
 
   it('keeps scaling items eligible and retires upgrades once their effect stops growing', () => {
     const caps: Record<string, number> = {
+      gamblers_dice: 6, resonance_chime: 4, smugglers_coin: 6, alchemists_crucible: 3,
       cloud_step_sandals: 7, red_ink_ledger: 5, wayfarers_lantern: 6, origami_crane: 8, zero_g_biwa: 5,
     };
     for (const def of ITEMS) {

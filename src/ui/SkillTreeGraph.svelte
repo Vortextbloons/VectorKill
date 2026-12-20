@@ -59,12 +59,12 @@
     return activeNode.prereqMode === 'all' ? flags.every(Boolean) : flags.some(Boolean);
   });
   const activeLockedLabel = $derived.by(() => {
-    if (skillPoints <= 0) return 'No Skill Points';
-    if (!activePrereqMet) return 'Unlock Prerequisite';
+    if (skillPoints <= 0) return 'No skill points';
+    if (!activePrereqMet) return 'Unlock a prerequisite first';
     if (!activeInvestmentMet) {
       return `Invest ${activeTierRequirement - activeBranchInvested} more in ${activeBranch?.name ?? 'this branch'}`;
     }
-    return 'Unlock Prerequisite';
+    return 'Unlock a prerequisite first';
   });
 
   interface EdgeLine {
@@ -198,7 +198,7 @@
     if (branch && branch.investedPoints < requirement) {
       return `Invest ${requirement - branch.investedPoints} more in ${branch.name}`;
     }
-    if (interactive && skillPoints <= 0) return 'No Skill Points — earn more by leveling';
+    if (interactive && skillPoints <= 0) return 'No skill points. Earn more by leveling up.';
     return 'Locked';
   }
 </script>
@@ -288,7 +288,7 @@
               {#if node.canUnlock}
                 <span class="vk-pop flex shrink-0 items-center gap-1 border border-amber-300 bg-amber-400 px-2 py-1 font-mono text-[10px] font-black text-black tabular-nums">
                   <Sparkles size={11} />
-                  1 SP
+                  1 point
                 </span>
               {:else if node.maxed}
                 <span class="shrink-0 text-[9px] font-black tracking-[0.18em] uppercase" style:color={node.accentHex}>Maxed</span>
@@ -345,7 +345,7 @@
 
                 {#if !interactive}
                   <div class="flex min-h-11 items-center justify-center gap-2 border border-white/12 bg-black/40 px-3 py-2 text-center text-[11px] font-bold tracking-[0.14em] text-zinc-300 uppercase">
-                    <Sparkles size={13} /> Earn SP in a run (+1 every 2 levels) to unlock
+                    <Sparkles size={13} /> Earn a skill point in a run (+1 every 2 levels) to unlock
                   </div>
                 {:else if node.canUnlock}
                   <button
@@ -354,7 +354,7 @@
                     class="vk-chamfer-sm flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 border border-amber-300 bg-amber-400/20 px-3 text-xs font-black tracking-[0.18em] text-amber-100 uppercase shadow-[0_0_20px_rgba(251,191,36,0.28)] transition active:scale-[0.99] hover:bg-amber-400/30"
                   >
                     <Sparkles size={15} />
-                    {node.rank === 0 ? 'Unlock node · 1 SP' : `Invest rank ${node.rank + 1} · 1 SP`}
+                    {node.rank === 0 ? 'Unlock node (1 skill point)' : `Invest rank ${node.rank + 1} (1 skill point)`}
                   </button>
                 {:else if node.maxed}
                   <div class="flex min-h-11 items-center justify-center gap-2 border border-white/15 bg-white/5 py-2 text-xs font-black tracking-[0.18em] uppercase" style:color={node.accentHex}>
@@ -695,7 +695,7 @@
         {#if activeNode.currentEffect}
           <div class="vk-chamfer-sm border border-white/12 bg-white/5 p-3">
             <div class="text-[9px] font-bold tracking-[0.22em] text-zinc-400 uppercase">
-              Current Bonus
+              Current bonus
             </div>
             <div class="mt-1 font-mono text-xs font-bold" style:color={activeNode.accentHex}>
               {activeNode.currentEffect}
@@ -706,7 +706,7 @@
         {#if activeNode.nextEffect}
           <div class="vk-chamfer-sm border border-amber-400/30 bg-amber-500/8 p-3">
             <div class="text-[9px] font-bold tracking-[0.22em] text-amber-300/90 uppercase">
-              {activeNode.rank === 0 ? 'Unlock Bonus' : `Next Rank (${activeNode.rank + 1}/${activeNode.maxRank})`}
+              {activeNode.rank === 0 ? 'Unlock bonus' : `Next rank (${activeNode.rank + 1}/${activeNode.maxRank})`}
             </div>
             <div class="mt-1 font-mono text-xs font-bold text-amber-200">
               {activeNode.nextEffect}
@@ -717,7 +717,7 @@
         {#if activeNode.prereqIds.length > 0}
           <div>
             <div class="mb-1.5 text-[9px] font-bold tracking-[0.22em] text-zinc-400 uppercase">
-              Requires ({activeNode.prereqMode === 'all' ? 'All' : 'Any'})
+              Requires ({activeNode.prereqMode === 'all' ? 'all' : 'any'})
             </div>
             <div class="flex flex-col gap-1">
               {#each activeNode.prereqIds as pid (pid)}
@@ -745,7 +745,7 @@
         {#if activeNode.tier > 0 && activeBranch}
           <div>
             <div class="mb-1.5 text-[9px] font-bold tracking-[0.22em] text-zinc-400 uppercase">
-              {activeBranch.name} Investment · Tier {activeNode.tier} Gate
+              {activeBranch.name} investment · tier {activeNode.tier} gate
             </div>
             <div class="h-2 w-full overflow-hidden border border-white/12 bg-black/40">
               <div
@@ -757,7 +757,7 @@
             <div class="mt-1.5 font-mono text-[11px] font-bold tabular-nums" style:color={activeInvestmentMet ? activeNode.accentHex : '#fbbf24'}>
               {Math.min(activeBranchInvested, activeTierRequirement)}/{activeTierRequirement} invested
               {#if !activeInvestmentMet}
-                — {activeTierRequirement - activeBranchInvested} more to descend
+                . {activeTierRequirement - activeBranchInvested} more needed
               {/if}
             </div>
           </div>
@@ -768,15 +768,15 @@
         {#if !interactive}
           <div class="vk-chamfer-sm flex items-center justify-center gap-2 border border-white/12 bg-black/40 py-2.5 text-xs font-bold tracking-[0.18em] text-zinc-300 uppercase">
             <Sparkles size={13} />
-            Preview · Earn SP in a run to unlock
+            Preview. Earn skill points in a run to unlock nodes.
           </div>
           <div class="text-center text-[10px] font-semibold tracking-[0.18em] text-zinc-500 uppercase">
-            Hover or tap a node to inspect its bonuses
+            Hover or tap a node to see its bonuses and requirements
           </div>
         {:else if activeNode.maxed}
           <div class="vk-chamfer-sm flex items-center justify-center gap-2 border border-white/20 bg-white/8 py-2.5 text-xs font-black tracking-[0.2em] uppercase" style:color={activeNode.accentHex}>
             <Check size={14} />
-            Maxed Out
+            Maxed out
           </div>
         {:else if activeNode.canUnlock}
           <button
@@ -785,7 +785,7 @@
             class="vk-chamfer-sm flex min-h-[48px] cursor-pointer items-center justify-center gap-2 border border-amber-300 bg-amber-400/20 py-2.5 text-xs font-black tracking-[0.2em] text-amber-100 uppercase shadow-[0_0_20px_rgba(251,191,36,0.28)] transition hover:bg-amber-400/30"
           >
             <Sparkles size={14} />
-            {activeNode.rank === 0 ? 'Unlock Node (1 SP)' : `Invest Rank ${activeNode.rank + 1} (1 SP)`}
+            {activeNode.rank === 0 ? 'Unlock node (1 skill point)' : `Invest rank ${activeNode.rank + 1} (1 skill point)`}
           </button>
         {:else}
           <div class="vk-chamfer-sm flex items-center justify-center gap-2 border border-white/12 bg-black/40 py-2.5 text-xs font-bold tracking-[0.18em] text-zinc-500 uppercase">

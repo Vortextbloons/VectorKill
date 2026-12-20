@@ -298,6 +298,7 @@ export class EntityPools {
     const slot = this.xpGems[this.activeGemCount++]!;
     slot.active = true;
     slot.spawnOrder = this.nextGemOrder++;
+    slot.merged = false;
     slot.magnetized = false;
     return slot;
   }

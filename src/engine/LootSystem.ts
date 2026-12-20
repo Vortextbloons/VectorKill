@@ -20,6 +20,7 @@ export function spawnXpGem(
   x: number,
   y: number,
   value: number,
+  merged = false,
 ): void {
   const gem = world.acquireGem();
   if (!gem) return;
@@ -33,6 +34,7 @@ export function spawnXpGem(
   gem.vy = Math.sin(angle) * speed;
   gem.vz = 120 + Math.random() * 90;
   gem.value = value;
+  gem.merged = merged;
   gem.tier = value >= 20 ? 3 : value >= 8 ? 2 : value >= 4 ? 1 : 0;
   gem.bobPhase = Math.random() * Math.PI * 2;
 }
@@ -43,7 +45,7 @@ export function spawnChest(
   y: number,
   source: 'kill_threshold' | 'elite' | 'shrine',
 ): void {
-  const rarity = rollChestRarity(source, world.elapsedSeconds / 60);
+  const rarity = world.relics.rarity(world, rollChestRarity(source, world.elapsedSeconds / 60), x, y);
   const boundX = world.map.halfWidth - 90;
   const boundY = world.map.halfHeight - 90;
   const cx = Math.max(-boundX, Math.min(boundX, x));
@@ -117,6 +119,7 @@ export function mergeExcessGems(world: World, threshold = GEM_MERGE_THRESHOLD): 
 
     gA.x = (gA.x + gB.x) * 0.5;
     gA.y = (gA.y + gB.y) * 0.5;
+    gA.merged = true;
     gA.value += gB.value;
     gA.tier = gA.value >= 24 ? 3 : gA.value >= 10 ? 2 : gA.value >= 4 ? 1 : Math.min(3, gA.tier + 1);
     gA.spawnOrder = world.nextGemOrder++;
@@ -248,7 +251,8 @@ export class LootSystem {
       if (distSq <= pickRSq || cranePickup) {
         world.travel.collect(world);
         const gildedStacks = world.getItemStacks('gilded_magnet');
-        const xpGain = gildedStacks > 0 ? Math.round(g.value * (1 + gildedStacks * GILDED_XP_BONUS)) : g.value;
+        const baseXp = gildedStacks > 0 ? Math.round(g.value * (1 + gildedStacks * GILDED_XP_BONUS)) : g.value;
+        const xpGain = world.relics.collect(world, baseXp, g.merged, g.magnetized);
         p.xp += xpGain;
         const color = GEM_COLORS[g.tier]!;
         world.events.push('gem_pickup', g.x, g.y, 10, 0, 0, xpGain, color);
@@ -258,6 +262,7 @@ export class LootSystem {
         while (p.xp >= p.xpToNext) {
           p.xp -= p.xpToNext;
           p.level++;
+          world.relics.level(world);
           p.xpToNext = xpToNextLevel(p.level);
           p.pendingLevelUps++;
           // Skill points only every 2nd level; Game forces spending before play resumes.
@@ -408,6 +413,7 @@ export class LootSystem {
     const cx = c.x;
     const cy = c.y;
     const rarity = c.rarity;
+    world.relics.chestOpened(world);
     world.player.pendingChests.push(rarity);
     world.addScreenFlash(col, rarity === 'legendary' ? 0.5 : 0.38);
     world.addShake(rarity === 'legendary' ? 10 : 6.5, 0, 1);

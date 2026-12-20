@@ -63,6 +63,17 @@ export const ORBITAL_HALO_DURATION = 4.5;
 export const CURTAIN_BARRAGE_DURATION = 3.0;
 export const ANCHORED_CYCLONE_DURATION = 3.5;
 
+export type ShockwaveStyle =
+  | 'default'
+  | 'phase_pulse'
+  | 'titan_retaliate'
+  | 'slipstream_boom'
+  | 'blood_tempo_whip'
+  | 'resonant_ping'
+  | 'still_eye_shutter'
+  | 'echo_rhythm_beat'
+  | 'adrenaline_pulse';
+
 export interface MutationHookContext {
   stacks: number;
   attackCounter: number;
@@ -93,7 +104,7 @@ export interface MutationHookContext {
   }) => void;
   spawnEmberBurst: (x: number, y: number, radius: number, damage: number) => void;
   spawnFrostBurst: (x: number, y: number, radius: number, damage: number, excludeId: number) => void;
-  spawnPrismShard: (x: number, y: number, z: number, excludeId: number, damage: number) => void;
+  spawnPrismShard: (x: number, y: number, z: number, excludeId: number, damage: number, color?: number) => void;
   spawnOverkillBolt: (x: number, y: number, z: number, excludeId: number, damage: number, pierce: number) => void;
   applySlow: (enemy: Enemy, duration: number) => void;
   markEnemy: (enemy: Enemy, duration: number) => void;
@@ -109,6 +120,7 @@ export interface MutationHookContext {
     slowDur: number,
     kbXY: number,
     kbZ: number,
+    style?: ShockwaveStyle,
   ) => void;
   triggerAdrenaline: (duration: number) => void;
   reduceAbilityCooldownRatio: (ratio: number) => void;
@@ -174,14 +186,14 @@ function forgeMutation(id: string, name: string, description: string, accentColo
 }
 
 export const MUTATION_REGISTRY = {
-  wrecking_ball: forgeMutation('wrecking_ball', 'Wrecking Ball', 'Enemies your hammer sends flying plow through the swarm dealing 60% of hammer damage per body hit (25% more per rank), hitting far more often than normal collisions. At rank 3+, victims they crash through also go flying, chaining the carnage through the crowd.'),
-  thermite_core: forgeMutation('thermite_core', 'Live Grenade', 'Your hits plant ticking molten charges on enemies (92 radius). Swinging at a charged enemy or slamming them into a crowd, wall, or pillar detonates the charge immediately for 85% of hammer damage per rank and flings fresh charges onto nearby foes.', '#ff5544'),
-  reverse_thrust: forgeMutation('reverse_thrust', 'Reverse Thrust', 'Your swings drag enemies toward the hammer head before impact — a pull that grows 95 stronger per rank and tightens as they near the sweet spot. Gather the crowd, then swing through all of it.', '#ffd166'),
-  hangfire: forgeMutation('hangfire', 'Hangfire', 'Launched enemies freeze at the top of their flight (0.3 seconds, +0.08 per rank), then detonate mid-air for 70% of hammer damage per rank. Suspend the swarm, then pop it.', '#ffd166'),
-  ricochet_maul: forgeMutation('ricochet_maul', 'Ricochet Maul', 'Enemies launched by your hammer bounce off arena walls, pillars, slag monoliths, and other enemies (2 bounces, +1 per rank). Each bounce hits 35% harder than the last and rings louder as they pinball through the crowd.', '#fbbf24'),
-  hammer_throw: forgeMutation('hammer_throw', 'Hammer Throw', 'Instead of a short swing, your hammer launches out along a glowing rocket chain more than twice as far, smashing through enemies and sticking briefly in walls or pillars before reeling hit foes back into your sweet spot. You cannot swing again until it returns. Each extra rank flies farther and hits 22% harder.', '#fb923c'),
-  slag_geyser: forgeMutation('slag_geyser', 'Slag Geyser', 'Entering Overdrive erupts molten slag monoliths out of the ground around you (3 monoliths, +1 per 2 ranks). Bat enemies or drive them into a monolith to crush and crack it; shattering one blasts molten shrapnel all around for 140% of hammer damage per rank.', '#ff5544'),
-  parry_furnace: forgeMutation('parry_furnace', 'Parry Furnace', 'When your shield absorbs a hit, your hammer becomes ready again immediately and fires an instant golden Perfect Impact right back at the attacker with a blinding parry shockwave. Extra ranks widen and strengthen the counterblast.', '#5eead4'),
+  wrecking_ball: forgeMutation('wrecking_ball', 'Wrecking Ball', 'Enemies your hammer sends flying plow through the swarm. Each enemy they hit takes 60% of hammer damage (25% more per rank). They hit far more often than normal collisions do. At rank 3 and up, enemies they crash through also go flying.'),
+  thermite_core: forgeMutation('thermite_core', 'Live Grenade', 'Your hits plant ticking molten charges on enemies (92 radius). Swinging at a charged enemy or slamming them into a crowd, wall, or pillar detonates the charge immediately for 85% of hammer damage per rank. Detonation flings fresh charges onto nearby enemies.', '#ff5544'),
+  reverse_thrust: forgeMutation('reverse_thrust', 'Reverse Thrust', 'Your swings drag enemies toward the hammer head before impact. Each rank makes the pull stronger, and it tightens as enemies near the sweet spot. Gather the crowd, then swing through all of it.', '#ffd166'),
+  hangfire: forgeMutation('hangfire', 'Hangfire', 'Launched enemies freeze at the top of their flight (0.3 seconds, +0.08 per rank), then detonate mid-air for 70% of hammer damage per rank.', '#ffd166'),
+  ricochet_maul: forgeMutation('ricochet_maul', 'Ricochet Maul', 'Enemies launched by your hammer bounce off arena walls, pillars, slag monoliths, and other enemies (2 bounces, +1 per rank). Each bounce hits 35% harder than the last.', '#fbbf24'),
+  hammer_throw: forgeMutation('hammer_throw', 'Hammer Throw', 'Instead of a short swing, your hammer launches out along a rocket chain more than twice as far. It smashes through enemies and sticks briefly in walls or pillars, then reels the enemies it hit back into your sweet spot. You cannot swing again until it returns. Each extra rank flies farther and hits 22% harder.', '#fb923c'),
+  slag_geyser: forgeMutation('slag_geyser', 'Slag Geyser', 'Entering Overdrive erupts molten slag monoliths out of the ground around you (3 monoliths, +1 per 2 ranks). Bat enemies into a monolith to break it. When a monolith shatters, it blasts molten shrapnel around you for 140% of hammer damage per rank.', '#ff5544'),
+  parry_furnace: forgeMutation('parry_furnace', 'Parry Furnace', 'When your shield absorbs a hit, your hammer becomes ready again immediately and fires an instant Perfect Impact at the attacker, with a shockwave. Extra ranks widen and strengthen the counterblast.', '#5eead4'),
   // ---- KENSEI / KINETIC SLASH ----
   // Pruned patterns: pure stat-slug mutations were cut (razor_arc, siege_arrow,
   // aftershock_dash) — common items and skill-tree minors already serve as the
@@ -242,7 +254,7 @@ export const MUTATION_REGISTRY = {
   },
   ink_brand: {
     id: 'ink_brand', name: 'Ink Brand', weaponId: 'kinetic_slash',
-    description: 'Your slashes deal only 35% of their damage right away, but they leave a mark storing the rest. Dash through a marked enemy, or cast Tempest Draw, to unleash 180% of the stored damage in one cut. Each extra rank strengthens this effect and adds 10% more weapon damage.',
+    description: 'Your slashes deal only 35% of their damage right away, but they leave a mark storing the rest. Dash through a marked enemy, or cast Tempest Draw, to deal 180% of the stored damage in one cut. Each extra rank strengthens this effect and adds 10% more weapon damage.',
     tags: ['slash'], accentColor: '#f472b6', maxStacks: 999, infinite: true,
     modifyStatsMult: (stats, stacks) => { stats.damage *= 1 + 0.1 * (stacks - 1); },
   },
@@ -277,7 +289,7 @@ export const MUTATION_REGISTRY = {
   },
   gravity_well: {
     id: 'gravity_well', name: 'Gravity Well', weaponId: 'spirit_bow',
-    description: 'Your arrows fly 40% slower and stop when they hit something. Where they stop, a vortex appears for 2 seconds: it pulls enemies toward it and bends your arrows around it. While you have this mutation, your base attack speed is reduced by 35%. Each extra rank strengthens this effect and adds 10% more weapon damage.',
+    description: 'Your arrows fly 40% slower and stop when they hit something. Where they stop, a vortex appears for 2 seconds. It pulls enemies toward it and bends your arrows around it. While you have this mutation, your base attack speed is reduced by 35%. Each extra rank strengthens this effect and adds 10% more weapon damage.',
     tags: ['arrow'], accentColor: '#c084fc', maxStacks: 999, infinite: true,
     incompatibleWith: ['ricochet_fletching'],
     modifyStatsMult: (stats, stacks) => {
@@ -398,7 +410,7 @@ export const MUTATION_REGISTRY = {
         });
       }
       const shockDmg = Math.max(12, Math.round(ctx.weaponDamage * (0.6 + (ctx.stacks - 1) * 0.2)));
-      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 105 + Math.min(80, (ctx.stacks - 1) * 8), shockDmg, 0xe879f9, false, 0, 180, 70);
+      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 105 + Math.min(80, (ctx.stacks - 1) * 8), shockDmg, 0xe879f9, false, 0, 180, 70, 'echo_rhythm_beat');
       ctx.reduceAbilityCooldownRatio(Math.min(0.28, 0.08 + (ctx.stacks - 1) * 0.04));
     },
   },
@@ -431,7 +443,7 @@ export const MUTATION_REGISTRY = {
   frenzy_tempo: {
     id: 'frenzy_tempo',
     name: 'Adrenaline Surge',
-    description: `Casting an ability or getting hit gives you a short surge: you move faster, attack faster, and land critical hits more often, with a golden blast around you. Each extra rank makes the surge stronger and the blast bigger.`,
+    description: `Casting an ability or getting hit gives you a short surge. You move faster, attack faster, and land critical hits more often, and a golden blast bursts around you. Each extra rank makes the surge stronger and the blast bigger.`,
     slotBadge: 'KIT',
     category: 'universal',
     maxStacks: 999,
@@ -441,18 +453,18 @@ export const MUTATION_REGISTRY = {
     onAbilityCast: (_slot, ctx) => {
       ctx.triggerAdrenaline(Math.min(5.5, 2.2 + (ctx.stacks - 1) * 0.45));
       const dmg = Math.max(14, Math.round(ctx.weaponDamage * (0.7 + (ctx.stacks - 1) * 0.25)));
-      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 118, dmg, 0xfbbf24, false, 0, 170, 90);
+      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 118, dmg, 0xfbbf24, false, 0, 170, 90, 'adrenaline_pulse');
     },
     onPlayerHurt: (ctx) => {
       ctx.triggerAdrenaline(Math.min(6, 2.8 + (ctx.stacks - 1) * 0.5));
       const dmg = Math.max(18, Math.round(ctx.weaponDamage * (1.1 + (ctx.stacks - 1) * 0.35)));
-      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 145, dmg, 0xfb7185, true, 0, 260, 120);
+      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 145, dmg, 0xfb7185, true, 0, 260, 120, 'adrenaline_pulse');
     },
   },
   executioners_edge: {
     id: 'executioners_edge',
     name: 'Soul Reaper',
-    description: `Enemies below 35% health (each extra rank raises that threshold by 1%) take much more damage from you. Excess damage on a killing blow launches as a piercing spirit bolt into the next enemy, carrying 100% of that excess damage (plus 25% more per rank). Every 8th kill heals you.`,
+    description: `Enemies below 35% health take 35% more damage from you. Each extra rank raises that threshold by 1% and adds 18% more damage. Excess damage on a killing blow launches as a piercing spirit bolt into the next enemy, carrying 100% of that excess damage (plus 25% more per rank). Every 8th kill heals you.`,
     slotBadge: 'KILL',
     category: 'universal',
     maxStacks: 999,
@@ -529,13 +541,13 @@ export const MUTATION_REGISTRY = {
       if (!ctx.tickTimer('phase', dt, interval)) return;
       const rad = Math.round(softCap(148, 92, ctx.stacks, 0.25));
       const dmg = Math.max(16, Math.round(ctx.weaponDamage * (0.9 + (ctx.stacks - 1) * 0.3)));
-      ctx.triggerShockwave(ctx.playerX, ctx.playerY, rad, dmg, 0x38bdf8, true, Math.min(4, 2.2 + (ctx.stacks - 1) * 0.3), 200, 60);
+      ctx.triggerShockwave(ctx.playerX, ctx.playerY, rad, dmg, 0x38bdf8, true, Math.min(4, 2.2 + (ctx.stacks - 1) * 0.3), 200, 60, 'phase_pulse');
     },
   },
   titan_frame: {
     id: 'titan_frame',
     name: 'Titan Retaliation',
-    description: `You gain more health, take less damage from every hit, and resist being shoved, pulled, or launched. When you are hit, a huge shockwave erupts around you and launches nearby enemies into the air.`,
+    description: `You gain more health, take less damage from every hit, and resist being shoved, pulled, or launched. When you are hit, a shockwave bursts out around you and launches nearby enemies into the air.`,
     slotBadge: 'DEFENSE',
     category: 'universal',
     maxStacks: 999,
@@ -552,7 +564,7 @@ export const MUTATION_REGISTRY = {
     onPlayerHurt: (ctx) => {
       const rad = Math.round(softCap(175, 95, ctx.stacks, 0.25));
       const dmg = Math.max(24, Math.round(ctx.weaponDamage * (1.6 + (ctx.stacks - 1) * 0.55)));
-      ctx.triggerShockwave(ctx.playerX, ctx.playerY, rad, dmg, 0xf59e0b, true, 0, 340, 220);
+      ctx.triggerShockwave(ctx.playerX, ctx.playerY, rad, dmg, 0xf59e0b, true, 0, 340, 220, 'titan_retaliate');
     },
   },
 
@@ -576,7 +588,7 @@ export const MUTATION_REGISTRY = {
       if (!ctx.isOverdrive || moveMag < 0.25) return;
       if (!ctx.tickTimer('trail', dt, Math.max(0.35, 0.55 - (ctx.stacks - 1) * 0.03))) return;
       const dmg = Math.max(12, Math.round(ctx.weaponDamage * (0.75 + (ctx.stacks - 1) * 0.24)));
-      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 96 + Math.min(120, (ctx.stacks - 1) * 10), dmg, 0xa78bfa, false, 0, 140, 60);
+      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 96 + Math.min(120, (ctx.stacks - 1) * 10), dmg, 0xa78bfa, false, 0, 140, 60, 'slipstream_boom');
     },
   },
   blood_tempo: {
@@ -601,7 +613,7 @@ export const MUTATION_REGISTRY = {
       ctx.grantSlipstream(Math.min(BLOOD_SLIPSTREAM_CAP, BLOOD_SLIPSTREAM_BASE + (ctx.stacks - 1) * BLOOD_SLIPSTREAM_STACK));
       if (ctx.isSlipstreaming && canProc(ctx.procCoeff)) {
         const dmg = Math.max(10, Math.round(ctx.weaponDamage * (0.4 + (ctx.stacks - 1) * 0.12)));
-        ctx.triggerShockwave(enemy.x, enemy.y, 72 + Math.min(80, (ctx.stacks - 1) * 8), dmg, 0xc084fc, false, 0, 140, 60);
+        ctx.triggerShockwave(enemy.x, enemy.y, 72 + Math.min(80, (ctx.stacks - 1) * 8), dmg, 0xc084fc, false, 0, 140, 60, 'blood_tempo_whip');
       }
     },
   },
@@ -622,9 +634,9 @@ export const MUTATION_REGISTRY = {
       const scale = critProcScale(ctx.procCritTier);
       const rad = Math.round(softCap(92, 120, ctx.stacks, 0.25) * (1 + 0.3 * (scale - 1)));
       const dmg = Math.max(8, Math.round(ctx.weaponDamage * (0.35 + (ctx.stacks - 1) * 0.15) * (1 + 0.5 * (scale - 1))));
-      ctx.triggerShockwave(enemy.x, enemy.y, rad, dmg, 0xfde047, false, 0, 150, 80);
+      ctx.triggerShockwave(enemy.x, enemy.y, rad, dmg, 0xfde047, false, 0, 150, 80, 'resonant_ping');
       const shards = Math.min(3, (scale - 1) + (ctx.stacks >= 3 ? 1 : 0));
-      for (let i = 0; i < shards; i++) ctx.spawnPrismShard(enemy.x, enemy.y, enemy.z + 18, enemy.id, Math.round(dmg * 0.6));
+      for (let i = 0; i < shards; i++) ctx.spawnPrismShard(enemy.x, enemy.y, enemy.z + 18, enemy.id, Math.round(dmg * 0.6), 0xfde047);
       return {};
     },
   },
@@ -678,7 +690,7 @@ export const MUTATION_REGISTRY = {
   sky_step_vault: {
     id: 'sky_step_vault',
     name: 'Sky-Step Vault',
-    description: `Gale Step (SPACE) arcs high into the air instead of sliding along the floor, letting you leap cleanly over enemies, shots, and pillars before slamming down in a shockwave that pops nearby foes upward. Each extra rank boosts dash damage by 18%.`,
+    description: `Gale Step (SPACE) arcs high into the air instead of sliding along the floor, letting you leap cleanly over enemies, shots, and pillars before slamming down in a shockwave that launches nearby enemies upward. Each extra rank boosts dash damage by 18%.`,
     category: 'ability',
     slotBadge: 'SPACE',
     characterId: 'kensei',
@@ -699,7 +711,7 @@ export const MUTATION_REGISTRY = {
   stillwater_step: {
     id: 'stillwater_step',
     name: 'Stillwater Step',
-    description: `Gale Step (SPACE) deeply slows every enemy you dash through: slowed by 55% for 1.4 seconds the first time you take this. Each extra rank makes the slow stronger and longer, and makes Gale Step deal more damage.`,
+    description: `Gale Step (SPACE) slows every enemy you dash through by 55% for 1.4 seconds at the first rank. Each extra rank makes the slow stronger and longer, and makes Gale Step deal more damage.`,
     category: 'ability',
     slotBadge: 'SPACE',
     characterId: 'kensei',
@@ -783,7 +795,7 @@ export const MUTATION_REGISTRY = {
       if (!ctx.isStandingStill) return;
       if (!ctx.tickTimer('still', dt, Math.max(1.1, 2.6 - (ctx.stacks - 1) * 0.2))) return;
       const dmg = Math.max(14, Math.round(ctx.weaponDamage * (0.95 + (ctx.stacks - 1) * 0.28)));
-      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 138 + Math.min(102, (ctx.stacks - 1) * 12), dmg, 0xa78bfa, true, 1.6, 260, 80);
+      ctx.triggerShockwave(ctx.playerX, ctx.playerY, 138 + Math.min(102, (ctx.stacks - 1) * 12), dmg, 0xa78bfa, true, 1.6, 260, 80, 'still_eye_shutter');
     },
   },
   hunters_mark: {
@@ -806,7 +818,7 @@ export const MUTATION_REGISTRY = {
       const wasMarked = enemy.markedTimer > 0;
       ctx.markEnemy(enemy, Math.min(HUNTER_MARK_MAX_DUR, HUNTER_MARK_BASE_DUR + (ctx.stacks - 1) * HUNTER_MARK_STACK_DUR));
       if (!wasMarked && ctx.stacks >= 3) {
-        ctx.spawnPrismShard(enemy.x, enemy.y, enemy.z + 18, enemy.id, Math.max(8, Math.round(ctx.weaponDamage * 0.4)));
+        ctx.spawnPrismShard(enemy.x, enemy.y, enemy.z + 18, enemy.id, Math.max(8, Math.round(ctx.weaponDamage * 0.4)), 0xc084fc);
       }
       return {};
     },
@@ -849,7 +861,7 @@ export const MUTATION_REGISTRY = {
     },
     onKill: (_proj, enemy, ctx) => {
       if (ctx.damageSource !== 'ability' || !canProc(ctx.procCoeff)) return;
-      ctx.spawnPrismShard(enemy.x, enemy.y, enemy.z + 18, enemy.id, Math.max(8, Math.round(ctx.weaponDamage * (0.3 + (ctx.stacks - 1) * 0.06))));
+      ctx.spawnPrismShard(enemy.x, enemy.y, enemy.z + 18, enemy.id, Math.max(8, Math.round(ctx.weaponDamage * (0.3 + (ctx.stacks - 1) * 0.06))), 0x34d399);
     },
   },
   frostfall_ring: {
@@ -900,7 +912,7 @@ export const MUTATION_REGISTRY = {
   horizon_sweep: {
     id: 'horizon_sweep',
     name: 'Horizon Sweep',
-    description: `Instead of firing one static line, Piercing Dawn (SPACE) fires as a sweeping wide beam arc that cuts across the arena like a scythe, pushing hit enemies sideways and erasing enemy shots across the whole sweep. Each extra rank widens and lengthens the sweep and boosts Piercing Dawn damage by 12%.`,
+    description: `Instead of firing one static line, Piercing Dawn (SPACE) fires as a wide beam arc that cuts across the arena, pushing hit enemies sideways and erasing enemy shots across the whole sweep. Each extra rank widens and lengthens the sweep and boosts Piercing Dawn damage by 12%.`,
     category: 'ability',
     slotBadge: 'SPACE',
     characterId: 'yumi',
@@ -941,7 +953,7 @@ export const MUTATION_REGISTRY = {
   curtain_barrage: {
     id: 'curtain_barrage',
     name: 'Curtain Barrage',
-    description: `Reshapes Starfall Volley (E) from a circle into a wide rectangular wall of sky arrows perpendicular to your aim that marches forward for 3 seconds, herding enemies backward into arena walls and pillars. Each extra rank makes the wall last longer, wider, and rain faster, and boosts Starfall Volley damage by 12%.`,
+    description: `Reshapes Starfall Volley (E) from a circle into a wide rectangular wall of sky arrows perpendicular to your aim that marches forward for 3 seconds and pushes enemies backward into arena walls and pillars. Each extra rank makes the wall last longer, wider, and rain faster, and boosts Starfall Volley damage by 12%.`,
     category: 'ability',
     slotBadge: 'E',
     characterId: 'yumi',
@@ -988,7 +1000,7 @@ export const MUTATION_REGISTRY = {
   vent_jump: {
     id: 'vent_jump',
     name: 'Vent Jump',
-    description: `When your hammer is ready and enemies sit outside your swing reach, spend 20% Pressure or Overdrive time to rocket-leap straight onto the nearest cluster and slam down with a scorching blast. Each extra rank widens the leap reach and strengthens the landing slam.`,
+    description: `When your hammer is ready and enemies sit outside your swing reach, spend 20% Pressure or Overdrive time to rocket-leap straight onto the nearest cluster and slam down with a blast. Each extra rank widens the leap reach and strengthens the landing slam.`,
     category: 'passive',
     slotBadge: 'PASSIVE',
     characterId: 'raigo',
@@ -1000,7 +1012,7 @@ export const MUTATION_REGISTRY = {
   overpressure_gambit: {
     id: 'overpressure_gambit',
     name: 'Overpressure Gambit',
-    description: `Natural shield recovery slows down outside Forge Bastion, but Pressure can surge past 100% into unstable Overpressure. The higher it climbs, the faster you swing and the harder you launch enemies. Stopping combat or casting Forge Bastion (E) dumps the whole bar to restore shield and blast nearby foes.`,
+    description: `Natural shield recovery slows down outside Forge Bastion, but Pressure can surge past 100% into unstable Overpressure. The higher it climbs, the faster you swing and the harder you launch enemies. Stopping combat or casting Forge Bastion (E) dumps the whole bar to restore shield and blast nearby enemies.`,
     category: 'passive',
     slotBadge: 'PASSIVE',
     characterId: 'raigo',
@@ -1012,7 +1024,7 @@ export const MUTATION_REGISTRY = {
   rocket_harpoon: {
     id: 'rocket_harpoon',
     name: 'Rocket Harpoon',
-    description: `Instead of charging forward yourself, Jet Ram (SPACE) fires the hammer ahead as an unmanned rocket missile that scoops enemies into the first wall, pillar, or Brute for crushing damage before reeling back along its chain. You stay free to move and dodge. Each extra rank drives farther and hits harder.`,
+    description: `Instead of charging forward yourself, Jet Ram (SPACE) fires the hammer ahead as a rocket. It scoops enemies into the first wall, pillar, or Brute and deals damage, then reels back along its chain. You stay free to move and dodge. Each extra rank makes the hammer fly farther and hit harder.`,
     category: 'ability',
     slotBadge: 'SPACE',
     characterId: 'raigo',
@@ -1025,7 +1037,7 @@ export const MUTATION_REGISTRY = {
   tether_tow: {
     id: 'tether_tow',
     name: 'Tether Tow',
-    description: `Instead of charging straight ahead, Jet Ram (SPACE) hooks a glowing steel cable onto the nearest pillar, slag monolith, or a planted anchor and whips you in a blazing circular orbit around it, bowling crowds inward and crashing pinned foes into the center when you release. Each extra rank widens and speeds the swing.`,
+    description: `Instead of charging straight ahead, Jet Ram (SPACE) hooks a steel cable onto the nearest pillar, slag monolith, or planted anchor. It whips you in a circular orbit around it. The orbit pulls nearby enemies inward. Enemies pinned to you crash into the center when you release. Each extra rank widens the orbit and speeds it up.`,
     category: 'ability',
     slotBadge: 'SPACE',
     characterId: 'raigo',
@@ -1038,7 +1050,7 @@ export const MUTATION_REGISTRY = {
   furnace_conveyor: {
     id: 'furnace_conveyor',
     name: 'Furnace Conveyor',
-    description: `Reshapes Forge Bastion (E) from a round ring into a long glowing magnetic floor trench aimed ahead of you. Enemies and slowed shots slide steadily down the belt toward the far end, piling crowds right against walls or into your sweet spot. Each extra rank lengthens the trench and pushes harder.`,
+    description: `Reshapes Forge Bastion (E) from a round ring into a long magnetic floor trench aimed ahead of you. Enemies and slowed shots slide steadily down the belt toward the far end, pushing crowds against walls or into your sweet spot. Each extra rank lengthens the trench and pushes harder.`,
     category: 'ability',
     slotBadge: 'E',
     characterId: 'raigo',
@@ -1051,7 +1063,7 @@ export const MUTATION_REGISTRY = {
   smelting_pit: {
     id: 'smelting_pit',
     name: 'Smelting Pit',
-    description: `Turns Forge Bastion (E) into a sunken heat pit ringed by raised golden bumper walls. Enemies inside sink slowly and scorch, batted enemies bounce back and forth across the pit, and swinging from the rim launches foes higher and faster. Each extra rank widens the pit and boosts every bounce.`,
+    description: `Turns Forge Bastion (E) into a sunken pit with raised golden walls around it. Enemies inside sink slowly and take fire damage. Batted enemies bounce back and forth across the pit. Swinging from the rim launches enemies higher and faster. Each extra rank widens the pit and boosts every bounce.`,
     category: 'ability',
     slotBadge: 'E',
     characterId: 'raigo',

@@ -1,3 +1,4 @@
+import { spawnXpGem } from '../LootSystem';
 import { WARD_RECHARGE_DELAY } from '../../data/items';
 import { ELITE_MODIFIERS } from '../../data/enemies';
 import { getPassiveBehavior, type PassiveContext, type PassiveHitModifier } from '../../data/passives';
@@ -261,10 +262,12 @@ export class DamageSystem {
     // Guiding Star / conditional on-hit skill reactions
     this.mechanics.onGuidingStar(stage);
 
+    const damageSource = req.source;
     let dmg = req.baseDamage * dmgMult * critTierDamageMultiplier(critTier, critMult);
 
     // Target-side incoming damage multipliers (e.g. Seismic Anvil airborne bonus)
     dmg *= this.hooks.runGetIncomingDamageMult(world, enemy);
+    dmg *= world.relics.incoming(world, enemy, req.fromPlayer);
 
     // Stage 3: Target modifiers (armor)
     if (req.applyTargetModifiers && !req.isExecute && enemy.eliteModifier !== 'none') {
@@ -384,6 +387,13 @@ export class DamageSystem {
       );
     }
 
+    // Longshot feedback: crisp gold-emerald snap flare when an arrow hits past longshot range.
+    if (isLongshot && req.emitHitVfx) {
+      world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 22, 6, 36, 0x34d399, 0.2, true);
+      world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 22, Math.atan2(dirY, dirX), 34, 0xfef08a, 0.16);
+      world.events.pushOnce('longshot_hit', enemy.x, enemy.y, enemy.z + 24);
+    }
+
     if (req.emitHitEvent) {
       if (isCrit) {
         world.run.addImpactStop(0.008 + 0.004 * tierPop);
@@ -446,6 +456,9 @@ export class DamageSystem {
       );
     }
 
+    if (finalDmg > 0 && canProc(effectiveProcCoeff) && this.hooks.canTriggerCopy() && this.deaths.canTriggerCopy()) {
+      world.relics.proc(world, damageSource, enemy, effectiveProcCoeff);
+    }
     res.applied = true;
     if (world.weaponBehavior.onDamage) {
       const ctx = this.damageCtxScratch;
@@ -525,6 +538,7 @@ export class DamageSystem {
     bounces: number,
     parentProcCoeff = 1,
     parentCritTier = 0,
+    dropMiniGem = false,
   ): void {
     let cx = startX;
     let cy = startY;
@@ -609,7 +623,7 @@ export class DamageSystem {
 
       world.spawnLightningBolt(cx, cy, cz, best.x, best.y, best.z + 24, 0x7dd3fc, 0.16);
 
-      this.applyDamage(world, applyDamagePolicyInto(this.chainReq, 'secondaryEffect', {
+      const hit = this.applyDamage(world, applyDamagePolicyInto(this.chainReq, 'secondaryEffect', {
         source: 'chain_lightning',
         target: best,
         baseDamage: damage,
@@ -621,6 +635,7 @@ export class DamageSystem {
         inheritedCritTier: parentCritTier || undefined,
       }));
 
+      if (dropMiniGem && hit.killed) spawnXpGem(world, best.x, best.y, 1);
       cx = best.x;
       cy = best.y;
       cz = best.z + 24;
@@ -724,6 +739,8 @@ export class DamageSystem {
       if (remaining === 0) {
         if (broken && jadeStacks > 0) {
           const burstDmg = Math.max(10, Math.round(world.computedWeaponStats.damage * (0.3 + jadeStacks * 0.1)));
+          world.spawnParticleBurst(p.x, p.y, 24, 14, 0x34d399, 95, 270, 2.5, 5.5, 0.18, 0.4, 240, 'shard', true);
+          world.events.pushOnce('jade_ward_shatter', p.x, p.y, 24);
           this.dealRadialBurst(world, p.x, p.y, 90, burstDmg, 0x5eead4, -1, 200, 80, true);
         }
         world.travel.hurt(world, fromX, fromY, false);

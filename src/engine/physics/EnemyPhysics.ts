@@ -219,8 +219,10 @@ export function updateEnemies(
     // Move toward player according to archetype movement profile
     if (e.floatTime < 0 && e.z <= 0) {
       e.floatTime = 0;
-      world.spawnRingParticle(e.x,e.y,2,6,36,0xc4b5fd,0.25,true);
-      world.events.pushOnce('wall_slam', e.x, e.y);
+      world.spawnDecal(e.x, e.y, e.radius * 1.3, 0x1e1333, 'scorch', 4, 0.38);
+      world.spawnRingParticle(e.x, e.y, 2, 6, 48, 0xc4b5fd, 0.28, true);
+      world.spawnParticleBurst(e.x, e.y, 6, 7, 0xc4b5fd, 50, 170, 1.8, 3.8, 0.14, 0.3, 120, 'shard', true);
+      world.events.pushOnce('zero_g_drop', e.x, e.y);
     }
     const taunted = world.travel.taunts(e);
     const toPx = (taunted ? world.travel.strawX : p.x) - e.x;

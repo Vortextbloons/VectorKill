@@ -93,7 +93,7 @@
       type="button"
       onclick={() => hudStore.toggleCharacterSheet()}
       class="pointer-events-auto vk-chamfer-sm min-w-0 flex-1 cursor-pointer border border-white/12 bg-[#090c12]/82 px-3 py-2 text-left backdrop-blur-md transition hover:border-white/35 min-[480px]:max-w-[280px] sm:max-w-[330px]"
-      title="Open Character Sheet (C)"
+      title="Open character sheet (C)"
       aria-label="Open character sheet"
     >
       <div class="flex items-baseline justify-between gap-2">
@@ -196,10 +196,10 @@
         type="button"
         class="pointer-events-auto vk-chamfer-sm hidden h-11 cursor-pointer items-center gap-1.5 border border-white/12 bg-[#090c12]/82 px-3 text-zinc-300 backdrop-blur-md transition hover:border-white/35 hover:bg-[#151c29] hover:text-white lg:flex"
         onclick={() => hudStore.toggleCharacterSheet()}
-        aria-label="Open Character Sheet"
+        aria-label="Open character sheet"
       >
         <User size={14} />
-        <span class="font-mono text-[11px] font-black tracking-wider uppercase">Hero</span>
+        <span class="font-mono text-[11px] font-black tracking-wider uppercase">Sheet</span>
         <span class="vk-no-touch border border-white/15 bg-black/40 px-1 font-mono text-[9px] text-zinc-400">C</span>
       </button>
 
@@ -209,10 +209,10 @@
           ? 'border-amber-300/80 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
           : 'border-white/12 bg-[#090c12]/82 text-zinc-300 hover:border-white/35 hover:bg-[#151c29]'}"
         onclick={() => hudStore.toggleSkillTree()}
-        aria-label={hud.skillPoints > 0 ? `Open Skill Tree, ${hud.skillPoints} points available` : 'Open Skill Tree'}
+        aria-label={hud.skillPoints > 0 ? `Open skill tree, ${hud.skillPoints} points available` : 'Open skill tree'}
       >
         <Sparkles size={15} class={hud.skillPoints > 0 ? 'text-amber-300' : 'text-zinc-400'} />
-        <span class="hidden font-mono text-[11px] font-black tracking-wider uppercase sm:inline">Tree</span>
+        <span class="hidden font-mono text-[11px] font-black tracking-wider uppercase sm:inline">Skills</span>
         <span class="vk-no-touch hidden border border-white/15 bg-black/40 px-1 font-mono text-[9px] text-zinc-400 sm:inline">T</span>
         {#if hud.skillPoints > 0}
           <span class="vk-pop absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center border border-amber-100 bg-amber-400 px-1 font-mono text-[10px] font-black text-black tabular-nums">
@@ -321,9 +321,9 @@
             class="pointer-events-auto touch-none vk-chamfer-sm flex min-h-9 cursor-pointer items-center gap-1.5 border border-amber-300/60 bg-[#0d1017]/88 px-2.5 py-1.5 text-[10px] font-bold tracking-wider text-amber-200 uppercase backdrop-blur-sm transition hover:border-amber-200"
           >
             <Gift size={12} class="animate-pulse" />
-            <span>Cracking the seal…</span>
-            <span class="vk-no-touch font-mono text-[9px] font-bold text-zinc-400 normal-case">Space to burst it open</span>
-            <span class="vk-touch-only font-mono text-[9px] font-bold text-zinc-400 normal-case">Tap to burst it open</span>
+            <span>Opening chest</span>
+            <span class="vk-no-touch font-mono text-[9px] font-bold text-zinc-400 normal-case">Press Space to open it now</span>
+            <span class="vk-touch-only font-mono text-[9px] font-bold text-zinc-400 normal-case">Tap to open it now</span>
           </button>
         {/if}
       </div>

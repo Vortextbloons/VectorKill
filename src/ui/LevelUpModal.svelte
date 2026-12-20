@@ -11,7 +11,7 @@
     hud.activeChestRarity ? RARITY_COLORS[hud.activeChestRarity].hex : '#fbbf24',
   );
   const chestLabel = $derived(
-    hud.activeChestRarity ? `${RARITY_COLORS[hud.activeChestRarity].label} Chest` : 'Item Chest',
+    hud.activeChestRarity ? `${RARITY_COLORS[hud.activeChestRarity].label} chest` : 'Item chest',
   );
   const isSealed = $derived(hud.isItemChest && hud.chestRevealStage === 'sealed');
   const isRevealing = $derived(hud.isItemChest && hud.chestRevealStage === 'revealing');
@@ -19,8 +19,8 @@
     isSealed || isRevealing
       ? 'Revealing…'
       : hud.isItemChest
-        ? 'Choose Item'
-        : 'Select Mutation',
+        ? 'Choose an item'
+        : 'Select a mutation',
   );
   const headerAccent = $derived(hud.isItemChest ? chestColor : '#ef4444');
   let inputReady = $state(false);
@@ -52,7 +52,7 @@
             style:color={hud.isItemChest ? chestColor : '#f87171'}
           >
             {#if hud.isItemChest}
-              {chestLabel} · Artifact
+              {chestLabel}
             {:else}
               Level {hud.level} · Mutation slots {hud.activeMutations.length}/{MAX_EQUIPPED_MUTATIONS}
             {/if}
@@ -62,11 +62,11 @@
           </h2>
           <p class="mt-1.5 text-[11px] leading-snug font-medium text-zinc-400 sm:text-xs">
             {#if isSealed || isRevealing}
-              Three artifacts stir inside — tap a seal to reveal it sooner.
+              Tap a sealed card to reveal the item sooner.
             {:else if hud.isItemChest}
-              One artifact, permanent. Tap a card to take it.
+              Tap a card to take the item. It stays for the rest of the run.
             {:else}
-              Mutate your {hud.weaponName}. Tap a card to lock it in.
+              Tap a card to take the mutation. It changes how your {hud.weaponName} behaves.
             {/if}
           </p>
           {#if !hud.isItemChest}
@@ -84,7 +84,7 @@
       </div>
 
       <div class="vk-no-touch hidden shrink-0 items-center gap-2 text-[11px] font-semibold tracking-[0.18em] text-zinc-400 uppercase sm:flex">
-        <span>Quick Pick</span>
+        <span>Quick pick</span>
         <span class="border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">1</span>
         <span class="border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">2</span>
         <span class="border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">3</span>
@@ -97,12 +97,12 @@
         <span class="vk-sealed-rattle inline-flex" style:color={chestColor}>
           <Gift size={16} />
         </span>
-        <span class="text-[11px] font-black tracking-[0.22em] text-white uppercase">Revealing loot</span>
-        <span class="text-[10px] font-semibold tracking-[0.14em] text-zinc-500 uppercase">— on its own, or tap to hurry</span>
+        <span class="text-[11px] font-black tracking-[0.22em] text-white uppercase">Revealing items</span>
+        <span class="text-[10px] font-semibold tracking-[0.14em] text-zinc-500 uppercase">Reveals on its own. Tap to reveal sooner.</span>
       </div>
     {:else if isRevealing}
       <p class="shrink-0 px-4 py-2 text-center text-[10px] font-semibold tracking-[0.18em] text-zinc-500 uppercase">
-        One by one…
+        Revealing one card at a time.
       </p>
     {/if}
 
@@ -229,7 +229,7 @@
                         style:color={choice.accentColor}
                         style:background-color={`${choice.accentColor}1a`}
                       >
-                        {choice.stacks === 0 ? 'NEW · LV 1' : `LV ${choice.stacks} → LV ${choice.stacks + 1}`}
+                        {choice.stacks === 0 ? 'NEW · Rank 1' : `Rank ${choice.stacks} → Rank ${choice.stacks + 1}`}
                       </span>
                       <span class="text-[11px] font-bold text-zinc-500">∞</span>
                     {:else}
@@ -249,7 +249,7 @@
                         {/each}
                       </div>
                       <span class="font-mono text-[10px] font-bold text-zinc-300 tabular-nums md:text-[11px]">
-                        {choice.stacks === 0 ? 'NEW' : `RK ${choice.stacks + 1}/${choice.maxStacks}`}
+                        {choice.stacks === 0 ? 'NEW' : `Rank ${choice.stacks + 1}/${choice.maxStacks}`}
                       </span>
                     {/if}
                   </div>
@@ -258,7 +258,7 @@
                     class="shrink-0 text-[10px] font-black tracking-[0.2em] uppercase transition group-hover:brightness-150"
                     style:color={choice.accentColor}
                   >
-                    {choice.kind === 'item' ? 'Take →' : 'Mutate →'}
+                    {choice.kind === 'item' ? 'Take item →' : 'Take mutation →'}
                   </span>
                 </div>
               </div>

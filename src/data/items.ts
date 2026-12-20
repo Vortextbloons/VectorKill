@@ -266,6 +266,66 @@ export interface ItemDefinition {
 }
 
 export const ITEM_REGISTRY = {
+  silk_bobbin: {
+    id: 'silk_bobbin', name: "Silk Bobbin", rarity: 'common',
+    description: "Experience gems grant +3% attack speed and knockback for 2.5 seconds, refreshing up to 10 threads. Each extra Bobbin adds 1% per thread and 5 to the cap.",
+    maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#f9a8d4',
+  },
+  alchemists_flask: {
+    id: 'alchemists_flask', name: "Alchemist's Flask", rarity: 'rare',
+    description: "Every 40 kills or shrine completion brews a flask. Cast E to leave a pool that heals 4 health per second for 4 seconds and makes enemies inside take +20% damage (+10% per extra stack).",
+    maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#42f5bb',
+  },
+  gamblers_dice: {
+    id: 'gamblers_dice', name: "Gambler's Dice", rarity: 'rare',
+    description: "Every 8th attack rolls a die. 1-2 deals half damage with triple knockback, 3-4 guarantees a critical hit, 5 doubles size and adds 6 pierce, 6 triggers shock, burn or shatter. +1 minimum roll per extra stack.",
+    maxStacks: 6, infinite: false, tags: ['item'], accentColor: '#fb7185',
+  },
+  resonance_chime: {
+    id: 'resonance_chime', name: "Resonance Chime", rarity: 'rare',
+    description: "Every 5 lightning, shatter, thunderclap or burning/bleeding damage instances fire a free 65% base attack toward that enemy. Needs 1 fewer hit per extra stack, minimum 2.",
+    maxStacks: 4, infinite: false, tags: ['item'], accentColor: '#c4b5fd',
+  },
+  static_loom: {
+    id: 'static_loom', name: "Static Loom", rarity: 'rare',
+    description: "Every 4 experience gems send lightning for 60% weapon damage to 2 enemies (+30% and 1 target per extra stack). Each kill drops a mini-gem.",
+    maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#67e8f9',
+  },
+  mercury_compass: {
+    id: 'mercury_compass', name: "Mercury Compass", rarity: 'common',
+    description: "Each 1% bonus move speed, including temporary boosts, grants +0.5% weapon damage and size (+0.25% per extra stack).",
+    maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#2dd4bf',
+  },
+  ironclad_abacus: {
+    id: 'ironclad_abacus', name: "Ironclad Abacus", rarity: 'rare',
+    description: "Every 10 combined maximum health and shield grants +1% weapon damage and knockback (+0.5% per extra stack).",
+    maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#93c5fd',
+  },
+  collectors_rack: {
+    id: 'collectors_rack', name: "Collector's Rack", rarity: 'rare',
+    description: "Each distinct item you own grants +8% all damage (+4% per extra stack) and +3% ability haste.",
+    maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#fdba74',
+  },
+  ailment_ledger: {
+    id: 'ailment_ledger', name: "Ailment Ledger", rarity: 'rare',
+    description: "Each bleed, burn, slow or airborne stack on nearby enemies grants +3% attack speed (+1.5% per extra stack) and +2% move speed. Counts up to 30 stacks (+15 per extra stack).",
+    maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#d8b4fe',
+  },
+  smugglers_coin: {
+    id: 'smugglers_coin', name: "Smuggler's Coin", rarity: 'common',
+    description: "12% chance to upgrade a chest by one rarity tier (+6% per extra stack, up to 40%).",
+    maxStacks: 6, infinite: false, tags: ['item'], accentColor: '#facc15',
+  },
+  scholars_inkpot: {
+    id: 'scholars_inkpot', name: "Scholar's Inkpot", rarity: 'common',
+    description: "Every 3 level-ups grant a bonus skill point or +10% experience gain if your tree is full. Merged gems grant +20% experience (+10% per extra stack).",
+    maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#a5b4fc',
+  },
+  alchemists_crucible: {
+    id: 'alchemists_crucible', name: "Alchemist's Crucible", rarity: 'legendary',
+    description: "On pickup and every 3 chests afterward, copy another owned item, favoring rare and legendary items. Each extra stack reduces the interval by 1 chest, minimum 1.",
+    maxStacks: 3, infinite: false, tags: ['item'], accentColor: '#fbbf24',
+  },
   travelers_gourd: {
     id: 'travelers_gourd', name: "Traveler's Gourd", rarity: 'common',
     description: 'Collect 25 experience gems to store a sip (max 3). Losing health uses one for 10 health (+4 per extra stack) and +20% speed for 1.5 seconds.',
@@ -273,7 +333,7 @@ export const ITEM_REGISTRY = {
   },
   straw_decoy: {
     id: 'straw_decoy', name: "Straw Decoy", rarity: 'common',
-    description: 'On hit, warp away and leave a straw dummy that taunts nearby enemies for 1.5 seconds (+0.4 seconds). Ready again after 12 seconds (−1.5 seconds, min 5 seconds).',
+    description: 'On hit, warp away and leave a straw dummy that taunts nearby enemies for 1.5 seconds (+0.4 seconds). Ready again after 12 seconds (-1.5 seconds, min 5 seconds).',
     maxStacks: 999, infinite: true, tags: ['item', 'defense'], accentColor: '#fbbf24',
   },
   wind_chime: {
@@ -283,12 +343,12 @@ export const ITEM_REGISTRY = {
   },
   cloud_step_sandals: {
     id: 'cloud_step_sandals', name: "Cloud-Step Sandals", rarity: 'rare',
-    description: 'While moving, leave a 6-second pad every 6 seconds (−0.6 seconds, min 2.5 seconds). Cross it for +55% speed and phase through enemies for 1.5 seconds.',
+    description: 'While moving, leave a 6-second pad every 6 seconds (-0.6 seconds, min 2.5 seconds). Cross it for +55% speed and phase through enemies for 1.5 seconds.',
     maxStacks: 7, infinite: false, tags: ['item', 'defense'], accentColor: '#7dd3fc',
   },
   billiard_sash: {
     id: 'billiard_sash', name: "Billiard Sash", rarity: 'rare',
-    description: 'Knocked or launched foes ricochet into others, transferring 120% knockback (+20%) and stunning both for 0.6 seconds.',
+    description: 'Knocked or launched enemies ricochet into others, transferring 120% knockback (+20%) and stunning both for 0.6 seconds.',
     maxStacks: 999, infinite: true, tags: ['item', 'launch', 'ricochet'], accentColor: '#2dd4bf',
   },
   red_ink_ledger: {
@@ -303,17 +363,17 @@ export const ITEM_REGISTRY = {
   },
   origami_crane: {
     id: 'origami_crane', name: "Origami Crane", rarity: 'legendary',
-    description: 'A circling crane collects distant experience, charges nearby shrines and catches a nearby shot every 3 seconds (−0.4 seconds per stack).',
+    description: 'A circling crane collects distant experience, charges nearby shrines and catches a nearby shot every 3 seconds (-0.4 seconds per stack).',
     maxStacks: 8, infinite: false, tags: ['item', 'orbit', 'vacuum'], accentColor: '#fef3c7',
   },
   sanctuary_bell: {
     id: 'sanctuary_bell', name: "Sanctuary Bell", rarity: 'legendary',
-    description: 'E creates a 5-second dome (+1 second). Shots freeze at its edge and foes inside slow by 50%. Inside, heal 4 health per second (+2) and recharge SPACE twice as fast.',
+    description: 'E creates a 5-second dome (+1 second). Shots freeze at its edge and enemies inside slow by 50%. Inside, heal 4 health per second (+2) and recharge SPACE twice as fast.',
     maxStacks: 999, infinite: true, tags: ['item', 'defense', 'ability'], accentColor: '#fde68a',
   },
   zero_g_biwa: {
     id: 'zero_g_biwa', name: "Zero-G Biwa", rarity: 'legendary',
-    description: 'Every 12 seconds (−1.5 seconds, min 6 seconds), lift nearby enemies for 2.5 seconds. They drift outward and cannot attack until landing.',
+    description: 'Every 12 seconds (-1.5 seconds, min 6 seconds), lift nearby enemies for 2.5 seconds. They drift outward and cannot attack until landing.',
     maxStacks: 5, infinite: false, tags: ['item', 'launch'], accentColor: '#c4b5fd',
   },
   // ---- COMMON (6) ----
@@ -668,7 +728,7 @@ export const ITEM_REGISTRY = {
   catalyst_core: {
     id: 'catalyst_core',
     name: 'Catalyst Core',
-    description: `When an enemy suffers from at least ${CATALYST_MIN_CONDITIONS} of these at once — bleeding, burning, slowed down, or launched into the air — it explodes, dealing heavy damage to nearby enemies and passing all of those effects on to them. The same enemy cannot explode again for ${CATALYST_COOLDOWN} seconds.`,
+    description: `When an enemy has at least ${CATALYST_MIN_CONDITIONS} of these effects at once, it explodes. The effects are bleeding, burning, slowed down, and being launched into the air. The explosion damages nearby enemies and passes all of those effects on to them. The same enemy cannot explode again for ${CATALYST_COOLDOWN} seconds.`,
     rarity: 'legendary',
     maxStacks: 999,
     infinite: true,
@@ -816,7 +876,7 @@ export const ITEM_REGISTRY = {
   spiked_pauldron: {
     id: 'spiked_pauldron',
     name: 'Spiked Pauldron',
-    description: `You take ${pct(SPIKED_DR)} less damage from every hit. Enemies that hit you — or that hit your shield — are knocked back and slowed down for ${SPIKED_SLOW_DURATION} seconds.`,
+    description: `You take ${pct(SPIKED_DR)} less damage from every hit. Enemies that hit you, or that hit your shield, are knocked back and slowed down for ${SPIKED_SLOW_DURATION} seconds.`,
     rarity: 'common',
     maxStacks: 999,
     infinite: true,
@@ -952,7 +1012,7 @@ export function rollItemChoices(
       return rarity === 'legendary' ? 4.6 : rarity === 'rare' ? 2.0 : 0.9;
     }
     if (chestRarity === 'rare') {
-      return rarity === 'legendary' ? 0.9 : rarity === 'rare' ? 4.2 : 2.0;
+      return rarity === 'legendary' ? 0.9 : rarity === 'rare' ? 4.2 : 2.3;
     }
     return rarity === 'legendary' ? 0.4 : rarity === 'rare' ? 1.6 : 5.5;
   };

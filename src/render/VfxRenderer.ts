@@ -516,26 +516,41 @@ export class VfxRenderer {
           ]).fill({ color: 0xfef9c3, alpha: alpha * 0.95 });
           continue;
         }
-        // Sleek glowing spirit arrow with tapered tip & twin fletching streaks
+        // Sleek glowing spirit arrow with tapered tip & longshot golden-emerald flare
+        const isLongshot =
+          world.passiveParams.longshotRange > 0 &&
+          !proj.isSplitChild &&
+          (proj.x - proj.startX) ** 2 + (proj.y - proj.startY) ** 2 >=
+            world.passiveParams.longshotRange * world.passiveParams.longshotRange;
         const tip = worldToScreen(
-          proj.x + Math.cos(proj.angle) * 20 * sScale,
-          proj.y + Math.sin(proj.angle) * 20 * sScale,
+          proj.x + Math.cos(proj.angle) * (isLongshot ? 24 : 20) * sScale,
+          proj.y + Math.sin(proj.angle) * (isLongshot ? 24 : 20) * sScale,
           proj.z,
         );
         const tail = worldToScreen(
-          proj.x - Math.cos(proj.angle) * 24 * sScale,
-          proj.y - Math.sin(proj.angle) * 24 * sScale,
+          proj.x - Math.cos(proj.angle) * (isLongshot ? 34 : 24) * sScale,
+          proj.y - Math.sin(proj.angle) * (isLongshot ? 34 : 24) * sScale,
           proj.z,
         );
         g.moveTo(tail.sx, tail.sy)
           .lineTo(tip.sx, tip.sy)
-          .stroke({ width: 5.5 * Math.min(1.5, proj.scale), color: proj.color, alpha: alpha * 0.5, cap: 'round' })
+          .stroke({
+            width: (isLongshot ? 9 : 5.5) * Math.min(1.5, proj.scale),
+            color: isLongshot ? 0xfef08a : proj.color,
+            alpha: alpha * (isLongshot ? 0.58 : 0.5),
+            cap: 'round',
+          })
           .moveTo(tail.sx, tail.sy)
           .lineTo(tip.sx, tip.sy)
-          .stroke({ width: 2.2 * Math.min(1.4, proj.scale), color: proj.coreColor, alpha: alpha * 0.98, cap: 'round' });
-        g.circle(tip.sx, tip.sy, 3.2 * Math.min(1.4, proj.scale)).fill({
-          color: proj.coreColor,
-          alpha: alpha * 0.95,
+          .stroke({
+            width: (isLongshot ? 3.2 : 2.2) * Math.min(1.4, proj.scale),
+            color: isLongshot ? 0xffffff : proj.coreColor,
+            alpha: alpha * 0.98,
+            cap: 'round',
+          });
+        g.circle(tip.sx, tip.sy, (isLongshot ? 4.8 : 3.2) * Math.min(1.4, proj.scale)).fill({
+          color: isLongshot ? 0xfef08a : proj.coreColor,
+          alpha: alpha * 0.96,
         });
         continue;
       }

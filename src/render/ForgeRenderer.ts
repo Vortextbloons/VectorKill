@@ -229,15 +229,29 @@ export function drawForge(g: Graphics, w: World) {
     if (f.kind === 'slag') {
       const r = f.radius * 1.18;
       const fade = Math.min(1, u * 3);
-      g.ellipse(x, y, r, r * 0.5).fill({ color: slag, alpha: 0.24 * fade }).stroke({ width: 1.8, color: gold, alpha: 0.42 * fade });
+      g.ellipse(x, y, r, r * 0.5).fill({ color: 0x3b1206, alpha: 0.48 * fade }).stroke({ width: 1.8, color: slag, alpha: 0.72 * fade });
+      // Cracked molten magma veins across the pool.
+      for (let v = 0; v < 4; v++) {
+        const a = f.angle + v * 1.57 + 0.3;
+        g.moveTo(x, y)
+          .lineTo(x + Math.cos(a) * r * 0.42, y + Math.sin(a) * r * 0.21)
+          .lineTo(x + Math.cos(a + 0.28) * r * 0.82, y + Math.sin(a + 0.28) * r * 0.41)
+          .stroke({ width: 2.0, color: v % 2 === 0 ? gold : slag, alpha: 0.78 * fade });
+      }
       const bubble = 4 + 3 * Math.sin(t * 9 + i);
-      g.circle(x + Math.cos(i + t * 2) * r * 0.35, y + Math.sin(i + t * 2) * r * 0.16, bubble).fill({ color: 0xffc864, alpha: 0.45 * fade });
+      g.circle(x + Math.cos(i + t * 2) * r * 0.35, y + Math.sin(i + t * 2) * r * 0.16, bubble).fill({ color: 0xffc864, alpha: 0.65 * fade });
       continue;
     }
     if (f.kind === 'slipstream') {
       const r = f.radius * 1.1;
       const fade = Math.min(1, u * 3);
-      g.ellipse(x, y, r, r * 0.5).fill({ color: orange, alpha: 0.18 * fade }).stroke({ width: 1.6, color: gold, alpha: 0.36 * fade });
+      g.ellipse(x, y, r, r * 0.5).fill({ color: orange, alpha: 0.18 * fade }).stroke({ width: 1.6, color: gold, alpha: 0.42 * fade });
+      // Directional rocket-exhaust chevron streaks along the slipstream.
+      for (let c = -1; c <= 1; c++) {
+        const cx = x + c * r * 0.38;
+        g.moveTo(cx - 6, y - 5).lineTo(cx + 5, y).lineTo(cx - 6, y + 5)
+          .stroke({ width: 2.2, color: gold, alpha: 0.62 * fade, cap: 'round', join: 'round' });
+      }
       continue;
     }
     if (f.kind === 'slag_orb') {

@@ -14,9 +14,6 @@
         <div>
           <div class="flex items-center gap-3">
             <span class="h-px w-8 bg-red-500"></span>
-            <span class="text-[11px] font-bold tracking-[0.3em] text-red-400 uppercase">
-              Run Suspended
-            </span>
           </div>
           <h2 class="mt-2.5 text-4xl font-black tracking-tight text-white uppercase min-[480px]:text-5xl sm:text-6xl">
             Paused
@@ -51,7 +48,7 @@
         {#if hud.activeMutations.length > 0 || hud.activeItems.length > 0}
           <div class="mt-6 border-t border-white/10 pt-4">
             <div class="mb-2.5 text-[10px] font-bold tracking-[0.22em] text-zinc-500 uppercase">
-              Active Build ({hud.activeMutations.length + hud.activeItems.length})
+              Active build ({hud.activeMutations.length + hud.activeItems.length})
             </div>
             <div class="flex flex-wrap gap-1.5">
               {#each hud.activeMutations as item (item.id)}
@@ -100,7 +97,7 @@
           class="vk-chamfer-sm flex min-h-[50px] cursor-pointer items-center justify-between border border-white/14 bg-[#10141e]/90 px-5 py-3 text-xs font-bold tracking-[0.2em] text-zinc-100 uppercase transition hover:border-white/35 hover:bg-[#19202f]"
           onclick={() => hudStore.toggleCharacterSheet()}
         >
-          <span>Character Sheet</span>
+          <span>Character sheet</span>
           <span class="vk-no-touch border border-white/20 bg-black/30 px-1.5 py-0.5 font-mono text-[10px]">C</span>
         </button>
 
@@ -109,7 +106,7 @@
           class="vk-chamfer-sm flex min-h-[50px] cursor-pointer items-center justify-between border border-white/14 bg-[#10141e]/90 px-5 py-3 text-xs font-bold tracking-[0.2em] text-zinc-100 uppercase transition hover:border-white/35 hover:bg-[#19202f]"
           onclick={() => hudStore.toggleSkillTree()}
         >
-          <span>Skill Tree {hud.skillPoints > 0 ? `(${hud.skillPoints})` : ''}</span>
+          <span>Skill tree {hud.skillPoints > 0 ? `(${hud.skillPoints})` : ''}</span>
           <span class="vk-no-touch border border-white/20 bg-black/30 px-1.5 py-0.5 font-mono text-[10px]">T</span>
         </button>
 
@@ -118,7 +115,7 @@
           class="vk-chamfer-sm flex min-h-[50px] cursor-pointer items-center justify-between border border-white/14 bg-[#10141e]/90 px-5 py-3 text-xs font-bold tracking-[0.2em] text-zinc-100 uppercase transition hover:border-white/35 hover:bg-[#19202f]"
           onclick={() => hudStore.restart()}
         >
-          <span>Restart Run</span>
+          <span>Restart run</span>
           <span class="text-zinc-500">↺</span>
         </button>
 
@@ -138,7 +135,7 @@
           class="flex min-h-[50px] cursor-pointer items-center justify-between border-b border-white/10 px-5 py-3 text-xs font-bold tracking-[0.2em] text-zinc-400 uppercase transition hover:border-white/30 hover:text-white"
           onclick={() => hudStore.returnToTitle()}
         >
-          <span>Main Menu</span>
+          <span>Main menu</span>
           <span class="text-zinc-600">→</span>
         </button>
 
@@ -150,7 +147,7 @@
             </div>
             <div class="flex justify-between">
               <span>Attack</span>
-              <span class="font-mono text-zinc-300">Auto-Aim</span>
+              <span class="font-mono text-zinc-300">Auto-aim</span>
             </div>
           </div>
           <div class="vk-touch-only">

@@ -18,7 +18,7 @@ const kenseiPassive: CharacterConfig['passive'] = {
   decayTime: 1.5,
   overdriveAbilityCdRate: 1.35,
 };
-kenseiPassive.description = `Keep moving to build Momentum. The more Momentum you have, the faster you move (up to ${pct(kenseiPassive.maxSpeedBonus)} faster) and the faster you attack (up to ${pct(kenseiPassive.maxAttackRateBonus)} faster). When Momentum is full, you enter Flow State: your hits land as critical hits ${pct(kenseiPassive.maxCritBonus)} more often, your abilities (SPACE and E) recharge ${pct((kenseiPassive.overdriveAbilityCdRate ?? 1) - 1)} faster, and effects triggered by your hits — like item bursts and lightning — grow stronger and chain further.`;
+kenseiPassive.description = `Keep moving to build Momentum. The more Momentum you have, the faster you move (up to ${pct(kenseiPassive.maxSpeedBonus)} faster) and the faster you attack (up to ${pct(kenseiPassive.maxAttackRateBonus)} faster). When Momentum is full, you enter Flow State. Your hits land as critical hits ${pct(kenseiPassive.maxCritBonus)} more often. Your abilities (SPACE and E) recharge ${pct((kenseiPassive.overdriveAbilityCdRate ?? 1) - 1)} faster. Effects triggered by your hits, like item bursts and lightning, also grow stronger and chain further.`;
 
 const yumiPassive: CharacterConfig['passive'] = {
   id: 'keen_sight',
@@ -36,7 +36,7 @@ const yumiPassive: CharacterConfig['passive'] = {
   longshotDamageBonus: 0.4,
   longshotCritBonus: 0.1,
 };
-yumiPassive.description = `Critical hits and long shots build Focus. A long shot is an arrow that flew a long way before it hit something. The more Focus you have, the faster you move (up to ${pct(yumiPassive.maxSpeedBonus)} faster), the faster you shoot (up to ${pct(yumiPassive.maxAttackRateBonus)} faster), and the more often your hits land as critical hits (up to ${pct(yumiPassive.maxCritBonus)} more often). Long shots also deal ${pct(yumiPassive.longshotDamageBonus ?? 0)} more damage and land as critical hits ${pct(yumiPassive.longshotCritBonus ?? 0)} more often. While Focus is full, effects triggered by your hits — like item bursts and lightning — grow stronger and chain further.`;
+yumiPassive.description = `Critical hits and long shots build Focus. A long shot is an arrow that flew a long way before it hit something. The more Focus you have, the faster you move (up to ${pct(yumiPassive.maxSpeedBonus)} faster), the faster you shoot (up to ${pct(yumiPassive.maxAttackRateBonus)} faster), and the more often your hits land as critical hits (up to ${pct(yumiPassive.maxCritBonus)} more often). Long shots also deal ${pct(yumiPassive.longshotDamageBonus ?? 0)} more damage and land as critical hits ${pct(yumiPassive.longshotCritBonus ?? 0)} more often. While Focus is full, effects triggered by your hits, like item bursts and lightning, also grow stronger and chain further.`;
 
 export const CHARACTER_MAP = {
   kensei: {
@@ -83,7 +83,7 @@ export const CHARACTER_MAP = {
         slot: 1,
         name: 'Tempest Draw',
         keyLabel: 'E',
-        description: 'Unleash a ring of slashes all around you that heavily damages nearby enemies. The more Momentum you have, the bigger and stronger this ring is.',
+        description: 'Send out a ring of slashes all around you. It damages nearby enemies. The more Momentum you have, the bigger and stronger this ring is.',
         cooldown: 12,
         maxCharges: 1,
         accentHex: '#f43f5e',
@@ -101,7 +101,7 @@ export const CHARACTER_MAP = {
     id: 'yumi',
     name: 'Yumi',
     title: 'Spirit-Bow Warden',
-    description: 'A patient archer who likes to stand still and shoot distant enemies for huge damage.',
+    description: 'A patient archer who stands still and shoots distant enemies. Long shots deal extra damage.',
     weaponId: 'spirit_bow',
     maxHp: 80,
     moveSpeed: 250,
@@ -120,7 +120,7 @@ export const CHARACTER_MAP = {
         slot: 0,
         name: 'Piercing Dawn',
         keyLabel: 'SPACE',
-        description: 'Stand still for 1 second to charge up, then fire one huge arrow that flies very fast in a straight line and passes through many enemies.',
+        description: 'Stand still for 1 second to charge up, then fire one arrow. It flies fast in a straight line and passes through many enemies.',
         cooldown: 15,
         maxCharges: 1,
         accentHex: '#34d399',
@@ -164,13 +164,13 @@ export const CHARACTER_MAP = {
     accentColor: 0xff7a18, accentHex: '#ff7a18',
     passive: {
       id: 'furnace_pressure', name: 'Furnace Pressure', shortLabel: 'Heat',
-      description: 'Hits, collisions and shield blocks build Pressure. Your swing grows wider and stronger and your shield recharges faster. At full Pressure, restore 20 shield and unleash shockwaves for 6 seconds, and effects triggered by your hits — like item bursts and lightning — grow stronger and chain further.',
+      description: 'Hits, collisions and shield blocks build Pressure. Your swing grows wider and stronger and your shield recharges faster. At full Pressure, you restore 20 shield and send out shockwaves for 6 seconds. Effects triggered by your hits, like item bursts and lightning, also grow stronger and chain further.',
       accentColor: 0xff7a18, accentHex: '#ff7a18', maxSpeedBonus: 0, maxAttackRateBonus: 0,
       maxCritBonus: 0, buildTime: 0, decayTime: 6, baseShield: 40,
     },
     abilities: [
       { id: 'jet_ram', slot: 0, name: 'Jet Ram', keyLabel: 'SPACE', kind: 'jet_ram', requiredWeaponId: 'thruster_maul',
-        description: 'Brace behind 25 extra shield, then steer a heavy charge. Pin a foe and drive them into a wall or pillar for crushing damage.',
+        description: 'Brace behind 25 extra shield, then steer a charge. Pin an enemy and drive them into a wall or pillar.',
         cooldown: 7, maxCharges: 1, accentHex: '#ff7a18', accentColor: 0xff7a18,
         params: { dashSpeed: 480, dashDuration: 1.45, dashFinishBurstRadius: 88 } },
       { id: 'forge_bastion', slot: 1, name: 'Forge Bastion', keyLabel: 'E', kind: 'forge_bastion', requiredWeaponId: 'thruster_maul',

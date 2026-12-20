@@ -67,7 +67,10 @@ export class AbilitySystem {
         this.ctx.stats = stats;
         this.ctx.aimAngle = aimAngle;
         this.ctx.nearest = nearest;
-        if (behavior.tryRecast(this.ctx)) return true;
+        if (behavior.tryRecast(this.ctx)) {
+          world.relics.cast(world, slot);
+          return true;
+        }
       } finally {
         this.activeWorld = prevWorld;
       }
@@ -95,6 +98,7 @@ export class AbilitySystem {
       this.activeWorld = prevWorld;
     }
 
+    world.relics.cast(world, slot);
     world.travel.cast(world, slot);
     world.arts.cast(world, this.damage, slot);
     this.hooks.runOnAbilityCast(world, slot);

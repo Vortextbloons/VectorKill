@@ -1,5 +1,5 @@
 import type { ItemHookContext } from '../../data/items';
-import type { MutationHookContext } from '../../data/mutations';
+import type { MutationHookContext, ShockwaveStyle } from '../../data/mutations';
 import { normalizeProcCoeff, procCritTier as effectiveProcCritTier } from '../../data/procScaling';
 import type { DamageSource, Enemy, Projectile } from '../../data/types';
 import type { World } from '../world/World';
@@ -10,7 +10,7 @@ export interface CombatHookDelegate {
   spawnDelayedSlash: MutationHookContext['spawnDelayedSlash'];
   spawnEmberBurst: (x: number, y: number, radius: number, damage: number) => void;
   spawnFrostBurst: (x: number, y: number, radius: number, damage: number, excludeId: number) => void;
-  spawnPrismShard: (x: number, y: number, z: number, excludeId: number, damage: number) => void;
+  spawnPrismShard: (x: number, y: number, z: number, excludeId: number, damage: number, color?: number) => void;
   spawnOverkillBolt: (x: number, y: number, z: number, excludeId: number, damage: number, pierce: number) => void;
   applySlow: (enemy: Enemy, duration: number) => void;
   markEnemy: (enemy: Enemy, duration: number) => void;
@@ -26,6 +26,7 @@ export interface CombatHookDelegate {
     slowDur: number,
     kbXY: number,
     kbZ: number,
+    style?: ShockwaveStyle,
   ) => void;
   triggerChainLightning: (x: number, y: number, z: number, excludeId: number, damage: number, bounces: number, procCoeff?: number, critTier?: number) => void;
   applyBleed: (enemy: Enemy, dps: number, duration: number, stackBonus: number) => void;
@@ -71,8 +72,8 @@ export class CombatHooks {
   private readonly cbSpawnFrostBurst = (x: number, y: number, radius: number, damage: number, excludeId: number): void => {
     this.delegate.spawnFrostBurst(x, y, radius, damage, excludeId);
   };
-  private readonly cbSpawnPrismShard = (x: number, y: number, z: number, excludeId: number, damage: number): void => {
-    this.delegate.spawnPrismShard(x, y, z, excludeId, damage);
+  private readonly cbSpawnPrismShard = (x: number, y: number, z: number, excludeId: number, damage: number, color?: number): void => {
+    this.delegate.spawnPrismShard(x, y, z, excludeId, damage, color);
   };
   private readonly cbSpawnOverkillBolt = (
     x: number,
@@ -106,8 +107,9 @@ export class CombatHooks {
     slowDur: number,
     kbXY: number,
     kbZ: number,
+    style?: ShockwaveStyle,
   ): void => {
-    this.delegate.triggerShockwave(x, y, radius, damage, color, eraseOrbs, slowDur, kbXY, kbZ);
+    this.delegate.triggerShockwave(x, y, radius, damage, color, eraseOrbs, slowDur, kbXY, kbZ, style);
   };
   private readonly cbTriggerAdrenaline = (duration: number): void => {
     const w = this.currentWorld;
@@ -345,8 +347,12 @@ export class CombatHooks {
     return false;
   };
   private readonly cbEmitCritSpark = (x: number, y: number, z: number): void => {
-    this.currentWorld?.events.pushOnce('kill_bell', x, y, z);
-    this.currentWorld?.spawnParticleBurst(x, y, z, 8, 0xfef08a, 130, 290, 2, 4.5, 0.14, 0.28, 120, 'spark', true);
+    const w = this.currentWorld;
+    if (!w) return;
+    w.events.pushOnce('kill_bell', x, y, z);
+    w.spawnRingParticle(x, y, z, 8, 56, 0xfbbf24, 0.28, true);
+    w.spawnLightningBolt(x, y, z, w.player.x, w.player.y, 26, 0xfef08a, 0.16);
+    w.spawnParticleBurst(x, y, z, 9, 0xfef08a, 130, 290, 2, 4.5, 0.14, 0.28, 120, 'spark', true);
   };
   private readonly cbTryPhoenixRevive = (
     killsToRecharge: number,
@@ -384,7 +390,11 @@ export class CombatHooks {
     }
     if (hitAny) {
       w.spawnRingParticle(x, y, 18, 12, radius, 0x94a3b8, 0.24, true);
-      w.spawnParticleBurst(x, y, 22, 10, 0xe2e8f0, 80, 220, 2, 4.2, 0.14, 0.28, 150, 'shard', true);
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        w.spawnSlashLine(x + Math.cos(a) * 26, y + Math.sin(a) * 26, 20, a, 38, 0xe2e8f0, 0.18);
+      }
+      w.spawnParticleBurst(x, y, 22, 12, 0xe2e8f0, 90, 240, 2, 4.5, 0.14, 0.28, 150, 'shard', true);
       w.events.pushOnce('spiked_retaliate', x, y, 22);
     }
   };
@@ -495,6 +505,10 @@ export class CombatHooks {
     } finally {
       this.currentWorld = prev;
     }
+  }
+
+  canTriggerCopy(): boolean {
+    return Math.max(this.mutDepth, this.itemDepth, this.procDepth) < MAX_HOOK_DEPTH;
   }
 
   reset(): void {
@@ -720,7 +734,13 @@ export class CombatHooks {
     for (let i = 0; i < itemHooks.length; i++) {
       const entry = itemHooks[i]!;
       const bonus = entry.def.getTargetDamageMult!(enemy, entry.stacks);
-      if (bonus > 1) world.events.pushOnce('bonus_hit', enemy.x, enemy.y, enemy.z);
+      if (bonus > 1) {
+        world.events.pushOnce(entry.def.id === 'hunters_compass' ? 'hunters_compass' : 'bonus_hit', enemy.x, enemy.y, enemy.z);
+        if (entry.def.id === 'hunters_compass') {
+          world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 24, 0.78, 22, 0x34d399, 0.14);
+          world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 24, -0.78, 22, 0x34d399, 0.14);
+        }
+      }
       mult *= bonus;
     }
     return mult;

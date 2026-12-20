@@ -81,7 +81,7 @@
     const dps = summary.dpsEstimate;
     return [
       { label: 'Damage', value: `${s.damage}`, pct: pctOf(s.damage, max.damage) },
-      { label: 'Fire Rate', value: `${rate.toFixed(2)}/s`, pct: pctOf(rate, max.rate) },
+      { label: 'Attacks per second', value: `${rate.toFixed(2)}/s`, pct: pctOf(rate, max.rate) },
       { label: 'Damage per second', value: `${Math.round(dps)}`, pct: pctOf(dps, max.dps) },
       { label: 'Range', value: `${s.range}`, pct: pctOf(s.range, max.range) },
       { label: 'Critical-hit chance', value: `${Math.round(s.critChance * 100)}%`, pct: pctOf(s.critChance, max.crit) },
@@ -173,10 +173,10 @@
 
         <div class="border-l border-white/12 pl-4">
           <div class="font-mono text-[10px] font-bold tracking-[0.28em] text-zinc-500 uppercase">
-            Fighter Roster · {CHARACTERS.length} Available
+            Characters · {CHARACTERS.length} available
           </div>
           <h2 class="text-xl font-black tracking-tight text-white uppercase sm:text-2xl">
-            Select Character
+            Select character
           </h2>
         </div>
       </div>
@@ -185,7 +185,7 @@
         <span class="border border-white/20 bg-white/5 px-1.5 py-0.5 text-zinc-200">← / →</span>
         <span>Switch</span>
         <span class="ml-2 border border-white/20 bg-white/5 px-1.5 py-0.5 text-zinc-200">ENTER</span>
-        <span>Deploy</span>
+        <span>Play</span>
       </div>
     </div>
 
@@ -320,7 +320,7 @@
               : 'border-transparent text-zinc-500 hover:text-zinc-200'}"
             style:border-bottom-color={activeTab === 'tree' ? selected.accentHex : 'transparent'}
           >
-            Skill Tree
+            Skill tree
           </button>
         </div>
 
@@ -330,7 +330,7 @@
             <!-- Base Stat Bars -->
             <div class="mb-6">
               <div class="mb-3.5 text-[11px] font-bold tracking-[0.24em] text-zinc-500 uppercase">
-                Base Combat Profile
+                Base combat profile
               </div>
               <div class="space-y-3">
                 {#each statBars as bar (bar.label)}
@@ -365,7 +365,7 @@
             <!-- 2 Active Abilities -->
             <div class="border-t border-white/10 pt-5">
               <div class="mb-3.5 text-[11px] font-bold tracking-[0.22em] text-zinc-500 uppercase">
-                Active Abilities
+                Active abilities
               </div>
               <div class="grid grid-cols-1 gap-3.5 @xl:grid-cols-2 2xl:grid-cols-2">
                 {#each selected.abilities as ab (ab.id)}
@@ -385,7 +385,7 @@
                         <span class="text-sm font-black tracking-wide text-white uppercase">{ab.name}</span>
                       </div>
                       <span class="font-mono text-[11px] font-bold whitespace-nowrap text-zinc-400 tabular-nums">
-                        {ab.cooldown.toFixed(1)}s cooldown{#if ab.maxCharges > 1} · {ab.maxCharges} charges{/if}
+                        Ready again after {ab.cooldown.toFixed(1)} seconds{#if ab.maxCharges > 1} · {ab.maxCharges} charges{/if}
                       </span>
                     </div>
                     <p class="mt-2 text-[13px] leading-relaxed text-zinc-300">
@@ -397,7 +397,7 @@
             </div>
           {:else if activeTab === 'mutations'}
             <div class="mb-3.5 text-[11px] font-bold tracking-[0.22em] text-zinc-500 uppercase">
-              Signature {weapon.name} Mutations ({charMutations.length})
+              {weapon.name} mutations ({charMutations.length})
             </div>
             <div class="grid grid-cols-1 gap-3.5 @xl:grid-cols-2 2xl:grid-cols-2">
               {#each charMutations as mut (mut.id)}
@@ -407,7 +407,7 @@
 
             {#if kitMutations.length > 0}
               <div class="mt-7 mb-3.5 border-t border-white/10 pt-5 text-[11px] font-bold tracking-[0.22em] text-zinc-500 uppercase">
-                {selected.name} Kit Mutations ({kitMutations.length}) · Passive &amp; Abilities
+                {selected.name} mutations ({kitMutations.length})
               </div>
               <div class="grid grid-cols-1 gap-3.5 @xl:grid-cols-2 2xl:grid-cols-2">
                 {#each kitMutations as mut (mut.id)}
@@ -417,7 +417,7 @@
             {/if}
 
             <div class="mt-7 mb-3.5 border-t border-white/10 pt-5 text-[11px] font-bold tracking-[0.22em] text-zinc-500 uppercase">
-              Universal Mutations ({universalMutations.length})
+              Universal mutations ({universalMutations.length})
             </div>
             <div class="grid grid-cols-1 gap-3.5 @xl:grid-cols-2 2xl:grid-cols-2">
               {#each universalMutations as mut (mut.id)}
@@ -427,7 +427,7 @@
           {:else}
             <div class="mb-3.5 flex items-center justify-between gap-2">
               <span class="text-[11px] font-bold tracking-[0.22em] text-zinc-500 uppercase">
-                {tree.name} · {tree.branches.length} Branches
+                {tree.name} · {tree.branches.length} branches
               </span>
               <span class="font-mono text-[10px] font-bold tracking-[0.18em] text-amber-300/90 uppercase">
                 Preview
@@ -446,8 +446,7 @@
               />
             </div>
             <p class="mt-3.5 text-xs leading-relaxed text-zinc-400">
-              This is the real mastery graph — hover or tap any node to inspect its bonuses and
-              prerequisites. Nodes unlock in a run with Skill Points earned every 2 levels.
+              Hover or tap a node to see what it does and what it needs first. You unlock nodes during a run. You gain 1 skill point every 2 levels.
             </p>
           {/if}
         </div>
@@ -457,7 +456,7 @@
     <!-- Bottom Deploy Bar (sticky within the mobile scroll so Deploy is always reachable) -->
     <div class="sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/12 bg-[#070a11]/94 px-4 pt-3 pb-1 backdrop-blur-md lg:static lg:mx-0 lg:gap-4 lg:border-t lg:bg-transparent lg:px-0 lg:pt-4 lg:pb-0 lg:backdrop-blur-none">
       <div class="text-[11px] font-medium tracking-[0.18em] text-zinc-400 uppercase">
-        Ready: <strong class="text-white">{selected.name}</strong> · <span style:color={selected.accentHex}>{weapon.name}</span>
+        Selected: <strong class="text-white">{selected.name}</strong> · <span style:color={selected.accentHex}>{weapon.name}</span>
       </div>
 
       <button
@@ -465,7 +464,7 @@
         onclick={() => hudStore.startGame(selected.id)}
         class="vk-chamfer-btn vk-tap flex w-full cursor-pointer items-center justify-between bg-red-500 px-8 py-4 text-sm font-black tracking-[0.26em] text-white uppercase shadow-[0_14px_40px_rgba(239,68,68,0.38)] transition hover:bg-red-400 active:scale-[0.98] sm:w-auto sm:min-w-[260px]"
       >
-        <span>Deploy {selected.name}</span>
+        <span>Play {selected.name}</span>
         <ChevronRight size={18} />
       </button>
     </div>

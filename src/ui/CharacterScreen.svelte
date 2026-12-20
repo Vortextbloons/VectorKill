@@ -71,7 +71,7 @@
             : 'border-white/14 bg-black/40 text-zinc-300 hover:border-white/35 hover:text-white'}"
         >
           <Sparkles size={13} />
-          <span>Skill Tree {hud.skillPoints > 0 ? `(${hud.skillPoints})` : ''}</span>
+          <span>Skill tree {hud.skillPoints > 0 ? `(${hud.skillPoints})` : ''}</span>
           <span class="vk-no-touch border border-white/20 bg-black/40 px-1 font-mono text-[9px] text-zinc-300">T</span>
         </button>
 
@@ -164,7 +164,7 @@
                 {#if critRemainderPct > 0}
                   · {critRemainderPct}% chance at Tier {critGuaranteedTier + 1}
                 {/if}
-                — each higher tier hits harder with no cap (Tier 2 deals {critTierTwoMult}× damage at your critical-hit damage).
+                . Each higher tier hits harder and has no cap. Tier 2 deals {critTierTwoMult}× damage at your critical-hit damage.
               </div>
             {/if}
             <div class="flex justify-between border-b border-white/6 pb-1">
@@ -194,7 +194,7 @@
         <div class="border-t border-white/10 pt-4">
           <div class="mb-2.5 flex items-center gap-2 text-[10px] font-bold tracking-[0.22em] text-zinc-400 uppercase">
             <Shield size={12} class="text-sky-400" />
-            <span>Defense &amp; Utility</span>
+            <span>Defense and utility</span>
           </div>
           <div class="grid grid-cols-2 gap-x-3 gap-y-2 font-mono text-[11px] tabular-nums sm:gap-x-4">
             <div class="flex justify-between border-b border-white/6 pb-1">
@@ -311,11 +311,11 @@
           {#if filter === 'all' || filter === 'mutations'}
             <section>
               <div class="mb-2.5 text-[10px] font-bold tracking-[0.24em] text-red-400 uppercase">
-                Weapon Mutations ({hud.activeMutations.length})
+                Weapon mutations ({hud.activeMutations.length})
               </div>
               {#if hud.activeMutations.length === 0}
                 <div class="border border-dashed border-white/12 bg-black/25 px-4 py-4 text-xs text-zinc-400">
-                  No mutations yet — level up to transform <strong class="text-zinc-200">{hud.weaponName}</strong>.
+                  No mutations yet. Level up to transform <strong class="text-zinc-200">{hud.weaponName}</strong>.
                 </div>
               {:else}
                 <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
@@ -335,7 +335,7 @@
                         <div class="flex items-center justify-between gap-2">
                           <span class="truncate text-xs font-black text-white">{m.name}</span>
                           <span class="font-mono text-[10px] font-bold tabular-nums" style:color={m.accentColor}>
-                            {m.infinite ? `LV ${m.stacks} ∞` : `RK ${m.stacks}/${m.maxStacks}`}
+                            {m.infinite ? `Rank ${m.stacks} ∞` : `Rank ${m.stacks}/${m.maxStacks}`}
                           </span>
                         </div>
                         <p class="mt-1 text-xs leading-snug text-zinc-300">{m.description}</p>
@@ -351,11 +351,11 @@
           {#if filter === 'all' || filter === 'items'}
             <section>
               <div class="mb-2.5 text-[10px] font-bold tracking-[0.24em] text-amber-300 uppercase">
-                Collected Items ({hud.activeItems.length})
+                Collected items ({hud.activeItems.length})
               </div>
               {#if sortedItems.length === 0}
                 <div class="border border-dashed border-white/12 bg-black/25 px-4 py-4 text-xs text-zinc-400">
-                  No items equipped yet — reach <strong class="text-amber-300">{hud.nextChestKills} KO</strong> or slay an Elite to spawn a World Chest.
+                  No items equipped yet. Reach <strong class="text-amber-300">{hud.nextChestKills} KO</strong> or kill an Elite to spawn a world chest.
                 </div>
               {:else}
                 <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
@@ -400,10 +400,10 @@
             <section>
               <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                 <span class="text-[10px] font-bold tracking-[0.24em] text-sky-300 uppercase">
-                  {hud.skillTreeName} · {hud.skillBranches.length} Branches
+                  {hud.skillTreeName} · {hud.skillBranches.length} branches
                 </span>
                 <span class="font-mono text-[9px] font-bold tracking-[0.18em] text-amber-300/90 uppercase">
-                  {hud.skillPoints} SP unspent — click a lit node to invest
+                  {hud.skillPoints} skill points unspent. Click a lit node to invest.
                 </span>
               </div>
               <div class="overflow-hidden border border-white/12 bg-[#06090f]">
@@ -423,11 +423,11 @@
           {#if filter === 'all'}
             <section>
               <div class="mb-2.5 text-[10px] font-bold tracking-[0.24em] text-sky-300 uppercase">
-                Unlocked Skills ({unlockedSkills.length})
+                Unlocked skills ({unlockedSkills.length})
               </div>
               {#if unlockedSkills.length === 0}
                 <div class="border border-dashed border-white/12 bg-black/25 px-4 py-4 text-xs text-zinc-400">
-                  No skills unlocked yet — open the Skill Tree when you have Skill Points (+1 every 2 levels).
+                  No skills unlocked yet. Open the skill tree when you have skill points. You gain 1 skill point every 2 levels.
                 </div>
               {:else}
                 <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -440,7 +440,7 @@
                       <div class="flex items-center justify-between gap-2">
                         <span class="text-xs font-black text-white">{sk.name}</span>
                         <span class="font-mono text-[9px] font-bold uppercase" style:color={sk.accentHex}>
-                          {sk.maxRank > 1 ? `R${sk.rank}/${sk.maxRank}` : sk.isKeystone ? 'Keystone' : sk.branchName}
+                          {sk.maxRank > 1 ? `Rank ${sk.rank}/${sk.maxRank}` : sk.isKeystone ? 'Keystone' : sk.branchName}
                         </span>
                       </div>
                       <p class="mt-1 text-xs leading-snug text-zinc-300">{sk.currentEffect || sk.description}</p>
@@ -457,7 +457,7 @@
 
     <!-- Footer -->
     <div class="flex items-center justify-between border-t border-white/10 px-4 py-2.5 text-[10px] font-semibold tracking-[0.2em] text-zinc-400 uppercase [padding-bottom:max(0.625rem,env(safe-area-inset-bottom))] sm:px-6">
-      <span>Simulation Paused While Viewing Sheet</span>
+      <span>Paused while you view this sheet</span>
       <span class="flex items-center gap-2">
         <span class="vk-no-touch border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">C</span>
         <span class="vk-no-touch border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">ESC</span>

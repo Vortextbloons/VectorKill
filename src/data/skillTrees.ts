@@ -67,37 +67,37 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
     characterId: 'raigo', name: 'Forge Mastery', originName: 'Forge Core', originX: 500, originY: 66,
     branches: [
       forgeBranch('weapon', 'wpn', 'Thruster Maul', 'WEAPON', '#ff7a18', 135, [
-        { name: 'Backblast Nozzle', description: 'Each rank adds 10% hammer damage and vents a rocket backblast behind you on every swing, shoving and scorching enemies at your back.',
+        { name: 'Backblast Nozzle', description: 'Each rank adds 10% hammer damage. Every swing vents a rocket backblast behind you. It shoves enemies at your back and burns them.',
           modifyStatsMult(s, r) { s.damage *= 1 + 0.1 * r; } },
-        { name: 'Home Run', description: 'Perfect Impacts bat enemies flat at high speed so they bowl through other foes and shatter pillars. Passes through 2 more foes per rank.' },
-        { name: 'Molten Wake', description: 'Swings leave a burning slag arc on the ground that slows enemies. Hitting burning foes with another rocket blast detonates the slag, wider and stronger per rank.' },
+        { name: 'Home Run', description: 'Perfect Impacts bat enemies flat at high speed so they bowl through other enemies and shatter pillars. It passes through 2 more enemies per rank.' },
+        { name: 'Molten Wake', description: 'Swings leave a burning slag arc on the ground that slows enemies. Hitting burning enemies with another rocket blast detonates the slag. Each rank makes the detonation wider and stronger.' },
         { name: 'Meteor Spike', description: 'Hitting an airborne enemy spikes them straight into the floor, creating a crater shockwave that bounces nearby enemies upward. Damage and bounce radius grow per rank.' },
-        { name: 'World Breaker', description: 'Every fourth swing, or your first swing after Jet Ram, leaps onto the densest nearby cluster for a triple-damage slam that splits the ground into molten fissures and shatters pillars on contact.' },
+        { name: 'World Breaker', description: 'Every fourth swing, or your first swing after Jet Ram, leaps onto the densest nearby cluster and slams for triple damage. The slam cracks the ground and shatters pillars on contact.' },
       ]),
       forgeBranch('passive', 'pas', 'Furnace Pressure', 'PASSIVE', '#ff5252', 378, [
         { name: 'Pressurized Hull', description: 'Each rank adds 10 max shield, builds Pressure 6% faster, and makes taking shield damage vent a short steam burst that pushes melee attackers back.' },
         { name: 'Slag Siphon', description: 'Slamming an enemy into a wall, pillar, or another enemy vents a molten spark that snaps back to you, restoring shield and Pressure per rank.' },
-        { name: 'Redline Valve', description: 'When your shield breaks, dump up to 40 Pressure to forge an instant emergency shield and delete nearby enemy shots. Stronger conversion per rank.' },
+        { name: 'Redline Valve', description: 'When your shield breaks, spend up to 40 Pressure to create an instant emergency shield. It destroys nearby enemy shots. Each rank strengthens the conversion.' },
         { name: 'Boiling Point', description: 'While in Overdrive, your hammer swings bat enemy shots back as explosive embers. Each rank extends Overdrive by 0.75 seconds and enlarges the ember blast.',
           modifyPassive(p, r) { p.decayTime += r * 0.75; } },
-        { name: 'Meltdown', description: 'Overdrive never expires while you keep hitting enemies or blocking damage. Heat climbs into Redline, steadily growing your swing speed and size. When you finally disengage, vent all stored heat in a massive nova that refills your shield per kill.' },
+        { name: 'Meltdown', description: 'Overdrive never expires while you keep hitting enemies or blocking damage. Heat climbs into Redline and grows your swing speed and size. When you stop fighting, vent all stored heat in a nova. The nova restores shield for each kill.' },
       ]),
       forgeBranch('ability1', 'ab1', 'Jet Ram', 'SPACE', '#fb923c', 622, [
-        { name: 'Afterburner Trail', description: 'Each rank lets Jet Ram become ready again 6% sooner and leaves a blazing rocket slipstream behind you that boosts your move speed and slows chasing enemies.',
+        { name: 'Afterburner Trail', description: 'Each rank lets Jet Ram become ready again 6% sooner and leaves a rocket slipstream behind you. It boosts your move speed and slows chasing enemies.',
           modifyAbility(id, p, r) { if (id === 'jet_ram') { p.cooldownMult *= 1 - 0.06 * r; } } },
-        { name: 'Cowcatcher', description: 'Scoop and pin up to 2 enemies per rank onto your hammer during the charge. Crashing into a wall, pillar, or Brute slams all pinned foes together for heavy collision damage and a stun.' },
-        { name: 'Thruster Drift', description: 'Steer sharply mid-charge. Grazing enemy shots pulls them into your thruster to extend your charge and enlarge your crash blast. Tighter turns and longer boosts per rank.' },
+        { name: 'Cowcatcher', description: 'Scoop and pin up to 2 enemies per rank onto your hammer during the charge. Crashing into a wall, pillar, or Brute slams all pinned enemies together and stuns them.' },
+        { name: 'Thruster Drift', description: 'Steer mid-charge. Grazing enemy shots pulls them into your thruster to extend your charge and enlarge your crash blast. Each rank tightens your turns and lengthens the boost.' },
         { name: 'Piledriver Bounce', description: 'Crashing into an Elite, Boss, or pillar launches you upward off the impact so you slam down a second time on the same spot. Second slam damage and shield gain grow per rank.' },
         { name: 'Freight Train', description: 'Store a second charge. Crashing lets you immediately chain the next ram in a new direction, carrying pinned enemies with you, resetting your hammer swing timing, and doubling knockback on the final crash.',
           modifyAbility(id, p) { if (id === 'jet_ram') p.maxChargesBonus++; } },
       ]),
       forgeBranch('ability2', 'ab2', 'Forge Bastion', 'E', '#ffd166', 865, [
-        { name: 'Anvil Foundation', description: 'Each rank widens the ring by 10%, restores 2 more shield each second inside, and turns dropping the ring into a heavy slam that launches enemies and cracks nearby pillars.',
+        { name: 'Anvil Foundation', description: 'Each rank widens the ring by 10%, restores 2 more shield each second inside, and turns dropping the ring into a slam that launches enemies and cracks nearby pillars.',
           modifyAbility(id, p, r) { if (id === 'forge_bastion') p.radius *= 1 + 0.1 * r; } },
         { name: 'Thunderdome', description: 'The ring border becomes a one-way magnetic cage. Enemies inside cannot walk out, and knocking them into the rim bounces them back toward the center as a wall-slam. Bounce force and slam damage grow per rank.' },
         { name: 'Smelter Dome', description: 'Enemy shots crossing the ring melt into suspended slag orbs. Swinging your hammer bats those orbs outward as piercing molten shrapnel. More shrapnel and shield per melted shot per rank.' },
         { name: 'Anvil Resonance', description: 'Every hammer swing or Jet Ram crash inside the ring makes the floor ring like an anvil, sending a delayed shockwave from the center that lifts enemies airborne. Damage and lift grow per rank.' },
-        { name: 'Walking Fortress', description: 'Carry the ring with you as a bulldozing aura whose rim shoves enemies and deflects shots. Press E again early to collapse the ring into a magnetic implosion that yanks every nearby foe straight into a guaranteed Perfect Impact.' },
+        { name: 'Walking Fortress', description: 'Carry the ring with you as you move. Its rim shoves enemies and deflects shots. Press E again early to collapse the ring into a magnetic implosion. The implosion pulls every nearby enemy into a guaranteed Perfect Impact.' },
       ]),
     ],
   },
@@ -212,7 +212,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'weapon',
             tier: 3,
             name: 'Momentum Cashout',
-            description: 'Stand still for a short moment and all of your Momentum is spent to unleash a huge wave of critical-hit slashes across the whole screen. The more Momentum you spend, the stronger it hits (2.5% more damage for every 1% of Momentum spent). Gale Step (SPACE) also comes back 1 second sooner.',
+            description: 'Stand still for a short moment and spend all of your Momentum on a wave of critical-hit slashes across the whole screen. The more Momentum you spend, the stronger it hits (2.5% more damage for every 1% of Momentum spent). Gale Step (SPACE) also comes back 1 second sooner.',
             shape: 'keystone',
             isKeystone: true,
             maxRank: 1,
@@ -221,7 +221,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 135,
             y: 530,
             accentHex: '#38bdf8',
-            formatRank: () => `Stand still briefly to spend all Momentum on a huge critical-hit wave (2.5% more damage per 1% of Momentum spent), and Gale Step is ready again 1 second sooner`,
+            formatRank: () => `Stand still briefly to spend all Momentum on a critical-hit wave (2.5% more damage per 1% of Momentum spent). Gale Step is ready again 1 second sooner`,
             modifyStatsFlat: (s) => {
               s.critMultiplier += 0.3;
             },
@@ -311,7 +311,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'passive',
             tier: 2,
             name: 'Storm Aegis',
-            description: 'Healing that would take you above full health instead fills a shield (up to half of your maximum health). While the shield is up, dashing or taking a hit releases it as a burst dealing 250% of the shield\u2019s remaining strength as damage to enemies around you. Dashing while Momentum is full also gives you shield.',
+            description: 'Healing that would take you above full health instead fills a shield (up to half of your maximum health). While the shield is up, dashing or taking a hit releases it as a burst dealing damage equal to 250% of the remaining shield strength to enemies around you. Dashing while Momentum is full also gives you shield.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -519,7 +519,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'ability2',
             tier: 1,
             name: 'Skybreaker',
-            description: 'Tempest Draw pulls enemies toward you and launches them into the air. Enemies that fall back to the ground take heavy damage from landing. Your slashes and Gale Step hits on enemies in the air always land critical hits.',
+            description: 'Tempest Draw pulls enemies toward you and launches them into the air. When they land, they take damage equal to 60% of your weapon damage plus 7% to 20% of their max health, depending on launch height. Your slashes and Gale Step hits on enemies in the air always land critical hits.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -528,7 +528,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 812,
             y: 300,
             accentHex: '#f43f5e',
-            formatRank: (r) => `Tempest Draw pulls enemies in and launches them, and landing deals heavy damage. Hits on airborne enemies always land critical hits, and Tempest Draw is ready again ${pct(1 - Math.pow(0.9, r))} sooner`,
+            formatRank: (r) => `Tempest Draw pulls enemies in and launches them. Landing deals damage equal to 60% of your weapon damage plus 7% to 20% of their max health. Hits on airborne enemies always land critical hits, and Tempest Draw is ready again ${pct(1 - Math.pow(0.9, r))} sooner`,
             modifyAbility: (id, params, r) => {
               if (id === 'tempest_draw') {
                 params.cooldownMult *= Math.pow(0.9, r);
@@ -553,7 +553,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 918,
             y: 300,
             accentHex: '#f43f5e',
-            formatRank: (r) => `Pay 15% of your current health: Tempest Draw is twice as wide, you deal 1% more damage for every 1% of health missing for 4 seconds, and kills inside it heal you for ${3 * r} health each`,
+            formatRank: (r) => `Pay 15% of your current health. Tempest Draw is twice as wide. You deal 1% more damage for every 1% of health missing for 4 seconds, and kills inside it heal you for ${3 * r} health each`,
             modifyAbility: (id, params, r) => {
               if (id === 'tempest_draw') {
                 params.healPerKill += 3 * r;
@@ -663,7 +663,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'weapon',
             tier: 1,
             name: 'Tether Pin',
-            description: 'Your arrows pin enemies in place (up to 5 pins at once, 6 at rank 2). Each pin slows the enemy by 8% and stores 20% of the arrow\u2019s damage (25% at rank 2). Hitting a pinned enemy with Piercing Dawn or Starfall Volley releases all of the stored damage in an explosion around it.',
+            description: 'Your arrows pin enemies in place (up to 5 pins at once, 6 at rank 2). Each pin slows the enemy by 8% and stores 20% of that damage (25% at rank 2). Hitting a pinned enemy with Piercing Dawn or Starfall Volley releases all of the stored damage in an explosion around it.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -1117,7 +1117,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'ability2',
             tier: 3,
             name: 'Supernova Seal',
-            description: 'Starfall Volley first pulls every enemy to the center, then a giant golden arrow crashes down in the middle.',
+            description: 'Starfall Volley first pulls every enemy to the center, then a golden arrow drops in the middle.',
             shape: 'keystone',
             isKeystone: true,
             maxRank: 1,
@@ -1126,7 +1126,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 865,
             y: 530,
             accentHex: '#fbbf24',
-            formatRank: () => `Pulls all enemies to the center, then a giant golden arrow crashes down`,
+            formatRank: () => `Pulls all enemies to the center, then a golden arrow drops`,
             modifyAbility: (id, params) => {
               if (id === 'starfall_volley') {
                 params.finalSupernova = true;

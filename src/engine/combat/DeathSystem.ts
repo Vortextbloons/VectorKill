@@ -30,6 +30,10 @@ export function normalizeDirection(
  */
 export class DeathSystem {
   private killDepth = 0;
+
+  canTriggerCopy(): boolean {
+    return this.killDepth < MAX_KILL_HOOK_DEPTH;
+  }
   private readonly dirScratch = { x: 1, y: 0 };
 
   constructor(private readonly hooks: CombatHooks) {}
@@ -89,6 +93,7 @@ export class DeathSystem {
       (kind === 'bisect' ? 9 + Math.random() * 5 : kind === 'shatter' ? 3.5 : 11 + Math.random() * 6);
 
     world.kills++;
+    world.relics.brew(world);
     world.travel.erase(world, 2);
     if (fromPlayer && world.player.phoenixKillsLeft > 0) {
       world.player.phoenixKillsLeft--;
@@ -115,6 +120,9 @@ export class DeathSystem {
         const healed = world.healPlayer(8);
         if (healed > 0) {
           world.acquireDamageNumber(p.x, p.y, 56, healed, false, false, true);
+          world.spawnLightningBolt(enemy.x, enemy.y, enemy.z + 22, p.x, p.y, 26, 0x34d399, 0.2);
+          world.spawnRingParticle(p.x, p.y, 16, 36, 10, 0xa78bfa, 0.26, true);
+          world.events.pushOnce('relentless_siphon', p.x, p.y, 24);
         }
       }
     }
@@ -134,7 +142,9 @@ export class DeathSystem {
       ab0.flashTimer = 0.35;
       const bountyStacks = Math.max(1, world.getItemStacks('bounty_seal'));
       const mergedXp = Math.max(24, Math.round(enemy.xpValue * (3 + bountyStacks)));
-      spawnXpGem(world, enemy.x, enemy.y, mergedXp);
+      spawnXpGem(world, enemy.x, enemy.y, mergedXp, true);
+      world.spawnLightningBolt(enemy.x, enemy.y, enemy.z + 24, world.player.x, world.player.y, 26, 0xfbbf24, 0.26);
+      world.spawnRingParticle(world.player.x, world.player.y, 18, 10, 56, 0xfef08a, 0.28, true);
       world.spawnRingParticle(enemy.x, enemy.y, 16, 12, 92, 0xfbbf24, 0.36, true);
       world.spawnParticleBurst(enemy.x, enemy.y, 24, 14, 0xfef08a, 80, 250, 2.5, 5, 0.18, 0.38, 120, 'spark', true);
       world.events.push('bounty_claim', enemy.x, enemy.y, 24, 0, 0, 1, 0xfbbf24);

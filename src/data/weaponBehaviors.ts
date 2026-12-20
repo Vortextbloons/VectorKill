@@ -72,7 +72,9 @@ function fireStandardVolley(ctx: WeaponFireContext, options: StandardVolleyOptio
       proj.damage *= 1.5;
       proj.critChance = 1;
       proj.color = 0xfef08a;
-      world.spawnRingParticle(p.x, p.y, 22, 10, 52, 0xfef08a, 0.2, true);
+      world.spawnRingParticle(p.x, p.y, 22, 10, 58, 0xfef08a, 0.24, true);
+      world.spawnSlashLine(p.x, p.y, 24, proj.angle + 0.6, 52, 0xffffff, 0.18);
+      world.spawnSlashLine(p.x, p.y, 24, proj.angle - 0.6, 52, 0xfef08a, 0.18);
     }
 
     if (options.damageMult !== 1) proj.damage *= options.damageMult;
@@ -169,6 +171,10 @@ export class KineticSlashBehavior implements WeaponBehavior {
       const r = 135;
       const dmg = Math.round(stats.damage * 1.15);
       world.spawnRingParticle(p.x, p.y, 18, 16, r, 0xf43f5e, 0.28, true);
+      for (let k = 0; k < 6; k++) {
+        world.spawnSlashLine(p.x, p.y, 22, (k / 6) * Math.PI * 2, r * 0.68, k % 2 === 0 ? 0xf43f5e : 0xffffff, 0.18);
+      }
+      world.events.pushOnce('momentum_sheathe', p.x, p.y, 22);
       const cnt = world.spatialHash.queryRadius(p.x, p.y, r, world.queryScratch);
       for (let h = 0; h < cnt; h++) {
         const e = world.queryScratch[h]!;
@@ -197,6 +203,7 @@ export class SpiritBowBehavior implements WeaponBehavior {
       if (ab0.charges < ab0.maxCharges) {
         ab0.cooldownLeft = Math.max(0.05, ab0.cooldownLeft - 0.25);
       }
+      world.spawnParticleBurst(p.x + p.facingX * 18, p.y + p.facingY * 18, 24, 3, 0x34d399, 45, 115, 1.4, 2.8, 0.1, 0.2, 20, 'spark', true);
     }
 
     bowVolleyOptions.pierceBonus = overdrawActive ? 2 : 0;
@@ -207,6 +214,8 @@ export class SpiritBowBehavior implements WeaponBehavior {
       ctx.spawnVolleyArrow(-0.17, 0.65);
       ctx.spawnVolleyArrow(0.17, 0.65);
       if (mech.volleyCadenceRank >= 2) ctx.spawnVolleyArrow(0, 0.65);
+      world.spawnRingParticle(p.x + p.facingX * 16, p.y + p.facingY * 16, 24, 6, 36, 0x34d399, 0.2, true);
+      world.events.pushOnce('volley_fan', p.x, p.y, 24);
     }
   }
 }

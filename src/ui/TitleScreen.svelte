@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Users, Volume2, VolumeX } from '@lucide/svelte';
   import { CHARACTERS } from '../data/characters';
+  import { ITEMS } from '../data/items';
   import { getWeaponConfig } from '../data/weapons';
   import { formatRunTime, hudStore } from '../state/hudStore.svelte';
   import CharacterPortrait from './CharacterPortrait.svelte';
@@ -48,7 +49,7 @@
         <span class="font-mono text-zinc-400">Muted</span>
       {:else}
         <Volume2 size={14} class="text-emerald-400" />
-        <span class="font-mono text-zinc-200">SFX On</span>
+        <span class="font-mono text-zinc-200">Sound on</span>
       {/if}
     </button>
   </div>
@@ -81,7 +82,7 @@
       </div>
 
       <p class="mt-5 max-w-md text-sm leading-relaxed font-medium text-zinc-300/90">
-        Fast isometric stickman survival. Collect rarity Chests, mutate your signature weapon, and master your character's Skill Tree.
+        An isometric survival game with stickman fighters. Enemies drop chests. Leveling up lets you mutate your weapon and spend skill points.
       </p>
 
       <!-- Primary Actions: Jump straight in OR open dedicated Character Select -->
@@ -181,7 +182,7 @@
       </div>
 
       <div class="vk-no-touch hidden font-mono text-[10px] tracking-[0.22em] text-zinc-500 uppercase sm:block">
-        2 Fighters · 16 Items · Skill Trees
+        {CHARACTERS.length} fighters · {ITEMS.length} items · skill trees
       </div>
     </div>
   </div>

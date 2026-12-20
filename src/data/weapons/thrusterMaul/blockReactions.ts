@@ -51,8 +51,12 @@ export function resolveMaulBlock(host: MaulBlockHost, ctx: WeaponBlockContext): 
       }
       w.spawnRingParticle(p.x, p.y, 18, 16, clearR, 0xff5252, 0.3, true);
       w.spawnRingParticle(p.x, p.y, 22, 12, 86, gold, 0.24, true);
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        w.spawnSlashLine(p.x + Math.cos(a) * 32, p.y + Math.sin(a) * 32, 20, a, 58, 0xffffff, 0.18);
+      }
       w.addScreenFlash(0xff5252, 0.16);
-      w.events.pushOnce('forge_vent', p.x, p.y);
+      w.events.pushOnce('redline_valve', p.x, p.y);
     }
     host.redlineLock = false;
   }

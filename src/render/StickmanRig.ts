@@ -348,6 +348,7 @@ export function drawPlayerStickman(
   overrideAttackAngle = 0,
   outPose?: PlayerPoseSnapshot,
   hasPhoenixAura = false,
+  visualFlags = 0,
 ): void {
   g.clear();
   g.rotation = 0;
@@ -556,41 +557,107 @@ export function drawPlayerStickman(
       });
     }
     if (player.wrathBuffTimer > 0) {
-      const wp = 0.65 + Math.sin(timeSec * 14) * 0.35;
-      g.ellipse(0, 0, 26, 13).stroke({
-        width: 2.2,
-        color: 0xf97316,
-        alpha: 0.55 * wp,
-      });
+      const wp = 0.72 + Math.sin(timeSec * 14) * 0.28;
+      // Rising ember chevrons on flanks instead of a flat foot ellipse.
+      for (let side = -1; side <= 1; side += 2) {
+        const cy = -18 - ((timeSec * 22 + (side > 0 ? 8 : 0)) % 18);
+        g.moveTo(side * 16 - 4, cy + 4)
+          .lineTo(side * 16, cy - 2)
+          .lineTo(side * 16 + 4, cy + 4)
+          .stroke({ width: 2.2, color: 0xf97316, alpha: 0.72 * wp, cap: 'round', join: 'round' });
+      }
+    }
+    if (player.slipstreamTimer > 0) {
+      const sp = 0.76 + Math.sin(timeSec * 18) * 0.24;
+      // Sweeping angled wind-streaks curving behind the player.
+      for (let k = 0; k < 3; k++) {
+        const off = -8 + k * 7;
+        const len = 18 + (k % 2) * 8;
+        g.moveTo(-fDir * 10, off - 6)
+          .quadraticCurveTo(-fDir * (14 + len * 0.5), off - 10, -fDir * (12 + len), off - 4)
+          .stroke({ width: 1.9, color: k === 1 ? 0xe0f2fe : 0x38bdf8, alpha: 0.65 * sp, cap: 'round' });
+      }
     }
     if (player.shieldHp > 0) {
-      const sr = 24;
-      const sa = 0.3 + Math.min(0.45, (player.shieldHp / Math.max(1, player.shieldMax)) * 0.45);
-      g.ellipse(0, -18, sr, sr * 1.1).stroke({
-        width: 1.8,
-        color: 0x5eead4,
-        alpha: sa * (0.85 + Math.sin(timeSec * 6) * 0.15),
-      });
+      const sa = 0.36 + Math.min(0.46, (player.shieldHp / Math.max(1, player.shieldMax)) * 0.46);
+      if (visualFlags & 1) {
+        // Jade Ward: orbiting octagonal emerald shield plates.
+        for (let k = 0; k < 3; k++) {
+          const a = timeSec * 2.1 + (k * Math.PI * 2) / 3;
+          const px = Math.cos(a) * 24;
+          const py = -18 + Math.sin(a) * 10;
+          g.poly([px, py - 7, px + 5, py - 3, px + 5, py + 4, px, py + 7, px - 5, py + 4, px - 5, py - 3])
+            .fill({ color: 0x10b981, alpha: 0.36 * sa })
+            .stroke({ width: 1.8, color: 0x6ee7b7, alpha: 0.92 * sa });
+        }
+      } else {
+        g.ellipse(0, -18, 24, 26.4).stroke({
+          width: 1.8,
+          color: 0x5eead4,
+          alpha: sa * (0.85 + Math.sin(timeSec * 6) * 0.15),
+        });
+      }
     }
     if (player.staticCharge >= 1) {
       const sp = 0.72 + Math.sin(timeSec * 24) * 0.28;
-      g.ellipse(0, 0, 22, 11).stroke({
-        width: 2.0,
-        color: 0x7dd3fc,
-        alpha: 0.78 * sp,
-      });
+      // Crackling jagged cyan lightning arcs dancing between the ankles.
+      for (let k = 0; k < 3; k++) {
+        const a = timeSec * 9 + k * 2.1;
+        const ax = Math.cos(a) * 16;
+        const ay = -4 + Math.sin(a) * 6;
+        const bx = Math.cos(a + 1.4) * 18;
+        const by = -14 + Math.sin(a + 1.4) * 8;
+        const mx = (ax + bx) * 0.5 + Math.sin(timeSec * 45 + k * 3) * 6;
+        const my = (ay + by) * 0.5 - 4;
+        g.moveTo(ax, ay).lineTo(mx, my).lineTo(bx, by)
+          .stroke({ width: 2.0, color: k === 0 ? 0xffffff : 0x7dd3fc, alpha: 0.85 * sp, cap: 'round', join: 'round' });
+      }
     }
     if (player.adrenalineTimer > 0) {
-      const ap = 0.72 + Math.sin(timeSec * 20) * 0.28;
-      g.ellipse(0, 0, 30, 15).stroke({
-        width: 2.2,
-        color: 0xfbbf24,
-        alpha: 0.65 * ap,
-      });
+      const ap = 0.75 + Math.sin(timeSec * 22) * 0.25;
+      // Golden lightning veins crackling off shoulders.
+      for (let side = -1; side <= 1; side += 2) {
+        const j = Math.sin(timeSec * 38 + side) * 3;
+        g.moveTo(side * 6, -34)
+          .lineTo(side * 15, -26 + j)
+          .lineTo(side * 22, -32 - j)
+          .stroke({ width: 2.1, color: 0xfbbf24, alpha: 0.82 * ap, cap: 'round', join: 'round' });
+      }
     }
     if (player.metronomeTimer > 0) {
-      const mp = 0.68 + Math.sin(timeSec * 28) * 0.32;
-      g.ellipse(0, 0, 21, 10.5).stroke({ width: 1.8, color: 0xfef08a, alpha: 0.55 * mp });
+      // Overhead ticking golden pendulum needle swinging in tempo.
+      const swingA = Math.sin(timeSec * 14) * 0.7;
+      const ox = 0;
+      const oy = -64;
+      const tx = ox + Math.sin(swingA) * 14;
+      const ty = oy + Math.cos(swingA) * 11;
+      g.moveTo(ox, oy).lineTo(tx, ty)
+        .stroke({ width: 2.0, color: 0xfef08a, alpha: 0.9, cap: 'round' });
+      g.circle(tx, ty, 3.0).fill({ color: 0xfbbf24, alpha: 0.95 });
+    }
+    if (player.kineticCritReady) {
+      // Stored Kinetic humming golden spark orbiting the weapon hand.
+      const kp = 0.78 + Math.sin(timeSec * 26) * 0.22;
+      g.circle(fDir * 14, -22, 6.5 * kp).fill({ color: 0xfef08a, alpha: 0.34 });
+      g.circle(fDir * 14, -22, 3.0).fill({ color: 0xffffff, alpha: 0.98 });
+    }
+    if (visualFlags & 2) {
+      // Endless Flow: 3 continuously orbiting violet wind-crescent blades during Flow State.
+      for (let k = 0; k < 3; k++) {
+        const a = timeSec * 5.2 + (k * Math.PI * 2) / 3;
+        const bx = Math.cos(a) * 32;
+        const by = -18 + Math.sin(a) * 14;
+        const tx = -Math.sin(a) * 10;
+        const ty = Math.cos(a) * 4.5;
+        g.moveTo(bx - tx, by - ty)
+          .quadraticCurveTo(bx * 1.16, by - 4, bx + tx, by + ty)
+          .stroke({ width: 2.6, color: k % 2 === 0 ? 0xa78bfa : 0xe9d5ff, alpha: 0.85, cap: 'round' });
+      }
+    }
+    if (visualFlags & 4) {
+      // Overdraw active: shimmering emerald diamond glint at chest height.
+      const op = 0.7 + Math.sin(timeSec * 14) * 0.3;
+      g.ellipse(0, -24, 18, 8).stroke({ width: 1.4, color: 0x34d399, alpha: 0.45 * op });
     }
     // Phoenix Ember active aura while revive is ready
     if (hasPhoenixAura) {
@@ -1226,10 +1293,41 @@ export function drawEnemyStatus(
   }
   // Status indicators (Ruin Mark diamond above head, Snare frost ring under feet)
   if (enemy.state === 'alive' && enemy.markedTimer > 0) {
-    const my = headY - headR - 12 + Math.sin(timeSec * 10) * 1.8;
-    g.poly([headX, my - 6, headX + 4.5, my, headX, my + 6, headX - 4.5, my])
-      .fill({ color: 0xf43f5e, alpha: 0.92 })
-      .stroke({ width: 1, color: 0xffffff, alpha: 0.85 });
+    const jumps = Math.min(6, enemy.markedJumps);
+    const my = headY - headR - 12 + Math.sin(timeSec * (10 + jumps * 2)) * 1.8;
+    const ms = 6 + jumps * 0.7;
+    g.poly([headX, my - ms, headX + ms * 0.75, my, headX, my + ms, headX - ms * 0.75, my])
+      .fill({ color: jumps >= 3 ? 0xff2b5c : 0xf43f5e, alpha: 0.94 })
+      .stroke({ width: jumps > 0 ? 1.6 : 1, color: jumps >= 4 ? 0xfef08a : 0xffffff, alpha: 0.9 });
+    if (jumps > 0) {
+      g.moveTo(headX - ms * 0.9, my - ms * 0.4).lineTo(headX + ms * 0.9, my + ms * 0.4)
+        .stroke({ width: 1.4, color: 0xfef08a, alpha: 0.8 });
+    }
+  }
+  // Zero-G Biwa floating musical wave rings on levitated enemies.
+  if (enemy.state === 'alive' && enemy.floatTime > 0) {
+    const wv = Math.sin(timeSec * 12 + enemy.id) * 2.5;
+    g.ellipse(0, -6 + wv, 22, 9).stroke({ width: 1.8, color: 0xc4b5fd, alpha: 0.78 });
+    g.ellipse(0, -16 - wv, 15, 6).stroke({ width: 1.3, color: 0xe9d5ff, alpha: 0.58 });
+  }
+  // Crimson Needle persistent bleed skewers & dripping droplets (1..5 visible).
+  if (enemy.state === 'alive' && enemy.bleedStacks > 0) {
+    const needles = Math.min(5, enemy.bleedStacks);
+    for (let i = 0; i < needles; i++) {
+      const a = -0.85 + (i - (needles - 1) * 0.5) * 0.48;
+      const nx = neckX + Math.sin(a) * 10 * ws;
+      const ny = neckY + 7 + (i % 2) * 5;
+      const dx = Math.cos(a + 0.4) * 10;
+      const dy = Math.sin(a + 0.4) * 6;
+      g.moveTo(nx - dx, ny - dy).lineTo(nx + dx * 0.55, ny + dy * 0.55)
+        .stroke({ width: 2.0, color: 0xef4444, alpha: 0.94, cap: 'round' });
+      g.circle(nx - dx, ny - dy, 1.8).fill({ color: 0xfca5a5, alpha: 0.92 });
+    }
+    const dropPhase = (timeSec * 2.8 + enemy.id * 0.31) % 1;
+    g.circle(neckX + Math.sin(enemy.id) * 5, neckY + 12 + dropPhase * 16, 2.2 * (1 - dropPhase * 0.4)).fill({
+      color: 0xdc2626,
+      alpha: (1 - dropPhase) * 0.88,
+    });
   }
   if (enemy.state === 'alive') {
     const slowPct = Math.max(
@@ -1247,21 +1345,21 @@ export function drawEnemyStatus(
         g.ellipse(0, 0, 12, 6).stroke({ width: 1.2, color: 0xbae6fd, alpha: 0.46 * ringPulse });
       }
     }
-    // Burning flame wisps & Wildfire Talisman heat-contagion aura
+    // Burning flame wisps & Wildfire Talisman heat-contagion aura (single merged pass).
     if (enemy.burnTimer > 0) {
       const fl = 0.72 + Math.sin(timeSec * 22 + enemy.id) * 0.28;
       if (showWildfireAura) {
         const auraR = enemy.radius + 22;
         g.ellipse(0, 0, auraR, auraR * 0.5).stroke({ width: 1.8, color: 0xf97316, alpha: 0.48 * fl });
       }
-      for (let f = 0; f < 3; f++) {
-        const phase = (timeSec * 4.5 + f * 0.37 + enemy.id * 0.13) % 1;
-        const fx = Math.sin(timeSec * 9 + f * 2.1 + enemy.id) * (7 + f * 2);
-        const fy = -8 - phase * 32 * hs;
-        const r = (4.2 - phase * 2.6) * (f === 0 ? 1.15 : 0.9);
-        g.circle(fx, fy, Math.max(1.2, r)).fill({
-          color: f === 0 ? 0xfef08a : 0xf97316,
-          alpha: (1 - phase) * 0.86,
+      for (let f = 0; f < 4; f++) {
+        const phase = (timeSec * 3.8 + f * 0.25 + enemy.id * 0.13) % 1;
+        const fx = Math.sin(timeSec * 9 + f * 1.9 + enemy.id) * (8 + (f % 2) * 3) * ws;
+        const fy = -8 - phase * 34 * hs;
+        const fr = Math.max(1.4, (4.6 - phase * 2.8) * (f === 0 ? 1.15 : 0.9));
+        g.poly([fx, fy - fr * 1.2, fx + fr * 0.75, fy, fx, fy + fr * 0.9, fx - fr * 0.75, fy]).fill({
+          color: f === 0 ? 0xfef08a : f % 2 === 0 ? 0xfbbf24 : 0xf97316,
+          alpha: (1 - phase) * 0.9,
         });
       }
     }
@@ -1350,20 +1448,6 @@ export function drawEnemyStatus(
         g.circle(neckX, neckY + 5, coreR * 1.8).fill({ color: 0x5eead4, alpha: 0.2 });
         g.circle(neckX, neckY + 5, coreR).fill({ color: 0xfef08a, alpha: 0.75 });
         g.circle(neckX, neckY + 5, coreR * 0.45).fill({ color: 0xffffff, alpha: 0.95 });
-      }
-    }
-    // Burning ember flicker rising off the body.
-    if (enemy.burnTimer > 0) {
-      const flick = 0.65 + Math.sin(timeSec * 26 + enemy.id * 1.7) * 0.3;
-      for (let i = 0; i < 3; i++) {
-        const t = (timeSec * 1.7 + i * 0.33 + enemy.id * 0.17) % 1;
-        const fx = neckX + Math.sin(i * 2.4 + enemy.id) * 8 * ws;
-        const fy = neckY - 4 - t * 16 * hs;
-        const fr = (3.4 - t * 2.2) * flick;
-        g.poly([fx, fy - fr, fx + fr * 0.7, fy, fx, fy + fr, fx - fr * 0.7, fy]).fill({
-          color: i % 2 === 0 ? 0xf97316 : 0xfbbf24,
-          alpha: (1 - t) * 0.85,
-        });
       }
     }
   }

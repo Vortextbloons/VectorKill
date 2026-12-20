@@ -291,6 +291,7 @@ export class Game {
     this.combat.updateItemEntities(w, dt);
     this.combat.updateMapInteractions(w, dt, this.handleSpawnAmbush);
     this.loot.update(w, dt);
+    w.relics.discharge(w, this.combat.damage);
     this.physics.updateParticlesAndEffects(w, dt);
 
     if (w.getOpeningChest()) {

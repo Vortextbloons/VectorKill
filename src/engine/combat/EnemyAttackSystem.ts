@@ -699,6 +699,7 @@ export class EnemyAttackSystem {
     s.chargeProgress = 0;
     s.cooldownLeft = s.cooldown;
     world.shrinesActivated++;
+    world.relics.brew(world, true);
 
     world.addShake(11, 0, -1);
     world.addScreenFlash(s.color, 0.28);

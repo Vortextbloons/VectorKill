@@ -4,6 +4,7 @@ export type DamageSource =
   | 'projectile'
   | 'ability'
   | 'dot'
+  | 'shatter'
   | 'chain_lightning'
   | 'landing_aoe'
   | 'brazier'

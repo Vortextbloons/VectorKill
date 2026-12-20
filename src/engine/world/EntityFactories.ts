@@ -248,6 +248,7 @@ export function createXpGemSlot(): XpGem {
     vz: 0,
     value: 1,
     tier: 0,
+    merged: false,
     magnetized: false,
     spawnOrder: 0,
     bobPhase: 0,

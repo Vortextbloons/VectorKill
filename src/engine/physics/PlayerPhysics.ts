@@ -24,6 +24,7 @@ export function updatePlayer(
   const passive = c.passive;
   const passiveBehavior = getPassiveBehavior(passive.id);
 
+  world.relics.update(world, dt);
   world.travel.update(world, dt, move.magnitude > 0.05);
   const prevMomentum = p.momentum;
   const prevOverdrive = p.passiveOverdriveTimer;
@@ -154,11 +155,24 @@ export function updatePlayer(
       const jr = p.judgmentRadius;
       const jd = p.judgmentDamage;
       world.spawnRingParticle(jx, jy, 20, jr * 1.05, 16, 0xf43f5e, 0.34, true);
-      world.spawnRingParticle(jx, jy, 24, 16, jr * 1.08, 0xfef2f2, 0.28, true);
-      for (let k = 0; k < 8; k++) {
-        world.spawnSlashLine(jx, jy, 24, (k / 8) * Math.PI * 2, jr * 0.72, 0xf43f5e, 0.24);
+      world.spawnRingParticle(jx, jy, 24, 16, jr * 1.12, 0xfef2f2, 0.28, true);
+      for (let k = 0; k < 18; k++) {
+        const a = (k / 18) * Math.PI * 2 + (k % 3) * 0.28;
+        const off = (k % 4) * 0.18;
+        world.spawnSlashLine(
+          jx + Math.cos(a) * jr * off,
+          jy + Math.sin(a) * jr * off,
+          20 + (k % 3) * 6,
+          a + 0.65,
+          jr * (0.68 + (k % 2) * 0.28),
+          k % 3 === 0 ? 0xffffff : k % 2 === 0 ? 0xf43f5e : 0xfb7185,
+          0.26 + (k % 3) * 0.04,
+        );
       }
-      world.events.push('tempest', jx, jy, 24, 0, 0, 1.3, 0xf43f5e);
+      world.addScreenFlash(0xffffff, 0.16);
+      world.addHitStop(0.05);
+      world.addShake(11, 0, -1);
+      world.events.push('judgment_cut', jx, jy, 24, 0, 0, 1.3, 0xf43f5e);
       const cnt = world.spatialHash.queryRadius(jx, jy, jr, world.queryScratch);
       for (let i = 0; i < cnt; i++) {
         const e = world.queryScratch[i]!;
@@ -179,6 +193,7 @@ export function updatePlayer(
       for (let k = 0; k < 4; k++) {
         world.spawnSlashLine(p.x, p.y, 22, (k / 4) * Math.PI * 2 + p.stridePhase, 72, 0xa78bfa, 0.2);
       }
+      world.events.pushOnce('endless_flow_spin', p.x, p.y, 22);
       const cnt = world.spatialHash.queryRadius(p.x, p.y, 118, world.queryScratch);
       for (let i = 0; i < cnt; i++) {
         const e = world.queryScratch[i]!;

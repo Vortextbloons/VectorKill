@@ -30,7 +30,7 @@ export interface WeaponCombatPort {
     skipRing?: boolean,
   ) => void;
   clearSwing: (projId: number) => void;
-  consumeBloodOvercharge: (angle: number) => number;
+  commitAttack: (angle: number) => number;
 }
 
 export interface WeaponFireContext extends WeaponCombatPort {
@@ -78,6 +78,7 @@ export interface WeaponBehavior {
   readonly defersAttackCommit?: boolean;
   /** Optional audio cue played when previewing this weapon's character. */
   readonly previewSound?: SimEventType;
+  onEcho?(world: WeaponWorld, port: WeaponCombatPort, angle: number, power: number): void;
   onUpdate?(ctx: WeaponUpdateContext): void;
   onFire(ctx: WeaponFireContext): void;
   onBlock?(ctx: WeaponBlockContext): void;

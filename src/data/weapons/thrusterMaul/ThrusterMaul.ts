@@ -93,6 +93,10 @@ export class ThrusterMaul implements ForgeWeaponPort {
   private tetherRadius = 120;
   private tetherSign = 1;
 
+  throwCritMultiplier = 1;
+  throwPush = 1;
+  throwCrit = false;
+
   swingReach(w: WeaponWorld) {
     return this.reach(w) * this.swingSize;
   }
@@ -533,7 +537,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
     w.spawnRingParticle(enemy.x, enemy.y, 10, 14, r, slagColor, 0.24, true);
     w.spawnParticleBurst(enemy.x, enemy.y, 18, 12, gold, 80, 260, 2, 5, 0.16, 0.34, 180, 'ember', true);
     w.spawnDecal(enemy.x, enemy.y, r * 0.55, 0x3b1206, 'scorch', 2.4, 0.45);
-    w.events.pushOnce('forge_blast', enemy.x, enemy.y);
+    w.events.pushOnce('slag_detonate', enemy.x, enemy.y);
   }
 
   triggerAnvilResonance(w: WeaponWorld, x: number, y: number): void {
@@ -543,7 +547,8 @@ export class ThrusterMaul implements ForgeWeaponPort {
     const base = w.computedWeaponStats.damage;
     this.place('anvil_wave', this.bx, this.by, 0.34, this.radius, base * (0.5 + 0.35 * rank), 0, null, rank);
     w.spawnRingParticle(this.bx, this.by, 8, 18, this.radius * 0.65, gold, 0.28, true);
-    w.events.pushOnce('maul_perfect', this.bx, this.by);
+    w.spawnRingParticle(this.bx, this.by, 12, 12, this.radius * 0.38, 0xfff7cf, 0.22, true);
+    w.events.pushOnce('anvil_resonance', this.bx, this.by);
   }
 
   // ---- Core Maul mechanics ----
@@ -751,6 +756,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
     push: number,
     lift: number,
     q: Projectile | null = null,
+    guaranteedCrit = false,
   ): boolean {
     if (!this.combat) return false;
     const req = this.request;
@@ -763,9 +769,9 @@ export class ThrusterMaul implements ForgeWeaponPort {
     // Swing hits carry the swing projectile's coefficient (1.0 primary, 0.5 echo); batted-body slams are child procs.
     req.procCoeff = q ? q.procCoeff : childProcCoeff(e.lastProcCoeff, SOURCE_PROC_COEFF.wall_slam);
     req.inheritedCritTier = q ? undefined : e.lastCritTier || undefined;
-    req.canCrit = !!q;
-    req.critChance = q?.critChance ?? 0;
-    req.critMultiplier = q?.critMultiplier ?? 1;
+    req.canCrit = !!q || guaranteedCrit;
+    req.critChance = guaranteedCrit ? 1 : q?.critChance ?? 0;
+    req.critMultiplier = q?.critMultiplier ?? this.throwCritMultiplier;
     req.knockbackXY = push;
     req.knockbackZ = lift;
     this.combat.applyDamage(req, q, this.result);
@@ -789,7 +795,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
     const dx = Math.cos(angle);
     const dy = Math.sin(angle);
     if (!echo) {
-      const bloodStacks = combat.consumeBloodOvercharge(angle);
+      const bloodStacks = combat.commitAttack(angle);
       this.swingPower = 1 + BLOOD_OVERCHARGE_DMG_PER_STACK * bloodStacks;
       this.swingSize = 1 + BLOOD_OVERCHARGE_SIZE_PER_STACK * bloodStacks;
       p.attackCounter++;
@@ -798,15 +804,18 @@ export class ThrusterMaul implements ForgeWeaponPort {
     const throwRank = !echo && !isParryCounter ? w.getMutationStacks('hammer_throw') : 0;
     if (throwRank) {
       this.thrownMaulOut = true;
-      const dmg = stats.damage * this.swingPower * (this.hot || p.momentum >= 0.75 ? 1.2 : 1) * (1 + 0.22 * (throwRank - 1));
+      this.throwCritMultiplier = stats.critMultiplier;
+      this.throwCrit = w.relics.guaranteedCrit;
+      this.throwPush = w.relics.attackPush;
+      const dmg = stats.damage * w.relics.attackPower * this.swingPower * (this.hot || p.momentum >= 0.75 ? 1.2 : 1) * (1 + 0.22 * (throwRank - 1));
       const maxDur = 0.72 + Math.min(0.45, (throwRank - 1) * 0.08);
-      this.place('thrown_maul', p.x + dx * 28, p.y + dy * 28, maxDur, 36, dmg, angle, null, 0);
+      this.place('thrown_maul', p.x + dx * 28, p.y + dy * 28, maxDur, 36 * w.relics.attackSize, dmg, angle, null, 0);
       w.spawnParticleBurst(p.x + dx * 24, p.y + dy * 24, 22, 12, fire, 90, 280, 2, 5, 0.12, 0.3, 140, 'ember', true);
       w.events.push('maul_throw', p.x, p.y, 22, dx, dy, throwRank, fire);
       w.addShake(4.5, dx, dy);
       return;
     }
-    const r = echo ? this.reach(w) : this.swingReach(w);
+    const r = echo ? this.reach(w) : this.swingReach(w) * w.relics.attackSize;
     const slam = !echo && w.hasSkill('r_wpn_key') && (this.swingIsSlam || this.ramEmpoweredSwing || p.attackCounter % 4 === 0);
     if (slam) {
       this.ramEmpoweredSwing = false;
@@ -831,8 +840,8 @@ export class ThrusterMaul implements ForgeWeaponPort {
     const overKbMult = 1 + this.overpressure * 0.7;
     const pitRimBoost = this.bastion > 0 && this.bastionMode === 'pit' &&
       Math.hypot(p.x - this.bx, p.y - this.by) >= this.radius * 0.65 ? 1.35 : 1;
-    const push = stats.knockbackXY * (this.hot || p.momentum >= 0.5 ? 1.2 : 1) * overKbMult * pitRimBoost;
-    const liftBase = stats.knockbackZ * pitRimBoost;
+    const push = (q?.knockbackXY ?? stats.knockbackXY) * (this.hot || p.momentum >= 0.5 ? 1.2 : 1) * overKbMult * pitRimBoost;
+    const liftBase = (q?.knockbackZ ?? stats.knockbackZ) * pitRimBoost;
     const charge = w.getMutationStacks('thermite_core');
     let count = 0;
     let tips = 0;
@@ -978,6 +987,11 @@ export class ThrusterMaul implements ForgeWeaponPort {
 
   onCollision({ world: w, enemy: e, other, dx, dy, pillar }: WeaponCollisionContext): void {
     resolveMaulCollision(this, w, e, other, dx, dy, pillar);
+  }
+
+  onEcho(w: WeaponWorld, port: WeaponCombatPort, angle: number, power: number) {
+    this.combat = port;
+    this.swing(w, port, angle, power);
   }
 
   onUpdate(ctx: WeaponUpdateContext): void {
@@ -1196,9 +1210,10 @@ export class ThrusterMaul implements ForgeWeaponPort {
           ctx.dealRadialBurst(e.x, e.y, craterR, craterDmg, gold, e.id, 130 + 25 * spikeRank, bounceVz);
           w.spawnDecal(e.x, e.y, craterR * 0.65, 0x411c09, 'scorch', 3.2, 0.56);
           w.spawnRingParticle(e.x, e.y, 8, 16, craterR, fire, 0.3, true);
+          w.spawnSlashLine(e.x, e.y, 30, Math.PI * 0.5, 76, gold, 0.24);
           w.spawnParticleBurst(e.x, e.y, 10, 14, gold, 80, 250, 2, 5, 0.16, 0.34, 210, 'shard', true);
           w.addShake(7, 0, 1);
-          w.events.pushOnce('maul_crash', e.x, e.y);
+          w.events.pushOnce('meteor_spike_slam', e.x, e.y);
         } else {
           this.place('blast', e.x, e.y, 0.025, 55, base * 0.16);
         }

@@ -171,7 +171,9 @@ export const tempestDrawBehavior: AbilityBehavior = {
       if (ab1.charges < ab1.maxCharges) {
         ab1.cooldownLeft = Math.max(0.1, ab1.cooldownLeft * 0.75);
       }
-      world.spawnRingParticle(p.x, p.y, 20, 14, 72, 0x38bdf8, 0.28, true);
+      world.spawnRingParticle(p.x, p.y, 20, 14, 78, 0x38bdf8, 0.28, true);
+      world.spawnLightningBolt(p.x, p.y, 120, p.x, p.y, 26, 0x7dd3fc, 0.2);
+      world.events.pushOnce('chain_draw_reset', p.x, p.y, 24);
     }
 
     // Judgment Cut Keystone: marks every hit foe and schedules a delayed second execution ring!

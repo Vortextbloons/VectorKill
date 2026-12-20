@@ -1,3 +1,4 @@
+import { RelicItems } from '../../data/relicItems';
 import { TravelItems } from '../../data/travelItems';
 import { WeaponArts } from '../../data/weaponArts';
 import { getCharacterConfig } from '../../data/characters';
@@ -94,6 +95,7 @@ export {
 };
 
 export class World {
+  relics = new RelicItems();
   travel = new TravelItems();
   arts = new WeaponArts();
   readonly artsScratch: Enemy[] = new Array<Enemy>(128);
@@ -303,6 +305,7 @@ export class World {
     this.weapon = getWeaponConfig(this.character.weaponId);
     this.weaponBehavior = createWeaponBehavior(this.character.weaponId);
     this.arts = new WeaponArts();
+    this.relics = new RelicItems();
     this.travel = new TravelItems();
     this.pools.reset();
     this.run.reset();
@@ -374,6 +377,7 @@ export class World {
       forcePermanent,
     );
     this.player.moveSpeed *= 1 + (this.travel.chime > 0 ? 0.2 : 0) + (this.travel.sipTime > 0 ? 0.2 : 0);
+    this.relics.stats(this);
     if (this.travel.chime > 0) this.player.magnetRadius += 60 + 20 * Math.max(0, this.getItemStacks('wind_chime') - 1);
   }
 
@@ -408,6 +412,7 @@ export class World {
 
   addItem(id: string): void {
     this.progression.addItem(id);
+    this.relics.pickup(this, id);
     this.nextChestKills = this.travel.chestGoal(this);
     this.statResolver.markPermanentDirty();
     this.recomputeStats(true);

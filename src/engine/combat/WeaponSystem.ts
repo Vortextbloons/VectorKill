@@ -8,6 +8,7 @@ import { MAX_PROJ_HIT_IDS, type World } from '../world/World';
 import type { CombatHooks } from './CombatHooks';
 
 export class WeaponSystem {
+  private echoCoefficient = 0.5;
   private activeWorld: World | null = null;
   private readonly updateCtx: WeaponUpdateContext;
   private readonly fireCtx: WeaponFireContext;
@@ -41,15 +42,16 @@ export class WeaponSystem {
         skipRing?: boolean,
       ) => this.damage.dealRadialBurst(this.activeWorld ?? (this.updateCtx.world as World), x, y, radius, damage, color, excludeId, kbXY, kbZ, skipRing),
       clearSwing: (projId: number) => this.damage.clearSwing(projId),
-      consumeBloodOvercharge: (angle: number) => this.consumeBloodOvercharge(this.activeWorld!, angle),
+      commitAttack: (angle: number) => this.commitAttack(this.activeWorld!, angle),
     };
     this.updateCtx = { ...port, world: null!, dt: 0 };
     this.fireCtx = { ...port, world: null!, angle: 0, bloodStacks: 0, bloodDmgMult: 1, bloodSizeMult: 1 };
   }
 
   /** Spends stored Blood Tether overcharge stacks and emits release VFX/SFX once per committed attack. */
-  private consumeBloodOvercharge(world: World, angle: number): number {
+  private commitAttack(world: World, angle: number): number {
     const p = world.player;
+    world.relics.commit(world, this.damage);
     const stacks = p.bloodOverchargeStacks;
     if (stacks <= 0) return 0;
     p.bloodOverchargeStacks = 0;
@@ -133,7 +135,7 @@ export class WeaponSystem {
     }
   }
 
-  spawnPrismShard(world: World, x: number, y: number, z: number, excludeId: number, damage: number, procCoeff = 1): void {
+  spawnPrismShard(world: World, x: number, y: number, z: number, excludeId: number, damage: number, procCoeff = 1, color = 0xe879f9): void {
     const count = world.spatialHash.queryRadius(x, y, 280, world.queryScratch);
     let target = null;
     let bestDSq = Number.POSITIVE_INFINITY;
@@ -176,14 +178,16 @@ export class WeaponSystem {
     child.pierceLeft = 1;
     child.maxLife = 0.36;
     child.life = 0.36;
-    child.color = 0xe879f9;
+    child.color = color;
     child.coreColor = 0xffffff;
     child.alpha = 0.96;
     child.isSplitChild = true;
     child.procCoeff = procCoeff;
     child.hitIds[0] = excludeId;
     child.hitCount = 1;
-    world.spawnParticleBurst(x, y, z, 5, 0xe879f9, 50, 160, 1.5, 3, 0.1, 0.2, 40, 'spark', true);
+    world.spawnRingParticle(x, y, z, 4, 24, color, 0.18, true);
+    world.spawnParticleBurst(x, y, z, 6, color, 55, 175, 1.6, 3.4, 0.1, 0.22, 40, 'shard', true);
+    world.events.pushOnce('prism_shard', x, y, z);
   }
 
   /** Soul Reaper Overkill Conduit: launches excess lethal damage as a piercing crimson spirit bolt. */
@@ -423,7 +427,7 @@ export class WeaponSystem {
     proj.critChance = override?.critChance ?? stats.critChance;
     proj.critMultiplier = override?.critMultiplier ?? stats.critMultiplier;
     // Primary/ability shots carry full cascade strength; echo copies are child procs.
-    proj.procCoeff = override?.procCoeff ?? (isEcho ? 0.5 : 1);
+    proj.procCoeff = override?.procCoeff ?? (isEcho ? this.echoCoefficient : 1);
     proj.knockbackXY = override?.knockbackXY ?? stats.knockbackXY;
     proj.knockbackZ = override?.knockbackZ ?? stats.knockbackZ;
     proj.pierceLeft = override?.pierce ?? stats.pierce;
@@ -444,6 +448,7 @@ export class WeaponSystem {
     if (isEcho) proj.tags.push('echo');
 
     this.hooks.runOnFire(world, proj);
+    world.relics.fire(proj);
     if (ray) return proj;
     world.arts.fire(world, this, proj);
 
@@ -472,6 +477,21 @@ export class WeaponSystem {
     const prevWorld = this.activeWorld;
     this.activeWorld = world;
     try {
+      const relics = world.relics;
+      const copies = relics.echoCount;
+      for (let i = 0; i < copies; i++) {
+        const { angle, coefficient } = relics.takeEcho();
+        this.echoCoefficient = coefficient;
+        if (behavior.onEcho) behavior.onEcho(world, this.fireCtx, angle, 0.65);
+        else {
+          const shot = this.fireWeaponProjectile(world, p.x, p.y, 26, angle, 0, true);
+          if (shot) {
+            shot.damage *= 0.65;
+            shot.color = 0xc4b5fd;
+          }
+        }
+      }
+      this.echoCoefficient = 0.5;
       if (behavior.onUpdate) {
         this.updateCtx.world = world;
         this.updateCtx.dt = dt;
@@ -529,7 +549,7 @@ export class WeaponSystem {
       let bloodStacks = 0;
       if (!behavior.defersAttackCommit) {
         p.attackCounter++;
-        bloodStacks = this.consumeBloodOvercharge(world, aimAngle);
+        bloodStacks = this.commitAttack(world, aimAngle);
       }
 
       this.fireCtx.world = world;
@@ -539,6 +559,8 @@ export class WeaponSystem {
       this.fireCtx.bloodSizeMult = 1 + BLOOD_OVERCHARGE_SIZE_PER_STACK * bloodStacks;
       behavior.onFire(this.fireCtx);
     } finally {
+      this.echoCoefficient = 0.5;
+      world.relics.roll = 0;
       this.activeWorld = prevWorld;
     }
   }

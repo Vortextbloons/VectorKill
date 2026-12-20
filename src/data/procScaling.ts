@@ -22,6 +22,7 @@ export const CHAIN_HOP_DECAY = 0.85;
 export const SOURCE_PROC_COEFF: Record<DamageSource, number> = {
   projectile: 1.0,
   ability: 0.8,
+  shatter: 0.6,
   chain_lightning: 0.5,
   landing_aoe: 0.5,
   brazier: 0.5,

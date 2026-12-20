@@ -132,8 +132,10 @@ export const galeStepBehavior: AbilityBehavior = {
           e.vx += dirX * 170 * pullRes;
           e.vy += dirY * 170 * pullRes;
         }
-        world.spawnRingParticle(e.x, e.y, e.z + 16, 4, 26, 0x5eead4, 0.2, true);
-        world.events.pushOnce('frost_shatter', e.x, e.y, e.z + 20);
+        world.spawnRingParticle(e.x, e.y, e.z + 16, 4, 34, 0x5eead4, 0.24, true);
+        world.spawnSlashLine(e.x, e.y, e.z + 20, ang + Math.PI * 0.5, 42, 0xccfbf1, 0.22);
+        world.spawnParticleBurst(e.x, e.y, e.z + 20, 6, 0x5eead4, 45, 130, 1.8, 3.8, 0.14, 0.3, 120, 'shard', true);
+        world.events.pushOnce('stillwater_freeze', e.x, e.y, e.z + 20);
       }
     }
   },
@@ -154,6 +156,13 @@ export const galeStepBehavior: AbilityBehavior = {
       if (params.skyStepVault) {
         world.spawnDecal(x, y, burstR * 0.5, 0x083344, 'scorch', 6, 0.36);
         world.addShake(6.5, 0, 1);
+      }
+      if (mech.cyclonePull) {
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2;
+          world.spawnSlashLine(x + Math.cos(a) * burstR * 0.72, y + Math.sin(a) * burstR * 0.72, 18, a + 1.1, 44, 0xc084fc, 0.24);
+        }
+        world.events.pushOnce('cyclone_pull', x, y, 20);
       }
       world.events.push(params.skyStepVault ? 'sky_vault_slam' : 'gale_burst', x, y, 18, 0, 0, 1, color);
       ctx.dealRadialBurst(

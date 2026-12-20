@@ -3,6 +3,38 @@ import { AudioCore } from './audio/AudioCore';
 import { playArrowShot, playCritOrBreak, playDash, playDeathPop, playEnemyShoot, playHeavySlam, playHit, playPlayerDefeat, playPlayerHurt, playSlash } from './audio/CombatSfx';
 import { playChestCardFlip, playChestCharge, playChestOpen, playChestRattle, playChestReveal, playChestSpawn, playGemPickup, playLevelUp, playSkillDenied, playSkillPoint, playSkillUnlock } from './audio/RewardSfx';
 import { playBastionDraw, playBrittleFrost, playChargeStart, playChargeTick, playChargedShot, playCinderProc, playCinderTick, playCrossCut, playFrostShatter, playGaleBurst, playGhostAnchor, playOverPierce, playTempestDraw, playTetherDetonate, playTetherPin } from './audio/WeaponSfx';
+import {
+  playAdrenalinePulse,
+  playAnvilResonance,
+  playBloodTempoWhip,
+  playChainDrawReset,
+  playCyclonePull,
+  playEchoRhythmBeat,
+  playEndlessFlowSpin,
+  playHuntersCompass,
+  playJadeWardShatter,
+  playJudgmentCut,
+  playLongshotHit,
+  playMeteorSpikeSlam,
+  playMomentumSheathe,
+  playPhasePulse,
+  playPrismShard,
+  playRedlineValve,
+  playRelentlessSiphon,
+  playResonantPing,
+  playRiposteDeflect,
+  playSkirmisherSnap,
+  playSkyArrowCall,
+  playSlagDetonate,
+  playSlipstreamBoom,
+  playSolarNova,
+  playStillEyeShutter,
+  playStillwaterFreeze,
+  playThunderdomeZap,
+  playTitanRetaliate,
+  playVolleyFan,
+  playZeroGDrop,
+} from './audio/EffectSfx';
 import { playAbilityReady, playAegisOverflow, playBrazierExplode, playCrimsonPrice, playFlowState, playLightning, playMomentumCashout, playShrineActivate, playShrineCharge, playSkybreakerSlam, playStarfall, playStoredKinetic, playStormAegisPulse, playVacuumPulse, playVelocityEdge, playWindstreamBoost, playZoneEnter } from './audio/WorldSfx';
 
 /**
@@ -30,6 +62,29 @@ export class AudioManager {
 
   handleEvent(ev: SimEvent): void {
   switch (ev.type) {
+    case 'relic_item': {
+      const f = ev.magnitude;
+      if (!this.core.canPlay('relic_' + f, f === 1319 ? 110 : 70)) break;
+      if (f === 349) {
+        this.core.noiseSweep(8100, 620, 0.23, 0.14);
+        for (let i = 0; i < 4; i++) this.core.tone(2450 + i * 350, 950 + i * 180, i * 0.021, 0.12, 0.042);
+      } else if (f === 932) {
+        this.core.tone(270, 580, 0, 0.09, 0.12);
+        this.core.tone(440, 932, 0.1, 0.14, 0.09);
+      } else if (f >= 350 && f <= 600 && f % 50 === 0) {
+        for (let i = 0; i < 3; i++) this.core.tone(900 + i * 200, 170, i * 0.04, 0.034, 0.095, 'triangle');
+        this.core.tone(f, f * 1.5, 0.13, 0.22, 0.11);
+      } else if (f === 1319) {
+        this.core.tone(f, f, 0, 0.65, 0.068);
+        this.core.tone(f * 2.01, f * 2, 0.012, 0.41, 0.028);
+      } else {
+        if (f === 247 || f === 165 || f === 220) this.core.noiseSweep(5200, 300, 0.14, 0.1);
+        this.core.tone(f * 1.2, f, 0, 0.15, 0.075, 'triangle');
+        this.core.tone(f * 1.5, f * 1.51, 0.04, 0.18, 0.045);
+        if (f === 1047 || f === 1175) this.core.tone(f * 2, f * 2, 0.12, 0.45, 0.06);
+      }
+      break;
+    }
     case 'travel_item': {
       const f = ev.magnitude;
       if (!this.core.canPlay('travel_item_' + f, 55)) break;
@@ -603,6 +658,96 @@ export class AudioManager {
       this.core.tone(440, 660, 0, 0.24, 0.11, 'sine');
       this.core.tone(660, 990, 0.06, 0.28, 0.09, 'triangle');
       this.core.tone(990, 1320, 0.12, 0.32, 0.07, 'sine');
+      break;
+    case 'phase_pulse':
+      playPhasePulse(this.core);
+      break;
+    case 'titan_retaliate':
+      playTitanRetaliate(this.core);
+      break;
+    case 'slipstream_boom':
+      playSlipstreamBoom(this.core);
+      break;
+    case 'blood_tempo_whip':
+      playBloodTempoWhip(this.core);
+      break;
+    case 'resonant_ping':
+      playResonantPing(this.core, ev.magnitude);
+      break;
+    case 'still_eye_shutter':
+      playStillEyeShutter(this.core);
+      break;
+    case 'echo_rhythm_beat':
+      playEchoRhythmBeat(this.core);
+      break;
+    case 'adrenaline_pulse':
+      playAdrenalinePulse(this.core);
+      break;
+    case 'judgment_cut':
+      playJudgmentCut(this.core);
+      break;
+    case 'riposte_deflect':
+      playRiposteDeflect(this.core);
+      break;
+    case 'momentum_sheathe':
+      playMomentumSheathe(this.core);
+      break;
+    case 'chain_draw_reset':
+      playChainDrawReset(this.core);
+      break;
+    case 'endless_flow_spin':
+      playEndlessFlowSpin(this.core);
+      break;
+    case 'skirmisher_snap':
+      playSkirmisherSnap(this.core);
+      break;
+    case 'sky_arrow_call':
+      playSkyArrowCall(this.core);
+      break;
+    case 'solar_nova':
+      playSolarNova(this.core);
+      break;
+    case 'volley_fan':
+      playVolleyFan(this.core);
+      break;
+    case 'longshot_hit':
+      playLongshotHit(this.core);
+      break;
+    case 'stillwater_freeze':
+      playStillwaterFreeze(this.core);
+      break;
+    case 'prism_shard':
+      playPrismShard(this.core);
+      break;
+    case 'cyclone_pull':
+      playCyclonePull(this.core);
+      break;
+    case 'relentless_siphon':
+      playRelentlessSiphon(this.core);
+      break;
+    case 'meteor_spike_slam':
+      playMeteorSpikeSlam(this.core);
+      break;
+    case 'slag_detonate':
+      playSlagDetonate(this.core);
+      break;
+    case 'anvil_resonance':
+      playAnvilResonance(this.core);
+      break;
+    case 'redline_valve':
+      playRedlineValve(this.core);
+      break;
+    case 'thunderdome_zap':
+      playThunderdomeZap(this.core);
+      break;
+    case 'zero_g_drop':
+      playZeroGDrop(this.core);
+      break;
+    case 'hunters_compass':
+      playHuntersCompass(this.core);
+      break;
+    case 'jade_ward_shatter':
+      playJadeWardShatter(this.core);
       break;
     case 'ability_ready':
       playAbilityReady(this.core, ev.magnitude);

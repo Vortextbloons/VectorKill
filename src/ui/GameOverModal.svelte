@@ -21,10 +21,10 @@
           <div class="w-1.5 bg-red-500"></div>
           <div>
             <div class="flex items-center gap-3 text-[11px] font-bold tracking-[0.26em] uppercase">
-              <span class="text-red-400">Run Terminated</span>
+              <span class="text-red-400">Run over</span>
               {#if isNewBest}
                 <span class="border border-amber-400/50 bg-amber-400/12 px-2 py-0.5 text-[9px] text-amber-300">
-                  Personal Best
+                  Personal best
                 </span>
               {/if}
             </div>
@@ -39,7 +39,7 @@
             {hud.characterName}
           </div>
           <div class="mt-0.5 font-mono text-[11px] font-semibold tracking-wider text-zinc-400 uppercase tabular-nums">
-            LV {hud.level} · BEST {formatRunTime(hud.bestTimeSeconds)} / {hud.bestKills} KO
+            Level {hud.level} · Best {formatRunTime(hud.bestTimeSeconds)} and {hud.bestKills} kills
           </div>
         </div>
       </div>
@@ -82,7 +82,7 @@
       {#if hud.activeMutations.length > 0 || hud.activeItems.length > 0}
         <div class="border-b border-white/10 py-5">
           <div class="mb-3 text-[10px] font-bold tracking-[0.24em] text-zinc-500 uppercase">
-            Final Loadout
+            Final loadout
           </div>
           <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
             {#each hud.activeMutations as item (item.id)}
@@ -133,7 +133,7 @@
       <!-- Action Footer -->
       <div class="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="text-[11px] font-medium tracking-[0.18em] text-zinc-500 uppercase">
-          {hud.weaponName} · Instant Redeploy Ready
+          {hud.weaponName} · Ready to play again
         </div>
 
         <div class="flex w-full items-center gap-3 sm:w-auto">
@@ -142,14 +142,14 @@
             class="vk-chamfer-sm vk-tap flex-1 cursor-pointer border border-white/15 bg-transparent px-6 py-3.5 text-xs font-bold tracking-[0.22em] text-zinc-300 uppercase transition hover:border-white/35 hover:bg-white/5 hover:text-white sm:flex-none"
             onclick={() => hudStore.returnToTitle()}
           >
-            Main Menu
+            Main menu
           </button>
           <button
             type="button"
             class="vk-chamfer-btn vk-tap flex-1 cursor-pointer bg-red-500 px-9 py-3.5 text-sm font-black tracking-[0.22em] text-white uppercase shadow-[0_10px_28px_rgba(239,68,68,0.28)] transition hover:bg-red-400 active:scale-[0.98] sm:flex-none"
             onclick={() => hudStore.restart()}
           >
-            Play Again
+            Play again
           </button>
         </div>
       </div>

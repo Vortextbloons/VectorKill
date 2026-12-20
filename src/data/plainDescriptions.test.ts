@@ -11,6 +11,11 @@ import { WEAPONS } from './weapons';
  * no "1.5s" durations, and no unexplained words like "projectile" or
  * "cooldown". Numbers that a player can judge (% damage, seconds, counts)
  * are fine and expected.
+ *
+ * Descriptions also stay free of common AI writing tells: no em or en
+ * dashes, no curly quotes, no stock AI vocabulary ("delve", "pivotal",
+ * "testament"), and no promotional adjectives ("huge", "crushing",
+ * "blazing"). Say what happens, with a number when there is one.
  */
 const BANNED: { pattern: RegExp; label: string }[] = [
   { pattern: /\bpx\b/i, label: 'pixel distance (px)' },
@@ -26,6 +31,14 @@ const BANNED: { pattern: RegExp; label: string }[] = [
   { pattern: /\bprojectiles?\b/i, label: 'projectile' },
   { pattern: /\bcooldowns?\b/i, label: 'cooldown (write "ready again")' },
   { pattern: /<\d/, label: '"<35%" style threshold (write "below 35%")' },
+  { pattern: /[—–]/, label: 'em or en dash (end the sentence or use a comma)' },
+  { pattern: /[“”‘’]/, label: 'curly quote (write a straight quote)' },
+  { pattern: /\b(additionally|crucial|delve|enduring|enhance|fostering|garner|interplay|intricate|pivotal|showcase|tapestry|testament|underscore|vibrant)\b/i, label: 'stock AI vocabulary (use a plain word)' },
+  { pattern: /\b(unleash|unleashes|unleashed)\b/i, label: 'unleash (say what happens)' },
+  { pattern: /\b(huge|massive|crushing|blazing|scorching|breathtaking|groundbreaking|giant)\b/i, label: 'promotional adjective (give the number or cut it)' },
+  { pattern: /\bfoes?\b/i, label: 'foe (write "enemy")' },
+  { pattern: /\bSP\b/, label: 'SP (write "skill point")' },
+  { pattern: /\bLV\b/, label: 'LV (write "level")' },
 ];
 
 function collectTexts(): { id: string; text: string }[] {

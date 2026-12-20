@@ -246,7 +246,10 @@ export class ProjectileSystem {
           const edy = ep.y - proj.y;
           const er = proj.radius * 0.9 + ep.radius;
           if (edx * edx + edy * edy <= er * er) {
-            world.spawnParticleBurst(ep.x, ep.y, ep.z, 5, 0x38bdf8, 60, 180, 1.5, 3, 0.1, 0.22, 40, 'spark', true);
+            world.spawnSlashLine(ep.x, ep.y, ep.z, proj.angle + Math.PI * 0.35, 28, 0xffffff, 0.14);
+            world.spawnRingParticle(ep.x, ep.y, ep.z, 4, 24, 0x38bdf8, 0.16, true);
+            world.spawnParticleBurst(ep.x, ep.y, ep.z, 7, 0x7dd3fc, 80, 220, 1.8, 3.6, 0.1, 0.24, 40, 'spark', true);
+            world.events.pushOnce('riposte_deflect', ep.x, ep.y, ep.z);
             world.releaseEnemyProjectile(epIdx);
             if (proj.kind === 'slash' && world.skillMechanics.riposteParry) {
               world.player.riposteBuffTimer = 1.6 + Math.max(0, world.skillMechanics.riposteParryRank - 1) * 0.4;
@@ -323,17 +326,25 @@ export class ProjectileSystem {
             }
             this.triggerSolarNovaCinder(world, enemy.x, enemy.y, proj.chargeBlastRadius, enemy.id);
           }
+          const novaR = proj.chargeBlastRadius;
+          world.spawnDecal(enemy.x, enemy.y, novaR * 0.62, 0x1a1608, 'scorch', 5.5, 0.42);
+          world.spawnRingParticle(enemy.x, enemy.y, 12, 16, novaR * 1.08, 0xfef08a, 0.32, true);
+          world.spawnRingParticle(enemy.x, enemy.y, 16, 10, novaR * 0.72, 0x34d399, 0.24, true);
+          for (let r = 0; r < 6; r++) {
+            world.spawnSlashLine(enemy.x, enemy.y, 20, (r / 6) * Math.PI * 2 + proj.angle, novaR * 0.72, r % 2 === 0 ? 0xfef08a : 0x6ee7b7, 0.22);
+          }
+          world.events.pushOnce('solar_nova', enemy.x, enemy.y, 22);
           this.damage.dealRadialBurst(
             world,
             enemy.x,
             enemy.y,
-            proj.chargeBlastRadius,
+            novaR,
             Math.round(proj.damage * 0.42),
             0x6ee7b7,
             enemy.id,
             190,
             110,
-            false,
+            true,
             'ability',
           );
         }

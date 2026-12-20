@@ -25,6 +25,7 @@ export interface XpGem {
   vz: number;
   value: number;
   tier: number;
+  merged: boolean;
   magnetized: boolean;
   spawnOrder: number;
   bobPhase: number;

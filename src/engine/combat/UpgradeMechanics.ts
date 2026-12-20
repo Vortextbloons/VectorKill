@@ -146,14 +146,31 @@ export class UpgradeMechanics {
       world.player.skirmisherBuffTimer = 1.8 + Math.max(0, mech.skirmisherEyeRank - 1) * 0.4;
       world.player.momentum = Math.min(1, world.player.momentum + 0.18);
       world.recomputeStats();
+      world.spawnRingParticle(world.player.x, world.player.y, 12, 10, 56, 0x34d399, 0.24, true);
+      world.spawnParticleBurst(world.player.x, world.player.y, 18, 6, 0x6ee7b7, 70, 190, 1.6, 3.2, 0.12, 0.24, 30, 'spark', true);
+      world.events.pushOnce('skirmisher_snap', world.player.x, world.player.y, 20);
     }
 
-    // Eagle Sovereign / Horizon Piercer: crits burst a refracting spirit shard to a nearby enemy
+    // Eagle Sovereign / Horizon Piercer: route refracting spirit shard through DamageSystem so it crits, flashes, shows numbers, and kills cleanly.
     if ((mech.eagleSovereign && ctx.isFullPassive) || (mech.horizonScaling && ctx.isLongshot)) {
       const shardTarget = world.spatialHash.queryNearest(enemy.x, enemy.y, 260);
-      if (shardTarget && shardTarget.id !== enemy.id) {
-        world.spawnLightningBolt(enemy.x, enemy.y, enemy.z + 20, shardTarget.x, shardTarget.y, shardTarget.z + 20, 0x34d399, 0.14);
-        shardTarget.hp -= Math.max(8, Math.round(req.baseDamage * 0.55));
+      if (shardTarget && shardTarget.id !== enemy.id && shardTarget.state === 'alive') {
+        const shardColor = mech.eagleSovereign && ctx.isFullPassive ? 0xfef08a : 0x34d399;
+        world.spawnLightningBolt(enemy.x, enemy.y, enemy.z + 20, shardTarget.x, shardTarget.y, shardTarget.z + 20, shardColor, 0.18);
+        world.spawnRingParticle(shardTarget.x, shardTarget.y, shardTarget.z + 18, 4, 32, shardColor, 0.2, true);
+        world.events.pushOnce('prism_shard', shardTarget.x, shardTarget.y, shardTarget.z + 20);
+        this.damage.applyDamage(world, applyDamagePolicyInto(this.aoeReq, 'secondaryEffect', {
+          source: 'radial_burst',
+          target: shardTarget,
+          baseDamage: Math.max(8, Math.round(req.baseDamage * 0.55)),
+          dirX: shardTarget.x - enemy.x,
+          dirY: shardTarget.y - enemy.y,
+          color: shardColor,
+          procCoeff: childProcCoeff(ctx.procCoeff, 0.4),
+          inheritedCritTier: ctx.critTier || undefined,
+          emitHitVfx: true,
+          emitHitEvent: false,
+        }));
       }
     }
 
@@ -176,6 +193,9 @@ export class UpgradeMechanics {
         sa.slowDuration = 0;
         sa.burnDuration = 0;
         sa.implodePull = false;
+        world.spawnLightningBolt(enemy.x, enemy.y, 290, enemy.x, enemy.y, enemy.z + 18, 0xa78bfa, 0.18);
+        world.spawnRingParticle(enemy.x, enemy.y, 6, 42, 10, 0xc4b5fd, 0.24, true);
+        world.events.pushOnce('sky_arrow_call', enemy.x, enemy.y, enemy.z + 24);
       }
     }
   }
@@ -207,6 +227,9 @@ export class UpgradeMechanics {
         sa.slowDuration = 0;
         sa.burnDuration = 0;
         sa.implodePull = false;
+        world.spawnLightningBolt(enemy.x, enemy.y, 290, enemy.x, enemy.y, enemy.z + 18, 0xfbbf24, 0.18);
+        world.spawnRingParticle(enemy.x, enemy.y, 6, 38, 10, 0xfef08a, 0.22, true);
+        world.events.pushOnce('sky_arrow_call', enemy.x, enemy.y, enemy.z + 24);
       }
     }
   }

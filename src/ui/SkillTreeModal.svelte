@@ -27,7 +27,7 @@
           <div class="flex items-center gap-2 text-[9px] font-bold tracking-[0.22em] text-zinc-400 uppercase min-[480px]:text-[10px] min-[480px]:tracking-[0.26em]">
             <span class="truncate">{hud.characterName}</span>
             <span class="text-zinc-600">·</span>
-            <span class="hidden min-[480px]:inline">Mastery Graph</span>
+            <span class="hidden min-[480px]:inline">Skill tree</span>
             <span class="hidden text-zinc-600 min-[480px]:inline">·</span>
             <span class="font-mono text-zinc-300 tabular-nums">{hud.totalSkillPointsInvested}/{hud.totalSkillPointsMax} invested</span>
           </div>
@@ -99,9 +99,9 @@
       <div class="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b border-amber-400/40 bg-amber-950/70 px-3 py-2 text-center sm:px-5 sm:py-2.5">
         <Sparkles size={14} class="animate-pulse text-amber-300" />
         <span class="text-[11px] font-black tracking-[0.16em] text-amber-100 uppercase">
-          Spend {hud.skillPoints} SP to continue
+          Spend {hud.skillPoints} skill points to continue
         </span>
-        <span class="hidden text-[11px] font-semibold text-amber-200/70 min-[480px]:inline">— tap a glowing skill to invest</span>
+        <span class="hidden text-[11px] font-semibold text-amber-200/70 min-[480px]:inline">Tap a lit skill to invest.</span>
       </div>
     {/if}
 
@@ -117,12 +117,12 @@
 
     <!-- Footer -->
     <div class="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#0a0f18]/90 px-3 py-2.5 text-[10px] font-semibold tracking-[0.22em] text-zinc-400 uppercase [padding-bottom:max(0.625rem,env(safe-area-inset-bottom))] sm:px-6">
-      <span class="hidden sm:inline">+1 Skill Point every 2 levels (Lv 2, 4, 6…) — investing your last point closes the tree</span>
-      <span class="sm:hidden">+1 SP every 2 levels</span>
+      <span class="hidden sm:inline">+1 skill point every 2 levels, at levels 2, 4, 6, and so on. Spending your last point closes the tree.</span>
+      <span class="sm:hidden">+1 skill point every 2 levels</span>
       <span class="flex items-center gap-2">
         {#if mustSpendSkillPoints}
           <Lock size={11} class="text-amber-300" />
-          <span class="text-amber-200">Spend SP to resume</span>
+          <span class="text-amber-200">Spend skill points to resume</span>
         {:else}
           <span class="vk-no-touch border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">T</span>
           <span class="vk-no-touch border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">ESC</span>

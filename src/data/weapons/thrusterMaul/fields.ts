@@ -7,6 +7,8 @@ import type { WeaponCombatPort } from '../../weaponBehavior';
 import { fire, gold, slagColor, type ForgeField, type ForgeFieldKind } from './config';
 
 export interface ForgeFieldHost {
+  readonly throwPush: number;
+  readonly throwCrit: boolean;
   readonly fields: ForgeField[];
   place(
     kind: ForgeFieldKind,
@@ -19,7 +21,7 @@ export interface ForgeFieldHost {
     target?: Enemy | null,
     aux?: number,
   ): void;
-  hit(e: Enemy, amount: number, dx: number, dy: number, push: number, lift: number, q?: Projectile | null): boolean;
+  hit(e: Enemy, amount: number, dx: number, dy: number, push: number, lift: number, q?: Projectile | null, guaranteedCrit?: boolean): boolean;
   pull(w: WeaponWorld, x: number, y: number, radius: number, power: number): void;
   repair(w: WeaponWorld, n: number): void;
   addPressure(w: WeaponWorld, n: number): void;
@@ -125,7 +127,7 @@ export function updateForgeFields(host: ForgeFieldHost, w: WeaponWorld, combat: 
             if ((e.x - f.x) ** 2 + (e.y - f.y) ** 2 > (f.radius + e.radius) ** 2) continue;
             e.maulCooldown = 0.22;
             const charged = host.detonateChargeOn(w, e, true);
-            host.hit(e, f.damage * (charged ? 1.15 : 1), dx, dy, 380, 120, null);
+            host.hit(e, f.damage * (charged ? 1.15 : 1), dx, dy, 380 * host.throwPush, 120 * host.throwPush, null, host.throwCrit);
             e.maulFlight = 1.2;
             e.maulLastTarget = -1;
             host.addPressure(w, 4);
@@ -499,7 +501,7 @@ export function updateForgeFields(host: ForgeFieldHost, w: WeaponWorld, combat: 
         w.spawnRingParticle(f.x, f.y, 10, 24, f.radius, gold, 0.34, true);
         w.spawnRingParticle(f.x, f.y, 18, 18, f.radius * 0.72, 0xfff7cf, 0.26, true);
         w.addShake(6, 0, 1);
-        w.events.pushOnce('forge_bastion', f.x, f.y);
+        w.events.pushOnce('anvil_resonance', f.x, f.y);
         continue;
       }
 

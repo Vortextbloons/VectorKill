@@ -188,7 +188,12 @@ export function updateBastion(host: BastionHost, w: WeaponWorld, dt: number): vo
             if (siphon) host.spawnSiphonSpark(w, e.x, e.y, siphon);
             w.spawnRingParticle(e.x, e.y, e.z + 16, 10, isPit ? 64 : 48, gold, 0.22, true);
             w.spawnParticleBurst(e.x, e.y, e.z + 18, 9, gold, 80, 260, 2, 4.5, 0.12, 0.28, 170, 'spark', true);
-            w.events.push(isPit ? 'smelting_pit_bounce' : 'wall_slam', e.x, e.y, e.z + 20, -nx, -ny, e.maulBounces ?? 1, gold);
+            if (thunder && !isPit) {
+              w.spawnLightningBolt(e.x, e.y, e.z + 20, x, y, 22, gold, 0.16);
+              w.events.push('thunderdome_zap', e.x, e.y, e.z + 20, -nx, -ny, e.maulBounces ?? 1, gold);
+            } else {
+              w.events.push(isPit ? 'smelting_pit_bounce' : 'wall_slam', e.x, e.y, e.z + 20, -nx, -ny, e.maulBounces ?? 1, gold);
+            }
           } else {
             e.vx -= nx * Math.max(0, outward);
             e.vy -= ny * Math.max(0, outward);

@@ -145,6 +145,7 @@ export interface ObstacleWorldPort extends WorldEffectPort {
 
 /** Narrow world surface exposed to weapon behaviors and Forge modules. */
 export interface WeaponWorld extends WorldEntityPort, WorldEffectPort, WorldStatsPort {
+  readonly relics: import('../../data/relicItems').RelicItems;
   readonly artsScratch: Enemy[];
   pillarsBroken: number;
 }
