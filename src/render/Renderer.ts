@@ -18,6 +18,7 @@ import {
 } from '../engine/world/World';
 import { DamageTextPool } from './DamageTextPool';
 import { DOME_RADIUS, PAD_RADIUS } from '../data/travelItems';
+import { isAirborne } from '../data/procScaling';
 import { depthKey, fitCameraZoom, ISO_SCALE_X, ISO_SCALE_Y, shadowScaleForHeight, ViewBounds, worldToScreen } from './IsoMath';
 import { MapRenderer } from './MapRenderer';
 import {
@@ -492,7 +493,7 @@ export class Renderer implements GameRenderHost {
         }
         const ap = arch.appearance;
         const status = e.rallyTimer > 0 || e.weakenStacks > 0 || e.vitalityTimer > 0 || e.markedTimer > 0 || e.slowTimer > 0 || e.pinStacks > 0 ||
-          e.burnTimer > 0 || e.stunTimer > 0 || e.bountyTimer > 0 || (showAirborneVuln && e.z > 8) ||
+          e.burnTimer > 0 || e.stunTimer > 0 || e.bountyTimer > 0 || (showAirborneVuln && isAirborne(e)) ||
           (ap.showHpBarWhenDamaged && e.hp < e.maxHp);
         if (!status) {
           this.showEntity(g, false);

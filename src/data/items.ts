@@ -1,4 +1,5 @@
 import { pickWeighted } from './weightedRoll';
+import { canProc, critProcScale, isAirborne } from './procScaling';
 import type {
   ActiveUpgrade,
   ChestSource,
@@ -180,13 +181,33 @@ export interface ItemHookContext {
   isCrit: boolean;
   /** Rolled critical tier (0 = no crit); isCrit mirrors critTier > 0. */
   critTier: number;
+  /**
+   * RoR2-style proc coefficient of the triggering hit (full-passive boosted).
+   * Spawned procs must check canProc(procCoeff) instead of killDepth bans:
+   * children you spawn inherit procCoeff * their own factor (data/procScaling.ts).
+   */
+  procCoeff: number;
+  /** Crit tier for proc scaling: critTier + 1 while the character passive is full (0 if no crit). */
+  procCritTier: number;
+  /** Momentum/Focus/Pressure full — items scale harder while this holds. */
+  isFullPassive: boolean;
   damageDealt: number;
   weaponDamage: number;
   damageSource: DamageSource;
+  /** Hard recursion safety counter only; gameplay cascade gating uses procCoeff. */
   killDepth: number;
   playerX: number;
   playerY: number;
+  playerRadius: number;
   playerMaxHp: number;
+  knockbackEnemiesInRadius: (
+    x: number,
+    y: number,
+    radius: number,
+    knockback: number,
+    lift: number,
+    slowDuration: number,
+  ) => void;
   reduceWeaponCooldownRatio: (ratio: number) => void;
   reduceAbilityCooldownRatio: (ratio: number) => void;
   triggerChainLightning: (x: number, y: number, z: number, excludeId: number, damage: number, bounces: number) => void;
@@ -228,11 +249,17 @@ export interface ItemDefinition {
   modifyStatsFlat?: (stats: WeaponStats, stacks: number) => void;
   modifyStatsMult?: (stats: WeaponStats, stacks: number) => void;
   getTargetDamageMult?: (enemy: Enemy, stacks: number) => number;
+  /** Multiplier applied to incoming damage on a target (e.g. airborne bonus). */
+  getIncomingDamageMult?: (enemy: Enemy, stacks: number) => number;
   shieldPerStack?: number;
   onMove?: (dt: number, moveMagnitude: number, ctx: ItemHookContext) => void;
   onFire?: (proj: Projectile, ctx: ItemHookContext) => void;
   onHit?: (proj: Projectile, enemy: Enemy, ctx: ItemHookContext) => { overrideKnockbackXY?: number; overrideKnockbackZ?: number };
   onEnemyLaunch?: (enemy: Enemy, baseDamage: number, ctx: ItemHookContext) => number;
+  /** Fires when a hit launches an enemy or a dash strike connects (e.g. Wildfire refresh). */
+  onEnemyAirborne?: (enemy: Enemy, ctx: ItemHookContext) => void;
+  /** Fires whenever the player takes a hit (health or barrier). */
+  onPlayerDamaged?: (ctx: ItemHookContext) => void;
   onKill?: (proj: Projectile | null, enemy: Enemy, ctx: ItemHookContext) => void;
   onAbilityCast?: (slot: 0 | 1, ctx: ItemHookContext) => void;
   onFatalDamage?: (ctx: ItemHookContext) => boolean;
@@ -417,7 +444,7 @@ export const ITEM_REGISTRY = {
   chain_spark: {
     id: 'chain_spark',
     name: 'Voltaic Battery',
-    description: `When you land a critical hit, lightning jumps from that enemy to nearby enemies and damages them. Taking this again adds more jumps and stronger lightning.`,
+    description: `When you land a critical hit, lightning jumps from that enemy to nearby enemies and damages them. Taking this again adds more jumps and stronger lightning. Bigger critical hits make the lightning jump to even more enemies and hit harder.`,
     rarity: 'rare',
     maxStacks: 999,
     infinite: true,
@@ -425,8 +452,10 @@ export const ITEM_REGISTRY = {
     accentColor: '#38bdf8',
     onHit: (_proj, enemy, ctx) => {
       if (!ctx.isCrit) return {};
-      const bounces = 1 + ctx.stacks;
-      const dmg = Math.max(8, Math.round(ctx.damageDealt * (CHAIN_BASE_DMG + (ctx.stacks - 1) * CHAIN_STACK_DMG)));
+      // Crit tiers fork the storm: tier 2 = 2x jumps and +50% damage, tier 3 = 3x jumps...
+      const scale = critProcScale(ctx.procCritTier);
+      const bounces = (1 + ctx.stacks) * scale;
+      const dmg = Math.max(8, Math.round(ctx.damageDealt * (CHAIN_BASE_DMG + (ctx.stacks - 1) * CHAIN_STACK_DMG) * (1 + 0.5 * (scale - 1))));
       ctx.triggerChainLightning(enemy.x, enemy.y, enemy.z + 22, enemy.id, dmg, bounces);
       return {};
     },
@@ -442,7 +471,9 @@ export const ITEM_REGISTRY = {
     accentColor: '#38bdf8',
     onHit: (proj, enemy, ctx) => {
       const dps = Math.max(4, proj.damage * (BLEED_BASE_DPS + (ctx.stacks - 1) * BLEED_STACK_DPS));
-      ctx.applyBleed(enemy, dps, BLEED_DURATION, BLEED_PER_STACK_BONUS);
+      // Higher crit tiers tear twice (tier 2 = two bleed stacks, tier 3 = three...).
+      const stacks = critProcScale(ctx.procCritTier);
+      for (let i = 0; i < stacks; i++) ctx.applyBleed(enemy, dps, BLEED_DURATION, BLEED_PER_STACK_BONUS);
       return {};
     },
   },
@@ -465,8 +496,9 @@ export const ITEM_REGISTRY = {
     },
     onHit: (proj, enemy, ctx) => {
       if (!ctx.consumeStaticCharge()) return {};
-      const dmg = Math.max(20, Math.round(proj.damage * (STATIC_BASE_DMG + (ctx.stacks - 1) * STATIC_STACK_DMG)));
-      const rad = STATIC_BASE_RADIUS + (ctx.stacks - 1) * STATIC_STACK_RADIUS;
+      const scale = critProcScale(ctx.procCritTier);
+      const dmg = Math.max(20, Math.round(proj.damage * (STATIC_BASE_DMG + (ctx.stacks - 1) * STATIC_STACK_DMG) * (1 + 0.25 * (scale - 1))));
+      const rad = (STATIC_BASE_RADIUS + (ctx.stacks - 1) * STATIC_STACK_RADIUS) * (1 + 0.15 * (scale - 1));
       ctx.triggerStaticShock(enemy.x, enemy.y, rad, dmg);
       return {};
     },
@@ -481,18 +513,20 @@ export const ITEM_REGISTRY = {
     tags: ['item', 'ember'],
     accentColor: '#38bdf8',
     onKill: (proj, enemy, ctx) => {
-      // Guard against recursive burst chains
-      if (ctx.killDepth > 1 || ctx.damageSource === 'radial_burst') return;
-      const rad = SHATTER_BASE_RADIUS + (ctx.stacks - 1) * SHATTER_STACK_RADIUS;
+      // The proc coefficient ends recursion naturally: this burst carries
+      // procCoeff x 0.6, so chains that fall below the floor simply fizzle.
+      if (!canProc(ctx.procCoeff)) return;
+      const scale = critProcScale(ctx.procCritTier);
+      const rad = (SHATTER_BASE_RADIUS + (ctx.stacks - 1) * SHATTER_STACK_RADIUS) * (1 + 0.15 * (scale - 1));
       const baseDmg = proj ? proj.damage : ctx.weaponDamage;
-      const dmg = Math.max(10, Math.round(baseDmg * (SHATTER_BASE_DMG + (ctx.stacks - 1) * SHATTER_STACK_DMG)));
+      const dmg = Math.max(10, Math.round(baseDmg * (SHATTER_BASE_DMG + (ctx.stacks - 1) * SHATTER_STACK_DMG) * (1 + 0.25 * (scale - 1))));
       ctx.triggerShatterExplosion(enemy.x, enemy.y, rad, dmg, enemy.id, 'shrapnel');
     },
   },
   vampiric_knot: {
     id: 'vampiric_knot',
     name: 'Blood Tether',
-    description: `Your hits land as critical hits ${pct(VAMP_CRIT)} more often. Critical hits drop a blood orb that heals you for ${VAMP_BASE_HEAL} health when you walk over it (taking this again makes it heal ${VAMP_STACK_HEAL} more). If you pick one up while your health is already full, your next attack deals ${pct(BLOOD_OVERCHARGE_DMG_PER_STACK)} more damage and is ${pct(BLOOD_OVERCHARGE_SIZE_PER_STACK)} bigger. This bonus can stack up to ${BLOOD_OVERCHARGE_MAX_STACKS} times.`,
+    description: `Your hits land as critical hits ${pct(VAMP_CRIT)} more often. Critical hits drop a blood orb that heals you for ${VAMP_BASE_HEAL} health when you walk over it (taking this again makes it heal ${VAMP_STACK_HEAL} more). If you pick one up while your health is already full, your next attack deals ${pct(BLOOD_OVERCHARGE_DMG_PER_STACK)} more damage and is ${pct(BLOOD_OVERCHARGE_SIZE_PER_STACK)} bigger. This bonus can stack up to ${BLOOD_OVERCHARGE_MAX_STACKS} times. Higher critical-hit tiers drop more blood orbs from a single hit.`,
     rarity: 'rare',
     maxStacks: 999,
     infinite: true,
@@ -504,8 +538,21 @@ export const ITEM_REGISTRY = {
     onHit: (_proj, enemy, ctx) => {
       if (!ctx.isCrit) return {};
       const heal = VAMP_BASE_HEAL + (ctx.stacks - 1) * VAMP_STACK_HEAL;
-      ctx.spawnBloodOrb(enemy.x, enemy.y, enemy.z + 18, heal);
+      // One orb per crit tier: tier 2 drops two blood orbs, tier 3 drops three.
+      const orbs = critProcScale(ctx.procCritTier);
+      for (let i = 0; i < orbs; i++) ctx.spawnBloodOrb(enemy.x, enemy.y, enemy.z + 18, heal);
       return {};
+    },
+    onKill: (_proj, enemy, ctx) => {
+      // Secondary proc kills (lightning, shatter bursts, slams) feed the tether too,
+      // for as long as the cascade coefficient stays above the floor. Direct projectile
+      // kills are excluded: their onHit already dropped the orbs (no double-drop).
+      // procCritTier here is inherited from the originating crit via DamageRequest.
+      if (ctx.damageSource === 'projectile') return;
+      if (ctx.procCritTier <= 0 || !canProc(ctx.procCoeff)) return;
+      const heal = VAMP_BASE_HEAL + (ctx.stacks - 1) * VAMP_STACK_HEAL;
+      const orbs = Math.min(3, critProcScale(ctx.procCritTier));
+      for (let i = 0; i < orbs; i++) ctx.spawnBloodOrb(enemy.x, enemy.y, enemy.z + 18, heal);
     },
   },
 
@@ -523,6 +570,8 @@ export const ITEM_REGISTRY = {
       stats.knockbackZ += SEISMIC_BASE_Z + (stacks - 1) * SEISMIC_STACK_Z;
       stats.knockbackXY += SEISMIC_FLAT_XY;
     },
+    getIncomingDamageMult: (enemy, stacks) =>
+      isAirborne(enemy) ? 1 + SEISMIC_AIRBORNE_DMG_BONUS + (stacks - 1) * SEISMIC_AIRBORNE_STACK_BONUS : 1,
     onFire: (proj) => {
       proj.impactPopMode = true;
       if (!proj.tags.includes('launch')) proj.tags.push('launch');
@@ -605,7 +654,8 @@ export const ITEM_REGISTRY = {
     onHit: (_proj, enemy, ctx) => {
       if (!ctx.isPhoenixReady()) return {};
       const burnDps = Math.max(4, ctx.damageDealt * PHOENIX_BURN_CONVERT * (1 + (ctx.stacks - 1) * 0.25));
-      ctx.applyBurn(enemy, burnDps, Math.min(6, 3 + (ctx.stacks - 1) * 0.5));
+      const burnStacks = critProcScale(ctx.procCritTier);
+      for (let i = 0; i < burnStacks; i++) ctx.applyBurn(enemy, burnDps, Math.min(6, 3 + (ctx.stacks - 1) * 0.5));
       return {};
     },
     onFatalDamage: (ctx) => {
@@ -674,7 +724,8 @@ export const ITEM_REGISTRY = {
     accentColor: '#38bdf8',
     onHit: (proj, enemy, ctx) => {
       const dps = Math.max(6, proj.damage * (WILDFIRE_BASE_DPS + (ctx.stacks - 1) * WILDFIRE_STACK_DPS));
-      ctx.applyBurn(enemy, dps, Math.min(6, BURN_DURATION + (ctx.stacks - 1) * 0.25));
+      const burnStacks = critProcScale(ctx.procCritTier);
+      for (let i = 0; i < burnStacks; i++) ctx.applyBurn(enemy, dps, Math.min(6, BURN_DURATION + (ctx.stacks - 1) * 0.25));
       return {};
     },
     onEnemyLaunch: (enemy, _baseDamage, ctx) => {
@@ -683,6 +734,12 @@ export const ITEM_REGISTRY = {
         ctx.refreshNearbyBurns(enemy.x, enemy.y, rad, Math.min(6, BURN_DURATION + (ctx.stacks - 1) * 0.25), enemy.id);
       }
       return 0;
+    },
+    onEnemyAirborne: (enemy, ctx) => {
+      if (enemy.burnTimer <= 0 || enemy.burnRefreshCooldown > 0) return;
+      enemy.burnRefreshCooldown = 0.35;
+      const rad = WILDFIRE_REFRESH_BASE_RADIUS + (ctx.stacks - 1) * WILDFIRE_REFRESH_STACK_RADIUS;
+      ctx.refreshNearbyBurns(enemy.x, enemy.y, rad, Math.min(6, BURN_DURATION + (ctx.stacks - 1) * 0.25), enemy.id);
     },
   },
   storm_coil: {
@@ -737,7 +794,7 @@ export const ITEM_REGISTRY = {
     modifyStatsMult: (stats, stacks) => {
       stats.knockbackZ *= 1 + stacks * LEAD_WEIGHT_Z_MULT;
     },
-    getTargetDamageMult: (enemy, stacks) => (enemy.z > 8 ? 1 + stacks * LEAD_WEIGHT_AIR_DMG : 1),
+    getTargetDamageMult: (enemy, stacks) => (isAirborne(enemy) ? 1 + stacks * LEAD_WEIGHT_AIR_DMG : 1),
     onEnemyLaunch: (_enemy, _baseDamage, ctx) => Math.min(200, ctx.stacks * 20),
   },
   tempo_metronome: {
@@ -769,6 +826,11 @@ export const ITEM_REGISTRY = {
       // Overflow past the DR sweet spot converts to bonus health.
       stats.damageReduction += Math.min(stacks * SPIKED_DR, 0.3);
       stats.maxHpBonus += Math.max(0, stacks - 6) * 10;
+    },
+    onPlayerDamaged: (ctx) => {
+      const rad = ctx.playerRadius + 95;
+      const kb = SPIKED_KNOCKBACK + (ctx.stacks - 1) * SPIKED_STACK_KNOCKBACK;
+      ctx.knockbackEnemiesInRadius(ctx.playerX, ctx.playerY, rad, kb, 95, SPIKED_SLOW_DURATION);
     },
   },
   gilded_magnet: {

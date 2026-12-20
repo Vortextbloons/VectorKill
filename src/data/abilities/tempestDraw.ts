@@ -1,3 +1,4 @@
+import { createDamageRequest } from '../../engine/combat/DamagePolicies';
 import type { AbilityBehavior } from './types';
 
 export const tempestDrawBehavior: AbilityBehavior = {
@@ -129,13 +130,12 @@ export const tempestDrawBehavior: AbilityBehavior = {
       const dirX = dx / d;
       const dirY = dy / d;
 
-      const res = ctx.applyDamage({
+      const res = ctx.applyDamage(createDamageRequest('ability', {
         source: 'ability',
         target: e,
         baseDamage: isExec ? e.hp + 10 : dmg,
         dirX,
         dirY,
-        fromPlayer: true,
         canCrit: !isExec,
         critChance: stats.critChance,
         critMultiplier: stats.critMultiplier,
@@ -145,15 +145,10 @@ export const tempestDrawBehavior: AbilityBehavior = {
         knockbackZ: 160,
         color,
         preferredDeathKind: 'bisect',
-        applySourceModifiers: false,
         applyTargetModifiers: !isExec,
-        triggerOnHitHooks: false,
-        triggerOnKillHooks: true,
-        triggerPassiveHit: false,
-        showDamageNumber: true,
         emitHitVfx: false,
         emitHitEvent: false,
-      });
+      }));
       if (res.killed) killHeals++;
     }
 

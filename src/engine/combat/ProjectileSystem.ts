@@ -1,15 +1,21 @@
-import type { Enemy, Projectile, StormCoil } from '../../data/types';
+import type { DamageRequest, Enemy, Projectile, StormCoil } from '../../data/types';
 import { damageBrazier, damagePillar } from '../PhysicsSystem';
 import { MAX_PROJ_HIT_IDS, PROJ_TRAIL_LENGTH, type World } from '../world/World';
 import type { CombatHooks } from './CombatHooks';
+import { applyDamagePolicyInto, createDamageRequest } from './DamagePolicies';
 import { applyBurnStack, applySlowEffect, getAggregateBurnDps } from './StatusEffectSystem';
 import type { DamageSystem } from './DamageSystem';
 import type { WeaponSystem } from './WeaponSystem';
 
 export class ProjectileSystem {
+  // Reusable hit request (fully re-initialized per enemy before use; primary hits
+  // are the hottest damage path, so this must not allocate per impact).
+  private readonly hitReq: DamageRequest = createDamageRequest('projectile', {
+    source: 'projectile', target: null!, baseDamage: 0, dirX: 0, dirY: 0,
+  });
   private readonly hitScratch: Enemy[] = new Array<Enemy>(128);
   private readonly skyScratch: Enemy[] = new Array<Enemy>(128);
-  private onCoilArc: ((world: World, coil: StormCoil, fromX: number, fromY: number, fromZ: number) => void) | null = null;
+  private onCoilArc: ((world: World, coil: StormCoil, fromX: number, fromY: number, fromZ: number, procCoeff?: number, critTier?: number) => void) | null = null;
   private onDawnLanceExpire: ((world: World) => void) | null = null;
 
   constructor(
@@ -18,7 +24,7 @@ export class ProjectileSystem {
     private readonly weapons: WeaponSystem,
   ) {}
 
-  bindCoilArcHandler(handler: (world: World, coil: StormCoil, fromX: number, fromY: number, fromZ: number) => void): void {
+  bindCoilArcHandler(handler: (world: World, coil: StormCoil, fromX: number, fromY: number, fromZ: number, procCoeff?: number, critTier?: number) => void): void {
     this.onCoilArc = handler;
   }
 
@@ -81,13 +87,12 @@ export class ProjectileSystem {
           e.vy += ((pdy / pd) * 520 + proj.vy * 1.65) * res * Math.min(1, dt * 8);
           e.lastHitByPlayer = true;
           if (doTick) {
-            this.damage.applyDamage(world, {
+            this.damage.applyDamage(world, applyDamagePolicyInto(this.hitReq, 'ability', {
               source: 'ability',
               target: e,
               baseDamage: proj.damage,
               dirX: proj.vx,
               dirY: proj.vy,
-              fromPlayer: true,
               canCrit: true,
               critChance: proj.critChance,
               critMultiplier: proj.critMultiplier,
@@ -95,15 +100,9 @@ export class ProjectileSystem {
               knockbackZ: 70,
               color: proj.color,
               coreColor: proj.coreColor,
-              applySourceModifiers: false,
-              applyTargetModifiers: true,
-              triggerOnHitHooks: false,
-              triggerOnKillHooks: true,
-              triggerPassiveHit: false,
-              showDamageNumber: true,
               emitHitVfx: true,
               emitHitEvent: false,
-            }, proj);
+            }), proj);
           }
         }
         if (doTick) {
@@ -232,7 +231,7 @@ export class ProjectileSystem {
           const hitR = coil.hitRadius + proj.radius * 0.65;
           if (dx * dx + dy * dy <= hitR * hitR) {
             this.recordHitId(proj, coilKey);
-            this.onCoilArc(world, coil, proj.x, proj.y, proj.z);
+            this.onCoilArc(world, coil, proj.x, proj.y, proj.z, 1);
           }
         }
       }
@@ -281,29 +280,22 @@ export class ProjectileSystem {
 
         this.damage.applyDamage(
           world,
-          {
+          applyDamagePolicyInto(this.hitReq, 'projectile', {
             source: 'projectile',
             target: enemy,
             baseDamage: proj.damage,
             dirX,
             dirY,
-            fromPlayer: true,
-            canCrit: true,
             critChance: proj.critChance,
             critMultiplier: proj.critMultiplier,
             knockbackXY: proj.knockbackXY,
             knockbackZ: proj.knockbackZ,
             color: proj.color,
             coreColor: proj.coreColor,
-            applySourceModifiers: true,
-            applyTargetModifiers: true,
-            triggerOnHitHooks: true,
-            triggerOnKillHooks: true,
             triggerPassiveHit: true,
-            showDamageNumber: true,
             emitHitVfx: true,
             emitHitEvent: true,
-          },
+          }),
           proj,
         );
 
@@ -432,22 +424,14 @@ export class ProjectileSystem {
   private triggerCinderProc(world: World, enemy: Enemy, dirX: number, dirY: number): void {
     if (!world.skillMechanics.cinderCadence || enemy.burnTimer <= 0 || enemy.state !== 'alive') return;
     const dmg = Math.max(2, Math.round(getAggregateBurnDps(enemy)));
-    this.damage.applyDamage(world, {
+    this.damage.applyDamage(world, createDamageRequest('statusTick', {
       source: 'dot',
       target: enemy,
       baseDamage: dmg,
       dirX,
       dirY,
-      fromPlayer: true,
-      canCrit: false,
-      applySourceModifiers: false,
-      applyTargetModifiers: false,
-      triggerOnHitHooks: false,
-      triggerOnKillHooks: true,
-      triggerPassiveHit: false,
-      showDamageNumber: true,
       color: 0xf97316,
-    });
+    }));
     world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 12, 14, 64, 0xf97316, 0.26, true);
     world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 12, 5, 40, 0xfef08a, 0.2, true);
     world.spawnParticleBurst(

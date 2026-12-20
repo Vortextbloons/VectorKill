@@ -40,9 +40,15 @@ jobs:
       - name: Typecheck
         run: pnpm check
 
-      # NOTE: `pnpm test` is intentionally not a deploy gate yet — one
-      # pre-existing test fails locally (InputManager detach in node env).
-      # Re-add it here once the suite is green.
+      # Gameplay correctness tests gate deploys.
+      - name: Test
+        run: pnpm test
+
+      # Hardware-sensitive perf thresholds are informational in CI so a slow
+      # shared runner cannot block a deploy.
+      - name: Performance profile (informational)
+        run: pnpm test:perf
+        continue-on-error: true
 
       - name: Build
         run: pnpm build

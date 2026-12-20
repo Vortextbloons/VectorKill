@@ -2,6 +2,7 @@ import type { Graphics } from 'pixi.js';
 import type { CharacterConfig, Enemy, PlayerState } from '../data/types';
 import { ELITE_MODIFIERS, getEnemyArchetype, getEnemyAttack, orbitAngle } from '../data/enemies';
 import { getWeaponConfig } from '../data/weapons';
+import { isAirborne } from '../data/procScaling';
 import { ISO_SCALE_X, ISO_SCALE_Y } from './IsoMath';
 import { getWeaponPresentation, type WeaponDrawContext, type WeaponHandOut } from './weaponPresentations';
 
@@ -1265,7 +1266,7 @@ export function drawEnemyStatus(
       }
     }
     // Seismic Anvil airborne vulnerability marker (+40% damage from all sources)
-    if (showAirborneVuln && enemy.z > 8) {
+    if (showAirborneVuln && isAirborne(enemy)) {
       const vy = headY - headR - 10 + Math.sin(timeSec * 18) * 2;
       g.moveTo(headX - 6, vy - 3)
         .lineTo(headX, vy + 3)

@@ -1,7 +1,9 @@
 import type { DamageSource, Enemy, EnemyDeathKind, Projectile, StormCoil, TimeGhost } from '../../data/types';
+import { SOURCE_PROC_COEFF, childProcCoeff } from '../../data/procScaling';
 import type { World } from '../world/World';
 import { AbilitySystem } from './AbilitySystem';
 import { CombatHooks } from './CombatHooks';
+import { createDamageRequest } from './DamagePolicies';
 import { DamageSystem } from './DamageSystem';
 import { DeathSystem } from './DeathSystem';
 import { EnemyAttackSystem } from './EnemyAttackSystem';
@@ -34,8 +36,8 @@ export class CombatSystem {
     this.abilities = new AbilitySystem(this.hooks, this.damage, this.weapons);
     this.enemyAttacks = new EnemyAttackSystem(this.damage);
 
-    const handleCoilArc = (w: World, coil: StormCoil, fromX: number, fromY: number, fromZ: number): void => {
-      this.triggerStormCoil(w, coil, fromX, fromY, fromZ);
+    const handleCoilArc = (w: World, coil: StormCoil, fromX: number, fromY: number, fromZ: number, procCoeff?: number, critTier?: number): void => {
+      this.triggerStormCoil(w, coil, fromX, fromY, fromZ, procCoeff, critTier);
     };
     this.damage.bindCoilArcHandler(handleCoilArc);
     this.projectiles.bindCoilArcHandler(handleCoilArc);
@@ -48,7 +50,7 @@ export class CombatSystem {
       },
       spawnEmberBurst: (x, y, radius, damage) => {
         const w = this.resolveWorld();
-        if (w) this.damage.dealRadialBurst(w, x, y, radius, damage, 0xf97316, -1, 140, 120);
+        if (w) this.damage.dealRadialBurst(w, x, y, radius, damage, 0xf97316, -1, 140, 120, false, 'radial_burst', childProcCoeff(this.hooks.currentProcCoeff(), SOURCE_PROC_COEFF.radial_burst), this.hooks.currentProcCritTier());
       },
       spawnFrostBurst: (x, y, radius, damage, excludeId) => {
         const w = this.resolveWorld();
@@ -56,7 +58,7 @@ export class CombatSystem {
         w.spawnRingParticle(x, y, 16, 10, radius, 0x67e8f9, 0.28, true);
         w.spawnParticleBurst(x, y, 18, 10, 0xbae6fd, 80, 240, 2, 5, 0.16, 0.34, 180, 'shard', true);
         w.events.push('frost_shatter', x, y, 18, 0, 0, 1, 0x67e8f9);
-        this.damage.dealRadialBurst(w, x, y, radius, damage, 0x67e8f9, excludeId, 110, 75, true);
+        this.damage.dealRadialBurst(w, x, y, radius, damage, 0x67e8f9, excludeId, 110, 75, true, 'radial_burst', childProcCoeff(this.hooks.currentProcCoeff(), SOURCE_PROC_COEFF.radial_burst), this.hooks.currentProcCritTier());
       },
       spawnPrismShard: (x, y, z, excludeId, damage) => {
         const w = this.resolveWorld();
@@ -106,11 +108,11 @@ export class CombatSystem {
             if (e.state === 'alive') applySlowEffect(e, slowDur);
           }
         }
-        this.damage.dealRadialBurst(w, x, y, radius, damage, color, -1, kbXY, kbZ, true, 'radial_burst');
+        this.damage.dealRadialBurst(w, x, y, radius, damage, color, -1, kbXY, kbZ, true, 'radial_burst', childProcCoeff(this.hooks.currentProcCoeff(), SOURCE_PROC_COEFF.radial_burst), this.hooks.currentProcCritTier());
       },
-      triggerChainLightning: (x, y, z, excludeId, damage, bounces) => {
+      triggerChainLightning: (x, y, z, excludeId, damage, bounces, procCoeff, critTier) => {
         const w = this.resolveWorld();
-        if (w) this.damage.chainLightning(w, x, y, z, excludeId, damage, bounces);
+        if (w) this.damage.chainLightning(w, x, y, z, excludeId, damage, bounces, procCoeff ?? this.hooks.currentProcCoeff(), critTier ?? this.hooks.currentProcCritTier());
       },
       applyBleed: (enemy, dps, duration, stackBonus) =>
         this.statuses.applyBleed(enemy, dps, duration, stackBonus),
@@ -268,13 +270,13 @@ export class CombatSystem {
         const w = this.resolveWorld();
         if (!w) return;
         w.events.pushOnce(sound, x, y);
-        this.damage.dealRadialBurst(w, x, y, radius, damage, 0xfb923c, excludeId, 175, 110);
+        this.damage.dealRadialBurst(w, x, y, radius, damage, 0xfb923c, excludeId, 175, 110, false, 'radial_burst', childProcCoeff(this.hooks.currentProcCoeff(), SOURCE_PROC_COEFF.radial_burst), this.hooks.currentProcCritTier());
       },
       triggerStaticShock: (x, y, radius, damage) => {
         const w = this.resolveWorld();
         if (!w) return;
         w.events.push('static_release', x, y, 20, 0, 0, 1.3, 0x38bdf8);
-        this.damage.dealRadialBurst(w, x, y, radius, damage, 0x38bdf8, -1, 140, 100);
+        this.damage.dealRadialBurst(w, x, y, radius, damage, 0x38bdf8, -1, 140, 100, false, 'radial_burst', childProcCoeff(this.hooks.currentProcCoeff(), SOURCE_PROC_COEFF.radial_burst), this.hooks.currentProcCritTier());
       },
       tryPhoenixRevive: (killsToRecharge, reviveRatio, blastRadius, blastDamage) => {
         const w = this.resolveWorld();
@@ -376,9 +378,10 @@ export class CombatSystem {
     proj: Projectile | null = null,
     critTier = 0,
     damageDealt = 0,
+    procCoeff = 1,
   ): void {
     this.withWorld(world, () =>
-      this.deaths.killEnemy(world, enemy, dirX, dirY, fromPlayer, deathKind, source, proj, critTier, damageDealt),
+      this.deaths.killEnemy(world, enemy, dirX, dirY, fromPlayer, deathKind, source, proj, critTier, damageDealt, procCoeff),
     );
   }
 
@@ -395,10 +398,11 @@ export class CombatSystem {
   }
 
   /** Triggers a wide thunderclap around a planted Storm Coil (plus electric grid cross-arc if another coil is nearby). */
-  triggerStormCoil(world: World, coil: StormCoil, fromX: number, fromY: number, fromZ: number): void {
+  triggerStormCoil(world: World, coil: StormCoil, fromX: number, fromY: number, fromZ: number, parentProcCoeff?: number, parentCritTier = 0): void {
     if (!coil.active || coil.triggerCooldown > 0) return;
     coil.triggerCooldown = 0.42;
     coil.pulseFlashTimer = 0.34;
+    const thunderCoeff = childProcCoeff(parentProcCoeff, SOURCE_PROC_COEFF.chain_lightning);
     this.withWorld(world, () => {
       world.spawnLightningBolt(fromX, fromY, fromZ, coil.x, coil.y, 48, 0x7dd3fc, 0.2);
       world.spawnLightningBolt(coil.x, coil.y, 260, coil.x, coil.y, 48, 0x38bdf8, 0.2);
@@ -408,7 +412,7 @@ export class CombatSystem {
       world.spawnDecal(coil.x, coil.y, coil.blastRadius * 0.35, 0x0c192c, 'scorch', 6, 0.35);
       world.addShake(4.2, 0, -1);
       world.events.push('coil_thunderclap', coil.x, coil.y, 24, 0, 0, 1.2, 0x38bdf8);
-      this.damage.dealRadialBurst(world, coil.x, coil.y, coil.blastRadius, coil.damage, 0x38bdf8, -1, 220, 145, true, 'chain_lightning');
+      this.damage.dealRadialBurst(world, coil.x, coil.y, coil.blastRadius, coil.damage, 0x38bdf8, -1, 220, 145, true, 'chain_lightning', thunderCoeff, parentCritTier);
 
       for (let i = 0; i < world.activeStormCoilCount; i++) {
         const other = world.stormCoils[i]!;
@@ -429,24 +433,18 @@ export class CombatSystem {
           const py = coil.y + dy * t;
           const dLine = Math.hypot(e.x - px, e.y - py);
           if (dLine <= e.radius + 26) {
-            this.damage.applyDamage(world, {
+            this.damage.applyDamage(world, createDamageRequest('secondaryEffect', {
               source: 'chain_lightning',
               target: e,
               baseDamage: lineDmg,
               dirX: e.x - px,
               dirY: e.y - py,
-              fromPlayer: true,
-              canCrit: false,
               knockbackXY: 90,
               knockbackZ: 70,
               color: 0x7dd3fc,
-              applySourceModifiers: false,
-              applyTargetModifiers: false,
-              triggerOnHitHooks: false,
-              triggerOnKillHooks: true,
-              triggerPassiveHit: false,
-              showDamageNumber: true,
-            });
+              procCoeff: childProcCoeff(thunderCoeff, SOURCE_PROC_COEFF.chain_lightning),
+              inheritedCritTier: parentCritTier || undefined,
+            }));
           }
         }
       }
@@ -528,13 +526,12 @@ export class CombatSystem {
           if (this.sweepHitCount < this.sweepHitIds.length) {
             this.sweepHitIds[this.sweepHitCount++] = e.id;
           }
-          const res = this.damage.applyDamage(world, {
+          const res = this.damage.applyDamage(world, createDamageRequest('ability', {
             source: 'ability',
             target: e,
             baseDamage: p.beamSweepDamage,
             dirX: pushX,
             dirY: pushY,
-            fromPlayer: true,
             canCrit: true,
             critChance: stats.critChance + 0.25,
             critMultiplier: stats.critMultiplier + 0.4,
@@ -543,14 +540,10 @@ export class CombatSystem {
             color: 0x10b981,
             coreColor: 0xfef9c3,
             applySourceModifiers: true,
-            applyTargetModifiers: true,
             triggerOnHitHooks: false,
-            triggerOnKillHooks: true,
-            triggerPassiveHit: false,
-            showDamageNumber: true,
             emitHitVfx: true,
             emitHitEvent: true,
-          });
+          }));
           if (p.dawnLancePending && res.applied) {
             p.dawnLanceLastX = e.x;
             p.dawnLanceLastY = e.y;

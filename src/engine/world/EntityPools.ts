@@ -194,6 +194,8 @@ export class EntityPools {
     slot.bastionInside = false;
     slot.launchAoeRadius = 0;
     slot.lastLaunchVz = 0;
+    slot.lastProcCoeff = 1;
+    slot.lastCritTier = 0;
     slot.seismicChainDepth = 0;
     slot.catalystCooldown = 0;
     slot.burnTimer = 0;

@@ -49,6 +49,7 @@ export class DeathSystem {
     proj: Projectile | null = null,
     critTier = 0,
     damageDealt = 0,
+    procCoeff = 1,
   ): void {
     if (enemy.state === 'dying') return;
     // Capture excess overkill damage BEFORE clamping hp to 0 (Soul Reaper: Overkill Conduit)
@@ -197,11 +198,12 @@ export class DeathSystem {
       world.spawnParticleBurst(enemy.x, enemy.y, 8, 3, 0x111520, 35, 95, 6, 11, 0.24, 0.44, 20, 'dust', false);
     }
 
-    // Centralized onKill hook dispatch for ALL player kills with recursion guard
+    // Centralized onKill hook dispatch for ALL player kills. Cascade gating is the
+    // proc coefficient's job (ctx.procCoeff); killDepth is only a hard recursion guard.
     if (fromPlayer && this.killDepth < MAX_KILL_HOOK_DEPTH) {
       this.killDepth++;
       try {
-        this.hooks.runOnKill(world, proj, enemy, source, critTier, damageDealt, this.killDepth, overkillDamage);
+        this.hooks.runOnKill(world, proj, enemy, source, critTier, damageDealt, this.killDepth, overkillDamage, procCoeff);
       } finally {
         this.killDepth--;
       }

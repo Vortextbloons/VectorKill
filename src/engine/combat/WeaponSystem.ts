@@ -28,7 +28,7 @@ export class WeaponSystem {
       spawnVolleyArrow: (angleOffset: number, damageMult: number) =>
         this.spawnVolleyArrow(this.activeWorld!, angleOffset, damageMult),
       applyDamage: (req: Parameters<DamageSystem['applyDamage']>[1], proj?: Projectile | null, out?: Parameters<DamageSystem['applyDamage']>[3]) =>
-        this.damage.applyDamage(this.activeWorld ?? this.updateCtx.world, req, proj ?? null, out),
+        this.damage.applyDamage(this.activeWorld ?? (this.updateCtx.world as World), req, proj ?? null, out),
       dealRadialBurst: (
         x: number,
         y: number,

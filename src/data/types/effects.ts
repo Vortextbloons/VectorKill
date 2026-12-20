@@ -41,6 +41,18 @@ export interface DamageRequest {
   triggerPassiveHit: boolean;
   showDamageNumber: boolean;
   isWallSlam?: boolean;
+  /**
+   * RoR2-style proc coefficient (default 1.0 for primary hits): this hit may spawn
+   * child procs only while >= 0.15, and each child multiplies this value by its own
+   * factor (see data/procScaling.ts). Always written by createDamageRequest.
+   */
+  procCoeff?: number;
+  /**
+   * Raw crit tier of the originating hit, propagated through secondary procs so
+   * their onKill hooks scale by the tier that spawned them (damage is not re-rolled).
+   * The full-passive +1 is applied exactly once, in CombatHooks context acquisition.
+   */
+  inheritedCritTier?: number;
   /** True for Gale Step dash-pass damage (Skybreaker crits airborne targets on dash strikes). */
   isDashStrike?: boolean;
   emitHitVfx?: boolean;
@@ -57,6 +69,8 @@ export interface DamageResult {
   killed: boolean;
   knockbackXY: number;
   knockbackZ: number;
+  /** Effective (full-passive boosted) proc coefficient this hit carried into its hooks. */
+  procCoeff: number;
 }
 
 export interface Particle {

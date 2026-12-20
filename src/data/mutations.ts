@@ -1,6 +1,5 @@
-import { ITEM_MAP } from './items';
-import { getSkillNode } from './skillTrees';
 import { pickWeighted } from './weightedRoll';
+import { canProc, critProcScale } from './procScaling';
 import type {
   AbilityParams,
   ActiveUpgrade,
@@ -70,9 +69,14 @@ export interface MutationHookContext {
   isCrit: boolean;
   /** Rolled critical tier (0 = no crit); isCrit mirrors critTier > 0. */
   critTier: number;
+  /** Proc coefficient of the triggering hit; gate spawned cascades with canProc(procCoeff). */
+  procCoeff: number;
+  /** Crit tier for proc scaling: critTier + 1 while the character passive is full (0 if no crit). */
+  procCritTier: number;
   damageDealt: number;
   weaponDamage: number;
   damageSource: DamageSource;
+  /** Hard recursion safety counter only; gameplay cascade gating uses procCoeff. */
   killDepth: number;
   overkillDamage: number;
   hitDirX: number;
@@ -424,10 +428,11 @@ export const MUTATION_REGISTRY = {
       return {};
     },
     onKill: (proj, enemy, ctx) => {
-      if (enemy.markedTimer <= 0 || ctx.killDepth > 1 || ctx.damageSource === 'radial_burst') return;
-      const rad = Math.round(softCap(RUIN_BASE_RAD, 170, ctx.stacks, 0.22));
+      if (enemy.markedTimer <= 0 || !canProc(ctx.procCoeff)) return;
+      const scale = critProcScale(ctx.procCritTier);
+      const rad = Math.round(softCap(RUIN_BASE_RAD, 170, ctx.stacks, 0.22) * (1 + 0.15 * (scale - 1)));
       const baseDmg = proj ? proj.damage : ctx.weaponDamage;
-      const dmg = Math.max(10, Math.round(baseDmg * (RUIN_BASE_DMG + (ctx.stacks - 1) * RUIN_STACK_DMG)));
+      const dmg = Math.max(10, Math.round(baseDmg * (RUIN_BASE_DMG + (ctx.stacks - 1) * RUIN_STACK_DMG) * (1 + 0.25 * (scale - 1))));
       ctx.spawnEmberBurst(enemy.x, enemy.y, rad, dmg);
     },
   },
@@ -469,7 +474,7 @@ export const MUTATION_REGISTRY = {
       return 1;
     },
     onKill: (_proj, enemy, ctx) => {
-      if (ctx.killDepth > 1) return;
+      if (!canProc(ctx.procCoeff)) return;
       const carryRatio = 1 + (ctx.stacks - 1) * 0.25;
       const excess = ctx.overkillDamage > 0 ? ctx.overkillDamage * carryRatio : ctx.weaponDamage * 0.35 * carryRatio;
       const dmg = Math.max(10, Math.round(excess));
@@ -618,10 +623,13 @@ export const MUTATION_REGISTRY = {
     accentColor: '#fde047',
     onHit: (proj, enemy, ctx) => {
       if (!ctx.isCrit || proj.isAbility) return {};
-      const rad = Math.round(softCap(92, 120, ctx.stacks, 0.25));
-      const dmg = Math.max(8, Math.round(ctx.weaponDamage * (0.35 + (ctx.stacks - 1) * 0.15)));
+      // The ring grows with the crit tier: tier 2 swings wider/harder and sheds a shard.
+      const scale = critProcScale(ctx.procCritTier);
+      const rad = Math.round(softCap(92, 120, ctx.stacks, 0.25) * (1 + 0.3 * (scale - 1)));
+      const dmg = Math.max(8, Math.round(ctx.weaponDamage * (0.35 + (ctx.stacks - 1) * 0.15) * (1 + 0.5 * (scale - 1))));
       ctx.triggerShockwave(enemy.x, enemy.y, rad, dmg, 0xfde047, false, 0, 150, 80);
-      if (ctx.stacks >= 3) ctx.spawnPrismShard(enemy.x, enemy.y, enemy.z + 18, enemy.id, Math.round(dmg * 0.6));
+      const shards = Math.min(3, (scale - 1) + (ctx.stacks >= 3 ? 1 : 0));
+      for (let i = 0; i < shards; i++) ctx.spawnPrismShard(enemy.x, enemy.y, enemy.z + 18, enemy.id, Math.round(dmg * 0.6));
       return {};
     },
   },
@@ -845,7 +853,7 @@ export const MUTATION_REGISTRY = {
       }
     },
     onKill: (_proj, enemy, ctx) => {
-      if (ctx.damageSource !== 'ability' || ctx.killDepth > 1) return;
+      if (ctx.damageSource !== 'ability' || !canProc(ctx.procCoeff)) return;
       ctx.spawnPrismShard(enemy.x, enemy.y, enemy.z + 18, enemy.id, Math.max(8, Math.round(ctx.weaponDamage * (0.3 + (ctx.stacks - 1) * 0.06))));
     },
   },
@@ -870,10 +878,11 @@ export const MUTATION_REGISTRY = {
       }
     },
     onKill: (proj, enemy, ctx) => {
-      if (enemy.slowTimer <= 0 || ctx.killDepth > 1 || ctx.damageSource === 'radial_burst') return;
-      const rad = Math.round(softCap(78, 95, ctx.stacks, 0.22));
+      if (enemy.slowTimer <= 0 || !canProc(ctx.procCoeff)) return;
+      const scale = critProcScale(ctx.procCritTier);
+      const rad = Math.round(softCap(78, 95, ctx.stacks, 0.22) * (1 + 0.15 * (scale - 1)));
       const baseDmg = proj ? proj.damage : ctx.weaponDamage;
-      const dmg = Math.max(12, Math.round(baseDmg * (0.5 + (ctx.stacks - 1) * 0.2)));
+      const dmg = Math.max(12, Math.round(baseDmg * (0.5 + (ctx.stacks - 1) * 0.2) * (1 + 0.25 * (scale - 1))));
       ctx.spawnFrostBurst(enemy.x, enemy.y, rad, dmg, enemy.id);
     },
   },
@@ -987,135 +996,6 @@ export const MUTATION_MAP: Record<string, MutationDefinition> = MUTATION_REGISTR
 
 export function getMutationDefinition(id: string): MutationDefinition | undefined {
   return MUTATION_MAP[id];
-}
-
-export function copyWeaponStatsInto(out: WeaponStats, src: WeaponStats): WeaponStats {
-  out.damage = src.damage;
-  out.cooldown = src.cooldown;
-  out.range = src.range;
-  out.projectileSpeed = src.projectileSpeed;
-  out.projectileCount = src.projectileCount;
-  out.spreadAngle = src.spreadAngle;
-  out.area = src.area;
-  out.duration = src.duration;
-  out.pierce = src.pierce;
-  out.knockbackXY = src.knockbackXY;
-  out.knockbackZ = src.knockbackZ;
-  out.critChance = src.critChance;
-  out.critMultiplier = src.critMultiplier;
-  out.magnetRadius = src.magnetRadius;
-  out.moveSpeedMult = src.moveSpeedMult;
-  out.damageReduction = src.damageReduction;
-  out.displacementResist = src.displacementResist;
-  out.maxHpBonus = src.maxHpBonus;
-  out.abilityCooldownMult = src.abilityCooldownMult;
-  return out;
-}
-
-export function clampWeaponStats(stats: WeaponStats): WeaponStats {
-  stats.damage = Math.max(1, stats.damage);
-  stats.cooldown = Math.max(0.08, Math.min(2.5, stats.cooldown));
-  stats.area = Math.max(0.5, Math.min(3.5, stats.area));
-  stats.duration = Math.max(0.15, Math.min(2.8, stats.duration));
-  stats.pierce = Math.max(1, Math.min(40, Math.floor(stats.pierce)));
-  // Crit tiers scale infinitely: chance is only floored at 0, never capped above.
-  stats.critChance = Math.max(0, stats.critChance);
-  stats.critMultiplier = Math.max(1.2, Math.min(5, stats.critMultiplier));
-  stats.projectileSpeed = Math.max(120, Math.min(2000, stats.projectileSpeed));
-  stats.projectileCount = Math.max(1, Math.min(9, Math.floor(stats.projectileCount)));
-  stats.moveSpeedMult = Math.max(0.6, Math.min(2.5, stats.moveSpeedMult));
-  stats.magnetRadius = Math.max(60, Math.min(560, stats.magnetRadius));
-  stats.damageReduction = Math.max(0, Math.min(0.6, stats.damageReduction));
-  stats.displacementResist = Math.max(0, Math.min(0.9, stats.displacementResist));
-  stats.abilityCooldownMult = Math.max(0.35, Math.min(1.5, stats.abilityCooldownMult));
-  return stats;
-}
-
-/**
- * Resolves permanent run modifiers (Mutations -> Items -> Skill Tree) into `out` without allocating.
- */
-export function resolvePermanentWeaponStatsInto(
-  out: WeaponStats,
-  base: WeaponStats,
-  activeMutations: readonly ActiveUpgrade[],
-  activeItems: readonly ActiveUpgrade[],
-  skillRanks: Readonly<Record<string, number>>,
-): WeaponStats {
-  copyWeaponStatsInto(out, base);
-
-  for (let i = 0; i < activeMutations.length; i++) {
-    const entry = activeMutations[i]!;
-    MUTATION_MAP[entry.id]?.modifyStatsFlat?.(out, entry.stacks);
-  }
-  for (let i = 0; i < activeItems.length; i++) {
-    const entry = activeItems[i]!;
-    ITEM_MAP[entry.id]?.modifyStatsFlat?.(out, entry.stacks);
-  }
-  for (const id in skillRanks) {
-    const rank = skillRanks[id] ?? 0;
-    if (rank > 0) getSkillNode(id)?.modifyStatsFlat?.(out, rank);
-  }
-
-  for (let i = 0; i < activeMutations.length; i++) {
-    const entry = activeMutations[i]!;
-    MUTATION_MAP[entry.id]?.modifyStatsMult?.(out, entry.stacks);
-  }
-  for (let i = 0; i < activeItems.length; i++) {
-    const entry = activeItems[i]!;
-    ITEM_MAP[entry.id]?.modifyStatsMult?.(out, entry.stacks);
-  }
-  for (const id in skillRanks) {
-    const rank = skillRanks[id] ?? 0;
-    if (rank > 0) getSkillNode(id)?.modifyStatsMult?.(out, rank);
-  }
-
-  return out;
-}
-
-/**
- * Applies dynamic passive bonuses on top of permanent stats into `out` without allocating.
- */
-export function applyPassiveAndClampInto(
-  out: WeaponStats,
-  permanent: WeaponStats,
-  passiveAttackRateBonus = 0,
-  passiveMoveSpeedBonus = 0,
-  passiveCritBonus = 0,
-): WeaponStats {
-  copyWeaponStatsInto(out, permanent);
-  if (passiveAttackRateBonus > 0) {
-    out.cooldown /= 1 + passiveAttackRateBonus;
-  }
-  if (passiveMoveSpeedBonus > 0) {
-    out.moveSpeedMult *= 1 + passiveMoveSpeedBonus;
-  }
-  if (passiveCritBonus > 0) {
-    out.critChance += passiveCritBonus;
-  }
-  return clampWeaponStats(out);
-}
-
-/**
- * Full stat resolution helper (kept for tests and one-off lookups).
- */
-export function resolveWeaponStats(
-  base: WeaponStats,
-  activeMutations: ActiveUpgrade[],
-  activeItems: ActiveUpgrade[] = [],
-  skillRanks: Readonly<Record<string, number>> = {},
-  passiveAttackRateBonus = 0,
-  passiveMoveSpeedBonus = 0,
-  passiveCritBonus = 0,
-): WeaponStats {
-  const out: WeaponStats = { ...base };
-  resolvePermanentWeaponStatsInto(out, base, activeMutations, activeItems, skillRanks);
-  return applyPassiveAndClampInto(
-    out,
-    out,
-    passiveAttackRateBonus,
-    passiveMoveSpeedBonus,
-    passiveCritBonus,
-  );
 }
 
 export function isMutationEligible(

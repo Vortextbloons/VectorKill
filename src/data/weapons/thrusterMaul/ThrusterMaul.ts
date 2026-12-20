@@ -1,8 +1,10 @@
-﻿import { BLOOD_OVERCHARGE_DMG_PER_STACK, BLOOD_OVERCHARGE_SIZE_PER_STACK } from './items';
-import type { World } from '../engine/world/World';
-import { damagePillar } from '../engine/PhysicsSystem';
-import { applyBurnStack, applySlowEffect } from '../engine/combat/StatusEffectSystem';
-import type { DamageRequest, DamageResult, Enemy, PillarState, Projectile } from './types';
+import { BLOOD_OVERCHARGE_DMG_PER_STACK, BLOOD_OVERCHARGE_SIZE_PER_STACK } from '../../items';
+import type { WeaponWorld } from '../../../engine/world/WorldPorts';
+import { createDamageRequest } from '../../../engine/combat/DamagePolicies';
+import { SOURCE_PROC_COEFF, childProcCoeff, isAirborne } from '../../procScaling';
+import { damagePillar } from '../../../engine/PhysicsSystem';
+import { applyBurnStack, applySlowEffect } from '../../../engine/combat/StatusEffectSystem';
+import type { DamageRequest, DamageResult, Enemy, PillarState, Projectile } from '../../types';
 import type {
   ForgeWeaponPort,
   RamCrashKind,
@@ -12,73 +14,40 @@ import type {
   WeaponDamageContext,
   WeaponFireContext,
   WeaponUpdateContext,
-} from './weaponBehavior';
-
-const fire = 0xff791e;
-const gold = 0xffda72;
-const slagColor = 0xff5a1f;
-const steamColor = 0xe2eef5;
-const MELTDOWN_DISENGAGE_TIME = 2.6;
-
-export type ForgeFieldKind =
-  | 'blast'
-  | 'flame'
-  | 'slag'
-  | 'slipstream'
-  | 'slag_orb'
-  | 'shrapnel'
-  | 'ember'
-  | 'anvil_wave'
-  | 'siphon'
-  | 'well'
-  | 'scrap'
-  | 'rocket'
-  | 'hammer'
-  | 'rain'
-  | 'charge'
-  | 'echo';
-
-function field() {
-  return {
-    kind: 'blast' as ForgeFieldKind,
-    x: 0,
-    y: 0,
-    life: 0,
-    duration: 0,
-    radius: 0,
-    damage: 0,
-    angle: 0,
-    tick: 0,
-    aux: 0,
-    target: null as Enemy | null,
-    id: -1,
-  };
-}
+} from '../../weaponBehavior';
+import {
+  createFieldPool,
+  fire,
+  gold,
+  MELTDOWN_DISENGAGE_TIME,
+  slagColor,
+  steamColor,
+  type ForgeField,
+  type ForgeFieldKind,
+} from './config';
+import { updateForgeFields } from './fields';
+import { resolveMaulCollision } from './collisions';
+import { performBastionCollapse, updateBastion } from './bastion';
+import { applySwingEffects } from './swingEffects';
+import { resolveMaulBlock } from './blockReactions';
+import { batBoilingEmbers, batSlagOrbs } from './batting';
 
 export class ThrusterMaul implements ForgeWeaponPort {
   readonly isForgeWeapon = true as const;
   readonly requiresTargetInRange = true;
   readonly defersAttackCommit = true;
   readonly previewSound = 'maul_perfect' as const;
-  readonly fields = Array.from({ length: 192 }, field);
+  readonly fields: ForgeField[] = createFieldPool(192);
 
-  private readonly request: DamageRequest = {
+  private readonly request: DamageRequest = createDamageRequest('projectile', {
     source: 'projectile',
     target: null!,
     baseDamage: 0,
     dirX: 0,
     dirY: 0,
-    fromPlayer: true,
-    canCrit: true,
     color: fire,
     coreColor: gold,
-    applySourceModifiers: true,
-    applyTargetModifiers: true,
-    triggerOnHitHooks: true,
-    triggerOnKillHooks: true,
-    triggerPassiveHit: false,
-    showDamageNumber: true,
-  };
+  });
   private readonly result: DamageResult = {
     applied: false,
     killed: false,
@@ -87,9 +56,10 @@ export class ThrusterMaul implements ForgeWeaponPort {
     critTier: 0,
     knockbackXY: 0,
     knockbackZ: 0,
+    procCoeff: 0,
   };
 
-  private combat: WeaponCombatPort | null = null;
+  combat: WeaponCombatPort | null = null;
   private windup = 0;
   private windupTotal = 0.14;
   private swingPower = 1;
@@ -107,11 +77,11 @@ export class ThrusterMaul implements ForgeWeaponPort {
   get currentRedlineHeat() { return this.redlineHeat; }
   get hasRamEmpoweredSwing() { return this.ramEmpoweredSwing; }
 
-  swingReach(w: World) {
+  swingReach(w: WeaponWorld) {
     return this.reach(w) * this.swingSize;
   }
 
-  swingHalfAngle(w: World, echo = false) {
+  swingHalfAngle(w: WeaponWorld, echo = false) {
     if (!echo && this.windup > 0 && this.swingIsSlam) return Math.PI;
     const n = w.player.attackCounter;
     if (!echo && ((w.hasSkill('r_wpn_key') && n % 4 === 0 && n > 0) ||
@@ -120,12 +90,12 @@ export class ThrusterMaul implements ForgeWeaponPort {
   }
 
   private angle = 0;
-  private hot = false;
-  private stored = 0;
+  hot = false;
+  stored = 0;
   private overflow = 0;
   private redlineHeat = 0;
   private disengageTimer = 0;
-  private redlineLock = false;
+  redlineLock = false;
   private streak = 0;
   private idle = 0;
   private step = 0;
@@ -139,7 +109,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
   private chain = false;
   private driftStacks = 0;
   private redirect = 0;
-  private ramShield = 0;
+  ramShield = 0;
   private carriedPinCount = 0;
   private readonly carriedPinIds = new Int32Array(8);
 
@@ -156,15 +126,15 @@ export class ThrusterMaul implements ForgeWeaponPort {
   get bastionY() { return this.by; }
   get bastionRadius() { return this.radius; }
   get bastionTime() { return this.bastion; }
-  private bx = 0;
-  private by = 0;
-  private radius = 0;
-  private bastion = 0;
-  private pulse = 0;
+  bx = 0;
+  by = 0;
+  radius = 0;
+  bastion = 0;
+  pulse = 0;
 
   // ---- ForgeWeaponPort ----
 
-  beginRam(w: World, chainEligible: boolean): { ramId: number; shield: number } {
+  beginRam(w: WeaponWorld, chainEligible: boolean): { ramId: number; shield: number } {
     this.ramId++;
     this.carried = 0;
     this.crash = false;
@@ -200,7 +170,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
     return { ramId: this.ramId, shield: this.ramShield };
   }
 
-  recordRamCarry(w: World, pressureGain: number): void {
+  recordRamCarry(w: WeaponWorld, pressureGain: number): void {
     this.carried++;
     this.addPressure(w, pressureGain);
   }
@@ -257,7 +227,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
     this.piledriverTimer = 1.2;
   }
 
-  recordPinnedForCarry(w: World, ramId: number): void {
+  recordPinnedForCarry(w: WeaponWorld, ramId: number): void {
     this.carriedPinCount = 0;
     for (let i = 0; i < w.activeEnemyCount; i++) {
       const e = w.enemies[i]!;
@@ -268,7 +238,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
     }
   }
 
-  releaseCarriedPins(w: World): void {
+  releaseCarriedPins(w: WeaponWorld): void {
     if (this.carriedPinCount === 0) return;
     for (let i = 0; i < w.activeEnemyCount; i++) {
       const e = w.enemies[i]!;
@@ -310,63 +280,13 @@ export class ThrusterMaul implements ForgeWeaponPort {
     return this.bastion > 0;
   }
 
-  collapseBastionEarly(w: World): boolean {
+  collapseBastionEarly(w: WeaponWorld): boolean {
     if (this.bastion <= 0 || !w.hasSkill('r_ab2_key')) return false;
-    this.performBastionCollapse(w);
+    performBastionCollapse(this, w);
     return true;
   }
 
-  private performBastionCollapse(w: World): void {
-    const p = w.player;
-    const base = w.computedWeaponStats.damage;
-    const x = this.bx;
-    const y = this.by;
-    const r = this.radius;
-    this.bastion = 0;
-
-    // Yank every nearby enemy straight into the player's Perfect Impact sweet spot!
-    const reach = this.reach(w);
-    const spotDist = reach * 0.86;
-    const faceX = Math.cos(p.facingAngle);
-    const faceY = Math.sin(p.facingAngle);
-    const pullR = r * 1.45;
-    let pulled = 0;
-    for (let i = 0; i < w.activeEnemyCount; i++) {
-      const e = w.enemies[i]!;
-      if (e.state !== 'alive' || e.spawnDelay > 0) continue;
-      const d = Math.hypot(e.x - x, e.y - y);
-      if (d > pullR) continue;
-      const spread = ((pulled % 5) - 2) * 0.12;
-      const a = p.facingAngle + spread;
-      const resist = e.displacementResist;
-      const tx = p.x + Math.cos(a) * spotDist;
-      const ty = p.y + Math.sin(a) * spotDist;
-      if (resist < 0.7) {
-        const blend = Math.max(0.55, 1 - resist * 0.6);
-        e.x += (tx - e.x) * blend;
-        e.y += (ty - e.y) * blend;
-        e.vx = -faceX * 20;
-        e.vy = -faceY * 20;
-        e.stunTimer = Math.max(e.stunTimer, 0.6);
-      } else {
-        e.vx += ((tx - e.x) / (Math.hypot(tx - e.x, ty - e.y) || 1)) * 420 * (1 - resist * 0.5);
-        e.vy += ((ty - e.y) / (Math.hypot(tx - e.x, ty - e.y) || 1)) * 420 * (1 - resist * 0.5);
-      }
-      pulled++;
-    }
-    p.weaponCooldownTimer = 0;
-
-    w.spawnRingParticle(x, y, 14, pullR, 18, gold, 0.28, true);
-    w.spawnRingParticle(p.x + faceX * spotDist, p.y + faceY * spotDist, 18, 56, 12, 0xfff5cc, 0.24, true);
-    w.spawnParticleBurst(x, y, 22, 18, gold, 90, 290, 2, 5, 0.16, 0.36, 140, 'spark', true);
-    this.place('blast', p.x + faceX * spotDist * 0.8, p.y + faceY * spotDist * 0.8, 0.18, r * 0.68, base * 1.5);
-    w.addShake(9, faceX, faceY);
-    w.addHitStop(0.055);
-    w.events.pushOnce('forge_vent', x, y);
-    w.events.pushOnce('maul_crash', x, y);
-  }
-
-  detonateSlagAt(w: World, enemy: Enemy): void {
+  detonateSlagAt(w: WeaponWorld, enemy: Enemy): void {
     const rank = w.getSkillRank('r_wpn_2b');
     if (!rank || enemy.burnTimer <= 0 || (enemy.maulSlagCd ?? 0) > 0) return;
     enemy.maulSlagCd = 0.22;
@@ -384,7 +304,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
     w.events.pushOnce('forge_blast', enemy.x, enemy.y);
   }
 
-  triggerAnvilResonance(w: World, x: number, y: number): void {
+  triggerAnvilResonance(w: WeaponWorld, x: number, y: number): void {
     const rank = w.getSkillRank('r_ab2_3');
     if (!rank || this.bastion <= 0) return;
     if ((x - this.bx) ** 2 + (y - this.by) ** 2 > this.radius ** 2) return;
@@ -396,7 +316,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
 
   // ---- Core Maul mechanics ----
 
-  private place(
+  place(
     kind: ForgeFieldKind,
     x: number,
     y: number,
@@ -422,7 +342,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
     f.id = target?.id ?? -1;
   }
 
-  private bumpMeltdown(w: World, heatGain: number): void {
+  bumpMeltdown(w: WeaponWorld, heatGain: number): void {
     if (!this.hot || !w.hasSkill('r_pas_key')) return;
     const p = w.player;
     this.disengageTimer = MELTDOWN_DISENGAGE_TIME;
@@ -433,7 +353,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
     if (this.redlineHeat !== prev) w.recomputeStats();
   }
 
-  addPressure(w: World, n: number): void {
+  addPressure(w: WeaponWorld, n: number): void {
     const p = w.player;
     if (this.hot || p.passiveOverdriveTimer > 0) return;
     p.momentum = Math.min(1, p.momentum + (n * (1 + w.getSkillRank('r_pas_1') * 0.06)) / 100);
@@ -452,7 +372,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
     if (steam) this.place('blast', p.x, p.y, 0.1, 250, w.computedWeaponStats.damage * steam);
   }
 
-  private repair(w: World, n: number): void {
+  repair(w: WeaponWorld, n: number): void {
     const p = w.player;
     const extra = Math.max(0, p.shieldHp + n - p.shieldMax);
     p.shieldHp = Math.min(p.shieldMax, p.shieldHp + n);
@@ -467,90 +387,21 @@ export class ThrusterMaul implements ForgeWeaponPort {
     if (killed && enemy.z > 2) this.addPressure(w, 4);
   }
 
-  onBlock({ world: w, amount, broken, dx, dy, dealRadialBurst }: WeaponBlockContext): void {
-    const p = w.player;
-    const base = w.computedWeaponStats.damage;
-    this.ramShield = Math.max(0, this.ramShield - amount);
-    if (this.hot) {
-      this.stored += amount;
-      this.bumpMeltdown(w, 0.08);
-    }
-
-    // Redline Valve (r_pas_2b): on shield break, dump up to 40 Pressure for emergency shield & delete nearby enemy shots.
-    const valve = broken && !this.redlineLock ? w.getSkillRank('r_pas_2b') : 0;
-    if (valve && (p.momentum > 0 || this.hot)) {
-      this.redlineLock = true;
-      const available = this.hot ? Math.max(0.4, p.momentum) : p.momentum;
-      const dump = Math.min(0.4, available);
-      if (dump > 0.001) {
-        if (!this.hot) {
-          p.momentum = Math.max(0, p.momentum - dump);
-        } else if (!w.hasSkill('r_pas_key')) {
-          p.passiveOverdriveTimer = Math.max(0.1, p.passiveOverdriveTimer - w.passiveParams.decayTime * dump);
-        }
-        const forged = Math.round(dump * 100 * (0.65 + 0.35 * valve));
-        p.shieldHp = Math.min(p.shieldMax, p.shieldHp + forged);
-        const clearR = 180 + 55 * valve;
-        const rSq = clearR * clearR;
-        for (let i = w.activeEnemyProjectileCount - 1; i >= 0; i--) {
-          const ep = w.enemyProjectiles[i]!;
-          if ((ep.x - p.x) ** 2 + (ep.y - p.y) ** 2 <= rSq) {
-            w.spawnParticleBurst(ep.x, ep.y, ep.z, 5, gold, 50, 170, 2, 4, 0.12, 0.28, 120, 'spark', true);
-            w.releaseEnemyProjectile(i);
-          }
-        }
-        w.spawnRingParticle(p.x, p.y, 18, 16, clearR, 0xff5252, 0.3, true);
-        w.spawnRingParticle(p.x, p.y, 22, 12, 86, gold, 0.24, true);
-        w.addScreenFlash(0xff5252, 0.16);
-        w.events.pushOnce('forge_vent', p.x, p.y);
-      }
-      this.redlineLock = false;
-    }
-
-    this.addPressure(w, amount);
-
-    // Pressurized Hull (r_pas_1): taking shield damage vents a short steam burst that pushes melee attackers back.
-    const hull = w.getSkillRank('r_pas_1');
-    const len = Math.hypot(dx, dy) || 1;
-    if (hull) {
-      const steamR = 95 + 15 * hull;
-      const sx = p.x - (dx * 32) / len;
-      const sy = p.y - (dy * 32) / len;
-      dealRadialBurst(sx, sy, steamR, base * (0.18 * hull), steamColor, -1, 280 + 70 * hull, 90);
-      w.spawnParticleBurst(sx, sy, 22, 10, steamColor, 70, 210, 3, 6, 0.18, 0.36, -60, 'dust', true);
-      w.events.pushOnce('forge_vent', p.x, p.y);
-    }
-
-    const reactive = w.getMutationStacks('reactive_armor');
-    const shatter = broken ? w.getMutationStacks('shatterproof') : 0;
-    if (reactive || this.hot) {
-      dealRadialBurst(
-        p.x - (dx * 65) / len,
-        p.y - (dy * 65) / len,
-        95,
-        base * (reactive * 0.6 + (this.hot ? 0.5 : 0)),
-        fire,
-        -1,
-      );
-      w.events.pushOnce('forge_blast', p.x, p.y);
-    }
-    if (shatter) {
-      dealRadialBurst(p.x, p.y, 215, base * shatter, gold, -1, 700, 280);
-      w.events.pushOnce('maul_crash', p.x, p.y);
-    }
+  onBlock(ctx: WeaponBlockContext): void {
+    resolveMaulBlock(this, ctx);
   }
 
   shotSpeed(x: number, y: number): number {
     return this.bastion > 0 && (x - this.bx) ** 2 + (y - this.by) ** 2 <= this.radius ** 2 ? 0.25 : 1;
   }
 
-  reach(w: World): number {
+  reach(w: WeaponWorld): number {
     const s = w.computedWeaponStats;
     const redlineMult = 1 + this.redlineHeat * 0.38;
     return s.range * s.area * (this.hot ? 1.3 : w.player.momentum >= 0.25 ? 1.1 : 1) * redlineMult;
   }
 
-  private findDensestCluster(w: World, fallbackX: number, fallbackY: number): { x: number; y: number } {
+  private findDensestCluster(w: WeaponWorld, fallbackX: number, fallbackY: number): { x: number; y: number } {
     const maxSearch = Math.max(260, this.reach(w) * 3.2);
     const maxSearchSq = maxSearch * maxSearch;
     const clusterR = this.reach(w) * 1.2;
@@ -625,7 +476,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
     }
   }
 
-  private pull(w: World, x: number, y: number, radius: number, power: number): void {
+  pull(w: WeaponWorld, x: number, y: number, radius: number, power: number): void {
     w.spawnRingParticle(x, y, 6, radius, 12, 0xffb256, 0.21, true);
     for (let i = 0; i < w.activeEnemyCount; i++) {
       const e = w.enemies[i]!;
@@ -637,7 +488,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
     }
   }
 
-  private hit(
+  hit(
     e: Enemy,
     amount: number,
     dx: number,
@@ -654,6 +505,9 @@ export class ThrusterMaul implements ForgeWeaponPort {
     req.dirY = dy;
     req.preferredDeathKind = 'launch';
     req.source = q ? 'projectile' : 'wall_slam';
+    // Swing hits are primary (1.0); batted-body wall slams are child procs of the launch hit.
+    req.procCoeff = q ? 1 : childProcCoeff(e.lastProcCoeff, SOURCE_PROC_COEFF.wall_slam);
+    req.inheritedCritTier = q ? undefined : e.lastCritTier || undefined;
     req.canCrit = !!q;
     req.critChance = q?.critChance ?? 0;
     req.critMultiplier = q?.critMultiplier ?? 1;
@@ -663,71 +517,12 @@ export class ThrusterMaul implements ForgeWeaponPort {
     return this.result.killed;
   }
 
-  private spawnSiphonSpark(w: World, x: number, y: number, rank: number): void {
+  spawnSiphonSpark(w: WeaponWorld, x: number, y: number, rank: number): void {
     this.place('siphon', x, y, 4, 16, 4 * rank, 0, null, 6 * rank);
     w.spawnParticleBurst(x, y, 16, 4, slagColor, 40, 120, 2, 4, 0.12, 0.28, 80, 'spark', true);
   }
 
-  private batSlagOrbs(w: World, angle: number, r: number, half: number): void {
-    const p = w.player;
-    const smelter = w.getSkillRank('r_ab2_2b');
-    if (!smelter) return;
-    const dx = Math.cos(angle);
-    const dy = Math.sin(angle);
-    const base = w.computedWeaponStats.damage;
-    const shardCount = 1 + smelter;
-    for (let i = 0; i < this.fields.length; i++) {
-      const f = this.fields[i]!;
-      if (f.kind !== 'slag_orb' || f.life <= 0) continue;
-      const u = f.x - p.x;
-      const v = f.y - p.y;
-      const d = Math.hypot(u, v);
-      if (d > r + f.radius + 14) continue;
-      if (d > 10 && u * dx + v * dy < d * Math.cos(Math.min(Math.PI, half + 0.35))) continue;
-      f.life = 0;
-      w.spawnParticleBurst(f.x, f.y, 24, 12, gold, 90, 280, 2, 5, 0.14, 0.32, 130, 'ember', true);
-      w.events.pushOnce('maul_perfect', f.x, f.y);
-      for (let s = 0; s < shardCount; s++) {
-        const spread = shardCount === 1 ? 0 : ((s / (shardCount - 1)) - 0.5) * 0.42;
-        this.place(
-          'shrapnel',
-          f.x,
-          f.y,
-          0.95,
-          26,
-          base * (0.65 + 0.25 * smelter),
-          angle + spread,
-          null,
-          3,
-        );
-      }
-    }
-  }
-
-  private batBoilingEmbers(w: World, angle: number, r: number, half: number): void {
-    const boil = w.getSkillRank('r_pas_3');
-    if (!boil || (!this.hot && w.player.passiveOverdriveTimer <= 0)) return;
-    const p = w.player;
-    const dx = Math.cos(angle);
-    const dy = Math.sin(angle);
-    const base = w.computedWeaponStats.damage;
-    const blastR = 72 + 28 * boil;
-    for (let i = w.activeEnemyProjectileCount - 1; i >= 0; i--) {
-      const ep = w.enemyProjectiles[i]!;
-      const u = ep.x - p.x;
-      const v = ep.y - p.y;
-      const d = Math.hypot(u, v);
-      if (d > r + ep.radius + 18) continue;
-      if (d > 8 && u * dx + v * dy < d * Math.cos(Math.min(Math.PI, half + 0.25))) continue;
-      const outAngle = Math.atan2(v || dy, u || dx);
-      this.place('ember', ep.x, ep.y, 0.85, blastR, base * (0.9 + 0.35 * boil), outAngle, null, ep.damage);
-      w.spawnParticleBurst(ep.x, ep.y, ep.z, 8, gold, 80, 220, 2, 5, 0.14, 0.3, 120, 'ember', true);
-      w.events.pushOnce('edge_reflect', ep.x, ep.y);
-      w.releaseEnemyProjectile(i);
-    }
-  }
-
-  private swing(w: World, combat: WeaponCombatPort, angle: number, echo = 0): void {
+  swing(w: WeaponWorld, combat: WeaponCombatPort, angle: number, echo = 0): void {
     const p = w.player;
     const stats = w.computedWeaponStats;
     const dx = Math.cos(angle);
@@ -781,7 +576,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
       if (dist > r || u * dx + v * dy < dist * Math.cos(half)) continue;
       const tip = dist >= r * 0.75;
       const heavy = e.isElite || e.archetypeId === 'brute' || e.displacementResist >= 0.5;
-      const airborne = e.z > 8 || e.vz > 20;
+      const airborne = isAirborne(e) || e.vz > 20;
       const mult =
         (tip ? 1.5 : 1) * (heavy ? 1 + 0.5 * bell + e.displacementResist * 0.5 : 1);
       const wasBurning = e.burnTimer > 0;
@@ -847,10 +642,10 @@ export class ThrusterMaul implements ForgeWeaponPort {
     }
 
     // Boiling Point: bat enemy projectiles back as explosive embers while in Overdrive.
-    this.batBoilingEmbers(w, angle, r, half);
+    batBoilingEmbers(this, w, angle, r, half);
 
     // Smelter Dome: bat suspended slag orbs outward as piercing molten shrapnel.
-    this.batSlagOrbs(w, angle, r, half);
+    batSlagOrbs(this, w, angle, r, half);
 
     // Pillars
     for (let i = 0; i < w.pillars.length; i++) {
@@ -899,470 +694,16 @@ export class ThrusterMaul implements ForgeWeaponPort {
       w.events.push(tips ? 'maul_perfect' : 'maul_hit', x, y, 22);
     }
 
-    // Molten Wake (r_wpn_2b): leave a burning slag arc on the ground that slows enemies.
-    if (moltenWake && !echo) {
-      const slagCount = slam ? 6 : 4;
-      const slagR = r * (0.24 + 0.06 * moltenWake);
-      const slagLife = 2.6 + 0.65 * moltenWake;
-      for (let j = 0; j < slagCount; j++) {
-        const frac = (j / (slagCount - 1)) * 2 - 1;
-        const a = angle + frac * half * 0.78;
-        this.place(
-          'slag',
-          p.x + Math.cos(a) * r * 0.76,
-          p.y + Math.sin(a) * r * 0.76,
-          slagLife,
-          slagR,
-          stats.damage * (0.12 + 0.06 * moltenWake),
-          a,
-          null,
-          moltenWake,
-        );
-      }
-    }
-
-    const segments = Math.ceil(half * 9);
-    for (let i = 0; i <= segments; i++) {
-      const a = angle + half * ((2 * i) / segments - 1);
-      const sx = p.x + Math.cos(a) * r;
-      const sy = p.y + Math.sin(a) * r;
-      w.spawnSlashLine(sx, sy, 20, a + Math.PI / 2, r * 0.27, this.hot ? 0xfff4ce : fire, 0.18);
-      if (i % 2 === 0) w.spawnParticleBurst(sx, sy, 20, 2, gold, 50, 185, 2, 4, 0.12, 0.32, 200, 'spark', true);
-    }
-
-    if (echo) return;
-
-    // Anvil Resonance: hammer swings inside Forge Bastion send a delayed lifting shockwave from the center.
-    this.triggerAnvilResonance(w, p.x, p.y);
-
-    if (this.hot) {
-      combat.dealRadialBurst(x, y, r * 0.65, stats.damage * 0.65, gold, -1, 230, 140);
-    }
-    if (slam) {
-      p.vz = -320;
-      const fissureArms = 6;
-      for (let i = 0; i < fissureArms; i++) {
-        const a = (i * Math.PI * 2) / fissureArms + angle;
-        const fx = p.x + Math.cos(a) * r * 0.85;
-        const fy = p.y + Math.sin(a) * r * 0.85;
-        w.spawnSlashLine(fx, fy, 2, a, r * 0.95, gold, 0.55);
-        this.place('slag', fx, fy, 2.8, r * 0.3, stats.damage * 0.22, a, null, Math.max(1, moltenWake));
-        this.place('blast', fx + Math.cos(a) * r * 0.45, fy + Math.sin(a) * r * 0.45, 0.12 + i * 0.03, 72, stats.damage * 0.85);
-      }
-      w.spawnDecal(p.x, p.y, r * 1.15, 0x461908, 'scorch', 4.5, 0.68);
-      w.spawnRingParticle(p.x, p.y, 12, 18, r * 1.4, gold, 0.38, true);
-      this.place('blast', p.x, p.y, 0.32, r * 1.4, stats.damage * 1.5);
-      w.events.pushOnce('maul_crash', p.x, p.y);
-    }
-    const second = w.getMutationStacks('double_tap');
-    const line = w.getMutationStacks('fault_line');
-    if (second) this.place('echo', p.x, p.y, 0.3, r, 0.4 + second * 0.25, angle);
-    if (line) {
-      for (let j = 1; j <= 5; j++) {
-        this.place('blast', p.x + dx * j * 80, p.y + dy * j * 80, j * 0.085, 64, stats.damage * line * 0.5);
-      }
-    }
-    const burn = w.getMutationStacks('afterburner');
-    const rain = w.getMutationStacks('molten_rain');
-    if (burn || rain) {
-      for (let j = -2; j <= 2; j++) {
-        const a = angle + j * half * 0.46;
-        if (burn) {
-          this.place(
-            'flame',
-            p.x + Math.cos(a) * r * 0.76,
-            p.y + Math.sin(a) * r * 0.76,
-            2,
-            r * 0.26,
-            stats.damage * 0.18 * burn,
-          );
-        }
-        if (rain) {
-          this.place(
-            'rain',
-            p.x + Math.cos(a) * r * 1.35,
-            p.y + Math.sin(a) * r * 1.35,
-            0.48 + Math.abs(j) * 0.09,
-            70,
-            stats.damage * 0.55 * rain,
-          );
-        }
-      }
-    }
-    const well = w.getMutationStacks('graviton_anvil');
-    const recoil = w.getMutationStacks('recoil_engine');
-    if (well) this.place('well', x, y, 1.4, 145, stats.damage * 0.17 * well);
-    if (recoil) this.place('blast', p.x - dx * 88, p.y - dy * 88, 0.04, 98, stats.damage * recoil);
-    const rocket = w.getMutationStacks('rocket_propelled');
-    if (rocket) this.place('rocket', x, y, 0.46, 85, stats.damage * 0.8 * rocket, angle);
+    applySwingEffects(this, w, combat, x, y, dx, dy, angle, r, half, slam, !!echo, moltenWake);
   }
 
   onCollision({ world: w, enemy: e, other, dx, dy, pillar }: WeaponCollisionContext): void {
-    this.handleCollision(w, e, other, dx, dy, pillar);
+    resolveMaulCollision(this, w, e, other, dx, dy, pillar);
   }
 
-  private handleCollision(
-    w: World,
-    e: Enemy,
-    other: Enemy | null,
-    dx: number,
-    dy: number,
-    pillar?: PillarState,
-  ): void {
-    const homeRun = w.getSkillRank('r_wpn_2a');
-    const isHomeRun = !!e.maulHomeRun && homeRun > 0;
-    const ignoreCooldownForPillar = isHomeRun && !!pillar && !pillar.destroyed;
-    if (
-      !this.combat ||
-      !e.maulFlight ||
-      (!ignoreCooldownForPillar && (e.maulCooldown ?? 0) > 0) ||
-      (other && (other.id === e.maulLastTarget || other.spawnDelay > 0))
-    ) {
-      return;
-    }
-    const ball = w.getMutationStacks('wrecking_ball');
-    const base = w.computedWeaponStats.damage;
-    const damage = base * (1 + (isHomeRun ? 0.35 * homeRun : 0));
-
-    if (isHomeRun && other && (e.maulPierceLeft ?? 0) > 0) {
-      e.maulPierceLeft = (e.maulPierceLeft ?? 0) - 1;
-      e.maulCooldown = 0.065;
-    } else {
-      e.maulCooldown = ball ? 0.065 : 0.28;
-    }
-    e.maulLastTarget = other?.id ?? -1;
-    this.addPressure(w, 5);
-    this.bumpMeltdown(w, 0.04);
-
-    // Slag Siphon (r_pas_2a): slamming an enemy into a wall, pillar, or another enemy vents a molten spark that snaps back.
-    const siphon = w.getSkillRank('r_pas_2a');
-    if (siphon) {
-      this.spawnSiphonSpark(w, e.x, e.y, siphon);
-    }
-
-    if (other) {
-      const bowlMult = isHomeRun ? 0.6 + 0.25 * homeRun : ball ? 0.35 + ball * 0.25 : 0.32;
-      if (this.hit(other, damage * bowlMult, dx, dy, isHomeRun ? 340 : ball ? 425 : 165, isHomeRun ? 95 : 120)) {
-        this.salvage(w, other);
-      }
-      if (ball >= 3 && (e.maulChain ?? 0) < 3 && !other.maulFlight) {
-        other.maulFlight = 1;
-        other.maulChain = (e.maulChain ?? 0) + 1;
-        other.maulLastTarget = e.id;
-      }
-    } else {
-      if (pillar && !pillar.destroyed) {
-        damagePillar(w, pillar, isHomeRun ? pillar.hp : damage, dx, dy);
-        if (pillar.destroyed) this.addPressure(w, 15);
-      }
-      const demo = w.getMutationStacks('demolition_crew');
-      if (demo) {
-        this.place('blast', e.x, e.y, 0.05, 135, damage * demo);
-        w.spawnParticleBurst(e.x, e.y, 28, 18, gold, 100, 320, 2, 6, 0.18, 0.5, 290, 'shard', true);
-      }
-    }
-
-    const selfScale = isHomeRun && other ? 0.1 : other ? 0.25 : 0.8;
-    if (e.state === 'alive' && this.hit(e, damage * selfScale, dx, dy, 0, 0)) {
-      this.salvage(w, e);
-    }
-    w.events.pushOnce('maul_crash', e.x, e.y, e.z);
-    w.spawnRingParticle(e.x, e.y, e.z + 15, 6, isHomeRun ? 64 : 53, gold, 0.18, true);
-  }
-
-  private salvage(w: World, e: Enemy): void {
+  salvage(w: WeaponWorld, e: Enemy): void {
     const scrap = w.getMutationStacks('scrap_collector');
     if (scrap) this.place('scrap', e.x, e.y, 8, 15, 4 * scrap);
-  }
-
-  private updateFields(w: World, combat: WeaponCombatPort, dt: number): void {
-    const p = w.player;
-    for (let i = 0; i < this.fields.length; i++) {
-      const f = this.fields[i]!;
-      if (f.life <= 0) continue;
-      f.life -= dt;
-      if (f.target?.id === f.id && f.target.active) {
-        f.x = f.target.x;
-        f.y = f.target.y;
-      }
-
-      if (f.kind === 'siphon') {
-        const dx = p.x - f.x;
-        const dy = p.y - f.y;
-        const d = Math.hypot(dx, dy);
-        if (d < 34) {
-          f.life = 0;
-          this.repair(w, f.damage);
-          this.addPressure(w, f.aux);
-          w.spawnRingParticle(p.x, p.y, 20, 36, 6, gold, 0.22, true);
-          w.events.pushOnce('shield_ready', p.x, p.y);
-        } else {
-          const spd = Math.min(900, 420 + (f.duration - f.life) * 650);
-          f.x += (dx / d) * spd * dt;
-          f.y += (dy / d) * spd * dt;
-        }
-        continue;
-      }
-
-      if (f.kind === 'scrap') {
-        const d = Math.hypot(p.x - f.x, p.y - f.y);
-        if (d < 32) {
-          f.life = 0;
-          this.repair(w, f.damage);
-          w.spawnRingParticle(p.x, p.y, 18, 32, 5, 0x5eead4, 0.22, true);
-          w.events.pushOnce('shield_ready', p.x, p.y);
-        } else if (d < p.magnetRadius) {
-          f.x += (p.x - f.x) * 10 * dt;
-          f.y += (p.y - f.y) * 10 * dt;
-        }
-        continue;
-      }
-
-      if (f.kind === 'slipstream') {
-        const rSq = f.radius * f.radius;
-        if ((p.x - f.x) ** 2 + (p.y - f.y) ** 2 <= rSq) {
-          if (p.slipstreamTimer <= 0.08) {
-            p.slipstreamPower = Math.max(1.2, 1 + f.damage);
-          }
-          p.slipstreamTimer = Math.max(p.slipstreamTimer, 0.22);
-        }
-        f.tick -= dt;
-        if (f.tick <= 0) {
-          f.tick = 0.2;
-          const slowStrength = 0.34 + 0.07 * f.aux;
-          for (let j = 0; j < w.activeEnemyCount; j++) {
-            const e = w.enemies[j]!;
-            if (e.state === 'alive' && e.spawnDelay <= 0 && (e.x - f.x) ** 2 + (e.y - f.y) ** 2 <= rSq) {
-              applySlowEffect(e, 0.45, slowStrength);
-            }
-          }
-        }
-        continue;
-      }
-
-      if (f.kind === 'slag') {
-        f.tick -= dt;
-        if (f.tick <= 0) {
-          f.tick = 0.28;
-          const rSq = f.radius * f.radius;
-          const slowStrength = 0.35 + 0.08 * f.aux;
-          w.spawnParticleBurst(f.x, f.y, 4, 2, slagColor, 18, 65, 2, 4.5, 0.18, 0.38, -90, 'ember', true);
-          for (let j = 0; j < w.activeEnemyCount; j++) {
-            const e = w.enemies[j]!;
-            if (e.state === 'alive' && e.spawnDelay <= 0 && (e.x - f.x) ** 2 + (e.y - f.y) ** 2 <= rSq) {
-              applySlowEffect(e, 0.48, slowStrength);
-              applyBurnStack(e, f.damage, 2.0);
-            }
-          }
-        }
-        continue;
-      }
-
-      if (f.kind === 'slag_orb') {
-        // Gently bob until batted by a hammer swing.
-        continue;
-      }
-
-      if (f.kind === 'shrapnel') {
-        const vx = Math.cos(f.angle) * 760;
-        const vy = Math.sin(f.angle) * 760;
-        f.x += vx * dt;
-        f.y += vy * dt;
-        f.tick -= dt;
-        if (f.tick <= 0) {
-          for (let j = 0; j < w.activeEnemyCount; j++) {
-            const e = w.enemies[j]!;
-            if (e.state !== 'alive' || e.spawnDelay > 0 || e.id === f.id) continue;
-            if ((e.x - f.x) ** 2 + (e.y - f.y) ** 2 > (f.radius + e.radius) ** 2) continue;
-            const wasBurning = e.burnTimer > 0;
-            this.hit(e, f.damage, Math.cos(f.angle), Math.sin(f.angle), 120, 45, null);
-            applyBurnStack(e, f.damage * 0.25, 2.0);
-            if (wasBurning) this.detonateSlagAt(w, e);
-            w.spawnParticleBurst(e.x, e.y, 20, 5, gold, 60, 180, 2, 4, 0.12, 0.26, 140, 'spark', true);
-            f.id = e.id;
-            f.tick = 0.08;
-            f.aux -= 1;
-            if (f.aux <= 0) f.life = 0;
-            break;
-          }
-        }
-        continue;
-      }
-
-      if (f.kind === 'ember') {
-        f.x += Math.cos(f.angle) * 680 * dt;
-        f.y += Math.sin(f.angle) * 680 * dt;
-        const hitTarget = w.spatialHash.queryNearest(f.x, f.y, 32);
-        if (hitTarget) {
-          f.life = 0;
-        }
-        if (f.life > 0) continue;
-        combat.dealRadialBurst(f.x, f.y, f.radius, f.damage, fire, -1, 210, 130);
-        w.spawnRingParticle(f.x, f.y, 14, 14, f.radius, gold, 0.26, true);
-        if (hitTarget && hitTarget.burnTimer > 0) this.detonateSlagAt(w, hitTarget);
-        w.events.pushOnce('forge_blast', f.x, f.y);
-        continue;
-      }
-
-      if (f.kind === 'anvil_wave') {
-        if (f.life > 0) continue;
-        const lift = 240 + 60 * f.aux;
-        combat.dealRadialBurst(f.x, f.y, f.radius, f.damage, gold, -1, 80, lift);
-        w.spawnRingParticle(f.x, f.y, 10, 24, f.radius, gold, 0.34, true);
-        w.spawnRingParticle(f.x, f.y, 18, 18, f.radius * 0.72, 0xfff7cf, 0.26, true);
-        w.addShake(6, 0, 1);
-        w.events.pushOnce('forge_bastion', f.x, f.y);
-        continue;
-      }
-
-      if (f.kind === 'well' || f.kind === 'flame') {
-        f.tick -= dt;
-        if (f.tick > 0) continue;
-        f.tick = 0.28;
-        if (f.kind === 'well') {
-          this.pull(w, f.x, f.y, f.radius, 250);
-          combat.dealRadialBurst(f.x, f.y, f.radius, f.damage, gold, -1, 0, 0, true);
-          w.events.pushOnce('vacuum_pulse', f.x, f.y);
-        } else {
-          w.spawnParticleBurst(f.x, f.y, 4, 4, fire, 20, 70, 2, 5, 0.2, 0.4, -100, 'ember', true);
-          for (let j = 0; j < w.activeEnemyCount; j++) {
-            const e = w.enemies[j]!;
-            if (e.state === 'alive' && e.spawnDelay <= 0 && (e.x - f.x) ** 2 + (e.y - f.y) ** 2 <= f.radius ** 2) {
-              applyBurnStack(e, f.damage, 1.5);
-            }
-          }
-        }
-        continue;
-      }
-
-      if (f.kind === 'rocket') {
-        f.x += Math.cos(f.angle) * 680 * dt;
-        f.y += Math.sin(f.angle) * 680 * dt;
-        const near = w.spatialHash.queryNearest(f.x, f.y, 32);
-        if (near) f.life = 0;
-        if (f.life > 0) continue;
-        combat.dealRadialBurst(f.x, f.y, f.radius, f.damage, fire, -1, 130, 95);
-        if (near && near.burnTimer > 0) this.detonateSlagAt(w, near);
-        w.events.pushOnce('forge_blast', f.x, f.y);
-        continue;
-      }
-
-      if (f.life > 0) continue;
-      if (f.kind === 'echo') {
-        this.swing(w, combat, f.angle, f.damage);
-        continue;
-      }
-      combat.dealRadialBurst(f.x, f.y, f.radius, f.damage, fire, -1, 130, 95);
-      w.events.pushOnce('forge_blast', f.x, f.y);
-    }
-  }
-
-  private updateBastion(w: World, dt: number): void {
-    const p = w.player;
-    const mobile = w.hasSkill('r_ab2_key');
-    const thunder = w.getSkillRank('r_ab2_2a');
-    const smelter = w.getSkillRank('r_ab2_2b');
-    const base = w.computedWeaponStats.damage;
-    if (mobile) {
-      this.bx = p.x;
-      this.by = p.y;
-    }
-    const x = this.bx;
-    const y = this.by;
-    const r = this.radius;
-
-    // Anvil Foundation: 8 + 2 * rank shield/s inside the ring.
-    if (this.shotSpeed(p.x, p.y) < 1) {
-      this.repair(w, (8 + 2 * w.getSkillRank('r_ab2_1')) * dt);
-    }
-
-    // Smelter Dome & Walking Fortress projectile interactions.
-    if (smelter || mobile) {
-      for (let i = w.activeEnemyProjectileCount - 1; i >= 0; i--) {
-        const ep = w.enemyProjectiles[i]!;
-        const d = Math.hypot(ep.x - x, ep.y - y);
-        if (smelter && d <= r) {
-          // Melt enemy shots crossing the ring into suspended slag orbs.
-          this.place('slag_orb', ep.x, ep.y, 6, 22, base * (0.65 + 0.25 * smelter), 0, null, smelter);
-          this.repair(w, 3 * smelter);
-          w.spawnParticleBurst(ep.x, ep.y, ep.z, 8, slagColor, 30, 120, 2, 4.5, 0.14, 0.32, 90, 'ember', true);
-          w.events.pushOnce('forge_blast', ep.x, ep.y);
-          w.releaseEnemyProjectile(i);
-          continue;
-        }
-        if (mobile && d <= r + ep.radius && d >= r - 28) {
-          // Walking Fortress rim deflects enemy shots.
-          const nx = d > 0.001 ? (ep.x - x) / d : 1;
-          const ny = d > 0.001 ? (ep.y - y) / d : 0;
-          const spd = Math.hypot(ep.vx, ep.vy) || 260;
-          ep.vx = nx * spd;
-          ep.vy = ny * spd;
-          ep.x = x + nx * (r + ep.radius + 6);
-          ep.y = y + ny * (r + ep.radius + 6);
-          w.spawnParticleBurst(ep.x, ep.y, ep.z, 5, gold, 60, 180, 1.5, 3.5, 0.1, 0.22, 90, 'spark', true);
-          w.events.pushOnce('edge_reflect', ep.x, ep.y);
-        }
-      }
-    }
-
-    // Enemy rim interactions: burn on entry, Walking Fortress shove, Thunderdome one-way magnetic cage.
-    for (let i = 0; i < w.activeEnemyCount; i++) {
-      const e = w.enemies[i]!;
-      if (e.state !== 'alive' || e.spawnDelay > 0) continue;
-      const ux = e.x - x;
-      const uy = e.y - y;
-      const d = Math.hypot(ux, uy);
-      if (d <= r && !e.bastionInside && d > r - 45) {
-        applyBurnStack(e, base * 0.18, 2);
-        w.events.pushOnce('ignite', e.x, e.y);
-        if (mobile && d > 0.001) {
-          e.vx += (ux / d) * 340 * (1 - e.displacementResist);
-          e.vy += (uy / d) * 340 * (1 - e.displacementResist);
-        }
-      }
-
-      if (thunder && e.bastionInside) {
-        const limit = Math.max(20, r - e.radius);
-        if (d > limit && d > 0.001) {
-          const nx = ux / d;
-          const ny = uy / d;
-          const outward = e.vx * nx + e.vy * ny;
-          e.x = x + nx * limit;
-          e.y = y + ny * limit;
-          if ((outward > 165 || (e.maulFlight ?? 0) > 0) && e.wallSlamCooldown <= 0) {
-            e.wallSlamCooldown = 0.26;
-            const bounce = (280 + 115 * thunder) * (1 - e.displacementResist);
-            e.vx = -nx * bounce;
-            e.vy = -ny * bounce;
-            this.hit(e, base * (0.55 + 0.4 * thunder), -nx, -ny, 0, 80, null);
-            const siphon = w.getSkillRank('r_pas_2a');
-            if (siphon) this.spawnSiphonSpark(w, e.x, e.y, siphon);
-            w.spawnRingParticle(e.x, e.y, e.z + 16, 8, 48, gold, 0.2, true);
-            w.events.pushOnce('wall_slam', e.x, e.y, e.z + 20);
-          } else {
-            e.vx -= nx * Math.max(0, outward);
-            e.vy -= ny * Math.max(0, outward);
-          }
-        }
-      } else {
-        e.bastionInside = d <= r;
-      }
-    }
-
-    this.pulse -= dt;
-    if (this.pulse <= 0) {
-      this.pulse = 1;
-      w.events.pushOnce('forge_bastion', x, y);
-    }
-
-    this.bastion -= dt;
-    if (this.bastion <= 0) {
-      if (mobile) {
-        this.performBastionCollapse(w);
-      } else {
-        w.events.pushOnce('forge_vent', x, y);
-      }
-    }
   }
 
   onUpdate(ctx: WeaponUpdateContext): void {
@@ -1468,7 +809,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
       }
     }
 
-    if (this.bastion > 0) this.updateBastion(w, dt);
+    if (this.bastion > 0) updateBastion(this, w, dt);
 
     if (p.dashTimer > 0) {
       this.windup = 0;
@@ -1503,18 +844,18 @@ export class ThrusterMaul implements ForgeWeaponPort {
         if (speed > 210) {
           const other = w.spatialHash.queryNearest(e.x, e.y, e.radius + 17);
           if (other && other !== e && other.state === 'alive') {
-            this.handleCollision(w, e, other, e.vx / speed, e.vy / speed);
+            resolveMaulCollision(this, w, e, other, e.vx / speed, e.vy / speed);
           }
           for (let j = 0; j < w.pillars.length; j++) {
             const pil = w.pillars[j]!;
             if (pil.destroyed || Math.hypot(pil.x - e.x, pil.y - e.y) > pil.radius + e.radius) continue;
-            this.handleCollision(w, e, null, e.vx / speed, e.vy / speed, pil);
+            resolveMaulCollision(this, w, e, null, e.vx / speed, e.vy / speed, pil);
             e.vx *= -0.2;
             e.vy *= -0.2;
             break;
           }
           if (Math.abs(e.x) >= w.map.halfWidth - e.radius || Math.abs(e.y) >= w.map.halfHeight - e.radius) {
-            this.handleCollision(w, e, null, e.vx / speed, e.vy / speed);
+            resolveMaulCollision(this, w, e, null, e.vx / speed, e.vy / speed);
             e.vx *= -0.2;
             e.vy *= -0.2;
           }
@@ -1557,6 +898,6 @@ export class ThrusterMaul implements ForgeWeaponPort {
         } else if (meteor) e.vz = -610;
       }
     }
-    this.updateFields(w, ctx, dt);
+    updateForgeFields(this, w, ctx, dt);
   }
 }

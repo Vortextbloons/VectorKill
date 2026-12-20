@@ -90,6 +90,8 @@ export function createEnemySlot(index: number): Enemy {
     launchAoeDamage: 0,
     launchAoeRadius: 0,
     lastLaunchVz: 0,
+    lastProcCoeff: 1,
+    lastCritTier: 0,
     seismicChainDepth: 0,
     catalystCooldown: 0,
     skyImpactDamage: 0,

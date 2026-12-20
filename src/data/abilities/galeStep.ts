@@ -1,3 +1,4 @@
+import { createDamageRequest } from '../../engine/combat/DamagePolicies';
 import { applySlowEffect } from '../../engine/combat/StatusEffectSystem';
 import type { AbilityBehavior } from './types';
 
@@ -104,13 +105,12 @@ export const galeStepBehavior: AbilityBehavior = {
       if (e.state !== 'alive' || e.spawnDelay > 0) continue;
       if (ctx.hasDashHit(e.id)) continue;
       ctx.recordDashHit(e.id);
-      ctx.applyDamage({
+      ctx.applyDamage(createDamageRequest('ability', {
         source: 'ability',
         target: e,
         baseDamage: dmg,
         dirX,
         dirY,
-        fromPlayer: true,
         canCrit: true,
         critChance: stats.critChance,
         critMultiplier: stats.critMultiplier,
@@ -119,16 +119,10 @@ export const galeStepBehavior: AbilityBehavior = {
         color: 0x7dd3fc,
         coreColor: 0xe0f2fe,
         preferredDeathKind: 'bisect',
-        applySourceModifiers: false,
-        applyTargetModifiers: true,
-        triggerOnHitHooks: false,
-        triggerOnKillHooks: true,
-        triggerPassiveHit: false,
-        showDamageNumber: true,
         emitHitVfx: false,
         emitHitEvent: false,
         isDashStrike: true,
-      });
+      }));
       world.spawnSlashLine(e.x, e.y, e.z + 24, ang, 34, 0x7dd3fc, 0.16);
       // Stillwater Step: dashing through an enemy leaves it deeply slowed in your wake.
       if (params.dashStilling && e.state === 'alive') {

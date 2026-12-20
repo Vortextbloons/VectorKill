@@ -4,10 +4,10 @@ import {
   MAX_EQUIPPED_MUTATIONS,
   MUTATION_MAP,
   MUTATIONS,
-  resolveWeaponStats,
   rollMutationChoices,
   type MutationHookContext,
 } from './mutations';
+import { resolveWeaponStats } from './statResolution';
 import type { AbilityParams, Enemy, PassiveParams, Projectile } from './types';
 import { getWeaponConfig } from './weapons';
 
@@ -218,6 +218,8 @@ describe('Pruned generic mutation patterns', () => {
       attackCounter: 0,
       isCrit: false,
       critTier: 0,
+      procCoeff: 1,
+      procCritTier: 0,
       damageDealt: 0,
       weaponDamage: 20,
       damageSource: 'projectile',

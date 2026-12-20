@@ -2,6 +2,8 @@ import { BURN_DURATION, WILDFIRE_REFRESH_BASE_RADIUS, WILDFIRE_REFRESH_STACK_RAD
 import type { DamageSource, Enemy, HudChoice, HudSnapshot, RunPhase } from '../data/types';
 import { AudioManager } from './AudioManager';
 import { CombatSystem } from './combat/CombatSystem';
+import { applyDamagePolicyInto, createDamageRequest } from './combat/DamagePolicies';
+import { SOURCE_PROC_COEFF } from '../data/procScaling';
 import type { SimEvent } from './Events';
 import { buildHudSnapshot } from './HudSnapshotBuilder';
 import { InputManager } from './InputManager';
@@ -50,22 +52,19 @@ export class Game {
   private readonly handleSpawnAmbush = (cx: number, cy: number, count: number): void => {
     this.waves.spawnAmbushRing(this.world, cx, cy, count);
   };
+  // Reusable DoT-tick request (status ticks fire per enemy per tick — no allocation).
+  private readonly bleedReq = createDamageRequest('statusTick', {
+    source: 'dot', target: null!, baseDamage: 0, dirX: 0, dirY: 0,
+  });
   private readonly handleTickBleed = (enemy: Enemy, dmg: number): void => {
-    this.combat.damage.applyDamage(this.world, {
+    this.combat.damage.applyDamage(this.world, applyDamagePolicyInto(this.bleedReq, 'statusTick', {
       source: 'dot',
       target: enemy,
       baseDamage: dmg,
       dirX: -enemy.facingX,
       dirY: -enemy.facingY,
-      fromPlayer: true,
-      canCrit: false,
-      applySourceModifiers: false,
-      applyTargetModifiers: false,
-      triggerOnHitHooks: false,
-      triggerOnKillHooks: true,
-      triggerPassiveHit: false,
-      showDamageNumber: true,
-    });
+      inheritedCritTier: enemy.lastCritTier || undefined,
+    }));
   };
   private readonly physicsCallbacks: PhysicsCallbacks;
   private readonly rafTick = (now: number): void => {
@@ -104,23 +103,17 @@ export class Game {
       onChargeStep: (dt, progress, isRelease) => {
         this.combat.handleChargeStep(this.world, dt, progress, isRelease);
       },
-      onEnemyDamage: (enemy, baseDamage, dirX, dirY, source: DamageSource, isWallSlam = false) => {
-        this.combat.damage.applyDamage(this.world, {
+      onEnemyDamage: (enemy, baseDamage, dirX, dirY, source: DamageSource, isWallSlam = false, procCoeff?: number, critTier?: number) => {
+        this.combat.damage.applyDamage(this.world, createDamageRequest('collision', {
           source,
           target: enemy,
           baseDamage,
           dirX,
           dirY,
-          fromPlayer: true,
-          canCrit: false,
-          applySourceModifiers: false,
-          applyTargetModifiers: true,
-          triggerOnHitHooks: false,
-          triggerOnKillHooks: true,
-          triggerPassiveHit: false,
-          showDamageNumber: true,
           isWallSlam,
-        });
+          procCoeff: procCoeff ?? SOURCE_PROC_COEFF[source],
+          inheritedCritTier: critTier || undefined,
+        }));
       },
       onLandingAoe: (enemy) => {
         this.combat.handleLandingAoe(this.world, enemy);
@@ -142,8 +135,11 @@ export class Game {
         const rad = WILDFIRE_REFRESH_BASE_RADIUS + Math.max(0, wfStacks - 1) * WILDFIRE_REFRESH_STACK_RADIUS;
         this.combat.statuses.refreshNearbyBurns(this.world, x, y, rad, BURN_DURATION, excludeId);
       },
-      onRicochetShockwave: (x, y, excludeId) => {
-        this.combat.damage.triggerRicochetShockwave(this.world, x, y, excludeId);
+      onRicochetShockwave: (x, y, excludeId, procCoeff?: number, critTier = 0) => {
+        this.combat.damage.triggerRicochetShockwave(this.world, x, y, excludeId, procCoeff, critTier);
+      },
+      onBrittleShatter: (x, y, procCoeff?: number, critTier = 0) => {
+        this.combat.damage.triggerBrittleShatter(this.world, x, y, procCoeff, critTier);
       },
     };
     this.input = new InputManager({

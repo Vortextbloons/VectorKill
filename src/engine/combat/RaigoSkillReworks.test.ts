@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isForgeWeapon } from '../../data/weaponBehavior';
-import { ThrusterMaul } from '../../data/thrusterMaul';
+import { ThrusterMaul } from '../../data/weapons/thrusterMaul';
 import { applyBurnStack } from './StatusEffectSystem';
 import { CombatSystem } from './CombatSystem';
 import { PhysicsSystem } from '../PhysicsSystem';

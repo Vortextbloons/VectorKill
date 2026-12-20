@@ -1,3 +1,5 @@
+import { createDamageRequest } from '../engine/combat/DamagePolicies';
+import { SOURCE_PROC_COEFF } from './procScaling';
 import { applyBurnStack, applySlowEffect } from '../engine/combat/StatusEffectSystem';
 import type { World } from '../engine/world/World';
 import type { DamageSystem } from '../engine/combat/DamageSystem';
@@ -61,23 +63,15 @@ export class WeaponArts {
   private still = 0;
   private lastX = Number.NaN;
   private lastY = 0;
-  private readonly req: DamageRequest = {
+  private readonly req: DamageRequest = createDamageRequest('secondaryEffect', {
     source: 'ability',
     target: null!,
     baseDamage: 0,
     dirX: 0,
     dirY: 0,
-    fromPlayer: true,
-    canCrit: false,
-    applySourceModifiers: false,
-    applyTargetModifiers: false,
-    triggerOnHitHooks: false,
-    triggerOnKillHooks: true,
-    triggerPassiveHit: false,
-    showDamageNumber: true,
     emitHitVfx: true,
     emitHitEvent: true,
-  };
+  });
   private add(kind: FieldKind, x: number, y: number, life: number, power = 0) {
     let f = this.fields[0]!;
     for (const slot of this.fields) {
@@ -101,6 +95,8 @@ export class WeaponArts {
     r.baseDamage = power;
     r.color = color;
     r.source = q ? 'projectile' : 'radial_burst';
+    r.procCoeff = q ? 1 : SOURCE_PROC_COEFF.radial_burst;
+    r.inheritedCritTier = undefined;
     r.canCrit = r.applySourceModifiers = r.applyTargetModifiers = r.triggerOnHitHooks = r.triggerPassiveHit = !!q;
     r.critChance = q?.critChance ?? 0;
     r.critMultiplier = q?.critMultiplier ?? 1;

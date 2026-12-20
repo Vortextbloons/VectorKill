@@ -1,5 +1,6 @@
 import type { ItemHookContext } from '../../data/items';
 import type { MutationHookContext } from '../../data/mutations';
+import { normalizeProcCoeff, procCritTier as effectiveProcCritTier } from '../../data/procScaling';
 import type { DamageSource, Enemy, Projectile } from '../../data/types';
 import type { World } from '../world/World';
 
@@ -26,7 +27,7 @@ export interface CombatHookDelegate {
     kbXY: number,
     kbZ: number,
   ) => void;
-  triggerChainLightning: (x: number, y: number, z: number, excludeId: number, damage: number, bounces: number) => void;
+  triggerChainLightning: (x: number, y: number, z: number, excludeId: number, damage: number, bounces: number, procCoeff?: number, critTier?: number) => void;
   applyBleed: (enemy: Enemy, dps: number, duration: number, stackBonus: number) => void;
   applyBurn: (enemy: Enemy, dps: number, duration: number) => void;
   refreshNearbyBurns: (x: number, y: number, radius: number, duration: number, excludeId?: number) => void;
@@ -52,6 +53,11 @@ export class CombatHooks {
   private readonly itemContexts: ItemHookContext[];
   private mutDepth = 0;
   private itemDepth = 0;
+  // Proc stack: coefficient/tier of the hit whose hooks are running, so delegate
+  // spawners can thread childProcCoeff(parent, own) without signature churn.
+  private readonly procCoeffStack = new Float32Array(MAX_HOOK_DEPTH * 2);
+  private readonly procCritStack = new Int32Array(MAX_HOOK_DEPTH * 2);
+  private procDepth = 0;
 
   private delegate!: CombatHookDelegate;
 
@@ -206,7 +212,7 @@ export class CombatHooks {
     damage: number,
     bounces: number,
   ): void => {
-    this.delegate.triggerChainLightning(x, y, z, excludeId, damage, bounces);
+    this.delegate.triggerChainLightning(x, y, z, excludeId, damage, bounces, this.currentProcCoeff(), this.currentProcCritTier());
   };
   private readonly cbApplyBleed = (
     enemy: Enemy,
@@ -350,6 +356,38 @@ export class CombatHooks {
   ): boolean => {
     return this.delegate.tryPhoenixRevive(killsToRecharge, reviveRatio, blastRadius, blastDamage);
   };
+  private readonly itemScratch: Enemy[] = new Array<Enemy>(128);
+  private readonly cbKnockbackEnemiesInRadius = (
+    x: number,
+    y: number,
+    radius: number,
+    knockback: number,
+    lift: number,
+    slowDuration: number,
+  ): void => {
+    const w = this.currentWorld;
+    if (!w) return;
+    const cnt = w.spatialHash.queryRadius(x, y, radius, this.itemScratch);
+    let hitAny = false;
+    for (let i = 0; i < cnt; i++) {
+      const e = this.itemScratch[i]!;
+      if (e.state !== 'alive' || e.spawnDelay > 0) continue;
+      hitAny = true;
+      const dx = e.x - x;
+      const dy = e.y - y;
+      const d = Math.hypot(dx, dy) || 1;
+      const resist = 1 - e.displacementResist;
+      e.vx += (dx / d) * knockback * resist;
+      e.vy += (dy / d) * knockback * resist;
+      e.vz = Math.max(e.vz, lift * Math.max(0.45, resist));
+      if (slowDuration > 0) this.delegate.applySlow(e, slowDuration);
+    }
+    if (hitAny) {
+      w.spawnRingParticle(x, y, 18, 12, radius, 0x94a3b8, 0.24, true);
+      w.spawnParticleBurst(x, y, 22, 10, 0xe2e8f0, 80, 220, 2, 4.2, 0.14, 0.28, 150, 'shard', true);
+      w.events.pushOnce('spiked_retaliate', x, y, 22);
+    }
+  };
 
   constructor() {
     this.mutContexts = Array.from({ length: MAX_HOOK_DEPTH }, () => ({
@@ -357,6 +395,8 @@ export class CombatHooks {
       attackCounter: 0,
       isCrit: false,
       critTier: 0,
+      procCoeff: 1,
+      procCritTier: 0,
       damageDealt: 0,
       weaponDamage: 0,
       damageSource: 'projectile',
@@ -398,13 +438,18 @@ export class CombatHooks {
       attackCounter: 0,
       isCrit: false,
       critTier: 0,
+      procCoeff: 1,
+      procCritTier: 0,
+      isFullPassive: false,
       damageDealt: 0,
       weaponDamage: 0,
       damageSource: 'projectile',
       killDepth: 0,
       playerX: 0,
       playerY: 0,
+      playerRadius: 16,
       playerMaxHp: 100,
+      knockbackEnemiesInRadius: this.cbKnockbackEnemiesInRadius,
       reduceWeaponCooldownRatio: this.cbReduceWeaponCooldownRatio,
       reduceAbilityCooldownRatio: this.cbReduceAbilityCooldownRatio,
       triggerChainLightning: this.cbTriggerChainLightning,
@@ -455,6 +500,33 @@ export class CombatHooks {
   reset(): void {
     this.mutDepth = 0;
     this.itemDepth = 0;
+    this.procDepth = 0;
+  }
+
+  /** Coefficient of the hit whose hooks are currently running (1 outside any hit). */
+  currentProcCoeff(): number {
+    return this.procDepth > 0 ? this.procCoeffStack[this.procDepth - 1]! : 1;
+  }
+
+  /** Raw crit tier of the running hit (0 outside any hit / no crit); spawned procs inherit this. */
+  currentProcCritTier(): number {
+    return this.procDepth > 0 ? this.procCritStack[this.procDepth - 1]! : 0;
+  }
+
+  /**
+   * Store the running hit's coefficient/tier UNCHANGED: DamageSystem already applied
+   * the full-passive coefficient boost when it built the effective coefficient, and
+   * context acquisition applies the +1 crit tier exactly once. Re-boosting here would
+   * compound (0.35 -> 0.525 -> 0.7875) and let dead cascades revive.
+   */
+  private pushProc(coeff: number, rawCritTier: number): void {
+    const idx = Math.min(this.procCoeffStack.length - 1, this.procDepth++);
+    this.procCoeffStack[idx] = normalizeProcCoeff(coeff);
+    this.procCritStack[idx] = Math.max(0, Math.round(rawCritTier));
+  }
+
+  private popProc(): void {
+    if (this.procDepth > 0) this.procDepth--;
   }
 
   private acquireMutCtx(
@@ -467,6 +539,7 @@ export class CombatHooks {
     overkillDamage = 0,
     hitDirX = 1,
     hitDirY = 0,
+    procCoeff = 1,
   ): MutationHookContext {
     const idx = Math.min(MAX_HOOK_DEPTH - 1, this.mutDepth++);
     const ctx = this.mutContexts[idx]!;
@@ -474,6 +547,10 @@ export class CombatHooks {
     ctx.attackCounter = world.player.attackCounter;
     ctx.critTier = critTier;
     ctx.isCrit = critTier > 0;
+    const fullPassive = world.player.momentum >= 0.99 || world.player.passiveOverdriveTimer > 0;
+    // Coefficient arrives already boosted by DamageSystem — pass through unchanged.
+    ctx.procCoeff = normalizeProcCoeff(procCoeff);
+    ctx.procCritTier = effectiveProcCritTier(critTier, fullPassive);
     ctx.damageDealt = damageDealt;
     ctx.weaponDamage = world.computedWeaponStats.damage;
     ctx.damageSource = damageSource;
@@ -504,6 +581,7 @@ export class CombatHooks {
     damageDealt: number,
     damageSource: DamageSource,
     killDepth: number,
+    procCoeff = 1,
   ): ItemHookContext {
     const idx = Math.min(MAX_HOOK_DEPTH - 1, this.itemDepth++);
     const ctx = this.itemContexts[idx]!;
@@ -511,12 +589,17 @@ export class CombatHooks {
     ctx.attackCounter = world.player.attackCounter;
     ctx.critTier = critTier;
     ctx.isCrit = critTier > 0;
+    const fullPassive = world.player.momentum >= 0.99 || world.player.passiveOverdriveTimer > 0;
+    ctx.isFullPassive = fullPassive;
+    ctx.procCoeff = normalizeProcCoeff(procCoeff);
+    ctx.procCritTier = effectiveProcCritTier(critTier, fullPassive);
     ctx.damageDealt = damageDealt;
     ctx.weaponDamage = world.computedWeaponStats.damage;
     ctx.damageSource = damageSource;
     ctx.killDepth = killDepth;
     ctx.playerX = world.player.x;
     ctx.playerY = world.player.y;
+    ctx.playerRadius = world.player.radius;
     ctx.playerMaxHp = world.player.maxHp;
     return ctx;
   }
@@ -652,16 +735,18 @@ export class CombatHooks {
     outKb: { xy: number; z: number },
     hitDirX = 1,
     hitDirY = 0,
+    procCoeff = 1,
   ): void {
     const mutHooks = world.statResolver.mutationOnHitHooks;
     const itemHooks = world.statResolver.itemOnHitHooks;
     if (mutHooks.length === 0 && itemHooks.length === 0) return;
     const prev = this.currentWorld;
     this.currentWorld = world;
+    this.pushProc(procCoeff, critTier);
     try {
       for (let i = 0; i < mutHooks.length; i++) {
         const entry = mutHooks[i]!;
-        const ctx = this.acquireMutCtx(world, entry.stacks, 'projectile', 0, critTier, damageDealt, 0, hitDirX, hitDirY);
+        const ctx = this.acquireMutCtx(world, entry.stacks, 'projectile', 0, critTier, damageDealt, 0, hitDirX, hitDirY, procCoeff);
         try {
           const result = entry.def.onHit!(proj, enemy, ctx);
           if (result.overrideKnockbackXY !== undefined) outKb.xy = result.overrideKnockbackXY;
@@ -672,7 +757,7 @@ export class CombatHooks {
       }
       for (let i = 0; i < itemHooks.length; i++) {
         const entry = itemHooks[i]!;
-        const ctx = this.acquireItemCtx(world, entry.stacks, critTier, damageDealt, 'projectile', 0);
+        const ctx = this.acquireItemCtx(world, entry.stacks, critTier, damageDealt, 'projectile', 0, procCoeff);
         try {
           const result = entry.def.onHit!(proj, enemy, ctx);
           if (result.overrideKnockbackXY !== undefined) outKb.xy = result.overrideKnockbackXY;
@@ -682,6 +767,7 @@ export class CombatHooks {
         }
       }
     } finally {
+      this.popProc();
       this.currentWorld = prev;
     }
   }
@@ -717,16 +803,18 @@ export class CombatHooks {
     damageDealt: number,
     killDepth: number,
     overkillDamage = 0,
+    procCoeff = 1,
   ): void {
     const mutHooks = world.statResolver.mutationOnKillHooks;
     const itemHooks = world.statResolver.itemOnKillHooks;
     if (mutHooks.length === 0 && itemHooks.length === 0) return;
     const prev = this.currentWorld;
     this.currentWorld = world;
+    this.pushProc(procCoeff, critTier);
     try {
       for (let i = 0; i < mutHooks.length; i++) {
         const entry = mutHooks[i]!;
-        const ctx = this.acquireMutCtx(world, entry.stacks, damageSource, killDepth, critTier, damageDealt, overkillDamage);
+        const ctx = this.acquireMutCtx(world, entry.stacks, damageSource, killDepth, critTier, damageDealt, overkillDamage, 1, 0, procCoeff);
         try {
           entry.def.onKill!(proj, enemy, ctx);
         } finally {
@@ -735,7 +823,7 @@ export class CombatHooks {
       }
       for (let i = 0; i < itemHooks.length; i++) {
         const entry = itemHooks[i]!;
-        const ctx = this.acquireItemCtx(world, entry.stacks, critTier, damageDealt, damageSource, killDepth);
+        const ctx = this.acquireItemCtx(world, entry.stacks, critTier, damageDealt, damageSource, killDepth, procCoeff);
         try {
           entry.def.onKill!(proj, enemy, ctx);
         } finally {
@@ -743,6 +831,7 @@ export class CombatHooks {
         }
       }
     } finally {
+      this.popProc();
       this.currentWorld = prev;
     }
   }
@@ -770,6 +859,57 @@ export class CombatHooks {
           entry.def.onAbilityCast!(slot, ctx);
         } finally {
           this.releaseMutCtx();
+        }
+      }
+    } finally {
+      this.currentWorld = prev;
+    }
+  }
+
+  runGetIncomingDamageMult(world: World, enemy: Enemy): number {
+    const hooks = world.statResolver.itemGetIncomingDamageMultHooks;
+    if (hooks.length === 0) return 1;
+    let mult = 1;
+    for (let i = 0; i < hooks.length; i++) {
+      const entry = hooks[i]!;
+      mult *= entry.def.getIncomingDamageMult!(enemy, entry.stacks);
+    }
+    return mult;
+  }
+
+  runOnEnemyAirborne(world: World, enemy: Enemy): void {
+    const hooks = world.statResolver.itemOnEnemyAirborneHooks;
+    if (hooks.length === 0) return;
+    const prev = this.currentWorld;
+    this.currentWorld = world;
+    try {
+      for (let i = 0; i < hooks.length; i++) {
+        const entry = hooks[i]!;
+        const ctx = this.acquireItemCtx(world, entry.stacks, 0, 0, 'ability', 0);
+        try {
+          entry.def.onEnemyAirborne!(enemy, ctx);
+        } finally {
+          this.releaseItemCtx();
+        }
+      }
+    } finally {
+      this.currentWorld = prev;
+    }
+  }
+
+  runOnPlayerDamaged(world: World): void {
+    const hooks = world.statResolver.itemOnPlayerDamagedHooks;
+    if (hooks.length === 0) return;
+    const prev = this.currentWorld;
+    this.currentWorld = world;
+    try {
+      for (let i = 0; i < hooks.length; i++) {
+        const entry = hooks[i]!;
+        const ctx = this.acquireItemCtx(world, entry.stacks, 0, 0, 'ability', 0);
+        try {
+          entry.def.onPlayerDamaged!(ctx);
+        } finally {
+          this.releaseItemCtx();
         }
       }
     } finally {

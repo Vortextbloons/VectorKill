@@ -1,5 +1,5 @@
 import type { SimEventType } from '../engine/Events';
-import type { World } from '../engine/world/World';
+import type { WeaponWorld } from '../engine/world/WorldPorts';
 import type { AbilityProjectileOptions } from './abilities/types';
 import type { DamageRequest, DamageResult, Enemy, PillarState, Projectile } from './types';
 
@@ -34,7 +34,7 @@ export interface WeaponCombatPort {
 }
 
 export interface WeaponFireContext extends WeaponCombatPort {
-  world: World;
+  world: WeaponWorld;
   angle: number;
   bloodStacks: number;
   bloodDmgMult: number;
@@ -42,12 +42,12 @@ export interface WeaponFireContext extends WeaponCombatPort {
 }
 
 export interface WeaponUpdateContext extends WeaponCombatPort {
-  world: World;
+  world: WeaponWorld;
   dt: number;
 }
 
 export interface WeaponBlockContext {
-  world: World;
+  world: WeaponWorld;
   amount: number;
   broken: boolean;
   dx: number;
@@ -56,14 +56,14 @@ export interface WeaponBlockContext {
 }
 
 export interface WeaponDamageContext {
-  world: World;
+  world: WeaponWorld;
   enemy: Enemy;
   damage: number;
   killed: boolean;
 }
 
 export interface WeaponCollisionContext {
-  world: World;
+  world: WeaponWorld;
   enemy: Enemy;
   other: Enemy | null;
   dx: number;
@@ -84,7 +84,7 @@ export interface WeaponBehavior {
   onDamage?(ctx: WeaponDamageContext): void;
   onCollision?(ctx: WeaponCollisionContext): void;
   shotSpeed?(x: number, y: number): number;
-  reach?(world: World): number;
+  reach?(world: WeaponWorld): number;
 }
 
 export type RamCrashKind = 'none' | 'wall' | 'pillar' | 'brute' | 'elite' | 'boss';
@@ -95,8 +95,8 @@ export type RamCrashKind = 'none' | 'wall' | 'pillar' | 'brute' | 'elite' | 'bos
  */
 export interface ForgeWeaponPort extends WeaponBehavior {
   readonly isForgeWeapon: true;
-  beginRam(world: World, chainEligible: boolean): { ramId: number; shield: number };
-  recordRamCarry(world: World, pressureGain: number): void;
+  beginRam(world: WeaponWorld, chainEligible: boolean): { ramId: number; shield: number };
+  recordRamCarry(world: WeaponWorld, pressureGain: number): void;
   markRamCrash(kind?: RamCrashKind): void;
   isRamCrashed(): boolean;
   getRamCrashKind(): RamCrashKind;
@@ -107,17 +107,17 @@ export interface ForgeWeaponPort extends WeaponBehavior {
   getRamDriftStacks(): number;
   armRamEmpoweredSwing(): void;
   armPiledriver(x: number, y: number, rank: number): void;
-  recordPinnedForCarry(world: World, ramId: number): void;
-  releaseCarriedPins(world: World): void;
+  recordPinnedForCarry(world: WeaponWorld, ramId: number): void;
+  releaseCarriedPins(world: WeaponWorld): void;
   leaveSlipstream(x: number, y: number, radius: number, life: number, rank: number): void;
-  detonateSlagAt(world: World, enemy: Enemy): void;
-  triggerAnvilResonance(world: World, x: number, y: number): void;
-  addPressure(world: World, amount: number): void;
+  detonateSlagAt(world: WeaponWorld, enemy: Enemy): void;
+  triggerAnvilResonance(world: WeaponWorld, x: number, y: number): void;
+  addPressure(world: WeaponWorld, amount: number): void;
   consumeRamShield(): number;
   triggerRedirectWindow(): void;
   deployBastion(x: number, y: number, radius: number, duration: number): void;
   isBastionActive(): boolean;
-  collapseBastionEarly(world: World): boolean;
+  collapseBastionEarly(world: WeaponWorld): boolean;
 }
 
 export function isForgeWeapon(behavior: WeaponBehavior | undefined): behavior is ForgeWeaponPort {

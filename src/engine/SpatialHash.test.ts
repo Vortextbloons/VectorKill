@@ -42,6 +42,8 @@ function makeEnemy(id: number, x: number, y: number, radius = 15, state: Enemy['
     launchAoeDamage: 0,
     launchAoeRadius: 0,
     lastLaunchVz: 0,
+    lastProcCoeff: 1,
+    lastCritTier: 0,
     seismicChainDepth: 0,
     catalystCooldown: 0,
     bleedTimer: 0,

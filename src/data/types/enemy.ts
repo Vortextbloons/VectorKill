@@ -171,6 +171,10 @@ export interface Enemy {
   bastionInside?: boolean;
   launchAoeRadius: number;
   lastLaunchVz: number;
+  /** Proc coefficient of the last player hit on this enemy (physics re-enters cascades with it). */
+  lastProcCoeff: number;
+  /** Crit tier of the last player hit on this enemy (0 = no crit). */
+  lastCritTier: number;
   seismicChainDepth: number;
   /** Catalyst Core per-target fracture cooldown (1s) */
   catalystCooldown: number;

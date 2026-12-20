@@ -1,6 +1,6 @@
 ﻿import type { Graphics } from 'pixi.js';
 import type { World } from '../engine/world/World';
-import { ThrusterMaul } from '../data/thrusterMaul';
+import { ThrusterMaul } from '../data/weapons/thrusterMaul';
 import { ISO_SCALE_X, ISO_SCALE_Y } from './IsoMath';
 
 const orange = 0xff741b, gold = 0xffd166, iron = 0x141d2b, slag = 0xff5a1f, redline = 0xff5252;

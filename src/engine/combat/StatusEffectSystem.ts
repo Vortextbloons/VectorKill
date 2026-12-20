@@ -10,6 +10,7 @@ import {
   WILDFIRE_SPREAD_STACK_RANGE,
 } from '../../data/items';
 import type { Enemy } from '../../data/types';
+import { isAirborne } from '../../data/procScaling';
 import type { World } from '../world/World';
 
 /** Burn gains +15% damage per stack (bleed's per-stack bonus comes from its source and is higher). */
@@ -177,7 +178,7 @@ export class StatusEffectSystem {
     if (enemy.bleedStacks > 0 || enemy.bleedTimer > 0) count++;
     if (enemy.burnTimer > 0) count++;
     if (enemy.slowTimer > 0) count++;
-    if (enemy.z > 8) count++;
+    if (isAirborne(enemy)) count++;
     return count;
   }
 

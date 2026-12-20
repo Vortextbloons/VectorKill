@@ -1,47 +1,32 @@
 import { getEnemyArchetype } from '../enemies';
 import type { DamageRequest } from '../types';
 import { damagePillar } from '../../engine/PhysicsSystem';
+import { createDamageRequest } from '../../engine/combat/DamagePolicies';
 import { isForgeWeapon } from '../weaponBehavior';
 import type { AbilityBehavior } from './types';
 
 // Reusable DamageRequests for Jet Ram (zero per-enemy heap allocations).
-const ramBumpReq: DamageRequest = {
+const ramBumpReq: DamageRequest = createDamageRequest('ability', {
   source: 'ability',
   target: null!,
   baseDamage: 0,
   dirX: 0,
   dirY: 0,
-  fromPlayer: true,
-  canCrit: false,
   knockbackXY: 510,
   knockbackZ: 170,
   color: 0xff7a18,
-  applySourceModifiers: false,
-  applyTargetModifiers: true,
-  triggerOnHitHooks: false,
-  triggerOnKillHooks: true,
-  triggerPassiveHit: false,
-  showDamageNumber: true,
-};
+});
 
-const ramEndReq: DamageRequest = {
+const ramEndReq: DamageRequest = createDamageRequest('ability', {
   source: 'ability',
   target: null!,
   baseDamage: 0,
   dirX: 0,
   dirY: 0,
-  fromPlayer: true,
-  canCrit: false,
   knockbackXY: 0,
   knockbackZ: 0,
   color: 0xffce68,
-  applySourceModifiers: false,
-  applyTargetModifiers: true,
-  triggerOnHitHooks: false,
-  triggerOnKillHooks: true,
-  triggerPassiveHit: false,
-  showDamageNumber: true,
-};
+});
 
 export const jetRam: AbilityBehavior = {
   id: 'jet_ram',

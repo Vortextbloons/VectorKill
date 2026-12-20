@@ -5,11 +5,13 @@ import {
   type ItemDefinition,
 } from '../../data/items';
 import {
-  applyPassiveAndClampInto,
   getMutationDefinition,
-  resolvePermanentWeaponStatsInto,
   type MutationDefinition,
 } from '../../data/mutations';
+import {
+  applyPassiveAndClampInto,
+  resolvePermanentWeaponStatsInto,
+} from '../../data/statResolution';
 import { getPassiveBehavior, type PassiveStatBonuses } from '../../data/passives';
 import { getSkillNode } from '../../data/skillTrees';
 import type {
@@ -22,11 +24,9 @@ import type {
 } from '../../data/types';
 import { resetAbilityParamsFromConfig } from './PlayerState';
 import { createDefaultSkillMechanics, type SkillMechanics } from '../../data/types';
+import { HookBucket, rebuildHookBuckets, type ActiveHookEntry } from './HookRegistry';
 
-export interface ActiveHookEntry<T> {
-  def: T;
-  stacks: number;
-}
+export type { ActiveHookEntry } from './HookRegistry';
 
 /**
  * Two-tier stat and hook cache:
@@ -41,25 +41,55 @@ export class StatResolver {
   passiveParams: PassiveParams;
   skillMechanics: SkillMechanics = createDefaultSkillMechanics();
 
-  // Cached active hook lists (rebuilt only on permanentDirty)
-  readonly itemOnMoveHooks: ActiveHookEntry<ItemDefinition>[] = [];
-  readonly itemOnFireHooks: ActiveHookEntry<ItemDefinition>[] = [];
-  readonly itemOnHitHooks: ActiveHookEntry<ItemDefinition>[] = [];
-  readonly itemOnEnemyLaunchHooks: ActiveHookEntry<ItemDefinition>[] = [];
-  readonly itemOnKillHooks: ActiveHookEntry<ItemDefinition>[] = [];
-  readonly itemOnAbilityCastHooks: ActiveHookEntry<ItemDefinition>[] = [];
-  readonly itemOnFatalDamageHooks: ActiveHookEntry<ItemDefinition>[] = [];
-  readonly itemGetTargetDamageMultHooks: ActiveHookEntry<ItemDefinition>[] = [];
+  // Cached active hook buckets (rebuilt only on permanentDirty)
+  private readonly itemHookBuckets = {
+    move: new HookBucket<ItemDefinition>('onMove'),
+    fire: new HookBucket<ItemDefinition>('onFire'),
+    hit: new HookBucket<ItemDefinition>('onHit'),
+    enemyLaunch: new HookBucket<ItemDefinition>('onEnemyLaunch'),
+    kill: new HookBucket<ItemDefinition>('onKill'),
+    abilityCast: new HookBucket<ItemDefinition>('onAbilityCast'),
+    fatalDamage: new HookBucket<ItemDefinition>('onFatalDamage'),
+    targetDamageMult: new HookBucket<ItemDefinition>('getTargetDamageMult'),
+    incomingDamageMult: new HookBucket<ItemDefinition>('getIncomingDamageMult'),
+    enemyAirborne: new HookBucket<ItemDefinition>('onEnemyAirborne'),
+    playerDamaged: new HookBucket<ItemDefinition>('onPlayerDamaged'),
+  };
+  private readonly mutationHookBuckets = {
+    fire: new HookBucket<MutationDefinition>('onFire'),
+    update: new HookBucket<MutationDefinition>('onUpdate'),
+    hit: new HookBucket<MutationDefinition>('onHit'),
+    kill: new HookBucket<MutationDefinition>('onKill'),
+    expire: new HookBucket<MutationDefinition>('onExpire'),
+    damageMult: new HookBucket<MutationDefinition>('getDamageMult'),
+    abilityCast: new HookBucket<MutationDefinition>('onAbilityCast'),
+    playerHurt: new HookBucket<MutationDefinition>('onPlayerHurt'),
+    tick: new HookBucket<MutationDefinition>('onTick'),
+  };
+  private readonly itemHookBucketList = Object.values(this.itemHookBuckets);
+  private readonly mutationHookBucketList = Object.values(this.mutationHookBuckets);
 
-  readonly mutationOnFireHooks: ActiveHookEntry<MutationDefinition>[] = [];
-  readonly mutationOnUpdateHooks: ActiveHookEntry<MutationDefinition>[] = [];
-  readonly mutationOnHitHooks: ActiveHookEntry<MutationDefinition>[] = [];
-  readonly mutationOnKillHooks: ActiveHookEntry<MutationDefinition>[] = [];
-  readonly mutationOnExpireHooks: ActiveHookEntry<MutationDefinition>[] = [];
-  readonly mutationGetDamageMultHooks: ActiveHookEntry<MutationDefinition>[] = [];
-  readonly mutationOnAbilityCastHooks: ActiveHookEntry<MutationDefinition>[] = [];
-  readonly mutationOnPlayerHurtHooks: ActiveHookEntry<MutationDefinition>[] = [];
-  readonly mutationOnTickHooks: ActiveHookEntry<MutationDefinition>[] = [];
+  get itemOnMoveHooks(): ActiveHookEntry<ItemDefinition>[] { return this.itemHookBuckets.move.hooks; }
+  get itemOnFireHooks(): ActiveHookEntry<ItemDefinition>[] { return this.itemHookBuckets.fire.hooks; }
+  get itemOnHitHooks(): ActiveHookEntry<ItemDefinition>[] { return this.itemHookBuckets.hit.hooks; }
+  get itemOnEnemyLaunchHooks(): ActiveHookEntry<ItemDefinition>[] { return this.itemHookBuckets.enemyLaunch.hooks; }
+  get itemOnKillHooks(): ActiveHookEntry<ItemDefinition>[] { return this.itemHookBuckets.kill.hooks; }
+  get itemOnAbilityCastHooks(): ActiveHookEntry<ItemDefinition>[] { return this.itemHookBuckets.abilityCast.hooks; }
+  get itemOnFatalDamageHooks(): ActiveHookEntry<ItemDefinition>[] { return this.itemHookBuckets.fatalDamage.hooks; }
+  get itemGetTargetDamageMultHooks(): ActiveHookEntry<ItemDefinition>[] { return this.itemHookBuckets.targetDamageMult.hooks; }
+  get itemGetIncomingDamageMultHooks(): ActiveHookEntry<ItemDefinition>[] { return this.itemHookBuckets.incomingDamageMult.hooks; }
+  get itemOnEnemyAirborneHooks(): ActiveHookEntry<ItemDefinition>[] { return this.itemHookBuckets.enemyAirborne.hooks; }
+  get itemOnPlayerDamagedHooks(): ActiveHookEntry<ItemDefinition>[] { return this.itemHookBuckets.playerDamaged.hooks; }
+
+  get mutationOnFireHooks(): ActiveHookEntry<MutationDefinition>[] { return this.mutationHookBuckets.fire.hooks; }
+  get mutationOnUpdateHooks(): ActiveHookEntry<MutationDefinition>[] { return this.mutationHookBuckets.update.hooks; }
+  get mutationOnHitHooks(): ActiveHookEntry<MutationDefinition>[] { return this.mutationHookBuckets.hit.hooks; }
+  get mutationOnKillHooks(): ActiveHookEntry<MutationDefinition>[] { return this.mutationHookBuckets.kill.hooks; }
+  get mutationOnExpireHooks(): ActiveHookEntry<MutationDefinition>[] { return this.mutationHookBuckets.expire.hooks; }
+  get mutationGetDamageMultHooks(): ActiveHookEntry<MutationDefinition>[] { return this.mutationHookBuckets.damageMult.hooks; }
+  get mutationOnAbilityCastHooks(): ActiveHookEntry<MutationDefinition>[] { return this.mutationHookBuckets.abilityCast.hooks; }
+  get mutationOnPlayerHurtHooks(): ActiveHookEntry<MutationDefinition>[] { return this.mutationHookBuckets.playerHurt.hooks; }
+  get mutationOnTickHooks(): ActiveHookEntry<MutationDefinition>[] { return this.mutationHookBuckets.tick.hooks; }
 
   abilityKnockbackSign = 1;
   abilityAccentColor: number | null = null;
@@ -175,15 +205,8 @@ export class StatResolver {
       }
     }
 
-    // Rebuild cached item hook arrays
-    this.itemOnMoveHooks.length = 0;
-    this.itemOnFireHooks.length = 0;
-    this.itemOnHitHooks.length = 0;
-    this.itemOnEnemyLaunchHooks.length = 0;
-    this.itemOnKillHooks.length = 0;
-    this.itemOnAbilityCastHooks.length = 0;
-    this.itemOnFatalDamageHooks.length = 0;
-    this.itemGetTargetDamageMultHooks.length = 0;
+    // Rebuild cached item hook buckets and aggregate passive item fields
+    rebuildHookBuckets(this.itemHookBucketList, activeItems, getItemDefinition);
     this.hasReviveItem = false;
     let totalShieldMax = (char.passive.baseShield ?? 0) + (getPassiveBehavior(char.passive.id).shieldBonus?.(player) ?? 0) + player.temporaryShield;
 
@@ -193,14 +216,6 @@ export class StatResolver {
       if (!def) continue;
       if (def.hasRevive) this.hasReviveItem = true;
       if (def.shieldPerStack) totalShieldMax += def.shieldPerStack * up.stacks;
-      if (def.onMove) this.itemOnMoveHooks.push({ def, stacks: up.stacks });
-      if (def.onFire) this.itemOnFireHooks.push({ def, stacks: up.stacks });
-      if (def.onHit) this.itemOnHitHooks.push({ def, stacks: up.stacks });
-      if (def.onEnemyLaunch) this.itemOnEnemyLaunchHooks.push({ def, stacks: up.stacks });
-      if (def.onKill) this.itemOnKillHooks.push({ def, stacks: up.stacks });
-      if (def.onAbilityCast) this.itemOnAbilityCastHooks.push({ def, stacks: up.stacks });
-      if (def.onFatalDamage) this.itemOnFatalDamageHooks.push({ def, stacks: up.stacks });
-      if (def.getTargetDamageMult) this.itemGetTargetDamageMultHooks.push({ def, stacks: up.stacks });
     }
     // Storm Aegis: the Wind Barrier can hold up to 50% of Max HP (overheal overflow fills it).
     if (this.skillMechanics.stormAegis) {
@@ -213,16 +228,8 @@ export class StatResolver {
     player.shieldMax = totalShieldMax;
     player.shieldHp = Math.min(player.shieldHp, player.shieldMax);
 
-    // Rebuild cached mutation hook arrays
-    this.mutationOnFireHooks.length = 0;
-    this.mutationOnUpdateHooks.length = 0;
-    this.mutationOnHitHooks.length = 0;
-    this.mutationOnKillHooks.length = 0;
-    this.mutationOnExpireHooks.length = 0;
-    this.mutationGetDamageMultHooks.length = 0;
-    this.mutationOnAbilityCastHooks.length = 0;
-    this.mutationOnPlayerHurtHooks.length = 0;
-    this.mutationOnTickHooks.length = 0;
+    // Rebuild cached mutation hook buckets and aggregate scalar hooks
+    rebuildHookBuckets(this.mutationHookBucketList, activeMutations, getMutationDefinition);
     this.abilityKnockbackSign = 1;
     this.abilityAccentColor = null;
 
@@ -232,15 +239,6 @@ export class StatResolver {
       if (!def) continue;
       if (def.abilityKnockbackSign !== undefined) this.abilityKnockbackSign = def.abilityKnockbackSign;
       if (def.abilityAccentColor !== undefined) this.abilityAccentColor = def.abilityAccentColor;
-      if (def.onFire) this.mutationOnFireHooks.push({ def, stacks: up.stacks });
-      if (def.onUpdate) this.mutationOnUpdateHooks.push({ def, stacks: up.stacks });
-      if (def.onHit) this.mutationOnHitHooks.push({ def, stacks: up.stacks });
-      if (def.onKill) this.mutationOnKillHooks.push({ def, stacks: up.stacks });
-      if (def.onExpire) this.mutationOnExpireHooks.push({ def, stacks: up.stacks });
-      if (def.getDamageMult) this.mutationGetDamageMultHooks.push({ def, stacks: up.stacks });
-      if (def.onAbilityCast) this.mutationOnAbilityCastHooks.push({ def, stacks: up.stacks });
-      if (def.onPlayerHurt) this.mutationOnPlayerHurtHooks.push({ def, stacks: up.stacks });
-      if (def.onTick) this.mutationOnTickHooks.push({ def, stacks: up.stacks });
     }
 
     this.permanentDirty = false;

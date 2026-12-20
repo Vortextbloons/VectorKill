@@ -191,16 +191,20 @@ Requires **Node ≥ 20.18** and **pnpm** (v10 is used in CI).
 pnpm install
 pnpm dev        # dev server with HMR
 pnpm check      # typecheck (svelte-check)
-pnpm test       # Vitest suite
+pnpm test       # gameplay correctness tests (excludes hardware-sensitive perf)
+pnpm test:perf  # late-game stress profile (timing thresholds)
+pnpm test:all   # all Vitest tests
 pnpm build      # production build into dist/
 pnpm preview    # preview the production build
 ```
 
-Pushing to `main` deploys `dist/` to GitHub Pages via GitHub Actions (`.github/workflows/deploy.yml`); the typecheck runs as part of that pipeline.
+Pushing to `main` deploys `dist/` to GitHub Pages via GitHub Actions (`.github/workflows/deploy.yml`). Typecheck and the gameplay test suite are deploy gates; the stress profile runs as a non-blocking informational step.
+
+Developer documentation lives in [DEVELOPMENT.md](DEVELOPMENT.md) (architecture, game loop, damage pipeline, content recipes, performance rules, CI). Longer-form local drafts live in `docs/` (start with `docs/architecture.md`, `docs/game-loop.md`, and `docs/damage-pipeline.md`; `pnpm docs:combine` regenerates `docs/all.md`).
 
 ### Architecture
 
-- **`src/engine/`** — simulation only: game loop, combat systems (weapons, projectiles, damage, status effects, abilities, enemy attacks, death/loot), spatial hashing, physics, wave direction, audio. No rendering imports.
+- **`src/engine/`** — simulation only: game loop, combat systems (weapons, projectiles, damage pipelines/policies, upgrade mechanics, status effects, abilities, enemy attacks, death/loot), spatial hashing, split physics modules (`engine/physics/`), wave direction, and category-based audio synthesis (`engine/audio/`). No rendering imports.
 - **`src/ecs/` / `src/engine/world/`** — world state, entity pools, factories, player/run/progression state, and stat resolution. Projectiles, enemies, particles, XP gems, and damage numbers are pooled — hot paths avoid per-frame allocations.
 - **`src/render/`** — PixiJS presentation: isometric projection (`(x, y, z)` world → depth-sorted screen), procedural stickman rigs, map/enemy rendering, VFX, and damage-text pools. Airborne entities always project a shadow at `z = 0`.
 - **`src/data/`** — data-driven registries for characters, weapons, mutations, items, enemies, skill trees, abilities, passives, weapon arts, and the map. Combat behavior is extended through weapon lifecycle hooks (`modifyStats`, `onFire`, `onUpdate`, `onHit`, `onKill`, `onExpire`) rather than character-specific branches in core systems.
@@ -214,7 +218,8 @@ Everything gameplay-facing lives in `src/data/` and is sanity-checked by `valida
 - `characters.ts` — Kensei (Kinetic Slash) and Yumi (Spirit Bow), each with a passive and two abilities
 - `enemies.ts` — 6 regular archetypes, 4 elite modifiers, 2 multi-phase bosses (Iron Magistrate, Storm Regent)
 - `maps.ts` — the Grand Obsidian Compound: 9 zones, 36 pillars, 4 torii gates, 4 shrines, 8 slipstream pads, 12 explosive braziers
-- `mutations.ts`, `items.ts`, `skillTrees.ts`, `weaponArts.ts` — progression content
+- `mutations.ts`, `items.ts`, `skillTrees.ts`, `weaponArts.ts`, `statResolution.ts` — progression content and stat resolution
+- `weapons/thrusterMaul/` — focused modules for complex Forge weapon behavior
 - `abilities/`, `passives/` — per-character ability and passive definitions
 
 </details>

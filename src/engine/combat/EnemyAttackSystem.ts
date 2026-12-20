@@ -1,11 +1,13 @@
 import { createEnemySlot } from '../world/EntityFactories';
-import { outgoingDamage } from './StatusEffectSystem';
+import { applyBurnStack, outgoingDamage } from './StatusEffectSystem';
+import { BURN_DURATION } from '../../data/items';
 import { SHUTTER_FREEZE_CD_SHAVE } from '../../data/mutations';
 import { ELITE_MODIFIERS, getEnemyArchetype, getEnemyAttack, orbitAngle } from '../../data/enemies';
 import type { BrazierState, DamageRequest, Enemy, EnemyAttackBehavior, EnemyArchetype, ShrineState } from '../../data/types';
 import { spawnChest, spawnXpGem } from '../LootSystem';
 import { damageBrazier, GRAVITY_Z } from '../PhysicsSystem';
 import type { World } from '../world/World';
+import { createDamageRequest } from './DamagePolicies';
 import type { DamageSystem } from './DamageSystem';
 
 export class EnemyAttackSystem {
@@ -189,21 +191,13 @@ export class EnemyAttackSystem {
           e.slowTimer = Math.max(e.slowTimer, 0.45);
           if (tickHit) {
             const sDmg = Math.max(6, Math.round(world.computedWeaponStats.damage * 0.45));
-            this.damage.applyDamage(world, {
+            this.damage.applyDamage(world, createDamageRequest('secondaryEffect', {
               source: 'snare',
               target: e,
               baseDamage: sDmg,
               dirX: e.x - tg.x,
               dirY: e.y - tg.y,
-              fromPlayer: true,
-              canCrit: false,
-              applySourceModifiers: false,
-              applyTargetModifiers: false,
-              triggerOnHitHooks: false,
-              triggerOnKillHooks: true,
-              triggerPassiveHit: false,
-              showDamageNumber: true,
-            });
+            }));
           }
         }
       }
@@ -235,24 +229,16 @@ export class EnemyAttackSystem {
           for (let j = 0; j < count; j++) {
             const e = world.queryScratch[j]!;
             if (e.state !== 'alive') continue;
-            this.damage.applyDamage(world, {
+            this.damage.applyDamage(world, createDamageRequest('explosion', {
               source: 'elite_blast',
               target: e,
               baseDamage: 55,
               dirX: e.x - tg.x,
               dirY: e.y - tg.y,
-              fromPlayer: true,
-              canCrit: false,
               forceCritDisplay: true,
               knockbackXY: 260,
               knockbackZ: 140,
-              applySourceModifiers: false,
-              applyTargetModifiers: false,
-              triggerOnHitHooks: false,
-              triggerOnKillHooks: true,
-              triggerPassiveHit: false,
-              showDamageNumber: true,
-            });
+            }));
           }
         }
         world.releaseTelegraph(ti);
@@ -400,12 +386,10 @@ export class EnemyAttackSystem {
     }
   }
 
-  private readonly crossfire: DamageRequest = {
+  private readonly crossfire: DamageRequest = createDamageRequest('hostile', {
     source: 'crossfire', target: createEnemySlot(-1), baseDamage: 0, dirX: 0, dirY: 0,
-    fromPlayer: false, canCrit: false, knockbackXY: 230, knockbackZ: 115,
-    applySourceModifiers: false, applyTargetModifiers: true, triggerOnHitHooks: false,
-    triggerOnKillHooks: false, triggerPassiveHit: false, showDamageNumber: true,
-  };
+    knockbackXY: 230, knockbackZ: 115,
+  });
 
   private snipe(world: World, e: Enemy, arch: EnemyArchetype): void {
     const atk = arch.attack;
@@ -658,35 +642,40 @@ export class EnemyAttackSystem {
 
     world.addShake(12.5, 0, 1);
     world.addHitStop(0.03);
-    world.spawnRingParticle(b.x, b.y, 12, 22, b.blastRadius, 0xf97316, 0.38, true);
-    world.spawnRingParticle(b.x, b.y, 14, 14, b.blastRadius * 0.65, 0xfef08a, 0.24, true);
-    world.spawnParticleBurst(b.x, b.y, 22, 26, 0xf97316, 130, 390, 3, 7.5, 0.24, 0.56, 260, 'spark', true);
+    // Fueled blast: a burning enemy caught in the explosion expands it and spreads burn.
+    const probeCount = world.spatialHash.queryRadius(b.x, b.y, b.blastRadius * 1.3, world.queryScratch);
+    let fuelDps = 0;
+    for (let i = 0; i < probeCount; i++) {
+      const e = world.queryScratch[i]!;
+      if (e.state === 'alive' && e.burnTimer > 0) fuelDps = Math.max(fuelDps, e.burnDps);
+    }
+    const fueled = fuelDps > 0;
+    const blastR = fueled ? b.blastRadius * 1.3 : b.blastRadius;
+    world.spawnRingParticle(b.x, b.y, 12, 22, blastR, 0xf97316, 0.38, true);
+    world.spawnRingParticle(b.x, b.y, 14, 14, blastR * 0.65, 0xfef08a, 0.24, true);
+    world.spawnParticleBurst(b.x, b.y, 22, fueled ? 34 : 26, 0xf97316, 130, 390, 3, 7.5, 0.24, 0.56, 260, 'spark', true);
     world.spawnParticleBurst(b.x, b.y, 18, 12, 0xfef08a, 90, 250, 2.5, 5, 0.16, 0.36, 180, 'ember', true);
-    world.spawnDecal(b.x, b.y, b.blastRadius * 0.52, 0x1a0f0a, 'scorch', 18, 0.58);
-    world.events.push('brazier_explode', b.x, b.y, 18, 0, 0, 1, 0xf97316);
+    world.spawnDecal(b.x, b.y, blastR * 0.52, 0x1a0f0a, 'scorch', 18, 0.58);
+    world.events.push('brazier_explode', b.x, b.y, 18, 0, 0, fueled ? 1.3 : 1, 0xf97316);
 
-    const count = world.spatialHash.queryRadius(b.x, b.y, b.blastRadius, world.queryScratch);
+    const count = world.spatialHash.queryRadius(b.x, b.y, blastR, world.queryScratch);
     for (let i = 0; i < count; i++) {
       const e = world.queryScratch[i]!;
       if (e.state !== 'alive') continue;
-      this.damage.applyDamage(world, {
+      if (fueled && e.burnTimer <= 0) {
+        applyBurnStack(e, Math.max(6, fuelDps), BURN_DURATION);
+        world.spawnParticleBurst(e.x, e.y, e.z + 20, 4, 0xfb923c, 40, 130, 1.8, 3.6, 0.14, 0.3, -50, 'ember', true);
+      }
+      this.damage.applyDamage(world, createDamageRequest('collision', {
         source: 'brazier',
         target: e,
         baseDamage: b.blastDamage,
         dirX: e.x - b.x,
         dirY: e.y - b.y,
-        fromPlayer: true,
-        canCrit: false,
         forceCritDisplay: true,
         knockbackXY: 380,
         knockbackZ: 220,
-        applySourceModifiers: false,
-        applyTargetModifiers: true,
-        triggerOnHitHooks: false,
-        triggerOnKillHooks: true,
-        triggerPassiveHit: false,
-        showDamageNumber: true,
-      });
+      }));
     }
 
     for (let i = 0; i < world.braziers.length; i++) {
@@ -694,7 +683,7 @@ export class EnemyAttackSystem {
       if (other.id === b.id || other.destroyed || other.ignited) continue;
       const dx = other.x - b.x;
       const dy = other.y - b.y;
-      const r = b.blastRadius * 1.05;
+      const r = blastR * 1.05;
       if (dx * dx + dy * dy <= r * r) {
         damageBrazier(world, other, other.maxHp + 1, dx, dy);
       }
@@ -725,24 +714,16 @@ export class EnemyAttackSystem {
       for (let i = 0; i < count; i++) {
         const e = world.queryScratch[i]!;
         if (e.state !== 'alive') continue;
-        this.damage.applyDamage(world, {
+        this.damage.applyDamage(world, createDamageRequest('explosion', {
           source: 'shrine',
           target: e,
           baseDamage: 95,
           dirX: e.x - s.x,
           dirY: e.y - s.y,
-          fromPlayer: true,
-          canCrit: false,
           forceCritDisplay: true,
           knockbackXY: 340,
           knockbackZ: 200,
-          applySourceModifiers: false,
-          applyTargetModifiers: false,
-          triggerOnHitHooks: false,
-          triggerOnKillHooks: true,
-          triggerPassiveHit: false,
-          showDamageNumber: true,
-        });
+        }));
       }
       world.spawnRingParticle(s.x, s.y, 12, 28, novaR, 0xfef08a, 0.48, true);
     } else if (s.kind === 'renewal') {
@@ -775,22 +756,14 @@ export class EnemyAttackSystem {
       for (let i = 0; i < count; i++) {
         const e = world.queryScratch[i]!;
         if (e.state !== 'alive') continue;
-        this.damage.applyDamage(world, {
+        this.damage.applyDamage(world, createDamageRequest('explosion', {
           source: 'shrine',
           target: e,
           baseDamage: 60,
           dirX: e.x - s.x,
           dirY: e.y - s.y,
-          fromPlayer: true,
-          canCrit: false,
           forceCritDisplay: true,
-          applySourceModifiers: false,
-          applyTargetModifiers: false,
-          triggerOnHitHooks: false,
-          triggerOnKillHooks: true,
-          triggerPassiveHit: false,
-          showDamageNumber: true,
-        });
+        }));
       }
     } else if (s.kind === 'bounty') {
       for (let i = 0; i < 8; i++) {
