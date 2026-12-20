@@ -569,6 +569,7 @@ export class PhysicsSystem {
     const boundX = world.map.halfWidth - 12;
     const boundY = world.map.halfHeight - 12;
 
+    const ricochetStacks = world.getItemStacks('ricochet_spurs');
     let i = 0;
     while (i < world.activeEnemyCount) {
       const e = world.enemies[i]!;
@@ -837,15 +838,14 @@ export class PhysicsSystem {
       }
 
       // Soft separation against neighbors via spatial hash (keeps swarms readable!)
-      const ricochetStacks = world.getItemStacks('ricochet_spurs');
-      const sepCount = world.spatialHash.queryRadius(e.x, e.y, e.radius * 1.1, world.queryScratch);
+      const sepCount = world.spatialHash.queryRadius(e.x, e.y, e.radius * 1.1, world.queryScratch, e);
       let sepX = 0;
       let sepY = 0;
       let pushed = 0;
       let slamNeighbor: Enemy | null = null;
       let slamNx = 0;
       let slamNy = 0;
-      for (let j = 0; j < sepCount && pushed < 6; j++) {
+      for (let j = 0; j < sepCount; j++) {
         const other = world.queryScratch[j]!;
         if (other.id === e.id || other.state !== 'alive') continue;
         const dx = e.x - other.x;

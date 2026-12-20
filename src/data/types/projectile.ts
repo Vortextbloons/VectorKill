@@ -73,6 +73,7 @@ export interface Projectile {
   hitCount: number;
   trailX: Float32Array;
   trailY: Float32Array;
+  trailStart: number;
   trailCount: number;
   trailTimer: number;
 }

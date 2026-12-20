@@ -1,8 +1,9 @@
+import type { RenderQuality } from './RenderQuality';
 import { drawForge } from './ForgeRenderer';
 import { drawWeaponArts } from './WeaponArtsRenderer';
 import { Graphics, type Container } from 'pixi.js';
 import { SpritePool, type EffectTextures } from './SpritePool';
-import { POOL_PARTICLES, type World } from '../engine/world/World';
+import { POOL_PARTICLES, PROJ_TRAIL_LENGTH, type World } from '../engine/world/World';
 import { ISO_SCALE_X, ISO_SCALE_Y, type ViewBounds, worldToScreen, worldToScreenInto } from './IsoMath';
 
 const SLASH_SEGS = 12;
@@ -15,6 +16,7 @@ export class VfxRenderer {
   private readonly sparks: SpritePool;
   private readonly slashG = new Graphics();
   private readonly particleG = new Graphics();
+  private readonly endpoint = { sx: 0, sy: 0 };
   private readonly tmpScreen = { sx: 0, sy: 0 };
 
   // Pre-allocated flat vertex buffer for tapered crescent slashes (zero per-frame alloc)
@@ -39,11 +41,11 @@ export class VfxRenderer {
     return this.tmpScreen;
   }
 
-  update(world: World, timeSec: number): void {
+  update(world: World, timeSec: number, quality: RenderQuality['current']): void {
     this.renderDecals(world);
     this.renderTelegraphs(world, timeSec);
-    this.renderSlashes(world);
-    this.renderParticles(world, timeSec);
+    this.renderSlashes(world, quality.trail);
+    this.renderParticles(world, timeSec, quality.particles);
   }
 
   private renderDecals(world: World): void {
@@ -345,7 +347,7 @@ export class VfxRenderer {
     g.closePath().fill({ color, alpha });
   }
 
-  private renderSlashes(world: World): void {
+  private renderSlashes(world: World, trailLimit: number): void {
     const g = this.slashG;
     g.clear();
     if (world.weaponBehavior) drawForge(g, world);
@@ -395,12 +397,15 @@ export class VfxRenderer {
 
       // Glowing ribbon smear trail connecting previous projectile positions
       if (proj.trailCount >= 2) {
-        for (let t = 0; t < proj.trailCount - 1; t++) {
-          const frac = (t + 1) / proj.trailCount;
-          const a = worldToScreen(proj.trailX[t]!, proj.trailY[t]!, proj.z);
-          const b = worldToScreen(proj.trailX[t + 1]!, proj.trailY[t + 1]!, proj.z);
-          g.moveTo(a.sx, a.sy)
-            .lineTo(b.sx, b.sy)
+        const count = Math.min(trailLimit, proj.trailCount);
+        for (let t = 0; t < count - 1; t++) {
+          const frac = (t + 1) / count;
+          const a = (proj.trailStart + proj.trailCount - count + t) % PROJ_TRAIL_LENGTH;
+          const b = (a + 1) % PROJ_TRAIL_LENGTH;
+          const ax = proj.trailX[a]!, ay = proj.trailY[a]!;
+          const bx = proj.trailX[b]!, by = proj.trailY[b]!;
+          g.moveTo((ax - ay) * ISO_SCALE_X, (ax + ay) * ISO_SCALE_Y - proj.z)
+            .lineTo((bx - by) * ISO_SCALE_X, (bx + by) * ISO_SCALE_Y - proj.z)
             .stroke({
               width: 12 * sScale * frac * 0.58,
               color: proj.color,
@@ -669,7 +674,7 @@ export class VfxRenderer {
     }
   }
 
-  private renderParticles(world: World, timeSec: number): void {
+  private renderParticles(world: World, timeSec: number, remaining: number): void {
     const g = this.particleG;
     g.clear();
 
@@ -681,6 +686,11 @@ export class VfxRenderer {
       const s = this.proj(pt.x, pt.y, pt.z);
 
       if (pt.kind !== 'lightning' && !this.view.contains(s.sx, s.sy, size * 2 + 64)) continue;
+      // Preserve impact cues and lightning even when decorative sparks saturate the pool.
+      if (pt.kind !== 'lightning' && pt.kind !== 'ring' && pt.kind !== 'slashLine') {
+        if (remaining <= 0) continue;
+        remaining--;
+      }
       if (pt.kind === 'dust') {
         // Soft expanding smoke/dust puff on non-additive layer
         const expand = pt.size + pt.size * 0.9 * Math.pow(t, 0.7);
@@ -734,7 +744,8 @@ export class VfxRenderer {
         const ex = pt.tx ?? 0;
         const ey = pt.ty ?? 0;
         const ez = pt.tz ?? 0;
-        const end = worldToScreen(pt.x + ex, pt.y + ey, pt.z + ez);
+        const end = this.endpoint;
+        worldToScreenInto(pt.x + ex, pt.y + ey, pt.z + ez, end);
         const mx1 = s.sx + (end.sx - s.sx) * 0.33 + (Math.random() - 0.5) * 18;
         const my1 = s.sy + (end.sy - s.sy) * 0.33 + (Math.random() - 0.5) * 18;
         const mx2 = s.sx + (end.sx - s.sx) * 0.66 + (Math.random() - 0.5) * 18;

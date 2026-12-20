@@ -182,29 +182,22 @@ export class ProjectileSystem {
       proj.trailTimer -= dt;
       if (proj.trailTimer <= 0) {
         proj.trailTimer = proj.trailInterval;
-        if (proj.trailCount < PROJ_TRAIL_LENGTH) {
-          proj.trailX[proj.trailCount] = proj.x;
-          proj.trailY[proj.trailCount] = proj.y;
-          proj.trailCount++;
-        } else {
-          for (let t = 0; t < PROJ_TRAIL_LENGTH - 1; t++) {
-            proj.trailX[t] = proj.trailX[t + 1]!;
-            proj.trailY[t] = proj.trailY[t + 1]!;
-          }
-          proj.trailX[PROJ_TRAIL_LENGTH - 1] = proj.x;
-          proj.trailY[PROJ_TRAIL_LENGTH - 1] = proj.y;
-        }
+        const write = (proj.trailStart + proj.trailCount) % PROJ_TRAIL_LENGTH;
+        proj.trailX[write] = proj.x;
+        proj.trailY[write] = proj.y;
+        if (proj.trailCount < PROJ_TRAIL_LENGTH) proj.trailCount++;
+        else proj.trailStart = (proj.trailStart + 1) % PROJ_TRAIL_LENGTH;
       }
 
       for (let pk = 0; pk < world.pillars.length; pk++) {
         const pil = world.pillars[pk]!;
         if (pil.destroyed) continue;
         const pillarKey = 1000000 + pil.id;
-        if (this.hasHitId(proj, pillarKey)) continue;
         const dx = pil.x - proj.x;
         const dy = pil.y - proj.y;
         const hitR = pil.radius + proj.radius * 0.58;
         if (dx * dx + dy * dy <= hitR * hitR) {
+          if (this.hasHitId(proj, pillarKey)) continue;
           this.recordHitId(proj, pillarKey);
           const dLen = Math.hypot(dx, dy) || 1;
           world.arts.pillar(world, proj, -dx / dLen, -dy / dLen, this.weapons);
@@ -216,11 +209,11 @@ export class ProjectileSystem {
         const br = world.braziers[bk]!;
         if (br.destroyed || br.ignited) continue;
         const brazierKey = 2000000 + br.id;
-        if (this.hasHitId(proj, brazierKey)) continue;
         const dx = br.x - proj.x;
         const dy = br.y - proj.y;
         const hitR = br.radius + proj.radius * 0.62;
         if (dx * dx + dy * dy <= hitR * hitR) {
+          if (this.hasHitId(proj, brazierKey)) continue;
           this.recordHitId(proj, brazierKey);
           const dLen = Math.hypot(dx, dy) || 1;
           damageBrazier(world, br, Math.max(14, proj.damage * 0.8), dx / dLen, dy / dLen);

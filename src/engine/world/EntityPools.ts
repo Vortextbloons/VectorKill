@@ -252,6 +252,7 @@ export class EntityPools {
     slot.id = this.nextEntityId++;
     slot.kind = defaultKind;
     slot.hitCount = 0;
+    slot.trailStart = 0;
     slot.trailCount = 0;
     slot.trailTimer = 0;
     slot.tags.length = 0;

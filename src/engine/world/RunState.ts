@@ -54,7 +54,7 @@ export class RunState {
   }
 
   // Only repeatable combat procs share this cooldown. Major impacts always get through.
-  addImpactStop(duration: number): void {
+  addImpactStop(duration = 0.008): void {
     if (this.elapsedSeconds < this.nextImpactStop) return;
     this.nextImpactStop = this.elapsedSeconds + 0.25;
     this.addHitStop(duration);

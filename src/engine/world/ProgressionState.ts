@@ -2,6 +2,7 @@ import { getKillThresholdForChestIndex } from '../../data/items';
 import type { ActiveUpgrade, ChestRevealStage, HudChoice, ItemRarity } from '../../data/types';
 
 export class ProgressionState {
+  revision = 0;
   activeMutations: ActiveUpgrade[] = [];
   activeItems: ActiveUpgrade[] = [];
   pendingChoices: HudChoice[] = [];
@@ -15,6 +16,7 @@ export class ProgressionState {
   nextChestKills = getKillThresholdForChestIndex(0);
 
   reset(): void {
+    this.revision++;
     this.activeMutations = [];
     this.activeItems = [];
     this.pendingChoices = [];
@@ -45,6 +47,7 @@ export class ProgressionState {
   }
 
   addMutation(id: string): void {
+    this.revision++;
     for (let i = 0; i < this.activeMutations.length; i++) {
       const u = this.activeMutations[i]!;
       if (u.id === id) {
@@ -56,6 +59,7 @@ export class ProgressionState {
   }
 
   addItem(id: string): void {
+    this.revision++;
     for (let i = 0; i < this.activeItems.length; i++) {
       const u = this.activeItems[i]!;
       if (u.id === id) {

@@ -228,6 +228,60 @@ export function createInitialHudSnapshot(characterId = 'kensei'): HudSnapshot {
   };
 }
 
+function buildProgression(w: World) {
+  return {
+    revision: w.progression.revision,
+    points: w.player.skillPoints,
+    skills: buildSkillBranches(w),
+    activeMutations: w.activeMutations.map((u) => {
+      const def = getMutationDefinition(u.id);
+      const cat = def?.category ?? (def?.weaponId ? 'weapon' : 'universal');
+      const slotBadge =
+        def?.slotBadge ?? (cat === 'weapon' ? 'WEAPON' : cat === 'passive' ? 'PASSIVE' : cat === 'ability' ? 'ABILITY' : 'UNIVERSAL');
+      return {
+        id: u.id,
+        name: def?.name ?? u.id,
+        description: def?.description ?? '',
+        locksOut: def?.locksOut,
+        slotBadge,
+        stacks: u.stacks,
+        maxStacks: def?.maxStacks ?? 999,
+        infinite: def?.infinite ?? true,
+        tags: def ? [...def.tags] : [],
+        isMutation: true,
+        accentColor: def?.accentColor ?? '#38bdf8',
+      };
+    }),
+    activeItems: w.activeItems.map((u) => {
+      const def = getItemDefinition(u.id);
+      return {
+        id: u.id,
+        name: def?.name ?? u.id,
+        description: def?.description ?? '',
+        synergyHint: def?.synergyHint,
+        stacks: u.stacks,
+        maxStacks: def?.maxStacks ?? 999,
+        infinite: def?.infinite ?? true,
+        tags: def ? [...def.tags] : [],
+        isMutation: false,
+        rarity: def?.rarity ?? 'common',
+        accentColor: def?.accentColor ?? '#94a3b8',
+      };
+    }),
+  };
+}
+
+const progressionCache = new WeakMap<World, ReturnType<typeof buildProgression>>();
+
+function progressionSnapshot(w: World) {
+  let cached = progressionCache.get(w);
+  if (!cached || cached.revision !== w.progression.revision || cached.points !== w.player.skillPoints) {
+    cached = buildProgression(w);
+    progressionCache.set(w, cached);
+  }
+  return cached;
+}
+
 export function buildHudSnapshot(
   w: World,
   waves: WaveDirector,
@@ -236,10 +290,11 @@ export function buildHudSnapshot(
   rewardsUntil: number,
 ): HudSnapshot {
   const p = w.player;
+  const progression = progressionSnapshot(w);
   const zone = getZoneAt(w.map, p.x, p.y);
   const tree = getSkillTreeForCharacter(w.character.id);
   const { branches: skillBranches, totalInvested: totalSkillPointsInvested, totalMax: totalSkillPointsMax } =
-    buildSkillBranches(w);
+    progression.skills;
 
   const boss = waves.activeBoss;
   const bossArchetype = boss ? getEnemyArchetype(boss.archetypeId) : undefined;
@@ -310,41 +365,8 @@ export function buildHudSnapshot(
     activeChestRarity: w.activeChestRarity,
     chestRevealStage: w.chestRevealStage,
     chestRevealCount: w.chestRevealCount,
-    activeMutations: w.activeMutations.map((u) => {
-      const def = getMutationDefinition(u.id);
-      const cat = def?.category ?? (def?.weaponId ? 'weapon' : 'universal');
-      const slotBadge =
-        def?.slotBadge ?? (cat === 'weapon' ? 'WEAPON' : cat === 'passive' ? 'PASSIVE' : cat === 'ability' ? 'ABILITY' : 'UNIVERSAL');
-      return {
-        id: u.id,
-        name: def?.name ?? u.id,
-        description: def?.description ?? '',
-        locksOut: def?.locksOut,
-        slotBadge,
-        stacks: u.stacks,
-        maxStacks: def?.maxStacks ?? 999,
-        infinite: def?.infinite ?? true,
-        tags: def ? [...def.tags] : [],
-        isMutation: true,
-        accentColor: def?.accentColor ?? '#38bdf8',
-      };
-    }),
-    activeItems: w.activeItems.map((u) => {
-      const def = getItemDefinition(u.id);
-      return {
-        id: u.id,
-        name: def?.name ?? u.id,
-        description: def?.description ?? '',
-        synergyHint: def?.synergyHint,
-        stacks: u.stacks,
-        maxStacks: def?.maxStacks ?? 999,
-        infinite: def?.infinite ?? true,
-        tags: def ? [...def.tags] : [],
-        isMutation: false,
-        rarity: def?.rarity ?? 'common',
-        accentColor: def?.accentColor ?? '#94a3b8',
-      };
-    }),
+    activeMutations: progression.activeMutations,
+    activeItems: progression.activeItems,
     stats: {
       damage: Math.round(cs.damage),
       attackRate: summary.attackRate,

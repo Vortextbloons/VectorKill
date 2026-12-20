@@ -1,3 +1,4 @@
+import { GEM_COLORS } from '../data/items';
 import { Graphics, Sprite, type Container, type Renderer, type Texture } from 'pixi.js';
 
 export class SpritePool {
@@ -36,6 +37,7 @@ export class SpritePool {
 }
 
 export class EffectTextures {
+  readonly gems: Texture[];
   readonly disc: Texture;
   readonly diamond: Texture;
   readonly streak: Texture;
@@ -45,10 +47,18 @@ export class EffectTextures {
     this.disc = renderer.generateTexture(g.circle(16, 16, 16).fill(0xffffff));
     this.diamond = renderer.generateTexture(g.clear().poly([0, 16, 16, 0, 32, 16, 16, 32]).fill(0xffffff));
     this.streak = renderer.generateTexture(g.clear().roundRect(0, 0, 32, 8, 4).fill(0xffffff));
+    this.gems = GEM_COLORS.map((color, tier) => {
+      const r = 5 + tier * 1.9;
+      g.clear().circle(0, 0, r * 1.55).fill({ color, alpha: 0.18 })
+        .poly([0, -r * 1.25, r * 0.9, 0, 0, r * 1.1, -r * 0.9, 0])
+        .fill(color).stroke({ width: 1.4, color: 0xf8fafc, alpha: 0.9 });
+      return renderer.generateTexture({ target: g, resolution: 2, antialias: true });
+    });
     g.destroy();
   }
 
   destroy(): void {
+    for (const gem of this.gems) gem.destroy(true);
     this.disc.destroy(true);
     this.diamond.destroy(true);
     this.streak.destroy(true);

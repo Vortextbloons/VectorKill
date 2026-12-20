@@ -1,6 +1,7 @@
 import { BloomFilter } from 'pixi-filters';
 import { Application, Container, Graphics, Sprite } from 'pixi.js';
 import { getEnemyArchetype } from '../data/enemies';
+import { RenderQuality } from './RenderQuality';
 import { EnemyAtlas } from './EnemyAtlas';
 import { EffectTextures, SpritePool } from './SpritePool';
 import type { GameRenderHost } from '../engine/Game';
@@ -23,6 +24,7 @@ import {
   VerletHeadband,
   drawEnemyStickman,
   drawEnemyStatus,
+  spawnScale,
   drawPlayerAfterimage,
   drawPlayerStickman,
   type PlayerPoseSnapshot,
@@ -43,6 +45,9 @@ function createPoseSnapshot(): PlayerPoseSnapshot {
 }
 
 export class Renderer implements GameRenderHost {
+  private readonly quality = new RenderQuality();
+  private bloom: BloomFilter | null = null;
+  private readonly inactive = new Container();
   private readonly app = new Application();
   private readonly worldRoot = new Container();
   private readonly floorLayer = new Container();
@@ -64,11 +69,13 @@ export class Renderer implements GameRenderHost {
   private shadows!: SpritePool;
   private readonly enemySprites: Sprite[] = [];
   private readonly poseIds = new Int32Array(POOL_ENEMIES);
-  private readonly gemTiers = new Int8Array(POOL_XP_GEMS).fill(-1);
+  private previousEnemies = 0;
+  private previousGems = 0;
+  private readonly gemTrails = new Graphics();
   private pillarStates!: Int8Array;
   private frameIndex = 0;
   private readonly enemyGraphics: Graphics[] = [];
-  private readonly gemGraphics: Graphics[] = [];
+  private readonly gemSprites: Sprite[] = [];
   private readonly chestGraphics: Graphics[] = [];
   private readonly pillarGraphics: Graphics[] = [];
   private readonly stormCoilGraphics: Graphics[] = [];
@@ -108,15 +115,14 @@ export class Renderer implements GameRenderHost {
   private destroyed = false;
 
   async init(canvas: HTMLCanvasElement, world: World): Promise<void> {
-    // Touch devices get a slightly lower pixel cap: bloom is the expensive pass
-    // on mobile GPUs and the stickman art stays crisp well below retina-2x.
     const coarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+    this.quality.init(coarsePointer);
     await this.app.init({
       canvas,
       background: world.map.palette.voidBg,
-      antialias: true,
+      antialias: !coarsePointer,
       autoDensity: true,
-      resolution: Math.min(window.devicePixelRatio || 1, coarsePointer ? 1.75 : 2),
+      resolution: this.quality.resolution,
       resizeTo: canvas.parentElement ?? window,
     });
 
@@ -137,21 +143,13 @@ export class Renderer implements GameRenderHost {
     this.app.stage.addChild(this.worldRoot);
     this.app.stage.addChild(this.flashOverlay);
 
-    // Subtle BloomFilter on vfxLayer only so slashes & sparks glow without blurring floor/stickmen.
-    // Pixi's blur passes only define Gaussian kernels for sizes 5/7/9/11/13/15 — any other
-    // kernelSize throws inside BlurFilterPass, so mobile keeps 5 and saves cost via quality.
-    // Bloom is decorative glow only: a filter failure must degrade to unfiltered VFX, never
-    // abort init (that previously left the loop unstarted — HUD alive over a black canvas).
-    try {
-      const bloom = new BloomFilter({
-        strength: 2.3,
-        quality: coarsePointer ? 2 : 3,
-        kernelSize: 5,
-      });
-      this.vfxLayer.filters = [bloom];
-    } catch (err) {
-      console.warn('[VectorKill] Bloom filter unavailable, rendering VFX without glow:', err);
-      this.vfxLayer.filters = null;
+    if (this.quality.bloom) {
+      try {
+        this.bloom = new BloomFilter({ strength: 2.3, quality: 3, kernelSize: 5 });
+        this.vfxLayer.filters = [this.bloom];
+      } catch (err) {
+        console.warn('[VectorKill] Bloom unavailable', err);
+      }
     }
 
     // Build chunked multi-biome compound floor, Torii gates, shrines, braziers & ambient motes
@@ -178,12 +176,12 @@ export class Renderer implements GameRenderHost {
       this.pillarGraphics.push(g);
     }
 
-    // Pre-allocate gem Graphics pool inside sortable entityLayer
+    this.shadowLayer.addChild(this.gemTrails);
     for (let i = 0; i < POOL_XP_GEMS; i++) {
-      const g = new Graphics();
-      g.visible = false;
-      this.entityLayer.addChild(g);
-      this.gemGraphics.push(g);
+      const sprite = new Sprite();
+      sprite.anchor.set(0.5);
+      this.inactive.addChild(sprite);
+      this.gemSprites.push(sprite);
     }
 
     // Pre-allocate World Chest Graphics pool inside sortable entityLayer
@@ -194,16 +192,16 @@ export class Renderer implements GameRenderHost {
       this.chestGraphics.push(g);
     }
 
-    // Pre-allocate enemy Graphics pool inside sortable entityLayer
+    // Only visible enemy poses and overlays participate in depth sorting.
     for (let i = 0; i < POOL_ENEMIES; i++) {
       const g = new Graphics();
       g.visible = false;
-      this.entityLayer.addChild(g);
+      this.inactive.addChild(g);
       this.enemyGraphics.push(g);
       const sprite = new Sprite();
       sprite.anchor.set(0.5, this.atlas.anchorY);
       sprite.visible = false;
-      this.entityLayer.addChild(sprite);
+      this.inactive.addChild(sprite);
       this.enemySprites.push(sprite);
     }
 
@@ -277,6 +275,13 @@ export class Renderer implements GameRenderHost {
   render(world: World, frameDt: number): void {
     if (!this.ready || this.destroyed) return;
     this.timeSec += frameDt;
+    if (world.phase === 'PLAYING' && this.quality.sample(frameDt)) {
+      // Fractional pixel ratios round the backing buffer. Reuse the layout size to avoid drift.
+      const host = this.app.canvas.parentElement;
+      this.app.renderer.resize(host?.clientWidth ?? window.innerWidth,
+        host?.clientHeight ?? window.innerHeight, this.quality.resolution);
+      this.vfxLayer.filters = this.quality.bloom && this.bloom ? [this.bloom] : null;
+    }
 
     const p = world.player;
     const target = worldToScreen(p.x, p.y, 0);
@@ -456,15 +461,19 @@ export class Renderer implements GameRenderHost {
       const sy = (e.x + e.y) * ISO_SCALE_Y - e.z;
       // Windup lines can cross the viewport even when the attacker is outside.
       if (e.spawnDelay > 0 || (e.aiPhase !== 'windup' && !this.view.contains(sx, sy, 160))) {
-        g.visible = sprite.visible = false;
+        this.showEntity(g, false);
+        this.showEntity(sprite, false);
         continue;
       }
       const arch = getEnemyArchetype(e.archetypeId);
-      const chase = !arch.boss && !e.isElite && e.state === 'alive' && e.aiPhase === 'chase' &&
-        e.spawnPopTimer <= 0 && e.hitRecoilTimer <= 0;
+      const ordinary = !arch.boss && !e.isElite;
+      const launch = ordinary && e.state === 'dying' && e.deathKind === 'launch';
+      const chase = ordinary && e.state === 'alive' && e.aiPhase === 'chase';
       const left = e.facingX < e.facingY;
-      const pose = chase ? this.atlas.get(e.archetypeId, e.stridePhase, left, e.hitFlashTimer > 0) : undefined;
-      sprite.visible = !!pose;
+      const pose = launch
+        ? this.atlas.launch(e.archetypeId, 1 - Math.max(0, e.deathTimer / e.deathMaxTime))
+        : chase ? this.atlas.get(e.archetypeId, e.stridePhase, left, e.hitFlashTimer > 0) : undefined;
+      this.showEntity(sprite, !!pose);
       const depth = depthKey(e.x, e.y);
       g.position.set(sx, sy);
       g.zIndex = pose ? depth + 0.001 : depth;
@@ -473,24 +482,31 @@ export class Renderer implements GameRenderHost {
         sprite.position.set(sx, sy);
         sprite.zIndex = depth;
         sprite.alpha = e.alpha;
-        sprite.scale.set(1 + e.squash * 0.34, 1 - e.squash * 0.28);
+        const pop = launch ? 1 : spawnScale(e.spawnPopTimer);
+        sprite.scale.set((launch && left ? -pop : pop) * (1 + e.squash * 0.34), pop * (1 - e.squash * 0.28));
+        sprite.rotation = launch ? e.spinAngle :
+          Math.sign(e.hitRecoilDirX - e.hitRecoilDirY || (left ? -1 : 1)) * e.hitRecoilTimer;
+        if (launch) {
+          this.showEntity(g, false);
+          continue;
+        }
         const ap = arch.appearance;
         const status = e.rallyTimer > 0 || e.weakenStacks > 0 || e.vitalityTimer > 0 || e.markedTimer > 0 || e.slowTimer > 0 || e.pinStacks > 0 ||
           e.burnTimer > 0 || e.stunTimer > 0 || e.bountyTimer > 0 || (showAirborneVuln && e.z > 8) ||
           (ap.showHpBarWhenDamaged && e.hp < e.maxHp);
         if (!status) {
-          g.visible = false;
+          this.showEntity(g, false);
           continue;
         }
         // Keep transforms live while staggering distant status animations across frames.
         g.scale.copyFrom(sprite.scale);
-        g.rotation = 0;
+        g.rotation = sprite.rotation;
         const dx = e.x - p.x;
         const dy = e.y - p.y;
         if (g.visible && this.poseIds[i] === e.id && dx * dx + dy * dy > 160 * 160 &&
           (this.frameIndex + e.id) % 3 !== 0) continue;
         this.poseIds[i] = e.id;
-        g.visible = true;
+        this.showEntity(g, true);
         g.clear();
         const hs = ap.heightScale;
         const bob = Math.abs(Math.sin(e.stridePhase)) * 2.8 * hs;
@@ -501,20 +517,22 @@ export class Renderer implements GameRenderHost {
         continue;
       }
       this.poseIds[i] = -1;
-      g.visible = true;
+      this.showEntity(g, true);
       drawEnemyStickman(g, e, this.timeSec, showWildfire, showAirborneVuln);
     }
-    for (let i = activeE; i < this.enemyGraphics.length; i++) {
-      this.enemyGraphics[i]!.visible = false;
-      this.enemySprites[i]!.visible = false;
+    for (let i = activeE; i < this.previousEnemies; i++) {
+      this.showEntity(this.enemyGraphics[i]!, false);
+      this.showEntity(this.enemySprites[i]!, false);
     }
 
+    this.previousEnemies = activeE;
+
     // 6) VFX (decals, telegraphs, additive slashes & trails, particles)
-    this.vfx.update(world, this.timeSec);
+    this.vfx.update(world, this.timeSec, this.quality.current);
     this.renderTitleAtmosphere(isTitle, target.sx, target.sy, frameDt);
 
     // 7) Damage numbers
-    this.damageTextPool.update(world);
+    this.damageTextPool.update(world, this.view, this.quality.current.numbers);
 
     // 8) Screen flash overlay (player hurt / level up) + subtle low-HP danger pulse
     this.flashOverlay.clear();
@@ -750,42 +768,38 @@ export class Renderer implements GameRenderHost {
     }
   }
 
+  private showEntity(node: Sprite | Graphics, visible: boolean): void {
+    const layer = visible ? this.entityLayer : this.inactive;
+    if (node.parent !== layer) layer.addChild(node);
+    node.visible = visible;
+  }
+
   private renderGems(world: World): void {
     const active = world.activeGemCount;
+    const trails = this.gemTrails.clear();
     for (let i = 0; i < active; i++) {
       const gem = world.xpGems[i]!;
-      const g = this.gemGraphics[i]!;
+      const g = this.gemSprites[i]!;
       const bob = Math.sin(gem.bobPhase) * 3;
       const sx = (gem.x - gem.y) * ISO_SCALE_X;
       const sy = (gem.x + gem.y) * ISO_SCALE_Y - gem.z - 10 - bob;
-      g.visible = this.view.contains(sx, sy, gem.magnetized ? 128 : 24);
+      this.showEntity(g, this.view.contains(sx, sy, gem.magnetized ? 128 : 24));
       if (!g.visible) continue;
       g.position.set(sx, sy);
       g.zIndex = depthKey(gem.x, gem.y);
-      if (!gem.magnetized && this.gemTiers[i] === gem.tier) continue;
-      this.gemTiers[i] = gem.magnetized ? -1 : gem.tier;
-      g.clear();
-
+      g.texture = this.textures.gems[gem.tier]!;
       const size = 5 + gem.tier * 1.9;
       const col = GEM_COLORS[gem.tier]!;
       if (gem.magnetized) {
         // Project the last 55 ms of velocity into the gem's local screen space.
         const tx = (gem.vy - gem.vx) * ISO_SCALE_X * 0.055;
         const ty = (gem.vz - (gem.vx + gem.vy) * ISO_SCALE_Y) * 0.055;
-        g.moveTo(tx, ty).lineTo(0, 0).stroke({ width: size * 0.85, color: col, alpha: 0.32 });
-        g.moveTo(tx * 0.62, ty * 0.62).lineTo(0, 0).stroke({ width: 1.6, color: 0xffffff, alpha: 0.72 });
+        trails.moveTo(sx + tx, sy + ty).lineTo(sx, sy).stroke({ width: size * 0.85, color: col, alpha: 0.32 });
+        trails.moveTo(sx + tx * 0.62, sy + ty * 0.62).lineTo(sx, sy).stroke({ width: 1.6, color: 0xffffff, alpha: 0.72 });
       }
-      g.circle(0, 0, size * 1.55).fill({ color: col, alpha: 0.18 });
-      g.moveTo(0, -size * 1.25).lineTo(size * 0.9, 0).lineTo(0, size * 1.1)
-        .lineTo(-size * 0.9, 0).lineTo(0, -size * 1.25)
-        .fill({ color: col })
-        .stroke({ width: 1.4, color: 0xf8fafc, alpha: 0.9 });
     }
-
-    for (let i = active; i < this.gemGraphics.length; i++) {
-      const g = this.gemGraphics[i]!;
-      if (g.visible) g.visible = false;
-    }
+    for (let i = active; i < this.previousGems; i++) this.showEntity(this.gemSprites[i]!, false);
+    this.previousGems = active;
   }
 
   private renderBloodOrbs(world: World): void {
@@ -1285,6 +1299,8 @@ export class Renderer implements GameRenderHost {
   destroy(): void {
     this.destroyed = true;
     if (this.ready) {
+      this.inactive.destroy({ children: true });
+      this.bloom?.destroy();
       this.mapRenderer.destroy();
       this.vfx.destroy();
       this.damageTextPool.destroy();

@@ -121,6 +121,18 @@ describe('SpatialHash', () => {
     expect(out[0]?.id).toBe(10);
   });
 
+  it('bounds separation to six actual overlaps without truncating combat queries', () => {
+    const hash = new SpatialHash();
+    const self = makeEnemy(1, 10, 10);
+    const enemies = [self, makeEnemy(2, 10, 10), makeEnemy(3, 41, 10)];
+    for (let i = 0; i < 9; i++) enemies.push(makeEnemy(4 + i, 12 + i, 10));
+    hash.rebuild(enemies, enemies.length);
+    const out: Enemy[] = [];
+    expect(hash.queryRadius(10, 10, 16.5, out, self)).toBe(6);
+    expect(out.map(e => e.id)).toEqual([4, 5, 6, 7, 8, 9]);
+    expect(hash.queryRadius(10, 10, 16.5, out)).toBe(enemies.length);
+  });
+
   it('returns nearest living enemy within maxRange and null beyond', () => {
     const hash = new SpatialHash();
     const enemies = [makeEnemy(1, 200, 0), makeEnemy(2, 85, 0), makeEnemy(3, -120, 0)];

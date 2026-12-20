@@ -62,7 +62,7 @@ export class SpatialHash {
    * Writes living enemies whose center is within (radius + enemy.radius) into outBuffer.
    * Returns number of matches written.
    */
-  queryRadius(x: number, y: number, radius: number, outBuffer: Enemy[]): number {
+  queryRadius(x: number, y: number, radius: number, outBuffer: Enemy[], separating?: Enemy): number {
     const scanR = radius + MAX_ENTITY_RADIUS_PAD;
     const minCx = Math.max(0, Math.floor((x - scanR - GRID_MIN) / this.cellSize));
     const maxCx = Math.min(GRID_COLS - 1, Math.floor((x + scanR - GRID_MIN) / this.cellSize));
@@ -84,13 +84,18 @@ export class SpatialHash {
           const dx = e.x - x;
           const dy = e.y - y;
           const hitR = radius + e.radius;
-          if (dx * dx + dy * dy <= hitR * hitR) {
+          const d2 = dx * dx + dy * dy;
+          // Only actual overlaps count toward the six pushes consumed by PhysicsSystem.
+          if (separating && (e === separating || e.state !== 'alive' || d2 <= 0.001 ||
+            d2 >= (separating.radius + e.radius) ** 2)) continue;
+          if (d2 <= hitR * hitR) {
             if (found < maxOut) {
               outBuffer[found] = e;
             } else {
               outBuffer.push(e);
             }
             found++;
+            if (separating && found === 6) return found;
           }
         }
       }

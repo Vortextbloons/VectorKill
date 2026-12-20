@@ -417,6 +417,7 @@ export class World {
     if (!canUnlockSkillNode(this.character.id, nodeId, this.player.skillRanks, this.player.skillPoints)) {
       return false;
     }
+    this.progression.revision++;
     this.player.skillPoints--;
     this.player.skillRanks[nodeId] = (this.player.skillRanks[nodeId] ?? 0) + 1;
     this.statResolver.markPermanentDirty();

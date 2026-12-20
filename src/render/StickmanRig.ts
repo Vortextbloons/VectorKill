@@ -722,6 +722,12 @@ export function drawPlayerStickman(
   }
 }
 
+export function spawnScale(timer: number): number {
+  if (timer <= 0) return 1;
+  const p = 1 - timer / 0.26;
+  return Math.max(0.05, p < 0.65 ? (p / 0.65) * 1.15 : 1.15 - ((p - 0.65) / 0.35) * 0.15);
+}
+
 export function drawEnemyStickman(
   g: Graphics,
   enemy: Enemy,
@@ -751,19 +757,12 @@ export function drawEnemyStickman(
   const fDir = fScreenX >= 0 ? 1 : -1;
 
   // Spawn pop-in overshoot (0 -> 1.16 -> 1)
-  let popScaleX = 1;
-  let popScaleY = 1;
-  if (enemy.spawnPopTimer > 0 && enemy.state === 'alive') {
-    const p = 1 - enemy.spawnPopTimer / 0.26;
-    const overshoot = p < 0.65 ? (p / 0.65) * 1.15 : 1.15 - ((p - 0.65) / 0.35) * 0.15;
-    popScaleX = Math.max(0.05, overshoot);
-    popScaleY = popScaleX;
-  }
+  const popScale = enemy.state === 'alive' ? spawnScale(enemy.spawnPopTimer) : 1;
 
   // Squash & stretch impulse (volume-preserving)
   const sq = enemy.squash;
-  const scaleX = popScaleX * (1 + sq * 0.34);
-  const scaleY = popScaleY * (1 - sq * 0.28);
+  const scaleX = popScale * (1 + sq * 0.34);
+  const scaleY = popScale * (1 - sq * 0.28);
 
   const bodyCol = flash ? 0xffffff : ap.bodyColor;
   const accentCol = flash ? 0xffffff : ap.accentColor;

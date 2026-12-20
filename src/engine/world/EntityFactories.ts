@@ -226,6 +226,7 @@ export function createProjectileSlot(index: number): Projectile {
     hitCount: 0,
     trailX: new Float32Array(PROJ_TRAIL_LENGTH),
     trailY: new Float32Array(PROJ_TRAIL_LENGTH),
+    trailStart: 0,
     trailCount: 0,
     trailTimer: 0,
   };

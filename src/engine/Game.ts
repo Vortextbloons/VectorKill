@@ -13,7 +13,8 @@ import { WaveDirector } from './WaveDirector';
 import { World } from './world/World';
 
 export const FIXED_DT = 1 / 60;
-const MAX_FRAME_DT = 0.05;
+const MAX_STEPS = 4;
+const MAX_FRAME_DT = MAX_STEPS * FIXED_DT;
 const HUD_PUSH_INTERVAL = 1 / 15; // 15Hz snapshot push
 
 export interface GameRenderHost {
@@ -212,14 +213,16 @@ export class Game {
     this.flow.tick(frameDt);
 
     if (w.phase === 'PLAYING') {
-      if (w.hitStopTimer > 0) {
-        w.hitStopTimer = Math.max(0, w.hitStopTimer - frameDt);
-        if (w.shakeMag > 0.05) w.shakeMag *= Math.exp(-10 * frameDt);
+      const frozen = Math.min(frameDt, w.hitStopTimer);
+      if (frozen > 0) {
+        w.hitStopTimer -= frozen;
+        if (w.shakeMag > 0.05) w.shakeMag *= Math.exp(-10 * frozen);
         else w.shakeMag = 0;
-      } else {
-        this.accumulator += frameDt;
+      }
+      if (frameDt > frozen) {
+        this.accumulator += frameDt - frozen;
         let steps = 0;
-        while (this.accumulator >= FIXED_DT && steps < 4) {
+        while (this.accumulator >= FIXED_DT && steps < MAX_STEPS) {
           this.stepSimulation(FIXED_DT);
           this.accumulator -= FIXED_DT;
           steps++;
