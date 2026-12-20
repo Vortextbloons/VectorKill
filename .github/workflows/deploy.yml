@@ -49,6 +49,11 @@ jobs:
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
+        with:
+          # Enable Pages (GitHub Actions source) if it isn't already —
+          # without this the step fails with "Get Pages site failed" (404)
+          # on a repo where Pages was never turned on in Settings.
+          enablement: true
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
