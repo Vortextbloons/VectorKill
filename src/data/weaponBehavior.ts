@@ -30,7 +30,7 @@ export interface WeaponCombatPort {
     skipRing?: boolean,
   ) => void;
   clearSwing: (projId: number) => void;
-  runAbilityKill: (enemy: Enemy, damage: number) => void;
+  consumeBloodOvercharge: (angle: number) => number;
 }
 
 export interface WeaponFireContext extends WeaponCombatPort {
@@ -74,6 +74,8 @@ export interface WeaponCollisionContext {
 export interface WeaponBehavior {
   /** Whether auto-fire waits until a target is inside `reach` and the player is not dashing. */
   readonly requiresTargetInRange?: boolean;
+  /** True for windup weapons that commit `attackCounter` and Blood Overcharge on swing delivery. */
+  readonly defersAttackCommit?: boolean;
   /** Optional audio cue played when previewing this weapon's character. */
   readonly previewSound?: SimEventType;
   onUpdate?(ctx: WeaponUpdateContext): void;

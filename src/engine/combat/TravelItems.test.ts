@@ -37,7 +37,7 @@ describe('Travel items', () => {
     const speed = p.moveSpeed;
     combat.hurtPlayer(w, 20, 1, 0);
     expect(p.x).toBeCloseTo(140);
-    expect(p.hp).toBeCloseTo(p.maxHp - 8);
+    expect(p.hp).toBeCloseTo(p.maxHp - 6);
     expect(w.travel.sips).toBe(2);
     expect(p.moveSpeed).toBeCloseTo(speed * 1.2);
     w.travel.update(w, 1.5, false);
@@ -52,7 +52,7 @@ describe('Travel items', () => {
     combat.updateEnemyAttacksAndTelegraphs(w, 0.05);
     expect(w.player.magnetRadius).toBe(base);
     combat.updateEnemyAttacksAndTelegraphs(w, 0.1);
-    expect(w.player.magnetRadius).toBe(base + 60);
+    expect(w.player.magnetRadius).toBe(base + 80);
     w.travel.update(w, 2.5, false);
     expect(w.player.magnetRadius).toBe(base);
     bolt(w, -2, 0, 100);

@@ -35,12 +35,12 @@ const BROADENED_PIERCE = 1;
 const SANDALS_SPEED = 0.1;
 const SANDALS_MAGNET = 30;
 
-const BRACER_HP = 20;
+const BRACER_HP = 25;
 const BRACER_DR = 0.05;
-const BRACER_DISP = 0.03;
+const BRACER_DISP = 0.04;
 
-const LENS_CRIT = 0.05;
-const LENS_CRIT_MULT = 0.15;
+const LENS_CRIT = 0.06;
+const LENS_CRIT_MULT = 0.2;
 
 const REAPER_CRIT = 0.05;
 const REAPER_BASE_CUT = 0.1;
@@ -119,7 +119,7 @@ export const CATALYST_STACK_RADIUS = 24;
 export const CATALYST_BASE_DMG_MULT = 1.5;
 export const CATALYST_STACK_DMG_MULT = 0.55;
 
-const WARD_HP = 15;
+const WARD_HP = 20;
 export const WARD_RECHARGE_DELAY = 5;
 const COMPASS_BONUS = 0.15;
 export const BURN_DURATION = 4;
@@ -239,7 +239,7 @@ export interface ItemDefinition {
 export const ITEM_REGISTRY = {
   travelers_gourd: {
     id: 'travelers_gourd', name: "Traveler's Gourd", rarity: 'common',
-    description: 'Collect 25 experience gems to store a sip (max 3). Losing health uses one for 8 health (+4 per extra stack) and +20% speed for 1.5 seconds.',
+    description: 'Collect 25 experience gems to store a sip (max 3). Losing health uses one for 10 health (+4 per extra stack) and +20% speed for 1.5 seconds.',
     maxStacks: 999, infinite: true, tags: ['item', 'defense'], accentColor: '#34d399',
   },
   straw_decoy: {
@@ -249,7 +249,7 @@ export const ITEM_REGISTRY = {
   },
   wind_chime: {
     id: 'wind_chime', name: "Wind-Chime", rarity: 'common',
-    description: 'Narrowly dodge a shot or blast for +20% speed and +60 magnet range for 2 seconds (+0.5 seconds). Ready again after 0.5 seconds.',
+    description: 'Narrowly dodge a shot or blast for +20% speed and magnet range (+60, then +20 more per extra stack) for 2 seconds (+0.5 seconds). Ready again after 0.5 seconds.',
     maxStacks: 999, infinite: true, tags: ['item', 'vacuum'], accentColor: '#67e8f9',
   },
   cloud_step_sandals: {
@@ -611,7 +611,7 @@ export const ITEM_REGISTRY = {
     onFatalDamage: (ctx) => {
       const killsNeeded = Math.max(PHOENIX_MIN_KILLS, PHOENIX_BASE_KILLS - (ctx.stacks - 1) * PHOENIX_STACK_KILLS_CUT);
       const blastRadius = PHOENIX_BLAST_RADIUS + (ctx.stacks - 1) * 20;
-      const blastDamage = Math.round(PHOENIX_BLAST_DAMAGE * (1 + (ctx.stacks - 1) * 0.25));
+      const blastDamage = Math.round(Math.max(PHOENIX_BLAST_DAMAGE, ctx.weaponDamage * 2.5) * (1 + (ctx.stacks - 1) * 0.25));
       return ctx.tryPhoenixRevive(killsNeeded, PHOENIX_REVIVE_RATIO, blastRadius, blastDamage);
     },
   },
@@ -791,7 +791,7 @@ export const ITEM_REGISTRY = {
   ricochet_spurs: {
     id: 'ricochet_spurs',
     name: 'Ricochet Spurs',
-    description: `When you knock an enemy into a wall, a pillar, or another enemy, it takes ${RICOCHET_SLAM_BONUS} extra damage from the impact, and a shockwave stuns nearby enemies for ${RICOCHET_STUN_DURATION} seconds.`,
+    description: `When you knock an enemy into a wall, a pillar, or another enemy, it takes bonus damage equal to 60% of your weapon damage (minimum ${RICOCHET_SLAM_BONUS}) from the impact, and a shockwave stuns nearby enemies for ${RICOCHET_STUN_DURATION} seconds.`,
     rarity: 'rare',
     maxStacks: 999,
     infinite: true,

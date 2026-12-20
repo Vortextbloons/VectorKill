@@ -35,12 +35,12 @@ export const keenSightPassive: PassiveBehavior = {
       out.isLongshot = true;
       out.damageBonus += params.longshotDamageBonus;
       out.critBonus += params.longshotCritBonus;
-      ctx.player.momentum = Math.min(1, ctx.player.momentum + 0.14);
+      ctx.player.momentum = Math.min(1, ctx.player.momentum + 0.22);
       ctx.markStatsDirty();
     }
   },
   onProjectileCrit(ctx) {
-    ctx.player.momentum = Math.min(1, ctx.player.momentum + 0.1);
+    ctx.player.momentum = Math.min(1, ctx.player.momentum + 0.16);
     ctx.markStatsDirty();
   },
 };

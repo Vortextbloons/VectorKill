@@ -41,11 +41,24 @@ export class WeaponSystem {
         skipRing?: boolean,
       ) => this.damage.dealRadialBurst(this.activeWorld!, x, y, radius, damage, color, excludeId, kbXY, kbZ, skipRing),
       clearSwing: (projId: number) => this.damage.clearSwing(projId),
-      runAbilityKill: (enemy: Parameters<CombatHooks['runOnKill']>[2], dmg: number) =>
-        this.hooks.runOnKill(this.activeWorld!, null, enemy, 'ability', false, dmg, 1),
+      consumeBloodOvercharge: (angle: number) => this.consumeBloodOvercharge(this.activeWorld!, angle),
     };
     this.updateCtx = { ...port, world: null!, dt: 0 };
     this.fireCtx = { ...port, world: null!, angle: 0, bloodStacks: 0, bloodDmgMult: 1, bloodSizeMult: 1 };
+  }
+
+  /** Spends stored Blood Tether overcharge stacks and emits release VFX/SFX once per committed attack. */
+  private consumeBloodOvercharge(world: World, angle: number): number {
+    const p = world.player;
+    const stacks = p.bloodOverchargeStacks;
+    if (stacks <= 0) return 0;
+    p.bloodOverchargeStacks = 0;
+    world.spawnRingParticle(p.x, p.y, 20, 14, 58 + stacks * 14, 0xf43f5e, 0.24, true);
+    world.spawnParticleBurst(p.x, p.y, 24, 6 + stacks * 3, 0xfb7185, 70, 220, 2, 4.5, 0.14, 0.28, 90, 'spark', true);
+    world.events.push('blood_overcharge_release', p.x, p.y, 24, Math.cos(angle), Math.sin(angle), stacks, 0xf43f5e);
+    world.addShake(2.6 + stacks * 1.1, Math.cos(angle), Math.sin(angle));
+    world.addHitStop(0.016);
+    return stacks;
   }
 
   spawnDelayedSlash(world: World, opts: Parameters<MutationHookContext['spawnDelayedSlash']>[0]): void {
@@ -501,20 +514,15 @@ export class WeaponSystem {
         p.facingAngle = aimAngle;
       }
 
-      p.attackCounter++;
       p.weaponCooldownTimer = stats.cooldown;
       p.attackPoseTimer = world.weapon.animation.attackDuration;
       p.attackPoseAngle = aimAngle;
 
-      // Shared Blood Tether overcharge: full-HP Blood Orb pickups empower the next attack.
-      const bloodStacks = p.bloodOverchargeStacks;
-      if (bloodStacks > 0) {
-        p.bloodOverchargeStacks = 0;
-        world.spawnRingParticle(p.x, p.y, 20, 14, 58 + bloodStacks * 14, 0xf43f5e, 0.24, true);
-        world.spawnParticleBurst(p.x, p.y, 24, 6 + bloodStacks * 3, 0xfb7185, 70, 220, 2, 4.5, 0.14, 0.28, 90, 'spark', true);
-        world.events.push('blood_overcharge_release', p.x, p.y, 24, Math.cos(aimAngle), Math.sin(aimAngle), bloodStacks, 0xf43f5e);
-        world.addShake(2.6 + bloodStacks * 1.1, Math.cos(aimAngle), Math.sin(aimAngle));
-        world.addHitStop(0.016);
+      // Deferred windup weapons commit attackCounter and Blood Overcharge when the strike delivers.
+      let bloodStacks = 0;
+      if (!behavior.defersAttackCommit) {
+        p.attackCounter++;
+        bloodStacks = this.consumeBloodOvercharge(world, aimAngle);
       }
 
       this.fireCtx.world = world;

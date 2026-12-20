@@ -886,7 +886,7 @@ export class PhysicsSystem {
         e.wallSlamCooldown = 0.45;
         world.events.push('wall_slam', e.x, e.y, e.z + 24, -slamNx, -slamNy, 1, 0xfbbf24);
         world.addShake(4.2, -slamNx, -slamNy);
-        const bonusDmg = WALL_SLAM_BONUS_DAMAGE + ricochetStacks * RICOCHET_SLAM_BONUS;
+        const bonusDmg = WALL_SLAM_BONUS_DAMAGE + ricochetStacks * Math.max(RICOCHET_SLAM_BONUS, world.computedWeaponStats.damage * 0.6);
         callbacks.onEnemyDamage?.(e, bonusDmg, -slamNx, -slamNy, 'wall_slam', true);
         callbacks.onRicochetShockwave?.(
           (e.x + slamNeighbor.x) * 0.5,
@@ -945,7 +945,7 @@ export class PhysicsSystem {
         e.wallSlamCooldown = 0.45;
         world.events.push('wall_slam', e.x, e.y, e.z + 24, -wallNx, -wallNy, 1, 0xfbbf24);
         world.addShake(4.8, -wallNx, -wallNy);
-        const bonusDmg = WALL_SLAM_BONUS_DAMAGE + ricochetStacks * RICOCHET_SLAM_BONUS;
+        const bonusDmg = WALL_SLAM_BONUS_DAMAGE + ricochetStacks * Math.max(RICOCHET_SLAM_BONUS, world.computedWeaponStats.damage * 0.6);
         callbacks.onEnemyDamage?.(e, bonusDmg, -wallNx, -wallNy, 'wall_slam', true);
         callbacks.onRicochetShockwave?.(e.x, e.y, e.id);
         if (e.state !== 'alive') {
@@ -984,7 +984,7 @@ export class PhysicsSystem {
             e.vy += ny * 160;
 
             const bonusDmg =
-              WALL_SLAM_BONUS_DAMAGE + (ricochetStacks > 0 ? ricochetStacks * RICOCHET_SLAM_BONUS : 0);
+              WALL_SLAM_BONUS_DAMAGE + (ricochetStacks > 0 ? ricochetStacks * Math.max(RICOCHET_SLAM_BONUS, world.computedWeaponStats.damage * 0.6) : 0);
             callbacks.onEnemyDamage?.(e, bonusDmg, -nx, -ny, 'wall_slam', true);
             if (ricochetStacks > 0) {
               callbacks.onRicochetShockwave?.(e.x, e.y, e.id);

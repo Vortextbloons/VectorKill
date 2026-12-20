@@ -92,7 +92,7 @@ describe('Universal hit effects', () => {
     world.player.hp = 20;
     enemy.hp = 1;
     hit(empowered);
-    expect(world.player.hp).toBe(24);
+    expect(world.player.hp).toBe(26);
     expect(world.player.slipstreamTimer).toBe(1.25);
   });
 

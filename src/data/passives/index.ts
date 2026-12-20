@@ -12,7 +12,7 @@ export const PASSIVE_BEHAVIORS = {
         player.momentum = player.passiveOverdriveTimer / params.decayTime;
       }
     },
-    shieldBonus: p => 5 * (p.skillRanks.r_pas_1 ?? 0),
+    shieldBonus: p => 10 * (p.skillRanks.r_pas_1 ?? 0),
     rechargeRate: p => p.momentum >= 0.5 || p.passiveOverdriveTimer > 0 ? 0.32 : 0.18,
   },
   momentum: momentumPassive,

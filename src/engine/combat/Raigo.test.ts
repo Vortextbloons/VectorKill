@@ -41,8 +41,8 @@ describe('Thruster Maul', () => {
     w.computedWeaponStats.critChance = 0;
     p.weaponCooldownTimer = 0;
     run(10);
-    expect(inner.hp).toBe(958);
-    expect(outer.hp).toBe(937);
+    expect(inner.hp).toBe(965);
+    expect(outer.hp).toBe(947);
     expect(behind.hp).toBe(1000);
     expect(Math.hypot(outer.vx, outer.vy)).toBeGreaterThan(inner.vx * 1.8);
     expect(outer.z).toBeGreaterThan(0);
@@ -70,7 +70,7 @@ describe('Thruster Maul', () => {
     const first = enemy(53), second = enemy(121);
     p.weaponCooldownTimer = 0;
     run(18);
-    expect(first.hp).toBeLessThan(958);
+    expect(first.hp).toBeLessThan(965);
     expect(second.hp).toBeLessThan(1000);
     expect(second.vx).toBeGreaterThan(0);
   });
@@ -173,7 +173,7 @@ describe('Thruster Maul', () => {
         for (const n of b.nodes) p.skillRanks[n.id] = n.maxRank;
       for (const m of mutations.slice(j, j+5)) w.addMutation(m.id);
       w.recomputeStats(true);
-      expect(p.shieldMax).toBe(60);
+      expect(p.shieldMax).toBe(80);
       expect(p.abilities[0].maxCharges).toBe(2);
       for (let i = 0; i < 20; i++) enemy(43 + i * 14, (i%3 - 1) * 32, 3000);
       p.attackCounter = 4;

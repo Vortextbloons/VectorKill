@@ -360,21 +360,21 @@ describe('CombatSystem correctness & architectural regressions', () => {
     world.reset('yumi');
     world.phase = 'PLAYING';
     world.addItem('jade_ward');
-    expect(world.player.shieldMax).toBe(15);
-    expect(world.player.shieldHp).toBe(15);
+    expect(world.player.shieldMax).toBe(20);
+    expect(world.player.shieldHp).toBe(20);
 
     const startHp = world.player.hp;
     combat.hurtPlayer(world, 10, 1, 0);
     expect(world.player.hp).toBe(startHp);
-    expect(world.player.shieldHp).toBe(5);
+    expect(world.player.shieldHp).toBe(10);
     const hits: [string, number][] = [];
     world.events.drain((ev) => hits.push([ev.type, ev.magnitude]));
     expect(hits).toEqual([['shield_block', 10]]);
     expect(world.player.invulnTimer).toBeGreaterThan(0);
     world.player.invulnTimer = 0;
-    combat.hurtPlayer(world, 10, 1, 0);
+    combat.hurtPlayer(world, 15, 1, 0);
     world.events.drain((ev) => hits.push([ev.type, ev.magnitude]));
-    expect(hits.slice(1)).toEqual([['shield_break', 5], ['player_hurt', 5]]);
+    expect(hits.slice(1)).toEqual([['shield_break', 10], ['player_hurt', 5]]);
     expect(world.player.hp).toBe(startHp - 5);
 
     world.addItem('hunters_compass');

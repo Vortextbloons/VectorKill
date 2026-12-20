@@ -1,7 +1,47 @@
 import { getEnemyArchetype } from '../enemies';
+import type { DamageRequest } from '../types';
 import { damagePillar } from '../../engine/PhysicsSystem';
 import { isForgeWeapon } from '../weaponBehavior';
 import type { AbilityBehavior } from './types';
+
+// Reusable DamageRequests for Jet Ram (zero per-enemy heap allocations).
+const ramBumpReq: DamageRequest = {
+  source: 'ability',
+  target: null!,
+  baseDamage: 0,
+  dirX: 0,
+  dirY: 0,
+  fromPlayer: true,
+  canCrit: false,
+  knockbackXY: 510,
+  knockbackZ: 170,
+  color: 0xff7a18,
+  applySourceModifiers: false,
+  applyTargetModifiers: true,
+  triggerOnHitHooks: false,
+  triggerOnKillHooks: true,
+  triggerPassiveHit: false,
+  showDamageNumber: true,
+};
+
+const ramEndReq: DamageRequest = {
+  source: 'ability',
+  target: null!,
+  baseDamage: 0,
+  dirX: 0,
+  dirY: 0,
+  fromPlayer: true,
+  canCrit: false,
+  knockbackXY: 0,
+  knockbackZ: 0,
+  color: 0xffce68,
+  applySourceModifiers: false,
+  applyTargetModifiers: true,
+  triggerOnHitHooks: false,
+  triggerOnKillHooks: true,
+  triggerPassiveHit: false,
+  showDamageNumber: true,
+};
 
 export const jetRam: AbilityBehavior = {
   id: 'jet_ram',
@@ -86,13 +126,11 @@ export const jetRam: AbilityBehavior = {
           w.addShake(3, dx, dy);
         } else {
           const sign = side >= 0 ? 1 : -1;
-          ctx.applyDamage({
-            source: 'ability', target: e, baseDamage: stats.damage * (boss ? 2 : 0.45),
-            dirX: dx * 0.35 - dy * sign, dirY: dy * 0.35 + dx * sign, fromPlayer: true,
-            canCrit: false, knockbackXY: 510, knockbackZ: 170, color: 0xff7a18,
-            applySourceModifiers: false, applyTargetModifiers: true, triggerOnHitHooks: false,
-            triggerOnKillHooks: true, triggerPassiveHit: false, showDamageNumber: true,
-          });
+          ramBumpReq.target = e;
+          ramBumpReq.baseDamage = stats.damage * (boss ? 2 : 0.45);
+          ramBumpReq.dirX = dx * 0.35 - dy * sign;
+          ramBumpReq.dirY = dy * 0.35 + dx * sign;
+          ctx.applyDamage(ramBumpReq);
           if (boss) m.markRamCrash();
         }
       }
@@ -137,13 +175,13 @@ export const jetRam: AbilityBehavior = {
       if (e.ramId !== m.getRamId() || (e.ramSlot ?? -1) < 0 || e.state !== 'alive') continue;
       e.ramSlot = -1;
       e.stunTimer = crashed ? 1.4 : 0.45;
-      applyDamage({
-        source: 'ability', target: e, baseDamage: stats.damage * (crashed ? 4.5 : 1.2),
-        dirX: dx, dirY: dy, fromPlayer: true, canCrit: false, knockbackXY: crashed ? 60 : 420,
-        knockbackZ: crashed ? 80 : 155, color: 0xffce68, applySourceModifiers: false,
-        applyTargetModifiers: true, triggerOnHitHooks: false, triggerOnKillHooks: true,
-        triggerPassiveHit: false, showDamageNumber: true,
-      });
+      ramEndReq.target = e;
+      ramEndReq.baseDamage = stats.damage * (crashed ? 4.5 : 1.2);
+      ramEndReq.dirX = dx;
+      ramEndReq.dirY = dy;
+      ramEndReq.knockbackXY = crashed ? 60 : 420;
+      ramEndReq.knockbackZ = crashed ? 80 : 155;
+      applyDamage(ramEndReq);
     }
     const power = (crashed ? 1.2 : 0.3) * (chained ? 1.6 : 1);
     dealRadialBurst(x, y, r, stats.damage * power * (1 + bonus * 0.1), 0xff9828, -1, 480, chained ? 390 : 230);

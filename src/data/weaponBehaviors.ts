@@ -1,29 +1,46 @@
-import type { Projectile } from './types';
+import type { DamageRequest, Projectile } from './types';
 import type { WeaponId } from './types/ids';
 import { ThrusterMaul } from './thrusterMaul';
 import type { WeaponBehavior, WeaponFireContext } from './weaponBehavior';
 
-interface VolleyModifiers {
-  damageMult?: number;
-  scaleMult?: number;
-  forceCritFirst?: boolean;
-  pierceBonus?: number;
-  colorOverride?: number;
-}
+// Shared reusable DamageRequest for Momentum Sheathe (zero per-hit allocation).
+const sheatheRequest: DamageRequest = {
+  source: 'ability',
+  target: null!,
+  baseDamage: 0,
+  dirX: 0,
+  dirY: 0,
+  fromPlayer: true,
+  canCrit: false,
+  knockbackXY: 0,
+  knockbackZ: 0,
+  color: 0xf43f5e,
+  applySourceModifiers: false,
+  applyTargetModifiers: false,
+  triggerOnHitHooks: false,
+  triggerOnKillHooks: true,
+  triggerPassiveHit: false,
+  showDamageNumber: true,
+};
 
 /**
  * Shared standard volley firing used by projectile weapons (Kinetic Slash & Spirit Bow).
- * Applies blood overcharge, optional per-weapon modifiers, and Folding Mirror silhouettes.
+ * Uses flat primitive parameters to avoid per-attack modifier allocations.
  */
-function fireStandardVolley(ctx: WeaponFireContext, mods?: VolleyModifiers): void {
+function fireStandardVolley(
+  ctx: WeaponFireContext,
+  forceCritFirst: boolean,
+  dmgMult: number,
+  scaleMult: number,
+  pierceBonus: number,
+  hasColorOverride: boolean,
+  colorOverride: number,
+): void {
   const { world, angle, bloodStacks, bloodDmgMult, bloodSizeMult } = ctx;
   const p = world.player;
   const stats = world.computedWeaponStats;
   const count = stats.projectileCount;
   const spread = stats.spreadAngle;
-  const dmgMult = mods?.damageMult ?? 1;
-  const scaleMult = mods?.scaleMult ?? 1;
-  const pierceBonus = mods?.pierceBonus ?? 0;
   let forceCritSpent = false;
 
   for (let i = 0; i < count; i++) {
@@ -39,7 +56,7 @@ function fireStandardVolley(ctx: WeaponFireContext, mods?: VolleyModifiers): voi
       proj.coreColor = 0xffe4e6;
     }
 
-    if (mods?.forceCritFirst && !forceCritSpent) {
+    if (forceCritFirst && !forceCritSpent) {
       forceCritSpent = true;
       p.kineticCritReady = false;
       proj.damage *= 1.5;
@@ -54,9 +71,9 @@ function fireStandardVolley(ctx: WeaponFireContext, mods?: VolleyModifiers): voi
       proj.radius *= scaleMult;
     }
     if (pierceBonus !== 0) proj.pierceLeft += pierceBonus;
-    if (mods?.colorOverride !== undefined) {
+    if (hasColorOverride) {
       proj.critChance = 1;
-      proj.color = mods.colorOverride;
+      proj.color = colorOverride;
     }
 
     // Folding Mirror Silhouette mimics weapon attacks from an opposite angle.
@@ -130,32 +147,31 @@ export class KineticSlashBehavior implements WeaponBehavior {
     }
 
     const kineticReady = mech.storedKinetic && p.kineticCritReady;
-    fireStandardVolley(ctx, {
-      forceCritFirst: kineticReady,
-      damageMult: cashoutActive ? cashoutMult : 1,
-      scaleMult: cashoutActive ? 1.45 : 1,
-      pierceBonus: cashoutActive ? 2 : 0,
-      colorOverride: cashoutActive ? 0xfef08a : undefined,
-    });
+    fireStandardVolley(
+      ctx,
+      kineticReady,
+      cashoutActive ? cashoutMult : 1,
+      cashoutActive ? 1.45 : 1,
+      cashoutActive ? 2 : 0,
+      cashoutActive,
+      0xfef08a,
+    );
 
     // Momentum Sheathe: every 4th slash spends a sliver of Momentum to fire a mini Tempest wave.
     if (mech.momentumSheathe && p.attackCounter % 4 === 0 && p.momentum >= 0.15) {
       p.momentum = Math.max(0, p.momentum - 0.12);
       const r = 135;
+      const dmg = Math.round(stats.damage * 1.15);
       world.spawnRingParticle(p.x, p.y, 18, 16, r, 0xf43f5e, 0.28, true);
       const cnt = world.spatialHash.queryRadius(p.x, p.y, r, world.queryScratch);
       for (let h = 0; h < cnt; h++) {
         const e = world.queryScratch[h]!;
         if (e.state !== 'alive' || e.spawnDelay > 0) continue;
-        const dmg = Math.round(stats.damage * 1.15);
-        e.hp -= dmg;
-        e.hitFlashTimer = 0.05;
-        world.acquireDamageNumber(e.x, e.y, e.z + 32, dmg, false, false, false);
-        if (e.hp <= 0) {
-          ctx.runAbilityKill(e, dmg);
-          e.state = 'dying';
-          e.deathTimer = 0.55;
-        }
+        sheatheRequest.target = e;
+        sheatheRequest.baseDamage = dmg;
+        sheatheRequest.dirX = e.x - p.x;
+        sheatheRequest.dirY = e.y - p.y;
+        ctx.applyDamage(sheatheRequest);
       }
     }
   }
@@ -177,9 +193,7 @@ export class SpiritBowBehavior implements WeaponBehavior {
       }
     }
 
-    fireStandardVolley(ctx, {
-      pierceBonus: overdrawActive ? 2 : 0,
-    });
+    fireStandardVolley(ctx, false, 1, 1, overdrawActive ? 2 : 0, false, 0);
 
     // Volley Cadence: every 3rd bow shot fans 2 extra angled arrows (3 at rank 2).
     if (mech.volleyCadence && p.attackCounter % 3 === 0) {

@@ -31,7 +31,7 @@ const yumiPassive: CharacterConfig['passive'] = {
   maxAttackRateBonus: 0.35,
   maxCritBonus: 0.15,
   buildTime: 2.5,
-  decayTime: 3.5,
+  decayTime: 6,
   longshotRange: 220,
   longshotDamageBonus: 0.4,
   longshotCritBonus: 0.1,

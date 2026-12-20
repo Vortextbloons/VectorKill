@@ -374,7 +374,7 @@ export class World {
       forcePermanent,
     );
     this.player.moveSpeed *= 1 + (this.travel.chime > 0 ? 0.2 : 0) + (this.travel.sipTime > 0 ? 0.2 : 0);
-    if (this.travel.chime > 0) this.player.magnetRadius += 60;
+    if (this.travel.chime > 0) this.player.magnetRadius += 60 + 20 * Math.max(0, this.getItemStacks('wind_chime') - 1);
   }
 
   /**

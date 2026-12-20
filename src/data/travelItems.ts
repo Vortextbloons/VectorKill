@@ -103,7 +103,7 @@ export class TravelItems {
     if (hp && this.sips && p.hp > 0) {
       this.sips--;
       this.sipTime = 1.5;
-      const healed = w.healPlayer(4 + 4 * w.getItemStacks('travelers_gourd'));
+      const healed = w.healPlayer(6 + 4 * w.getItemStacks('travelers_gourd'));
       w.acquireDamageNumber(p.x, p.y, 72, healed, false, false, true);
       this.cue(w, p.x, p.y, 0x34d399, 523);
       w.recomputeStats();
@@ -251,11 +251,12 @@ export class TravelItems {
     const biwa = w.getItemStacks('zero_g_biwa');
     if (biwa && (this.chordTime += dt) >= Math.max(6, 12 - 1.5 * (biwa - 1))) {
       this.chordTime = 0;
-      this.cue(w, p.x, p.y, 0xc4b5fd, 110, 360);
+      const biwaRadius = Math.min(480, 360 + 30 * (biwa - 1));
+      this.cue(w, p.x, p.y, 0xc4b5fd, 110, biwaRadius);
       w.addShake(5, 0, -1);
       for (let i = 0; i < w.activeEnemyCount; i++) {
         const e = w.enemies[i]!;
-        if (e.state !== 'alive' || e.spawnDelay > 0 || Math.hypot(e.x - p.x, e.y - p.y) > 360) continue;
+        if (e.state !== 'alive' || e.spawnDelay > 0 || Math.hypot(e.x - p.x, e.y - p.y) > biwaRadius) continue;
         for (let j = w.activeTelegraphCount - 1; j >= 0; j--) {
           if (w.telegraphs[j]!.casterId === e.id) w.releaseTelegraph(j);
         }

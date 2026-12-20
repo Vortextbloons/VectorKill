@@ -149,4 +149,51 @@ describe('ThrusterMaul & Raigo mechanics', () => {
     combat.updateAutoFire(world, 0.5);
     expect(world.player.shieldHp).toBeGreaterThan(10);
   });
+
+  it('preserves Blood Overcharge stacks and attackCounter when Jet Ram cancels windup', () => {
+    const { world, combat } = setupRaigo();
+    const target = spawnTarget(world, 60, 0, 500);
+    world.player.bloodOverchargeStacks = 2;
+    expect(world.player.attackCounter).toBe(0);
+
+    // Start windup (does not commit yet)
+    combat.updateAutoFire(world, 0.016);
+    expect(world.player.bloodOverchargeStacks).toBe(2);
+    expect(world.player.attackCounter).toBe(0);
+
+    // Interrupt windup with Jet Ram
+    expect(combat.triggerAbility(world, 0)).toBe(true);
+    combat.updateAutoFire(world, 0.05);
+    expect(world.player.bloodOverchargeStacks).toBe(2);
+    expect(world.player.attackCounter).toBe(0);
+
+    // Finish dash and let the next swing commit; stacks should now be consumed and empower damage
+    world.player.dashTimer = 0;
+    world.player.weaponCooldownTimer = 0;
+    combat.updateAutoFire(world, 0.016);
+    combat.updateAutoFire(world, 0.2);
+    expect(world.player.bloodOverchargeStacks).toBe(0);
+    expect(world.player.attackCounter).toBe(1);
+    expect(target.maxHp - target.hp).toBeGreaterThan(world.computedWeaponStats.damage);
+  });
+
+  it('routes Momentum Sheathe kills through normal DamageSystem and DeathSystem', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.player.x = 0;
+    world.player.y = 0;
+    world.player.attackCounter = 3; // Next slash is the 4th (triggers Momentum Sheathe)
+    world.player.momentum = 0.5;
+    world.player.weaponCooldownTimer = 0;
+    world.skillMechanics.momentumSheathe = true;
+
+    const e = spawnTarget(world, 80, 0, 1);
+    combat.updateAutoFire(world, 0.016);
+
+    expect(e.state).toBe('dying');
+    expect(e.hp).toBe(0);
+    expect(world.kills).toBe(1);
+  });
 });

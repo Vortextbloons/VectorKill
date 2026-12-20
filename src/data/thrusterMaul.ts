@@ -1,4 +1,5 @@
-﻿import type { World } from '../engine/world/World';
+﻿import { BLOOD_OVERCHARGE_DMG_PER_STACK, BLOOD_OVERCHARGE_SIZE_PER_STACK } from './items';
+import type { World } from '../engine/world/World';
 import { damagePillar } from '../engine/PhysicsSystem';
 import { applyBurnStack } from '../engine/combat/StatusEffectSystem';
 import type { DamageRequest, DamageResult, Enemy, PillarState, Projectile } from './types';
@@ -35,6 +36,7 @@ function field() {
 export class ThrusterMaul implements ForgeWeaponPort {
   readonly isForgeWeapon = true as const;
   readonly requiresTargetInRange = true;
+  readonly defersAttackCommit = true;
   readonly previewSound = 'maul_perfect' as const;
   readonly fields = Array.from({ length: 128 }, field);
 
@@ -198,7 +200,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
   addPressure(w: World, n: number): void {
     const p = w.player;
     if (this.hot || p.passiveOverdriveTimer > 0) return;
-    p.momentum = Math.min(1, p.momentum + (n * (1 + w.getSkillRank('r_pas_1') * 0.05)) / 100);
+    p.momentum = Math.min(1, p.momentum + (n * (1 + w.getSkillRank('r_pas_1') * 0.08)) / 100);
     if (p.momentum < 0.999999) return;
     this.hot = true;
     p.momentum = 1;
@@ -266,8 +268,9 @@ export class ThrusterMaul implements ForgeWeaponPort {
     this.combat = ctx;
     const { world: w, angle } = ctx;
     this.angle = angle;
-    this.swingPower = ctx.bloodDmgMult;
-    this.swingSize = ctx.bloodSizeMult;
+    const previewStacks = w.player.bloodOverchargeStacks;
+    this.swingPower = 1 + BLOOD_OVERCHARGE_DMG_PER_STACK * previewStacks;
+    this.swingSize = 1 + BLOOD_OVERCHARGE_SIZE_PER_STACK * previewStacks;
     this.windup = Math.min(0.14, w.computedWeaponStats.cooldown * 0.45);
     const p = w.player;
     w.events.push('maul_ignite', p.x, p.y, 25);
@@ -282,7 +285,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
         Math.min(850, 380 + 95 * pull),
       );
     }
-    if (w.hasSkill('r_wpn_key') && p.attackCounter % 5 === 0) p.vz = 130;
+    if (w.hasSkill('r_wpn_key') && (p.attackCounter + 1) % 5 === 0) p.vz = 130;
   }
 
   private pull(w: World, x: number, y: number, radius: number, power: number): void {
@@ -328,6 +331,12 @@ export class ThrusterMaul implements ForgeWeaponPort {
     const stats = w.computedWeaponStats;
     const dx = Math.cos(angle);
     const dy = Math.sin(angle);
+    if (!echo) {
+      const bloodStacks = combat.consumeBloodOvercharge(angle);
+      this.swingPower = 1 + BLOOD_OVERCHARGE_DMG_PER_STACK * bloodStacks;
+      this.swingSize = 1 + BLOOD_OVERCHARGE_SIZE_PER_STACK * bloodStacks;
+      p.attackCounter++;
+    }
     const r = echo ? this.reach(w) : this.swingReach(w);
     const slam = !echo && w.hasSkill('r_wpn_key') && p.attackCounter % 5 === 0;
     const spin = !echo && p.attackCounter % 4 === 0 ? w.getMutationStacks('orbital_hammer') : 0;
@@ -344,7 +353,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
         (this.hot || p.momentum >= 0.75 ? 1.2 : 1) *
         (1 +
           0.005 * p.shieldHp * w.getMutationStacks('blast_plating') +
-          this.streak * 0.04 * w.getMutationStacks('white_heat') +
+          this.streak * 0.06 * w.getMutationStacks('white_heat') +
           0.2 * spin) *
         (slam ? 3 : echo || 1) +
       this.overflow * w.getMutationStacks('pressure_vessel');
@@ -366,7 +375,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
       const mult =
         (tip ? 1.5 + wide * 0.25 : 1) * (heavy ? 1 + 0.5 * bell + e.displacementResist * 0.5 : 1);
       if (flash && e.burnTimer > 0) this.place('blast', e.x, e.y, 0.06, 80, stats.damage * flash * 0.6);
-      if (flash) applyBurnStack(e, stats.damage * 0.14, 3);
+      if (flash) applyBurnStack(e, stats.damage * 0.14 * flash, 3);
       if (charge) this.place('charge', e.x, e.y, 1.5, 84, stats.damage * charge * 0.75, 0, e);
       if (bell) e.stunTimer = Math.max(e.stunTimer, 0.85);
       this.hit(e, power * mult, u || dx * 0.001, v || dy * 0.001, push * (tip ? 2 : 1), stats.knockbackZ, q);
@@ -538,8 +547,8 @@ export class ThrusterMaul implements ForgeWeaponPort {
     const recycling = w.getSkillRank('r_pas_2a');
     const scrap = w.getMutationStacks('scrap_collector');
     if (recycling) {
-      this.repair(w, 3 * recycling);
-      this.addPressure(w, 5 * recycling);
+      this.repair(w, 5 * recycling);
+      this.addPressure(w, 8 * recycling);
     }
     if (scrap) this.place('scrap', e.x, e.y, 8, 15, 4 * scrap);
   }
@@ -612,7 +621,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
     const x = this.bx;
     const y = this.by;
     const r = this.radius;
-    if (this.shotSpeed(p.x, p.y) < 1) this.repair(w, (8 + 2 * w.getSkillRank('r_ab2_1')) * dt);
+    if (this.shotSpeed(p.x, p.y) < 1) this.repair(w, (8 + 3 * w.getSkillRank('r_ab2_1')) * dt);
     this.pulse -= dt;
     this.flak -= dt;
     const flak = w.getSkillRank('r_ab2_2b');
@@ -723,7 +732,11 @@ export class ThrusterMaul implements ForgeWeaponPort {
       w.events.pushOnce('maul_ignite', p.x, p.y);
     }
     if (this.bastion > 0) this.updateBastion(w, dt);
-    if (p.dashTimer > 0) this.windup = 0;
+    if (p.dashTimer > 0) {
+      this.windup = 0;
+      this.swingPower = 1;
+      this.swingSize = 1;
+    }
     if (this.windup > 0 && (this.windup -= dt) <= 0) this.swing(w, ctx, this.angle);
     const meteor = w.getMutationStacks('meteor_driver');
     const hang = w.getMutationStacks('hangfire');
@@ -760,10 +773,11 @@ export class ThrusterMaul implements ForgeWeaponPort {
         this.place('blast', e.x, e.y, 0.025, meteor ? 110 : 55, base * (0.16 + meteor * 0.6));
         if (meteor) w.spawnDecal(e.x, e.y, 60, 0x411c09, 'scorch', 3, 0.5);
       } else if (e.vz <= 0 && e.z > 5) {
-        if (hang && (e.maulHang ?? 0) < 0.3) {
+        const hangTime = Math.min(0.65, 0.3 + 0.08 * (hang - 1));
+        if (hang && (e.maulHang ?? 0) < hangTime) {
           e.vz = 0;
           e.maulHang = (e.maulHang ?? 0) + dt;
-          if (e.maulHang >= 0.3) {
+          if (e.maulHang >= hangTime) {
             w.spawnParticleBurst(e.x, e.y, e.z, 14, gold, 55, 240, 2, 4, 0.14, 0.3, 160, 'spark', true);
             w.events.pushOnce('forge_blast', e.x, e.y);
             ctx.dealRadialBurst(e.x, e.y, 86, base * 0.7 * hang, fire, -1, 150, 0);

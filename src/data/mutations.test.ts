@@ -148,9 +148,9 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     expect(owned.damage).toBe(slashBase.damage);
 
     // Extra ranks heal the trade-off and extend reach/lifespan: -20% -> -16% attack speed,
-    // range 1.5x -> 1.65x, duration 3x -> 3.3x, damage 1.12x at rank 3.
+    // range 1.5x -> 1.65x, duration 3x -> 3.3x, damage 1.2x at rank 3.
     const ranked = resolveWeaponStats(slashBase, [{ id: 'far_crescent', stacks: 3 }]);
-    expect(ranked.damage).toBeCloseTo(slashBase.damage * 1.12, 5);
+    expect(ranked.damage).toBeCloseTo(slashBase.damage * 1.2, 5);
     expect(ranked.cooldown).toBeCloseTo(slashBase.cooldown / 0.84, 5);
     expect(ranked.range).toBeCloseTo(slashBase.range * 1.65, 5);
     expect(ranked.duration).toBeCloseTo(slashBase.duration * 3.3, 5);
@@ -159,10 +159,10 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     expect(isMutationEligible(MUTATION_MAP.far_crescent!, [], 'kinetic_slash')).toBe(true);
   });
 
-  it('weapon mutations trade flat damage for signature scaling at 6% per rank', () => {
-    // Razor Tether: only +6%/rank damage now (behavior scaling lives in WeaponArts).
+  it('weapon mutations trade flat damage for signature scaling at 10% per rank', () => {
+    // Razor Tether: only +10%/rank damage now (behavior scaling lives in WeaponArts).
     const ranked = resolveWeaponStats(slashBase, [{ id: 'orbiting_edge', stacks: 4 }]);
-    expect(ranked.damage).toBeCloseTo(slashBase.damage * 1.18, 5);
+    expect(ranked.damage).toBeCloseTo(slashBase.damage * 1.3, 5);
   });
 
   it('ability reshapes scale their shape, not just damage, with stacks', () => {
@@ -183,7 +183,7 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     expect(params.squallSpeed).toBe(285);
     expect(params.squallLife).toBeCloseTo(4.0, 5);
     expect(params.squallRadiusBonus).toBe(40);
-    expect(params.damageMult).toBeCloseTo(1.4, 5);
+    expect(params.damageMult).toBeCloseTo(1.6, 5);
 
     MUTATION_MAP.orbital_halo!.modifyAbility!('starfall_volley', params, 5);
     expect(params.haloRadius).toBe(268);
@@ -194,9 +194,10 @@ describe('Weapon mutations & decoupled stat resolution', () => {
 
   it('Cracked Lens converts crit-chance overflow into crit damage instead of going dead', () => {
     const stats = resolveWeaponStats(slashBase, [], [{ id: 'cracked_lens', stacks: 14 }]);
-    // Chance contribution caps at +60% (0.1 base -> 0.7); excess 0.1 converts at 3x to +0.3 mult.
+    // Chance contribution caps at +60% (0.1 base -> 0.7); excess 0.24 converts at 3x.
+    // Crit mult would be 2.0 + 14*0.2 + 0.72 = 5.52, clamped to the 5.0 stat cap.
     expect(stats.critChance).toBeCloseTo(0.7, 5);
-    expect(stats.critMultiplier).toBeCloseTo(slashBase.critMultiplier + 14 * 0.15 + 0.3, 5);
+    expect(stats.critMultiplier).toBeCloseTo(5, 5);
   });
 });
 

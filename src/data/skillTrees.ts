@@ -67,8 +67,8 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
     characterId: 'raigo', name: 'Forge Mastery', originName: 'Forge Core', originX: 500, originY: 66,
     branches: [
       forgeBranch('weapon', 'wpn', 'Thruster Maul', 'WEAPON', '#ff7a18', 135, [
-        { name: 'Heavy Machinery', description: 'Each rank adds 10% hammer damage and 5% swing size.',
-          modifyStatsMult(s, r) { s.damage *= 1 + 0.1 * r; s.area *= 1 + 0.05 * r; } },
+        { name: 'Heavy Machinery', description: 'Each rank adds 15% hammer damage and 5% swing size.',
+          modifyStatsMult(s, r) { s.damage *= 1 + 0.15 * r; s.area *= 1 + 0.05 * r; } },
         { name: 'Piston Drive', description: 'Each rank launches enemies 15% faster upward and adds 30% collision damage.',
           modifyStatsMult(s, r) { s.knockbackZ *= 1 + 0.15 * r; } },
         { name: 'Wide Load', description: 'Each rank widens your arc and adds 25% damage to Perfect Impacts.' },
@@ -76,16 +76,16 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
         { name: 'World Breaker', description: 'Every fifth swing becomes a leaping slam for triple damage. Split the ground, crush pillars and erupt again.' },
       ]),
       forgeBranch('passive', 'pas', 'Furnace Pressure', 'PASSIVE', '#ff5252', 378, [
-        { name: 'Reinforced Boiler', description: 'Each rank adds 5 shield and builds Pressure 5% faster.' },
-        { name: 'Heat Recycling', description: 'Collision kills restore 3 shield and grant 5 more Pressure per rank.' },
+        { name: 'Reinforced Boiler', description: 'Each rank adds 10 shield and builds Pressure 8% faster.' },
+        { name: 'Heat Recycling', description: 'Collision kills restore 5 shield and grant 8 more Pressure per rank.' },
         { name: 'Safety Valve', description: 'When your shield breaks, gain 15 Pressure and take 20% less damage for 3 seconds per rank.' },
-        { name: 'Supercharger', description: 'Each rank adds 0.75 seconds and 10% damage to Overdrive.',
-          modifyPassive(p, r) { p.decayTime += r * 0.75; p.overdriveDamageBonus += r * 0.1; } },
+        { name: 'Supercharger', description: 'Each rank adds 0.75 seconds and 15% damage to Overdrive.',
+          modifyPassive(p, r) { p.decayTime += r * 0.75; p.overdriveDamageBonus += r * 0.15; } },
         { name: 'Meltdown', description: 'Store damage dealt and blocked during Overdrive. When it ends, explode, scorch the floor and regain shield for each kill.' },
       ]),
       forgeBranch('ability1', 'ab1', 'Jet Ram', 'SPACE', '#fb923c', 622, [
-        { name: 'High Octane', description: 'Each rank adds 8% charge speed and makes Jet Ram ready 6% sooner.',
-          modifyAbility(id, p, r) { if (id === 'jet_ram') { p.dashSpeed *= 1 + 0.08 * r; p.cooldownMult *= 1 - 0.06 * r; } } },
+        { name: 'High Octane', description: 'Each rank lengthens Jet Ram by 0.12 seconds, widens its crash burst by 8%, and makes it ready 6% sooner.',
+          modifyAbility(id, p, r) { if (id === 'jet_ram') { p.dashDuration += 0.12 * r; p.dashFinishBurstRadius *= 1 + 0.08 * r; p.cooldownMult *= 1 - 0.06 * r; } } },
         { name: 'Cowcatcher', description: 'Each rank lets you pin one more foe and widens your charge.' },
         { name: 'Rocket Barrage', description: 'Fire a seeking salvo of two rockets per rank during your charge.' },
         { name: 'Impact Detonator', description: 'Each enemy struck makes your final blast larger and adds 10% damage per rank, up to ten enemies.' },
@@ -93,8 +93,8 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
           modifyAbility(id, p) { if (id === 'jet_ram') p.maxChargesBonus++; } },
       ]),
       forgeBranch('ability2', 'ab2', 'Forge Bastion', 'E', '#ffd166', 865, [
-        { name: 'Fortification', description: 'Each rank expands the ring by 8% and restores 2 more shield each second.',
-          modifyAbility(id, p, r) { if (id === 'forge_bastion') p.radius *= 1 + 0.08 * r; } },
+        { name: 'Fortification', description: 'Each rank expands the ring by 12% and restores 3 more shield each second.',
+          modifyAbility(id, p, r) { if (id === 'forge_bastion') p.radius *= 1 + 0.12 * r; } },
         { name: 'Magnetic Foundry', description: 'Pull enemies toward the ring center every second. Rank two doubles the pull.' },
         { name: 'Flak Cannon', description: 'Shatter enemy shots into damaging sparks. Rank two doubles the firing rate.' },
         { name: 'Hammerworks', description: 'Drop a spectral hammer on a foe inside the ring every second for 65% hammer damage per rank.' },
@@ -131,12 +131,12 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 135,
             y: 175,
             accentHex: '#38bdf8',
-            formatRank: (r) => `${pct(0.1 * r)} more slash damage${Math.floor(r / 2) > 0 ? `, and slashes pass through ${Math.floor(r / 2)} more ${Math.floor(r / 2) === 1 ? 'enemy' : 'enemies'}` : ''}`,
+            formatRank: (r) => `${pct(0.15 * r)} more slash damage${Math.floor(r / 2) > 0 ? `, and slashes pass through ${Math.floor(r / 2)} more ${Math.floor(r / 2) === 1 ? 'enemy' : 'enemies'}` : ''}`,
             modifyStatsFlat: (s, r) => {
               s.pierce += Math.floor(r / 2);
             },
             modifyStatsMult: (s, r) => {
-              s.damage *= 1 + 0.1 * r;
+              s.damage *= 1 + 0.15 * r;
             },
           },
           {
@@ -154,9 +154,9 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 82,
             y: 300,
             accentHex: '#38bdf8',
-            formatRank: (r) => `Destroying an enemy shot makes you attack ${pct(0.12 * r)} faster for a moment, longer at rank 2`,
+            formatRank: (r) => `You attack ${pct(0.1 * r)} faster overall, and destroying an enemy shot makes you attack ${28 + (r - 1) * 8}% faster for a moment`,
             modifyStatsMult: (s, r) => {
-              s.cooldown /= 1 + 0.06 * r;
+              s.cooldown /= 1 + 0.1 * r;
             },
             modifyMechanics: (m, r) => {
               m.riposteParry = true;
@@ -254,10 +254,10 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 378,
             y: 175,
             accentHex: '#a78bfa',
-            formatRank: (r) => `Momentum builds ${pct(0.1 * r)} faster, and your top speed is ${pct(0.04 * r)} higher`,
+            formatRank: (r) => `Momentum builds ${pct(0.1 * r)} faster, and your top speed is ${pct(0.06 * r)} higher`,
             modifyPassive: (p, r) => {
               p.buildTime = Math.max(0.7, p.buildTime * (1 - 0.1 * r));
-              p.maxSpeedBonus += 0.04 * r;
+              p.maxSpeedBonus += 0.06 * r;
             },
           },
           {
@@ -266,7 +266,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'passive',
             tier: 1,
             name: 'Relentless',
-            description: 'Kills fill Momentum faster. While in Flow State, every 5th kill heals you for 4 health.',
+            description: 'Kills fill Momentum faster. While in Flow State, every 5th kill heals you for 8 health.',
             shape: 'major',
             isKeystone: false,
             maxRank: 2,
@@ -342,10 +342,10 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 378,
             y: 530,
             accentHex: '#a78bfa',
-            formatRank: () => `Wind blades automatically spin around you in Flow State, and Flow State lasts 4 seconds longer`,
+            formatRank: () => `Wind blades automatically spin around you in Flow State, Flow State lasts up to 6 seconds after you stop, and your abilities recharge much faster in Flow State`,
             modifyPassive: (p) => {
-              p.overdriveSustainDuration = Math.max(p.overdriveSustainDuration, 4.0);
-              p.overdriveAbilityCdRate += 0.25;
+              p.overdriveSustainDuration = Math.max(p.overdriveSustainDuration, 6.0);
+              p.overdriveAbilityCdRate += 0.4;
             },
             modifyMechanics: (m) => {
               m.endlessFlowBlades = true;
@@ -375,11 +375,11 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 622,
             y: 175,
             accentHex: '#22d3ee',
-            formatRank: (r) => `${pct(0.08 * r)} farther dashes, and ${pct(0.14 * r)} more dash damage`,
+            formatRank: (r) => `${pct(0.08 * r)} farther dashes, and ${pct(0.2 * r)} more dash damage`,
             modifyAbility: (id, params, r) => {
               if (id === 'gale_step') {
                 params.dashDistanceMult *= 1 + 0.08 * r;
-                params.dashDamageMult *= 1 + 0.14 * r;
+                params.dashDamageMult *= 1 + 0.2 * r;
               }
             },
           },
@@ -465,7 +465,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'ability1',
             tier: 3,
             name: 'Phantom Step',
-            description: 'Every dash leaves a delayed shadow slash behind you and makes the burst where you land 40% stronger.',
+            description: 'Every dash leaves a delayed shadow slash behind you and makes the burst where you land 100% stronger.',
             shape: 'keystone',
             isKeystone: true,
             maxRank: 1,
@@ -474,11 +474,11 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 622,
             y: 530,
             accentHex: '#22d3ee',
-            formatRank: () => `A delayed shadow slash is left behind every dash, and the landing burst deals 40% more damage`,
+            formatRank: () => `A delayed shadow slash is left behind every dash, and the landing burst deals 100% more damage`,
             modifyAbility: (id, params) => {
               if (id === 'gale_step') {
                 params.dashWakeEcho = true;
-                params.dashFinishBurstDamageMult *= 1.4;
+                params.dashFinishBurstDamageMult *= 2;
               }
             },
           },
@@ -506,11 +506,11 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 865,
             y: 175,
             accentHex: '#f43f5e',
-            formatRank: (r) => `Tempest Draw reaches ${pct(0.1 * r)} farther and deals ${pct(0.12 * r)} more damage`,
+            formatRank: (r) => `Tempest Draw reaches ${pct(0.1 * r)} farther and deals ${pct(0.18 * r)} more damage`,
             modifyAbility: (id, params, r) => {
               if (id === 'tempest_draw') {
                 params.radiusMult *= 1 + 0.1 * r;
-                params.damageMult *= 1 + 0.12 * r;
+                params.damageMult *= 1 + 0.18 * r;
               }
             },
           },
@@ -640,7 +640,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             branchId: 'weapon',
             tier: 0,
             name: 'Recurve Limb',
-            description: 'Your arrows deal more damage and fly faster.',
+            description: 'Your arrows deal more damage, fly faster, and at higher ranks pass through more enemies.',
             shape: 'minor',
             isKeystone: false,
             maxRank: 4,
@@ -649,10 +649,13 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 135,
             y: 175,
             accentHex: '#34d399',
-            formatRank: (r) => `${pct(0.1 * r)} more arrow damage, and arrows fly ${pct(0.08 * r)} faster`,
+            formatRank: (r) => `${pct(0.15 * r)} more arrow damage${Math.floor(r / 2) > 0 ? `, and arrows pass through ${Math.floor(r / 2)} more ${Math.floor(r / 2) === 1 ? 'enemy' : 'enemies'}` : ''}, and arrows fly ${pct(0.04 * r)} faster`,
+            modifyStatsFlat: (s, r) => {
+              s.pierce += Math.floor(r / 2);
+            },
             modifyStatsMult: (s, r) => {
-              s.damage *= 1 + 0.1 * r;
-              s.projectileSpeed *= 1 + 0.08 * r;
+              s.damage *= 1 + 0.15 * r;
+              s.projectileSpeed *= 1 + 0.04 * r;
             },
           },
           {
@@ -670,9 +673,9 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 82,
             y: 300,
             accentHex: '#34d399',
-            formatRank: (r) => `Arrows pin enemies (up to ${4 + r} pins, each slowing by 8% and storing ${15 + 5 * r}% of the damage), and your critical-hit chance rises by ${pct(0.06 * r)}`,
+            formatRank: (r) => `Arrows pin enemies (up to ${4 + r} pins, each slowing by 8% and storing ${15 + 5 * r}% of the damage), and your critical-hit chance rises by ${pct(0.1 * r)}`,
             modifyStatsFlat: (s, r) => {
-              s.critChance += 0.06 * r;
+              s.critChance += 0.1 * r;
             },
             modifyMechanics: (m, r) => {
               m.tetherPin = true;
@@ -694,9 +697,9 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 188,
             y: 300,
             accentHex: '#34d399',
-            formatRank: (r) => `${1 + r} extra angled arrows every 3rd shot, and you shoot ${pct(0.08 * r)} faster`,
+            formatRank: (r) => `${1 + r} extra angled arrows every 3rd shot, and you shoot ${pct(0.12 * r)} faster`,
             modifyStatsMult: (s, r) => {
-              s.cooldown /= 1 + 0.08 * r;
+              s.cooldown /= 1 + 0.12 * r;
             },
             modifyMechanics: (m, r) => {
               m.volleyCadence = true;
@@ -743,7 +746,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             accentHex: '#34d399',
             formatRank: () => `Arrows deal up to 65% more damage the farther they fly, and long-range critical hits burst into spirit shards`,
             modifyStatsFlat: (s) => {
-              s.pierce += 2;
+              s.pierce += 3;
             },
             modifyMechanics: (m) => {
               m.horizonScaling = true;
@@ -845,9 +848,9 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             x: 378,
             y: 422,
             accentHex: '#a78bfa',
-            formatRank: (r) => `Critical hits at full Focus call down an extra sky arrow (more often at rank 2), and full Focus deals ${pct(0.15 * r)} more damage`,
+            formatRank: (r) => `Critical hits at full Focus call down an extra sky arrow (more often at rank 2), and full Focus deals ${pct(0.2 * r)} more damage`,
             modifyPassive: (p, r) => {
-              p.overdriveDamageBonus += 0.15 * r;
+              p.overdriveDamageBonus += 0.2 * r;
             },
             modifyMechanics: (m, r) => {
               m.markedPrey = true;

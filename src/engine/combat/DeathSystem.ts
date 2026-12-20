@@ -101,7 +101,7 @@ export class DeathSystem {
     if (fromPlayer && world.passiveParams.momentumOnKill > 0) {
       world.player.momentum = Math.min(1, world.player.momentum + world.passiveParams.momentumOnKill);
     }
-    // Relentless: every 5th kill while in Flow State heals +4 HP
+    // Relentless: every 5th kill while in Flow State heals +8 HP
     if (
       fromPlayer &&
       world.skillMechanics.relentlessFlow &&
@@ -111,7 +111,7 @@ export class DeathSystem {
       if (world.player.flowKillCounter >= 5) {
         world.player.flowKillCounter = 0;
         const p = world.player;
-        const healed = world.healPlayer(4);
+        const healed = world.healPlayer(8);
         if (healed > 0) {
           world.acquireDamageNumber(p.x, p.y, 56, healed, false, false, true);
         }
