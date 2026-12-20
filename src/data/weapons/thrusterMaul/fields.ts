@@ -4,6 +4,7 @@ import { damagePillar } from '../../../engine/PhysicsSystem';
 import { applyBurnStack, applySlowEffect } from '../../../engine/combat/StatusEffectSystem';
 import type { Enemy, Projectile } from '../../types';
 import type { WeaponCombatPort } from '../../weaponBehavior';
+import { RICOCHET_MAUL_DAMAGE_KEEP } from '../../mutations';
 import { fire, gold, slagColor, type ForgeField, type ForgeFieldKind } from './config';
 
 export interface ForgeFieldHost {
@@ -69,7 +70,8 @@ export function updateForgeFields(host: ForgeFieldHost, w: WeaponWorld, combat: 
           if ((inward > 200 || (e.maulFlight ?? 0) > 0) && (e.maulCooldown ?? 0) <= 0) {
             e.maulCooldown = 0.16;
             const ricochet = w.getMutationStacks('ricochet_maul');
-            const slamDmg = w.computedWeaponStats.damage * (0.85 + 0.35 * (e.maulBounces ?? 0));
+            // Ricochet Maul monolith slams fade with each bounce, like wall/pillar impacts.
+            const slamDmg = w.computedWeaponStats.damage * 0.85 * (ricochet ? RICOCHET_MAUL_DAMAGE_KEEP ** (e.maulBounces ?? 0) : 1);
             host.hit(e, slamDmg, -nx, -ny, 0, 95, null);
             host.detonateChargeOn(w, e, true);
             host.addPressure(w, 6);

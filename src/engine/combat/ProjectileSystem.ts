@@ -1,5 +1,6 @@
 import type { DamageRequest, Enemy, Projectile, StormCoil } from '../../data/types';
 import { childProcCoeff } from '../../data/procScaling';
+import { RICOCHET_FLETCHING_DAMAGE_KEEP } from '../../data/mutations';
 import { damageBrazier, damagePillar } from '../PhysicsSystem';
 import { StaticObstacleIndex } from '../physics/StaticObstacleIndex';
 import { MAX_PROJ_HIT_IDS, PROJ_TRAIL_LENGTH, type World } from '../world/World';
@@ -387,11 +388,14 @@ export class ProjectileSystem {
           );
         }
 
-        if (proj.ricochetLeft > 0) {
+        // Hit history is a fixed-size pool; stop ricocheting once full instead of forgetting targets.
+        if (proj.ricochetLeft > 0 && proj.hitCount < MAX_PROJ_HIT_IDS) {
           const bounced = this.tryRicochet(world, proj, enemy.x, enemy.y);
           if (bounced) {
             proj.ricochetLeft--;
             proj.pierceLeft--;
+            // Ricochet Fletching: every bounce keeps only part of the arrow's damage.
+            proj.damage *= RICOCHET_FLETCHING_DAMAGE_KEEP;
             break;
           }
         }

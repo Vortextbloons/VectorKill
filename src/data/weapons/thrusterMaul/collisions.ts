@@ -2,6 +2,7 @@ import type { WeaponWorld } from '../../../engine/world/WorldPorts';
 import { damagePillar } from '../../../engine/PhysicsSystem';
 import type { Enemy, PillarState, Projectile } from '../../types';
 import type { WeaponCombatPort } from '../../weaponBehavior';
+import { RICOCHET_MAUL_DAMAGE_KEEP } from '../../mutations';
 import { fire, gold } from './config';
 
 export interface MaulCollisionHost {
@@ -40,7 +41,8 @@ export function resolveMaulCollision(host: MaulCollisionHost, w: WeaponWorld, e:
     const ricochet = w.getMutationStacks('ricochet_maul');
     const base = w.computedWeaponStats.damage;
     const bounceCount = e.maulBounces ?? 0;
-    const bounceAmp = ricochet ? 1 + 0.35 * bounceCount : 1;
+    // Ricochet Maul: each bounce keeps only part of the last impact's damage (multiplicative, so it never goes negative).
+    const bounceAmp = ricochet ? RICOCHET_MAUL_DAMAGE_KEEP ** bounceCount : 1;
     const damage = base * (1 + (isHomeRun ? 0.35 * homeRun : 0)) * bounceAmp;
 
     if (isHomeRun && other && (e.maulPierceLeft ?? 0) > 0) {

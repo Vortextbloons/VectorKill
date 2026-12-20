@@ -68,6 +68,10 @@ export const RUIN_MARK_CRIT_BONUS = RUIN_CRIT_BONUS;
 export const RUIN_BRAND_MAX_JUMPS = 6;
 export const RUIN_BRAND_AMP_PER_JUMP = 0.1;
 export const BOOMERANG_RETURN_CRIT_BONUS = 0.4;
+/** Ricochet Fletching: damage multiplier kept after each enemy-to-enemy bounce. */
+export const RICOCHET_FLETCHING_DAMAGE_KEEP = 0.5;
+/** Ricochet Maul: damage multiplier kept after each bounce of a launched enemy. */
+export const RICOCHET_MAUL_DAMAGE_KEEP = 0.5;
 export const HANG_TIME_TRIGGER_Z = 20;
 export const HANG_TIME_DURATION = 0.75;
 export const HANG_TIME_GRAVITY_MULT = 2;
@@ -209,7 +213,7 @@ export const MUTATION_REGISTRY = {
   thermite_core: forgeMutation('thermite_core', 'Live Grenade', 'Your hits plant ticking molten charges on enemies (92 radius). Swinging at a charged enemy or slamming them into a crowd, wall, or pillar detonates the charge immediately for 85% of hammer damage per rank. Detonation flings fresh charges onto nearby enemies.', '#ff5544'),
   reverse_thrust: forgeMutation('reverse_thrust', 'Reverse Thrust', 'Your swings drag enemies toward the hammer head before impact. Each rank makes the pull stronger, and it tightens as enemies near the sweet spot. Gather the crowd, then swing through all of it.', '#ffd166'),
   hangfire: forgeMutation('hangfire', 'Hangfire', 'Launched enemies freeze at the top of their flight (0.3 seconds, +0.08 per rank), then detonate mid-air for 70% of hammer damage per rank.', '#ffd166'),
-  ricochet_maul: forgeMutation('ricochet_maul', 'Ricochet Maul', 'Enemies launched by your hammer bounce off arena walls, pillars, slag monoliths, and other enemies (2 bounces, +1 per rank). Each bounce hits 35% harder than the last.', '#fbbf24'),
+  ricochet_maul: forgeMutation('ricochet_maul', 'Ricochet Maul', `Enemies launched by your hammer bounce off arena walls, pillars, slag monoliths, and other enemies (2 bounces, +1 per rank). Each bounce hits ${pct(1 - RICOCHET_MAUL_DAMAGE_KEEP)} less than the last.`, '#fbbf24'),
   hammer_throw: forgeMutation('hammer_throw', 'Hammer Throw', 'Instead of a short swing, your hammer launches out along a rocket chain more than twice as far. It smashes through enemies and sticks briefly in walls or pillars, then reels the enemies it hit back into your sweet spot. You cannot swing again until it returns. Each extra rank flies farther and hits 20% harder.', '#fb923c'),
   slag_geyser: forgeMutation('slag_geyser', 'Slag Geyser', 'Entering Overdrive erupts molten slag monoliths out of the ground around you (3 monoliths, +1 per 2 ranks). Bat enemies into a monolith to break it. When a monolith shatters, it blasts molten shrapnel around you for 140% of hammer damage per rank.', '#ff5544'),
   parry_furnace: forgeMutation('parry_furnace', 'Parry Furnace', 'When your shield absorbs a hit, your hammer becomes ready again immediately and fires an instant Perfect Impact at the attacker, with a shockwave. Extra ranks widen and strengthen the counterblast.', '#5eead4'),
@@ -329,7 +333,7 @@ export const MUTATION_REGISTRY = {
   ricochet_fletching: {
     id: 'ricochet_fletching',
     name: 'Ricochet Fletching',
-    description: `After an arrow hits an enemy, it bounces to a nearby enemy, then another. Each extra rank adds one more bounce (up to 12 bounces) and makes your arrows deal 10% more damage.`,
+    description: `After an arrow hits an enemy, it bounces to a nearby enemy, then another. Each bounce loses ${pct(1 - RICOCHET_FLETCHING_DAMAGE_KEEP)} of its damage. Each extra rank adds one more bounce and makes your arrows deal 10% more damage.`,
     weaponId: 'spirit_bow',
     maxStacks: 999,
     infinite: true,
@@ -340,7 +344,7 @@ export const MUTATION_REGISTRY = {
     },
     onFire: (proj, ctx) => {
       if (proj.isAbility) return;
-      proj.ricochetLeft = Math.min(12, ctx.stacks);
+      proj.ricochetLeft = ctx.stacks;
       proj.pierceLeft = Math.max(proj.pierceLeft, 1 + proj.ricochetLeft);
       proj.color = 0x38bdf8;
       if (!proj.tags.includes('ricochet')) proj.tags.push('ricochet');

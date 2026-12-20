@@ -7,6 +7,8 @@ import {
   ORBITAL_HALO_DURATION,
   MUTATION_MAP,
   ORBITAL_HALO_RADIUS,
+  RICOCHET_FLETCHING_DAMAGE_KEEP,
+  RICOCHET_MAUL_DAMAGE_KEEP,
   SHUTTER_FREEZE_CD_SHAVE,
   SHUTTER_FREEZE_DURATION,
 } from '../../data/mutations';
@@ -672,7 +674,7 @@ describe('Mutation reworks & new kit mutations', () => {
     for (const id of kit) expect(MUTATION_MAP[id]!.characterId, id).toBe('raigo');
   });
 
-  it('Ricochet Maul bounces launched enemies off arena walls with escalating clangs', () => {
+  it('Ricochet Maul bounces launched enemies off arena walls with fading clangs', () => {
     const world = new World();
     const combat = new CombatSystem();
     world.reset('raigo');
@@ -698,6 +700,71 @@ describe('Mutation reworks & new kit mutations', () => {
     expect(foe.vx).toBeLessThan(0);
     expect(foe.maulBounces).toBeGreaterThanOrEqual(1);
     expect(events).toContain('maul_ricochet');
+  });
+
+  it('Ricochet Maul loses damage on each bounce', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('raigo');
+    world.phase = 'PLAYING';
+    world.addMutation('ricochet_maul');
+    world.player.x = world.map.halfWidth - 78;
+    world.player.y = 0;
+    combat.updateAutoFire(world, 1 / 60);
+
+    const foe = spawnEnemy(world, world.map.halfWidth - 30, 0, 10000);
+    const maul = world.weaponBehavior as import('../../data/weapons/thrusterMaul').ThrusterMaul;
+
+    foe.maulFlight = 1.5;
+    foe.maulCooldown = 0;
+    foe.vx = 600;
+    foe.vy = 0;
+    const beforeFirst = foe.hp;
+    maul.onCollision({ world, enemy: foe, other: null, dx: 1, dy: 0 });
+    const firstLoss = beforeFirst - foe.hp;
+    expect(firstLoss).toBeGreaterThan(0);
+    expect(foe.maulBounces).toBe(1);
+
+    foe.maulCooldown = 0;
+    foe.vx = 600;
+    foe.vy = 0;
+    const beforeSecond = foe.hp;
+    maul.onCollision({ world, enemy: foe, other: null, dx: 1, dy: 0 });
+    const secondLoss = beforeSecond - foe.hp;
+    expect(foe.maulBounces).toBe(2);
+    // Damage is rounded to whole numbers, so assert the halved band rather than an exact value.
+    expect(secondLoss).toBeLessThan(firstLoss);
+    expect(secondLoss / firstLoss).toBeGreaterThan(RICOCHET_MAUL_DAMAGE_KEEP - 0.15);
+    expect(secondLoss / firstLoss).toBeLessThan(RICOCHET_MAUL_DAMAGE_KEEP + 0.15);
+  });
+
+  it('Ricochet Fletching is uncapped and loses half its damage per bounce', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('yumi');
+    world.phase = 'PLAYING';
+    for (let i = 0; i < 20; i++) world.addMutation('ricochet_fletching');
+
+    const first = spawnEnemy(world, 100, 0, 10000);
+    const second = spawnEnemy(world, 170, 60, 10000);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+
+    const proj = combat.weapons.fireWeaponProjectile(world, 0, 0, 26, 0, 0)!;
+    expect(proj.ricochetLeft).toBe(20);
+    const fullDamage = proj.damage;
+
+    proj.x = 88;
+    proj.y = 0;
+    proj.vx = proj.speed;
+    proj.vy = 0;
+    proj.angle = 0;
+    combat.updateProjectiles(world, 0.016);
+
+    expect(first.hp).toBeLessThan(10000);
+    expect(proj.damage).toBeCloseTo(fullDamage * RICOCHET_FLETCHING_DAMAGE_KEEP, 4);
+    expect(proj.ricochetLeft).toBe(19);
+    expect(proj.angle).toBeCloseTo(Math.atan2(60, 70), 4);
+    expect(second.hp).toBe(10000);
   });
 
   it('Hammer Throw launches a tethered rocket maul and Slag Geyser erupts monoliths on Overdrive', () => {
