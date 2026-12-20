@@ -34,10 +34,10 @@
   });
 </script>
 
-<div class="pointer-events-auto vk-scrim vk-fade-in absolute inset-0 flex items-center justify-center p-5 backdrop-blur-md">
-  <div class="vk-modal-in w-full max-w-5xl">
+<div class="pointer-events-auto vk-scrim vk-fade-in vk-gutter vk-scroll absolute inset-0 flex justify-center overflow-y-auto backdrop-blur-md">
+  <div class="vk-modal-in m-auto w-full max-w-5xl">
     <!-- Architectural Header -->
-    <div class="mb-8 flex items-end justify-between border-b border-white/12 pb-5">
+    <div class="mb-4 flex items-end justify-between border-b border-white/12 pb-4 sm:mb-8 sm:pb-5">
       <div class="flex items-stretch gap-4">
         <div
           class="w-1.5"
@@ -52,13 +52,13 @@
               ? `${chestLabel} · Artifact`
               : `Level ${hud.level} · Mutation Slots ${hud.activeMutations.length}/${MAX_EQUIPPED_MUTATIONS}`}
           </div>
-          <h2 class="mt-1 text-3xl font-black tracking-tight text-white uppercase sm:text-5xl">
+          <h2 class="mt-1 text-2xl font-black tracking-tight text-white uppercase min-[480px]:text-3xl sm:text-5xl">
             {modalTitle}
           </h2>
         </div>
       </div>
 
-      <div class="hidden items-center gap-2 text-[11px] font-semibold tracking-[0.18em] text-zinc-400 uppercase sm:flex">
+      <div class="vk-no-touch hidden items-center gap-2 text-[11px] font-semibold tracking-[0.18em] text-zinc-400 uppercase sm:flex">
         <span>Quick Pick</span>
         <span class="border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">1</span>
         <span class="border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">2</span>
@@ -100,7 +100,7 @@
         <button
           type="button"
           disabled={faceUp && !inputReady}
-          class="{faceUp && choice.kind === 'item' ? 'loot-card' : 'vk-chamfer vk-grid-surface'} vk-card-in group relative flex min-h-[304px] cursor-pointer flex-col justify-between overflow-hidden border bg-[#0d1017]/95 p-6 text-left transition duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:cursor-wait {faceUp
+          class="{faceUp && choice.kind === 'item' ? 'loot-card' : 'vk-chamfer vk-grid-surface'} vk-card-in group relative flex min-h-[196px] cursor-pointer flex-col justify-between overflow-hidden border bg-[#0d1017]/95 p-4 text-left transition duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:cursor-wait md:min-h-[304px] md:p-6 {faceUp
             ? 'hover:-translate-y-1.5 hover:bg-[#131823] disabled:opacity-80'
             : 'hover:brightness-110'}"
           style:--metal={choice.accentColor}
@@ -112,7 +112,11 @@
                 : 'rgba(255,255,255,0.12)'
             : `${chestColor}66`}
           style:animation-delay={`${idx * 55}ms`}
-          onclick={() => (faceUp ? hudStore.pickUpgrade(choice.id) : hudStore.revealChest())}
+          onclick={() => {
+            if (navigator.vibrate) navigator.vibrate(faceUp ? 14 : 8);
+            if (faceUp) hudStore.pickUpgrade(choice.id);
+            else hudStore.revealChest();
+          }}
         >
           {#if faceUp}
             <div class={isRevealing ? 'vk-card-flip flex flex-1 flex-col justify-between' : 'flex flex-1 flex-col justify-between'}>

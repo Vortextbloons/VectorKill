@@ -6,6 +6,7 @@ export class RunState {
   returnPhase: RunPhase | null = null;
   elapsedSeconds = 0;
   hitStopTimer = 0;
+  private nextImpactStop = 0;
   kills = 0;
   eliteKills = 0;
   damageDealt = 0;
@@ -33,6 +34,7 @@ export class RunState {
   reset(): void {
     this.elapsedSeconds = 0;
     this.hitStopTimer = 0;
+    this.nextImpactStop = 0;
     this.kills = 0;
     this.eliteKills = 0;
     this.damageDealt = 0;
@@ -49,6 +51,13 @@ export class RunState {
     this.playerDeathDirY = 0;
     this.levelUpInputGuardTimer = 0;
     this.returnPhase = null;
+  }
+
+  // Only repeatable combat procs share this cooldown. Major impacts always get through.
+  addImpactStop(duration: number): void {
+    if (this.elapsedSeconds < this.nextImpactStop) return;
+    this.nextImpactStop = this.elapsedSeconds + 0.25;
+    this.addHitStop(duration);
   }
 
   addHitStop(duration: number): void {

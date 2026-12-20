@@ -17,10 +17,10 @@
 
 </script>
 
-<div class="pointer-events-auto vk-scrim vk-fade-in absolute inset-0 flex items-center justify-center p-3 backdrop-blur-md sm:p-5">
-  <div class="vk-modal-in flex max-h-[94vh] w-full max-w-[1220px] flex-col overflow-hidden border border-white/14 bg-[#070a11]/97 shadow-[0_28px_90px_rgba(0,0,0,0.92)]">
+<div class="pointer-events-auto vk-scrim vk-fade-in vk-gutter absolute inset-0 flex items-center justify-center backdrop-blur-md">
+  <div class="vk-modal-in flex max-h-[94dvh] w-full max-w-[1220px] flex-col overflow-hidden border border-white/14 bg-[#070a11]/97 shadow-[0_28px_90px_rgba(0,0,0,0.92)]">
     <!-- Top Header -->
-    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/12 bg-[#0a0f18]/90 px-5 py-3.5 sm:px-6">
+    <div class="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/12 bg-[#0a0f18]/90 px-3.5 py-3 sm:gap-3 sm:px-6 sm:py-3.5">
       <div class="flex items-stretch gap-3.5">
         <div class="w-1.5" style:background-color={hud.passiveAccentHex}></div>
         <div>
@@ -31,7 +31,7 @@
             <span class="text-zinc-600">·</span>
             <span class="font-mono text-zinc-300">{hud.totalSkillPointsInvested}/{hud.totalSkillPointsMax} invested</span>
           </div>
-          <h2 class="mt-0.5 text-2xl font-black tracking-tight text-white uppercase sm:text-3xl">
+          <h2 class="mt-0.5 text-xl font-black tracking-tight text-white uppercase min-[480px]:text-2xl sm:text-3xl">
             {hud.skillTreeName}
           </h2>
         </div>
@@ -60,7 +60,7 @@
         >
           <User size={13} />
           <span>Sheet</span>
-          <span class="border border-white/20 bg-black/40 px-1 font-mono text-[9px] text-zinc-300">C</span>
+          <span class="vk-no-touch border border-white/20 bg-black/40 px-1 font-mono text-[9px] text-zinc-300">C</span>
         </button>
 
         {#key deniedAttempts}
@@ -125,9 +125,10 @@
           <Lock size={11} class="text-amber-300" />
           <span class="text-amber-200">Spend SP to resume</span>
         {:else}
-          <span class="border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">T</span>
-          <span class="border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">ESC</span>
-          Resume
+          <span class="vk-no-touch border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">T</span>
+          <span class="vk-no-touch border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">ESC</span>
+          <span class="vk-touch-only text-amber-200/80">Tap a lit node to invest</span>
+          <span class="vk-no-touch">Resume</span>
         {/if}
       </span>
     </div>

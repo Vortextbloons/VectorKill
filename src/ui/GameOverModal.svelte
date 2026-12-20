@@ -9,12 +9,12 @@
   );
 </script>
 
-<div class="pointer-events-auto vk-scrim vk-fade-in absolute inset-0 flex items-center justify-center p-6 backdrop-blur-md">
-  <div class="vk-modal-in w-full max-w-3xl">
+<div class="pointer-events-auto vk-scrim vk-fade-in vk-gutter vk-scroll absolute inset-0 flex justify-center overflow-y-auto backdrop-blur-md">
+  <div class="vk-modal-in m-auto w-full max-w-3xl">
     <!-- Top Crimson Accent Rule -->
     <div class="h-[3px] w-full bg-gradient-to-r from-red-500 via-red-500/70 to-transparent"></div>
 
-    <div class="border-b border-white/12 bg-[#0b0e15]/92 px-7 py-8 sm:px-10 sm:py-9">
+    <div class="border-b border-white/12 bg-[#0b0e15]/92 px-5 py-6 min-[480px]:px-7 sm:px-10 sm:py-9">
       <!-- Header -->
       <div class="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-6">
         <div class="flex items-stretch gap-4">
@@ -28,7 +28,7 @@
                 </span>
               {/if}
             </div>
-            <h2 class="mt-1 text-5xl font-black tracking-tight text-white uppercase sm:text-6xl">
+            <h2 class="mt-1 text-4xl font-black tracking-tight text-white uppercase min-[480px]:text-5xl sm:text-6xl">
               Defeated
             </h2>
           </div>
@@ -46,31 +46,31 @@
 
       <!-- Structured Telemetry Strip (Hairline Dividers, Zero Box Soup) -->
       <div class="grid grid-cols-2 divide-y divide-white/10 border-b border-white/10 sm:grid-cols-5 sm:divide-x sm:divide-y-0">
-        <div class="py-5 sm:pr-5">
+        <div class="px-3 py-5 sm:px-5 sm:pr-5">
           <div class="text-[10px] font-bold tracking-[0.24em] text-zinc-500 uppercase">Survived</div>
           <div class="mt-1.5 font-mono text-3xl font-black text-white tabular-nums">
             {formatRunTime(hud.elapsedSeconds)}
           </div>
         </div>
-        <div class="py-5 sm:px-5">
+        <div class="px-3 py-5 sm:px-5">
           <div class="text-[10px] font-bold tracking-[0.24em] text-zinc-500 uppercase">Kills</div>
           <div class="mt-1.5 font-mono text-3xl font-black text-red-400 tabular-nums">
             {hud.kills}
           </div>
         </div>
-        <div class="py-5 sm:px-5">
+        <div class="px-3 py-5 sm:px-5">
           <div class="text-[10px] font-bold tracking-[0.24em] text-zinc-500 uppercase">Damage</div>
           <div class="mt-1.5 font-mono text-2xl font-black text-sky-300 tabular-nums">
             {hud.damageDealt.toLocaleString()}
           </div>
         </div>
-        <div class="py-5 sm:px-5">
+        <div class="px-3 py-5 sm:px-5">
           <div class="text-[10px] font-bold tracking-[0.24em] text-zinc-500 uppercase">Elites</div>
           <div class="mt-1.5 font-mono text-2xl font-black text-amber-300 tabular-nums">
             {hud.eliteKills}
           </div>
         </div>
-        <div class="col-span-2 py-5 sm:col-span-1 sm:pl-5">
+        <div class="col-span-2 px-3 py-5 sm:col-span-1 sm:px-5 sm:pl-5">
           <div class="text-[10px] font-bold tracking-[0.24em] text-zinc-500 uppercase">Pillars</div>
           <div class="mt-1.5 font-mono text-2xl font-black text-zinc-200 tabular-nums">
             {hud.pillarsBroken}
@@ -136,17 +136,17 @@
           {hud.weaponName} · Instant Redeploy Ready
         </div>
 
-        <div class="flex items-center gap-3">
+        <div class="flex w-full items-center gap-3 sm:w-auto">
           <button
             type="button"
-            class="vk-chamfer-sm cursor-pointer border border-white/15 bg-transparent px-6 py-3.5 text-xs font-bold tracking-[0.22em] text-zinc-300 uppercase transition hover:border-white/35 hover:bg-white/5 hover:text-white"
+            class="vk-chamfer-sm vk-tap flex-1 cursor-pointer border border-white/15 bg-transparent px-6 py-3.5 text-xs font-bold tracking-[0.22em] text-zinc-300 uppercase transition hover:border-white/35 hover:bg-white/5 hover:text-white sm:flex-none"
             onclick={() => hudStore.returnToTitle()}
           >
             Main Menu
           </button>
           <button
             type="button"
-            class="vk-chamfer-btn cursor-pointer bg-red-500 px-9 py-3.5 text-sm font-black tracking-[0.22em] text-white uppercase shadow-[0_10px_28px_rgba(239,68,68,0.28)] transition hover:bg-red-400 active:scale-[0.98]"
+            class="vk-chamfer-btn vk-tap flex-1 cursor-pointer bg-red-500 px-9 py-3.5 text-sm font-black tracking-[0.22em] text-white uppercase shadow-[0_10px_28px_rgba(239,68,68,0.28)] transition hover:bg-red-400 active:scale-[0.98] sm:flex-none"
             onclick={() => hudStore.restart()}
           >
             Play Again

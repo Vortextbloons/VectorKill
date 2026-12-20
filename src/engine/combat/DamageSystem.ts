@@ -453,7 +453,7 @@ export class DamageSystem {
 
     if (req.emitHitEvent) {
       if (isCrit) {
-        world.addHitStop(0.02);
+        world.run.addImpactStop(0.02);
         world.addShake(3.4, dirX, dirY);
         world.events.push('crit', enemy.x, enemy.y, enemy.z + 24, dirX, dirY, finalDmg, 0xfef08a);
       } else {
@@ -481,7 +481,7 @@ export class DamageSystem {
         const count = (this.swingKills.get(proj.id) ?? 0) + 1;
         this.swingKills.set(proj.id, count);
         if (count >= 4) {
-          world.addHitStop(0.024);
+          world.run.addImpactStop(0.024);
           world.addShake(4.8, dirX, dirY);
         }
       }
@@ -614,7 +614,7 @@ export class DamageSystem {
       true,
     );
     world.addShake(5 + stacks * 0.8, 0, 1);
-    world.addHitStop(0.022);
+    world.run.addImpactStop(0.022);
     world.events.push('tether_detonate', enemy.x, enemy.y, enemy.z + 22, 0, 0, stacks, 0x5eead4);
     this.dealRadialBurst(world, enemy.x, enemy.y, radius, dmg, 0x5eead4, -1, 150, 95, true, 'ability');
   }
@@ -852,7 +852,7 @@ export class DamageSystem {
     world.spawnSlashLine(source.x, source.y, source.z + 24, 0.78, 42, 0xffffff, 0.2);
     world.spawnSlashLine(source.x, source.y, source.z + 24, -0.78, 42, 0xfbbf24, 0.2);
     world.spawnParticleBurst(source.x, source.y, source.z + 22, 16, 0xfef08a, 100, 290, 2, 5.5, 0.16, 0.36, 180, 'shard', true);
-    world.addHitStop(0.018);
+    world.run.addImpactStop(0.018);
     world.addShake(3.6, 0, 1);
     world.events.pushOnce('catalyst_fracture', source.x, source.y, source.z + 20);
 

@@ -41,8 +41,8 @@
   });
 </script>
 
-<div class="vk-chamfer-sm border border-white/14 bg-[#080b11]/82 px-2 pt-2 pb-1.5 backdrop-blur-md">
-  <svg width={W} height={H} viewBox="0 0 {W} {H}" class="block overflow-visible">
+<div class="vk-chamfer-sm w-[112px] border border-white/14 bg-[#080b11]/82 px-2 pt-2 pb-1.5 backdrop-blur-md lg:w-[164px]">
+  <svg width={W} height={H} viewBox="0 0 {W} {H}" class="block h-auto w-full overflow-visible">
     <!-- Base compound diamond -->
     <polygon
       points={polyPoints(-hw, -hh, hw, hh)}
@@ -150,8 +150,9 @@
       style:background-color={hud.zoneAccentHex}
     ></span>
     <span
-      class="truncate text-[9px] font-bold tracking-[0.16em] uppercase"
+      class="hidden truncate text-[9px] font-bold tracking-[0.08em] uppercase lg:inline"
       style:color={hud.zoneAccentHex}
+      title={hud.zoneName}
     >
       {hud.zoneName}
     </span>

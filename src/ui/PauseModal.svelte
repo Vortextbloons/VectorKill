@@ -5,10 +5,10 @@
   const hud = $derived(hudStore.state);
 </script>
 
-<div class="pointer-events-auto vk-scrim vk-fade-in absolute inset-0 flex items-center justify-center p-6 backdrop-blur-md">
-  <div class="vk-modal-in w-full max-w-2xl">
+<div class="pointer-events-auto vk-scrim vk-fade-in vk-gutter vk-scroll absolute inset-0 flex justify-center overflow-y-auto backdrop-blur-md">
+  <div class="vk-modal-in m-auto w-full max-w-2xl">
     <!-- Asymmetric tactical pause layout -->
-    <div class="grid grid-cols-1 gap-8 border-t border-b border-white/14 py-9 md:grid-cols-[1.15fr_0.85fr] md:gap-10">
+    <div class="grid grid-cols-1 gap-6 border-t border-b border-white/14 py-6 sm:py-9 md:grid-cols-[1.15fr_0.85fr] md:gap-10">
       <!-- Left Column: Title + Run Telemetry + Equipped Loadout -->
       <div class="flex flex-col justify-between">
         <div>
@@ -18,7 +18,7 @@
               Run Suspended
             </span>
           </div>
-          <h2 class="mt-2.5 text-5xl font-black tracking-tight text-white uppercase sm:text-6xl">
+          <h2 class="mt-2.5 text-4xl font-black tracking-tight text-white uppercase min-[480px]:text-5xl sm:text-6xl">
             Paused
           </h2>
           <p class="mt-1.5 text-xs font-semibold tracking-[0.2em] text-zinc-400 uppercase">
@@ -30,19 +30,19 @@
         <div class="mt-8 grid grid-cols-3 border-t border-white/10 pt-5">
           <div class="pr-3">
             <div class="text-[10px] font-bold tracking-[0.22em] text-zinc-500 uppercase">Time</div>
-            <div class="mt-1 font-mono text-2xl font-black text-white tabular-nums">
+            <div class="mt-1 font-mono text-xl font-black min-[480px]:text-2xl text-white tabular-nums">
               {formatRunTime(hud.elapsedSeconds)}
             </div>
           </div>
           <div class="border-l border-white/10 px-3">
             <div class="text-[10px] font-bold tracking-[0.22em] text-zinc-500 uppercase">Level</div>
-            <div class="mt-1 font-mono text-2xl font-black text-sky-300 tabular-nums">
+            <div class="mt-1 font-mono text-xl font-black min-[480px]:text-2xl text-sky-300 tabular-nums">
               {hud.level}
             </div>
           </div>
           <div class="border-l border-white/10 pl-3">
             <div class="text-[10px] font-bold tracking-[0.22em] text-zinc-500 uppercase">Kills</div>
-            <div class="mt-1 font-mono text-2xl font-black text-red-400 tabular-nums">
+            <div class="mt-1 font-mono text-xl font-black min-[480px]:text-2xl text-red-400 tabular-nums">
               {hud.kills}
             </div>
           </div>
@@ -92,7 +92,7 @@
           onclick={() => hudStore.togglePause()}
         >
           <span>Resume</span>
-          <span class="border border-white/30 bg-black/20 px-1.5 py-0.5 font-mono text-[10px]">ESC</span>
+          <span class="vk-no-touch border border-white/30 bg-black/20 px-1.5 py-0.5 font-mono text-[10px]">ESC</span>
         </button>
 
         <button
@@ -101,7 +101,7 @@
           onclick={() => hudStore.toggleCharacterSheet()}
         >
           <span>Character Sheet</span>
-          <span class="border border-white/20 bg-black/30 px-1.5 py-0.5 font-mono text-[10px]">C</span>
+          <span class="vk-no-touch border border-white/20 bg-black/30 px-1.5 py-0.5 font-mono text-[10px]">C</span>
         </button>
 
         <button
@@ -110,7 +110,7 @@
           onclick={() => hudStore.toggleSkillTree()}
         >
           <span>Skill Tree {hud.skillPoints > 0 ? `(${hud.skillPoints})` : ''}</span>
-          <span class="border border-white/20 bg-black/30 px-1.5 py-0.5 font-mono text-[10px]">T</span>
+          <span class="vk-no-touch border border-white/20 bg-black/30 px-1.5 py-0.5 font-mono text-[10px]">T</span>
         </button>
 
         <button
@@ -143,13 +143,25 @@
         </button>
 
         <div class="mt-4 space-y-1.5 text-[10px] font-medium tracking-[0.18em] text-zinc-500 uppercase">
-          <div class="flex justify-between">
-            <span>Move</span>
-            <span class="font-mono text-zinc-300">WASD / Arrows</span>
+          <div class="vk-no-touch">
+            <div class="flex justify-between">
+              <span>Move</span>
+              <span class="font-mono text-zinc-300">WASD / Arrows</span>
+            </div>
+            <div class="flex justify-between">
+              <span>Attack</span>
+              <span class="font-mono text-zinc-300">Auto-Aim</span>
+            </div>
           </div>
-          <div class="flex justify-between">
-            <span>Attack</span>
-            <span class="font-mono text-zinc-300">Auto-Aim</span>
+          <div class="vk-touch-only">
+            <div class="flex justify-between">
+              <span>Move</span>
+              <span class="font-mono text-zinc-300">Left thumb stick</span>
+            </div>
+            <div class="flex justify-between">
+              <span>Attack</span>
+              <span class="font-mono text-zinc-300">Auto-Aim · Tap abilities</span>
+            </div>
           </div>
         </div>
       </div>

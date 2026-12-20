@@ -1,5 +1,8 @@
 import { BloomFilter } from 'pixi-filters';
-import { Application, Container, Graphics } from 'pixi.js';
+import { Application, Container, Graphics, Sprite } from 'pixi.js';
+import { getEnemyArchetype } from '../data/enemies';
+import { EnemyAtlas } from './EnemyAtlas';
+import { EffectTextures, SpritePool } from './SpritePool';
 import type { GameRenderHost } from '../engine/Game';
 import { GEM_COLORS, RARITY_COLORS } from '../data/items';
 import {
@@ -13,11 +16,12 @@ import {
   type World,
 } from '../engine/world/World';
 import { DamageTextPool } from './DamageTextPool';
-import { depthKey, ISO_SCALE_X, ISO_SCALE_Y, shadowScaleForHeight, worldToScreen } from './IsoMath';
+import { depthKey, fitCameraZoom, ISO_SCALE_X, ISO_SCALE_Y, shadowScaleForHeight, ViewBounds, worldToScreen } from './IsoMath';
 import { MapRenderer } from './MapRenderer';
 import {
   VerletHeadband,
   drawEnemyStickman,
+  drawEnemyStatus,
   drawPlayerAfterimage,
   drawPlayerStickman,
   type PlayerPoseSnapshot,
@@ -53,6 +57,15 @@ export class Renderer implements GameRenderHost {
   private readonly playerG = new Graphics();
   private readonly titleFxG = new Graphics();
   private readonly headband = new VerletHeadband();
+  private readonly view = new ViewBounds();
+  private atlas!: EnemyAtlas;
+  private textures!: EffectTextures;
+  private shadows!: SpritePool;
+  private readonly enemySprites: Sprite[] = [];
+  private readonly poseIds = new Int32Array(POOL_ENEMIES);
+  private readonly gemTiers = new Int8Array(POOL_XP_GEMS).fill(-1);
+  private pillarStates!: Int8Array;
+  private frameIndex = 0;
   private readonly enemyGraphics: Graphics[] = [];
   private readonly gemGraphics: Graphics[] = [];
   private readonly chestGraphics: Graphics[] = [];
@@ -92,12 +105,15 @@ export class Renderer implements GameRenderHost {
   private destroyed = false;
 
   async init(canvas: HTMLCanvasElement, world: World): Promise<void> {
+    // Touch devices get a slightly lower pixel cap: bloom is the expensive pass
+    // on mobile GPUs and the stickman art stays crisp well below retina-2x.
+    const coarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
     await this.app.init({
       canvas,
       background: world.map.palette.voidBg,
       antialias: true,
       autoDensity: true,
-      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      resolution: Math.min(window.devicePixelRatio || 1, coarsePointer ? 1.75 : 2),
       resizeTo: canvas.parentElement ?? window,
     });
 
@@ -121,8 +137,8 @@ export class Renderer implements GameRenderHost {
     // Subtle BloomFilter on vfxLayer only so slashes & sparks glow without blurring floor/stickmen
     const bloom = new BloomFilter({
       strength: 2.3,
-      quality: 3,
-      kernelSize: 5,
+      quality: coarsePointer ? 2 : 3,
+      kernelSize: coarsePointer ? 4 : 5,
     });
     this.vfxLayer.filters = [bloom];
 
@@ -137,6 +153,11 @@ export class Renderer implements GameRenderHost {
 
     // Single batched shadow Graphics on shadowLayer
     this.shadowLayer.addChild(this.shadowG);
+
+    this.atlas = new EnemyAtlas(this.app.renderer);
+    this.textures = new EffectTextures(this.app.renderer);
+    this.shadows = new SpritePool(this.shadowLayer, POOL_ENEMIES + POOL_XP_GEMS);
+    this.pillarStates = new Int8Array(world.pillars.length).fill(-1);
 
     // Pre-allocate pillar Graphics inside sortable entityLayer
     for (let i = 0; i < world.pillars.length; i++) {
@@ -167,6 +188,11 @@ export class Renderer implements GameRenderHost {
       g.visible = false;
       this.entityLayer.addChild(g);
       this.enemyGraphics.push(g);
+      const sprite = new Sprite();
+      sprite.anchor.set(0.5, this.atlas.anchorY);
+      sprite.visible = false;
+      this.entityLayer.addChild(sprite);
+      this.enemySprites.push(sprite);
     }
 
     // Player stickman rig & ghost afterimage trail inside sortable entityLayer
@@ -201,7 +227,7 @@ export class Renderer implements GameRenderHost {
     this.entityLayer.addChild(this.afterimageG);
     this.entityLayer.addChild(this.playerG);
 
-    this.vfx = new VfxRenderer(this.decalLayer, this.vfxLayer);
+    this.vfx = new VfxRenderer(this.decalLayer, this.vfxLayer, this.textures, this.view);
     this.titleFxG.blendMode = 'add';
     this.vfxLayer.addChild(this.titleFxG);
     for (let i = 0; i < this.emberX.length; i++) {
@@ -220,10 +246,16 @@ export class Renderer implements GameRenderHost {
   resetCamera(world: World): void {
     const p = worldToScreen(world.player.x, world.player.y, 0);
     const isShowcase = world.phase === 'TITLE' || world.phase === 'CHARACTER_SELECT';
-    this.camZoom = isShowcase ? 1.32 : 1;
     const viewW = this.app.screen?.width ?? 1280;
-    this.camX = isShowcase ? p.sx - (viewW * 0.14) / this.camZoom : p.sx;
+    const viewH = this.app.screen?.height ?? 720;
+    const fitZoom = fitCameraZoom(viewW, viewH);
+    this.camZoom = fitZoom * (isShowcase ? 1.32 : 1);
+    // Left-docked showcase framing only when there is room beside the title copy.
+    const showcaseOffset = isShowcase && viewW >= 760 ? (viewW * 0.14) / this.camZoom : 0;
+    this.camX = p.sx - showcaseOffset;
     this.camY = isShowcase ? p.sy - 10 : p.sy;
+    this.pillarStates?.fill(-1);
+    this.poseIds.fill(-1);
     this.headband.reset(p.sx - 12, p.sy - 44);
     this.afterimageLife.fill(0);
     this.afterimageTimer = 0;
@@ -244,7 +276,8 @@ export class Renderer implements GameRenderHost {
     // Gentle orbital framing & cinematic zoom on Title screen and Defeat collapse
     // Cinematic push-in toward the bursting chest while its seal cracks open.
     const openingChest = !isTitle && !isDefeat ? world.getOpeningChest() : null;
-    const targetZoom = isTitle
+    const fitZoom = fitCameraZoom(viewW, viewH);
+    const targetZoom = fitZoom * (isTitle
       ? 1.32
       : isDefeat
         ? 1.24
@@ -252,10 +285,11 @@ export class Renderer implements GameRenderHost {
           ? openingChest.rarity === 'legendary'
             ? 1.28
             : 1.18
-          : 1;
+          : 1);
     this.camZoom += (targetZoom - this.camZoom) * (1 - Math.exp((isDefeat ? -3.2 : -5) * frameDt));
 
-    let goalCamX = isTitle ? target.sx - (viewW * 0.14) / this.camZoom + Math.sin(this.timeSec * 0.35) * 26 : target.sx;
+    const showcaseOffset = viewW >= 760 ? (viewW * 0.14) / this.camZoom : 0;
+    let goalCamX = isTitle ? target.sx - showcaseOffset + Math.sin(this.timeSec * 0.35) * 26 : target.sx;
     let goalCamY = isTitle ? target.sy - 10 + Math.cos(this.timeSec * 0.28) * 14 : target.sy;
     if (openingChest) {
       const cp = worldToScreen(openingChest.x, openingChest.y, openingChest.z);
@@ -285,6 +319,12 @@ export class Renderer implements GameRenderHost {
       viewW * 0.5 - this.camX * this.camZoom + shakeX,
       viewH * 0.5 - this.camY * this.camZoom + shakeY,
     );
+
+    this.view.x = this.camX - shakeX / this.camZoom;
+    this.view.y = this.camY - shakeY / this.camZoom;
+    this.view.halfWidth = viewW / (2 * this.camZoom);
+    this.view.halfHeight = viewH / (2 * this.camZoom);
+    this.frameIndex++;
 
     // 0) Frustum-culled biome floor, animated pools/magma, shrines, braziers, biome motes
     this.mapRenderer.update(
@@ -397,15 +437,62 @@ export class Renderer implements GameRenderHost {
     for (let i = 0; i < activeE; i++) {
       const e = world.enemies[i]!;
       const g = this.enemyGraphics[i]!;
+      const sprite = this.enemySprites[i]!;
+      const sx = (e.x - e.y) * ISO_SCALE_X;
+      const sy = (e.x + e.y) * ISO_SCALE_Y - e.z;
+      // Windup lines can cross the viewport even when the attacker is outside.
+      if (e.spawnDelay > 0 || (e.aiPhase !== 'windup' && !this.view.contains(sx, sy, 160))) {
+        g.visible = sprite.visible = false;
+        continue;
+      }
+      const arch = getEnemyArchetype(e.archetypeId);
+      const chase = !arch.boss && !e.isElite && e.state === 'alive' && e.aiPhase === 'chase' &&
+        e.spawnPopTimer <= 0 && e.hitRecoilTimer <= 0;
+      const left = e.facingX < e.facingY;
+      const pose = chase ? this.atlas.get(e.archetypeId, e.stridePhase, left, e.hitFlashTimer > 0) : undefined;
+      sprite.visible = !!pose;
+      const depth = depthKey(e.x, e.y);
+      g.position.set(sx, sy);
+      g.zIndex = pose ? depth + 0.001 : depth;
+      if (pose) {
+        sprite.texture = pose;
+        sprite.position.set(sx, sy);
+        sprite.zIndex = depth;
+        sprite.alpha = e.alpha;
+        sprite.scale.set(1 + e.squash * 0.34, 1 - e.squash * 0.28);
+        const ap = arch.appearance;
+        const status = e.markedTimer > 0 || e.slowTimer > 0 || e.pinStacks > 0 ||
+          e.burnTimer > 0 || e.stunTimer > 0 || e.bountyTimer > 0 || (showAirborneVuln && e.z > 8) ||
+          (ap.showHpBarWhenDamaged && e.hp < e.maxHp);
+        if (!status) {
+          g.visible = false;
+          continue;
+        }
+        // Keep transforms live while staggering distant status animations across frames.
+        g.scale.copyFrom(sprite.scale);
+        g.rotation = 0;
+        const dx = e.x - p.x;
+        const dy = e.y - p.y;
+        if (g.visible && this.poseIds[i] === e.id && dx * dx + dy * dy > 160 * 160 &&
+          (this.frameIndex + e.id) % 3 !== 0) continue;
+        this.poseIds[i] = e.id;
+        g.visible = true;
+        g.clear();
+        const hs = ap.heightScale;
+        const bob = Math.abs(Math.sin(e.stridePhase)) * 2.8 * hs;
+        const lean = (left ? -1 : 1) * arch.speed * 0.016;
+        drawEnemyStatus(g, e, this.timeSec, showWildfire, showAirborneVuln,
+          lean * 1.22, (-41 - bob) * hs, ap.headRadius, 0, (-15 - bob) * hs,
+          lean, (-32 - bob) * hs, hs, ap.widthScale);
+        continue;
+      }
+      this.poseIds[i] = -1;
       g.visible = true;
-      const ep = worldToScreen(e.x, e.y, e.z);
-      g.position.set(ep.sx, ep.sy);
-      g.zIndex = depthKey(e.x, e.y);
       drawEnemyStickman(g, e, this.timeSec, showWildfire, showAirborneVuln);
     }
     for (let i = activeE; i < this.enemyGraphics.length; i++) {
-      const g = this.enemyGraphics[i]!;
-      if (g.visible) g.visible = false;
+      this.enemyGraphics[i]!.visible = false;
+      this.enemySprites[i]!.visible = false;
     }
 
     // 6) VFX (decals, telegraphs, additive slashes & trails, particles)
@@ -510,13 +597,12 @@ export class Renderer implements GameRenderHost {
     for (let i = 0; i < world.activeEnemyCount; i++) {
       const e = world.enemies[i]!;
       if (!e.active || e.spawnDelay > 0) continue;
-      const ep = worldToScreen(e.x, e.y, 0);
+      const sx = (e.x - e.y) * ISO_SCALE_X;
+      const sy = (e.x + e.y) * ISO_SCALE_Y;
+      if (!this.view.contains(sx, sy, e.radius)) continue;
       const sc = shadowScaleForHeight(e.z);
       const rx = Math.max(8, e.radius * 0.92 * sc);
-      g.ellipse(ep.sx, ep.sy, rx, rx * 0.48).fill({
-        color: 0x05060a,
-        alpha: 0.42 * sc * e.alpha,
-      });
+      this.shadows.draw(this.textures.disc, sx, sy, rx * 2, rx * 0.96, 0x05060a, 0.42 * sc * e.alpha);
     }
 
     for (let i = 0; i < world.activeEnemyProjectileCount; i++) {
@@ -531,11 +617,15 @@ export class Renderer implements GameRenderHost {
     for (let i = 0; i < world.activeGemCount; i++) {
       const gem = world.xpGems[i]!;
       if (!gem.active) continue;
-      const gp = worldToScreen(gem.x, gem.y, 0);
+      const sx = (gem.x - gem.y) * ISO_SCALE_X;
+      const sy = (gem.x + gem.y) * ISO_SCALE_Y;
+      if (!this.view.contains(sx, sy, 16)) continue;
       const sc = shadowScaleForHeight(gem.z);
       const r = 6 + gem.tier * 1.2;
-      g.ellipse(gp.sx, gp.sy, r * sc, r * 0.48 * sc).fill({ color: 0x05060a, alpha: 0.36 * sc });
+      this.shadows.draw(this.textures.disc, sx, sy, 2 * r * sc, 0.96 * r * sc, 0x05060a, 0.36 * sc);
     }
+
+    this.shadows.finish();
 
     // World Chest shadows
     for (let i = 0; i < world.activeChestCount; i++) {
@@ -590,8 +680,6 @@ export class Renderer implements GameRenderHost {
         continue;
       }
       g.visible = true;
-      g.clear();
-
       const shake = pil.shakeTimer > 0 ? Math.sin(this.timeSec * 90) * 3.5 : 0;
       const base = worldToScreen(pil.x, pil.y, 0);
       g.position.set(base.sx + shake, base.sy);
@@ -602,6 +690,11 @@ export class Renderer implements GameRenderHost {
       const dx = r * ISO_SCALE_X;
       const dy = r * ISO_SCALE_Y;
       const flash = pil.hitFlashTimer > 0;
+      const dmgFrac = 1 - pil.hp / pil.maxHp;
+      const state = flash ? 3 : dmgFrac > 0.55 ? 2 : dmgFrac > 0.25 ? 1 : 0;
+      if (this.pillarStates[i] === state) continue;
+      this.pillarStates[i] = state;
+      g.clear();
 
       // Left face (lit)
       g.poly([-dx, 0, 0, dy, 0, dy - h, -dx, -h]).fill({
@@ -625,7 +718,6 @@ export class Renderer implements GameRenderHost {
       }
 
       // Cracks proportional to damage taken
-      const dmgFrac = 1 - pil.hp / pil.maxHp;
       if (dmgFrac > 0.25 && !flash) {
         g.moveTo(-dx * 0.5, -h * 0.65)
           .lineTo(-dx * 0.25, -h * 0.42)
@@ -649,13 +741,16 @@ export class Renderer implements GameRenderHost {
     for (let i = 0; i < active; i++) {
       const gem = world.xpGems[i]!;
       const g = this.gemGraphics[i]!;
-      g.visible = true;
-      g.clear();
-
       const bob = Math.sin(gem.bobPhase) * 3;
-      const gp = worldToScreen(gem.x, gem.y, gem.z + 10 + bob);
-      g.position.set(gp.sx, gp.sy);
+      const sx = (gem.x - gem.y) * ISO_SCALE_X;
+      const sy = (gem.x + gem.y) * ISO_SCALE_Y - gem.z - 10 - bob;
+      g.visible = this.view.contains(sx, sy, gem.magnetized ? 128 : 24);
+      if (!g.visible) continue;
+      g.position.set(sx, sy);
       g.zIndex = depthKey(gem.x, gem.y);
+      if (!gem.magnetized && this.gemTiers[i] === gem.tier) continue;
+      this.gemTiers[i] = gem.magnetized ? -1 : gem.tier;
+      g.clear();
 
       const size = 5 + gem.tier * 1.9;
       const col = GEM_COLORS[gem.tier]!;
@@ -1089,6 +1184,8 @@ export class Renderer implements GameRenderHost {
       this.vfx.destroy();
       this.damageTextPool.destroy();
       this.app.destroy(true, { children: true });
+      this.atlas.destroy();
+      this.textures.destroy();
     }
   }
 }

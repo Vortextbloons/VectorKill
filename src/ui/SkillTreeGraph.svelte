@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { Check, Lock, Sparkles, Zap } from '@lucide/svelte';
   import { TIER_BRANCH_INVESTMENT_REQUIREMENTS } from '../data/skillTrees';
   import type { HudSkillBranch, HudSkillNode } from '../data/types';
@@ -136,11 +137,20 @@
   }
 
   // Node boxes scale with the graph canvas width (cqw), clamped to the design sizes.
+  // Floors stay thumb-sized: the canvas pans sideways on narrow screens instead of shrinking nodes.
   function nodeSizeCss(shape: HudSkillNode['shape']): string {
-    if (shape === 'keystone') return 'clamp(30px, 6.6cqw, 58px)';
-    if (shape === 'major') return 'clamp(27px, 5.7cqw, 50px)';
-    return 'clamp(24px, 5cqw, 44px)';
+    if (shape === 'keystone') return 'clamp(38px, 6.6cqw, 58px)';
+    if (shape === 'major') return 'clamp(36px, 5.7cqw, 50px)';
+    return 'clamp(34px, 5cqw, 44px)';
   }
+
+  let graphScrollEl: HTMLDivElement | undefined = $state();
+  onMount(() => {
+    // Open panned to the origin core (graph center) when the canvas overflows on small screens.
+    if (graphScrollEl && graphScrollEl.scrollWidth > graphScrollEl.clientWidth) {
+      graphScrollEl.scrollLeft = (graphScrollEl.scrollWidth - graphScrollEl.clientWidth) / 2;
+    }
+  });
 
   function shapeLabel(node: HudSkillNode): string {
     if (node.isKeystone) return 'Keystone · Tier IV';
@@ -154,13 +164,14 @@
     node.canUnlock || (!interactive && node.prereqIds.length === 0);
 </script>
 
-<div class="@container flex min-h-0 flex-1 flex-col">
+<div class="@container vk-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
 <div class="grid min-h-0 flex-1 grid-cols-1 {compact ? '' : '@min-[720px]:grid-cols-[1fr_300px]'}">
-  <!-- Interactive Skill Graph Canvas -->
+  <!-- Interactive Skill Graph Canvas (sideways pan on narrow screens keeps nodes tappable) -->
   <div
-    class="relative flex items-center justify-center overflow-hidden {compact
+    bind:this={graphScrollEl}
+    class="vk-scroll relative flex touch-pan-x items-start justify-start overflow-x-auto overflow-y-hidden @min-[720px]:items-center @min-[720px]:justify-center {compact
       ? 'border-b border-white/10'
-      : 'min-h-[300px] border-b border-white/10 @min-[720px]:min-h-[460px] @min-[720px]:border-r @min-[720px]:border-b-0'}"
+      : 'min-h-[240px] border-b border-white/10 @min-[720px]:min-h-[460px] @min-[720px]:border-r @min-[720px]:border-b-0'}"
     style:background="radial-gradient(ellipse at 50% 10%, {accentHex}18 0%, transparent 45%), radial-gradient(ellipse at 18% 65%, rgba(56,189,248,0.08) 0%, transparent 45%), radial-gradient(ellipse at 82% 65%, rgba(244,63,94,0.08) 0%, transparent 45%), #06090f"
   >
     <!-- Subtle graph grid -->
@@ -184,7 +195,7 @@
 
     <!-- Responsive SVG Wire Layer + HTML Interactive Nodes (exact 1000/595 box keeps nodes on the wires) -->
     <div
-      class="relative mx-auto aspect-[1000/595] max-h-full w-full max-w-[920px] select-none"
+      class="relative mx-auto aspect-[1000/595] w-full min-w-[600px] shrink-0 select-none @min-[720px]:max-h-full @min-[720px]:min-w-0"
       style="container-type: inline-size"
     >
       <svg
@@ -576,7 +587,8 @@
 
         {#if interactive}
           <div class="text-center text-[10px] font-semibold tracking-[0.18em] text-zinc-500 uppercase">
-            Click any lit node to invest directly
+            <span class="vk-no-touch">Click any lit node to invest directly</span>
+            <span class="vk-touch-only">Tap any lit node to invest · drag the graph sideways to pan</span>
           </div>
         {/if}
       </div>

@@ -10,7 +10,7 @@
   const selectedWeapon = $derived(getWeaponConfig(selected.weaponId));
 </script>
 
-<div class="pointer-events-auto absolute inset-0 overflow-hidden select-none">
+<div class="pointer-events-auto vk-safe-frame vk-scroll absolute inset-0 overflow-y-auto select-none">
   <div
     class="pointer-events-none absolute inset-0"
     style:background="linear-gradient(102deg, rgba(6,8,13,0.96) 0%, rgba(7,9,15,0.86) 40%, rgba(7,9,15,0.3) 70%, rgba(6,8,13,0.52) 100%)"
@@ -27,7 +27,7 @@
   ></div>
 
   <!-- Top-Right Utility Bar -->
-  <div class="absolute top-6 right-7 z-20 flex items-center gap-3 sm:top-8 sm:right-10">
+  <div class="absolute top-4 right-4 z-20 flex items-center gap-3 sm:top-8 sm:right-10">
     {#if hud.bestKills > 0 || hud.bestTimeSeconds > 0}
       <div class="hidden items-center gap-3 border-r border-white/12 pr-4 font-mono text-[11px] tracking-[0.16em] text-zinc-400 uppercase sm:flex">
         <span>Best</span>
@@ -54,7 +54,7 @@
   </div>
 
   <!-- Main Left-Docked Editorial Composition -->
-  <div class="relative z-10 flex h-full w-full flex-col justify-between p-8 sm:p-14 lg:p-16">
+  <div class="relative z-10 flex min-h-full w-full flex-col justify-between gap-8 p-5 sm:p-10 lg:p-16">
     <div class="flex items-center gap-3">
       <span class="h-[2px] w-8" style:background-color={selected.accentHex}></span>
       <span class="font-mono text-[11px] font-bold tracking-[0.34em] text-zinc-400 uppercase">
@@ -74,7 +74,7 @@
           <path d="M6 132L490 22L506 28L12 136Z" fill={selected.accentHex} opacity="0.18" />
         </svg>
 
-        <h1 class="relative text-6xl leading-[0.88] font-black tracking-[-0.04em] text-white uppercase drop-shadow-[0_12px_40px_rgba(0,0,0,0.85)] sm:text-8xl lg:text-[6.8rem]">
+        <h1 class="title-h1 relative text-5xl leading-[0.88] font-black tracking-[-0.04em] text-white uppercase drop-shadow-[0_12px_40px_rgba(0,0,0,0.85)] min-[480px]:text-6xl sm:text-8xl lg:text-[6.8rem]">
           Vector<br />
           <span class="text-red-500">Kill</span>
         </h1>
@@ -85,10 +85,10 @@
       </p>
 
       <!-- Primary Actions: Jump straight in OR open dedicated Character Select -->
-      <div class="mt-8 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4">
+      <div class="mt-8 flex flex-col items-stretch gap-3 min-[480px]:items-center sm:flex-row sm:items-center sm:gap-4">
         <button
           type="button"
-          class="vk-chamfer-btn group flex min-w-[225px] cursor-pointer items-center justify-between bg-red-500 px-8 py-4 text-sm font-black tracking-[0.26em] text-white uppercase shadow-[0_14px_40px_rgba(239,68,68,0.38)] transition duration-150 hover:bg-red-400 active:scale-[0.98]"
+          class="vk-chamfer-btn vk-tap group flex w-full cursor-pointer items-center justify-between bg-red-500 px-8 py-4 text-sm font-black tracking-[0.26em] text-white uppercase shadow-[0_14px_40px_rgba(239,68,68,0.38)] transition duration-150 hover:bg-red-400 active:scale-[0.98] min-[480px]:w-auto min-[480px]:min-w-[225px]"
           onclick={() => hudStore.startGame(selected.id)}
         >
           <span>Play {selected.name}</span>
@@ -98,7 +98,7 @@
         <button
           type="button"
           onclick={() => hudStore.openCharacterSelect()}
-          class="vk-chamfer-sm flex cursor-pointer items-center gap-2.5 border border-white/22 bg-[#0b0f17]/80 px-6 py-4 text-xs font-black tracking-[0.22em] text-white uppercase backdrop-blur-sm transition hover:border-white/50 hover:bg-[#141c2a]"
+          class="vk-chamfer-sm vk-tap flex cursor-pointer items-center justify-center gap-2.5 border border-white/22 bg-[#0b0f17]/80 px-6 py-4 text-xs font-black tracking-[0.22em] text-white uppercase backdrop-blur-sm transition hover:border-white/50 hover:bg-[#141c2a] min-[480px]:justify-start"
         >
           <Users size={15} style="color: {selected.accentHex}" />
           <span>Characters ({CHARACTERS.length})</span>
@@ -131,7 +131,7 @@
           <div class="mt-1.5 flex items-center gap-3 font-mono text-[10px] text-zinc-400 tabular-nums">
             <span>Health <strong class="text-white">{selected.maxHp}</strong></span>
             <span>Speed <strong class="text-white">{selected.moveSpeed}</strong></span>
-            <span class="ml-auto text-[9px] font-bold tracking-[0.18em] text-zinc-500 uppercase transition group-hover:text-white">
+            <span class="ml-auto hidden text-[9px] font-bold tracking-[0.18em] text-zinc-500 uppercase transition group-hover:text-white min-[400px]:inline">
               Change →
             </span>
           </div>
@@ -139,9 +139,25 @@
       </button>
     </div>
 
-    <!-- Bottom Minimal Keycaps -->
+    <!-- Bottom Minimal Keycaps / touch hints -->
     <div class="flex flex-wrap items-center justify-between gap-4">
-      <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-[10px] font-semibold tracking-[0.2em] text-zinc-400 uppercase">
+      <div class="vk-touch-only">
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-[10px] font-semibold tracking-[0.2em] text-zinc-400 uppercase">
+          <span class="flex items-center gap-2">
+            <span class="border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-sky-300">Thumb stick</span>
+            Move
+          </span>
+          <span class="flex items-center gap-2">
+            <span class="border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-amber-300">Buttons</span>
+            Abilities
+          </span>
+          <span class="flex items-center gap-2">
+            <span class="border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">II</span>
+            Menu
+          </span>
+        </div>
+      </div>
+      <div class="vk-no-touch flex flex-wrap items-center gap-x-5 gap-y-2 text-[10px] font-semibold tracking-[0.2em] text-zinc-400 uppercase">
         <span class="flex items-center gap-2">
           <span class="border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">WASD</span>
           Move
@@ -164,9 +180,18 @@
         </span>
       </div>
 
-      <div class="hidden font-mono text-[10px] tracking-[0.22em] text-zinc-500 uppercase sm:block">
+      <div class="vk-no-touch hidden font-mono text-[10px] tracking-[0.22em] text-zinc-500 uppercase sm:block">
         2 Fighters · 16 Items · Skill Trees
       </div>
     </div>
   </div>
 </div>
+
+<style>
+  /* Short landscape phones: shrink the hero type so the title fits without scrolling */
+  @media (max-height: 560px) {
+    .title-h1 {
+      font-size: 2.6rem !important;
+    }
+  }
+</style>

@@ -135,6 +135,32 @@ describe('LootSystem XP curve, gem merging & kill-threshold chests', () => {
     expect(eventTypes).toContain('chest_open');
   });
 
+  it('hurrying a chest opening advances the cinematic without bursting it early or overflowing', () => {
+    const world = new World();
+    world.reset('kensei');
+    world.player.x = 0;
+    world.player.y = 0;
+    spawnChest(world, 0, 0, 'elite');
+    const chest = world.chests[0]!;
+    chest.z = 0;
+    chest.vz = 0;
+
+    const loot = new LootSystem();
+    loot.update(world, 1 / 60);
+    expect(chest.state).toBe('opening');
+
+    const before = chest.openingTimer;
+    loot.hurryChestOpening(world);
+    expect(chest.openingTimer).toBeGreaterThan(before);
+    expect(chest.openingTimer).toBeLessThanOrEqual(chest.openingDuration);
+    expect(world.player.pendingChests).toEqual([]);
+
+    // Repeated hurries clamp at the duration; the burst itself still happens in update.
+    for (let i = 0; i < 10; i++) loot.hurryChestOpening(world);
+    expect(chest.openingTimer).toBeLessThanOrEqual(chest.openingDuration);
+    expect(loot.updateChestOpening(world, 0.016)).toBe(true);
+  });
+
   it('keeps chained upgrades visible through the final choice and expires them in play time', () => {
     const game = new Game();
     const w = game.world;

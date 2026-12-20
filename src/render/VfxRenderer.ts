@@ -1,7 +1,8 @@
 import { drawWeaponArts } from './WeaponArtsRenderer';
 import { Graphics, type Container } from 'pixi.js';
-import type { World } from '../engine/world/World';
-import { ISO_SCALE_X, ISO_SCALE_Y, worldToScreen } from './IsoMath';
+import { SpritePool, type EffectTextures } from './SpritePool';
+import { POOL_PARTICLES, type World } from '../engine/world/World';
+import { ISO_SCALE_X, ISO_SCALE_Y, type ViewBounds, worldToScreen, worldToScreenInto } from './IsoMath';
 
 const SLASH_SEGS = 12;
 const SLASH_VERTS = (SLASH_SEGS + 1) * 2;
@@ -9,7 +10,8 @@ const SLASH_VERTS = (SLASH_SEGS + 1) * 2;
 export class VfxRenderer {
   private readonly decalG = new Graphics();
   private readonly telegraphG = new Graphics();
-  private readonly dustG = new Graphics();
+  private readonly dust: SpritePool;
+  private readonly sparks: SpritePool;
   private readonly slashG = new Graphics();
   private readonly particleG = new Graphics();
   private readonly tmpScreen = { sx: 0, sy: 0 };
@@ -17,22 +19,22 @@ export class VfxRenderer {
   // Pre-allocated flat vertex buffer for tapered crescent slashes (zero per-frame alloc)
   private readonly slashPoly = new Float32Array(SLASH_VERTS * 2);
 
-  constructor(decalLayer: Container, vfxLayer: Container) {
+  constructor(decalLayer: Container, vfxLayer: Container,
+    private readonly textures: EffectTextures, private readonly view: ViewBounds) {
     decalLayer.addChild(this.decalG);
     decalLayer.addChild(this.telegraphG);
     // Soft non-additive dust layer sits just below glowing slashes
-    vfxLayer.addChild(this.dustG);
+    this.dust = new SpritePool(vfxLayer, POOL_PARTICLES);
 
     this.slashG.blendMode = 'add';
     this.particleG.blendMode = 'add';
     vfxLayer.addChild(this.slashG);
     vfxLayer.addChild(this.particleG);
+    this.sparks = new SpritePool(vfxLayer, POOL_PARTICLES, true);
   }
 
   private proj(x: number, y: number, z: number): { sx: number; sy: number } {
-    const p = worldToScreen(x, y, z);
-    this.tmpScreen.sx = p.sx;
-    this.tmpScreen.sy = p.sy;
+    worldToScreenInto(x, y, z, this.tmpScreen);
     return this.tmpScreen;
   }
 
@@ -51,6 +53,7 @@ export class VfxRenderer {
       const dc = world.decals[i]!;
       if (!dc.active) continue;
       const p = this.proj(dc.x, dc.y, 0);
+      if (!this.view.contains(p.sx, p.sy, dc.radius * 2 + 16)) continue;
       const fade = dc.kind === 'rubble' ? 1 : Math.min(1, dc.life / Math.min(2.5, dc.maxLife));
       const rx = dc.radius * ISO_SCALE_X * 1.1;
       const ry = dc.radius * ISO_SCALE_Y * 1.1;
@@ -666,9 +669,7 @@ export class VfxRenderer {
 
   private renderParticles(world: World, timeSec: number): void {
     const g = this.particleG;
-    const dg = this.dustG;
     g.clear();
-    dg.clear();
 
     for (let i = 0; i < world.activeParticleCount; i++) {
       const pt = world.particles[i]!;
@@ -677,13 +678,11 @@ export class VfxRenderer {
       const size = pt.size + (pt.endSize - pt.size) * t;
       const s = this.proj(pt.x, pt.y, pt.z);
 
+      if (pt.kind !== 'lightning' && !this.view.contains(s.sx, s.sy, size * 2 + 64)) continue;
       if (pt.kind === 'dust') {
         // Soft expanding smoke/dust puff on non-additive layer
         const expand = pt.size + pt.size * 0.9 * Math.pow(t, 0.7);
-        dg.ellipse(s.sx, s.sy, expand, expand * 0.62).fill({
-          color: pt.color,
-          alpha: pt.alpha * 0.38,
-        });
+        this.dust.draw(this.textures.disc, s.sx, s.sy, expand * 2, expand * 1.24, pt.color, pt.alpha * 0.38);
       } else if (pt.kind === 'ring') {
         const rx = size * ISO_SCALE_X;
         const ry = size * ISO_SCALE_Y;
@@ -724,25 +723,11 @@ export class VfxRenderer {
       } else if (pt.kind === 'shard') {
         // Spinning angular vector splinter diamond
         const r = Math.max(1.6, size);
-        const c = Math.cos(pt.angle);
-        const sn = Math.sin(pt.angle);
-        const l = r * 1.95;
-        const w = r * 0.68;
-        g.moveTo(s.sx + c * l, s.sy + sn * l)
-          .lineTo(s.sx - sn * w, s.sy + c * w)
-          .lineTo(s.sx - c * l, s.sy - sn * l)
-          .lineTo(s.sx + sn * w, s.sy - c * w)
-          .closePath()
-          .fill({ color: pt.color, alpha: pt.alpha * 0.94 });
+        this.sparks.draw(this.textures.diamond, s.sx, s.sy, r * 3.9, r * 1.36, pt.color, pt.alpha * 0.94, pt.angle);
       } else if (pt.kind === 'ember') {
         const flicker = 0.72 + Math.sin(timeSec * 30 + pt.angle * 5) * 0.28;
         const r = Math.max(1.2, size * 1.25);
-        g.moveTo(s.sx, s.sy - r)
-          .lineTo(s.sx + r * 0.75, s.sy)
-          .lineTo(s.sx, s.sy + r)
-          .lineTo(s.sx - r * 0.75, s.sy)
-          .closePath()
-          .fill({ color: pt.color, alpha: pt.alpha * flicker });
+        this.sparks.draw(this.textures.diamond, s.sx, s.sy, r * 1.5, r * 2, pt.color, pt.alpha * flicker);
       } else if (pt.kind === 'lightning') {
         const ex = pt.tx ?? 0;
         const ey = pt.ty ?? 0;
@@ -766,17 +751,18 @@ export class VfxRenderer {
         // Velocity-stretched glowing spark
         const dx = (pt.vx - pt.vy) * 0.028;
         const dy = (pt.vx + pt.vy) * 0.014 - pt.vz * 0.02;
-        g.moveTo(s.sx - dx, s.sy - dy)
-          .lineTo(s.sx + dx, s.sy + dy)
-          .stroke({ width: Math.max(1.2, size), color: pt.color, alpha: pt.alpha, cap: 'round' });
+        const width = Math.max(1.2, size);
+        this.sparks.draw(this.textures.streak, s.sx, s.sy, 2 * Math.hypot(dx, dy) + width,
+          width, pt.color, pt.alpha, Math.atan2(dy, dx));
       }
     }
+    this.dust.finish();
+    this.sparks.finish();
   }
 
   destroy(): void {
     this.decalG.destroy();
     this.telegraphG.destroy();
-    this.dustG.destroy();
     this.slashG.destroy();
     this.particleG.destroy();
   }

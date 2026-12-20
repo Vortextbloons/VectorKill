@@ -15,6 +15,8 @@ export interface GameIntentHandlers {
   restart: () => void;
   returnToTitle: () => void;
   toggleMute: () => void;
+  /** Virtual touch-stick deflection in screen space (x right, y down, -1..1). */
+  setMoveVector: (x: number, y: number) => void;
 }
 
 const initialSnapshot: HudSnapshot = {
@@ -202,6 +204,10 @@ export const hudStore = {
 
   toggleMute(): void {
     handlers?.toggleMute();
+  },
+
+  setMoveVector(x: number, y: number): void {
+    handlers?.setMoveVector(x, y);
   },
 };
 

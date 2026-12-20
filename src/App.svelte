@@ -11,6 +11,7 @@
   import PauseModal from './ui/PauseModal.svelte';
   import SkillTreeModal from './ui/SkillTreeModal.svelte';
   import TitleScreen from './ui/TitleScreen.svelte';
+  import TouchControls from './ui/TouchControls.svelte';
 
   let canvasEl: HTMLCanvasElement | undefined = $state();
   const phase = $derived(hudStore.state.phase);
@@ -38,6 +39,7 @@
       restart: () => game.restart(),
       returnToTitle: () => game.returnToTitle(),
       toggleMute: () => game.toggleMute(),
+      setMoveVector: (x, y) => game.setTouchMoveVector(x, y),
     });
 
     let disposed = false;
@@ -58,8 +60,8 @@
   });
 </script>
 
-<main class="relative h-screen w-screen overflow-hidden bg-[#090b10]">
-  <canvas bind:this={canvasEl} class="block h-full w-full"></canvas>
+<main class="relative h-dvh w-full overflow-hidden bg-[#090b10]">
+  <canvas bind:this={canvasEl} class="block h-full w-full touch-none"></canvas>
 
   <div class="pointer-events-none absolute inset-0">
     {#if phase === 'TITLE'}
@@ -67,6 +69,9 @@
     {:else if phase === 'CHARACTER_SELECT'}
       <CharacterSelectScreen />
     {:else}
+      {#if phase === 'PLAYING'}
+        <TouchControls />
+      {/if}
       <GameHUD />
       {#if phase === 'LEVEL_UP' || phase === 'CHEST'}
         <LevelUpModal />

@@ -24,16 +24,16 @@
   const momPct = $derived(Math.round(hud.momentum * 100));
 </script>
 
-<div class="pointer-events-auto vk-scrim vk-fade-in absolute inset-0 flex items-center justify-center p-4 backdrop-blur-md sm:p-6">
-  <div class="vk-modal-in flex max-h-[94vh] w-full max-w-[1440px] flex-col overflow-hidden border border-white/14 bg-[#0a0d14]/96 shadow-[0_24px_80px_rgba(0,0,0,0.88)]">
+<div class="pointer-events-auto vk-scrim vk-fade-in vk-gutter absolute inset-0 flex items-center justify-center backdrop-blur-md">
+  <div class="vk-modal-in flex max-h-[94dvh] w-full max-w-[1440px] flex-col overflow-hidden border border-white/14 bg-[#0a0d14]/96 shadow-[0_24px_80px_rgba(0,0,0,0.88)]">
     <!-- Top Header & Sheet / Skill Tree Switcher -->
-    <div class="flex flex-wrap items-center justify-between gap-4 border-b border-white/12 px-6 py-4">
-      <div class="flex items-center gap-4">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/12 px-4 py-3 sm:gap-4 sm:px-6 sm:py-4">
+      <div class="flex items-center gap-3 sm:gap-4">
         <div
-          class="vk-chamfer-sm flex h-14 w-14 items-center justify-center border bg-black/50"
+          class="vk-chamfer-sm flex h-11 w-11 items-center justify-center border bg-black/50 sm:h-14 sm:w-14"
           style:border-color={`${hud.passiveAccentHex}66`}
         >
-          <CharacterPortrait characterId={hud.characterId} size={48} />
+          <CharacterPortrait characterId={hud.characterId} size={48} class="h-full w-full" />
         </div>
         <div>
           <div class="flex items-center gap-2 font-mono text-[10px] font-bold tracking-[0.26em] text-zinc-400 uppercase">
@@ -56,7 +56,7 @@
         >
           <User size={13} />
           <span>Sheet</span>
-          <span class="border border-white/20 bg-black/40 px-1 font-mono text-[9px] text-zinc-300">C</span>
+          <span class="vk-no-touch border border-white/20 bg-black/40 px-1 font-mono text-[9px] text-zinc-300">C</span>
         </button>
 
         <button
@@ -68,7 +68,7 @@
         >
           <Sparkles size={13} />
           <span>Skill Tree {hud.skillPoints > 0 ? `(${hud.skillPoints})` : ''}</span>
-          <span class="border border-white/20 bg-black/40 px-1 font-mono text-[9px] text-zinc-300">T</span>
+          <span class="vk-no-touch border border-white/20 bg-black/40 px-1 font-mono text-[9px] text-zinc-300">T</span>
         </button>
 
         <button
@@ -83,7 +83,7 @@
     </div>
 
     <!-- Body Grid: Left Live Stats Column | Right Equipped Loadout -->
-    <div class="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[360px_1fr] lg:overflow-hidden">
+    <div class="vk-scroll grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[360px_1fr] lg:overflow-hidden">
       <!-- Left: Computed Stats & Abilities -->
       <div class="space-y-5 border-b border-white/10 bg-[#0d111a]/75 p-5 lg:overflow-y-auto lg:border-r lg:border-b-0">
         <!-- Vitals & Passive -->
@@ -121,7 +121,7 @@
             <Swords size={12} class="text-red-400" />
             <span>Offense</span>
           </div>
-          <div class="grid grid-cols-2 gap-x-4 gap-y-2 font-mono text-[11px] tabular-nums">
+          <div class="grid grid-cols-1 gap-x-4 gap-y-2 min-[430px]:grid-cols-2 font-mono text-[11px] tabular-nums">
             <div class="flex justify-between border-b border-white/6 pb-1">
               <span class="text-zinc-500">Damage</span>
               <span class="font-bold text-white">{hud.stats.damage}</span>
@@ -171,7 +171,7 @@
             <Shield size={12} class="text-sky-400" />
             <span>Defense &amp; Utility</span>
           </div>
-          <div class="grid grid-cols-2 gap-x-4 gap-y-2 font-mono text-[11px] tabular-nums">
+          <div class="grid grid-cols-1 gap-x-4 gap-y-2 min-[430px]:grid-cols-2 font-mono text-[11px] tabular-nums">
             <div class="flex justify-between border-b border-white/6 pb-1">
               <span class="text-zinc-500">Damage reduction</span>
               <span class="font-bold text-emerald-300">{Math.round(hud.stats.damageReduction * 100)}%</span>
@@ -257,7 +257,7 @@
       <!-- Right: Filterable Equipped Items / Mutations / Skills -->
       <div class="flex min-h-0 flex-col p-5 lg:overflow-hidden">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
-          <div class="flex items-center gap-1.5">
+          <div class="vk-scroll -mx-1 flex max-w-full items-center gap-1.5 overflow-x-auto px-1 pb-0.5">
             {#each [
               { id: 'all', label: 'All' },
               { id: 'items', label: `Items (${hud.activeItems.length})` },
@@ -267,7 +267,7 @@
               <button
                 type="button"
                 onclick={() => (filter = tab.id as typeof filter)}
-                class="vk-chamfer-sm cursor-pointer border px-3 py-1.5 text-[10px] font-black tracking-[0.18em] uppercase transition {filter === tab.id
+                class="vk-chamfer-sm vk-tap shrink-0 cursor-pointer border px-3 py-1.5 text-[10px] font-black tracking-[0.18em] whitespace-nowrap uppercase transition {filter === tab.id
                   ? 'border-white/35 bg-white/12 text-white'
                   : 'border-white/10 bg-black/30 text-zinc-400 hover:border-white/25 hover:text-zinc-200'}"
               >
@@ -402,7 +402,7 @@
               </div>
               {#if unlockedSkills.length === 0}
                 <div class="border border-dashed border-white/12 bg-black/25 px-4 py-4 text-xs text-zinc-400">
-                  No skills unlocked yet — press <strong class="text-zinc-200">T</strong> when you have Skill Points (+1 every 2 levels).
+                  No skills unlocked yet — open the Skill Tree when you have Skill Points (+1 every 2 levels).
                 </div>
               {:else}
                 <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -434,9 +434,10 @@
     <div class="flex items-center justify-between border-t border-white/10 px-6 py-3 text-[10px] font-semibold tracking-[0.2em] text-zinc-400 uppercase">
       <span>Simulation Paused While Viewing Sheet</span>
       <span class="flex items-center gap-2">
-        <span class="border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">C</span>
-        <span class="border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">ESC</span>
-        Resume
+        <span class="vk-no-touch border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">C</span>
+        <span class="vk-no-touch border border-white/20 bg-white/5 px-1.5 py-0.5 font-mono text-zinc-200">ESC</span>
+        <span class="vk-touch-only">Tap X to resume</span>
+        <span class="vk-no-touch">Resume</span>
       </span>
     </div>
   </div>

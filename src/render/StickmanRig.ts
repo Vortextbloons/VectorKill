@@ -1197,6 +1197,15 @@ export function drawEnemyStickman(
     g.circle(headX + fDir * 2.5, headY - 0.5, 2.0).fill({ color: accentCol, alpha });
   }
 
+  drawEnemyStatus(g, enemy, timeSec, showWildfireAura, showAirborneVuln,
+    headX, headY, headR, hipX, hipY, neckX, neckY, hs, ws);
+}
+
+export function drawEnemyStatus(
+  g: Graphics, enemy: Enemy, timeSec: number, showWildfireAura: boolean, showAirborneVuln: boolean,
+  headX: number, headY: number, headR: number, hipX: number, hipY: number,
+  neckX: number, neckY: number, hs: number, ws: number,
+): void {
   // Status indicators (Ruin Mark diamond above head, Snare frost ring under feet)
   if (enemy.state === 'alive' && enemy.markedTimer > 0) {
     const my = headY - headR - 12 + Math.sin(timeSec * 10) * 1.8;
@@ -1325,17 +1334,20 @@ export function drawEnemyStickman(
   }
 
   // Small crisp HP bar above damaged Elites or configured heavy archetypes
+  const arch = getEnemyArchetype(enemy.archetypeId);
+  const ap = arch.appearance;
   if (
     enemy.state === 'alive' &&
     !arch.boss && (enemy.isElite || (ap.showHpBarWhenDamaged && enemy.hp < enemy.maxHp))
   ) {
+    const elite = enemy.eliteModifier !== 'none' ? ELITE_MODIFIERS[enemy.eliteModifier] : undefined;
     const bw = enemy.isElite ? 44 : 32;
     const bh = 4.2;
     const ratio = Math.max(0, enemy.hp / enemy.maxHp);
     const by = headY - headR - 14;
     g.rect(-bw * 0.5, by, bw, bh).fill({ color: 0x090b10, alpha: 0.82 });
     g.rect(-bw * 0.5, by, bw * ratio, bh).fill({
-      color: flash ? 0xffffff : elite?.ringColor ?? accentCol,
+      color: enemy.hitFlashTimer > 0 ? 0xffffff : elite?.ringColor ?? ap.accentColor,
       alpha: 0.96,
     });
   }

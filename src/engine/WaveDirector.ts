@@ -11,22 +11,47 @@ function pressureMinutes(elapsedSeconds: number, playerLevel: number): number {
   return Math.max(0, elapsedSeconds / 60) + Math.min(1.8, Math.max(0, playerLevel - 1) * 0.09);
 }
 
+// Exponential scaling: every multiplier compounds per pressure-minute instead of
+// growing linearly/quadratically, so difficulty eventually walls off any build.
+// Early pacing stays close to the old curves, then the exponentials diverge.
+export const HP_GROWTH_PER_MIN = 1.28;
+export const HP_MULT_CAP = 1_000_000; // overflow guard for marathon runs, reached ~56 min
+export const CREDIT_GROWTH_PER_MIN = 1.14;
+export const DAMAGE_GROWTH_PER_MIN = 1.09;
+export const DAMAGE_MULT_CAP = 2.8;
+export const SPEED_GROWTH_PER_MIN = 1.028;
+export const SPEED_MULT_CAP = 1.45;
+// Bosses layer a second exponential on top of the global one (see bossHpMultiplier).
+export const BOSS_HP_BASE_MULT = 1.5;
+export const BOSS_HP_GROWTH_PER_MIN = 1.1;
+export const BOSS_DAMAGE_BASE_MULT = 1.12;
+export const BOSS_DAMAGE_GROWTH_PER_MIN = 1.02;
+
 export function creditsPerSecond(elapsedSeconds: number, playerLevel = 1): number {
   const minutes = pressureMinutes(elapsedSeconds, playerLevel);
-  return 1.65 + minutes * 1.3 + Math.pow(minutes, 1.6) * 0.43;
+  return (1.65 + minutes * 1.3) * Math.pow(CREDIT_GROWTH_PER_MIN, minutes);
 }
 
 export function enemyHpMultiplier(elapsedSeconds: number, playerLevel = 1): number {
-  const minutes = pressureMinutes(elapsedSeconds, playerLevel);
-  return 1 + 0.29 * minutes + 0.045 * minutes * minutes;
+  return Math.min(HP_MULT_CAP, Math.pow(HP_GROWTH_PER_MIN, pressureMinutes(elapsedSeconds, playerLevel)));
 }
 
 export function enemySpeedMultiplier(elapsedSeconds: number, playerLevel = 1): number {
-  return Math.min(1.35, 1 + 0.034 * pressureMinutes(elapsedSeconds, playerLevel));
+  return Math.min(SPEED_MULT_CAP, Math.pow(SPEED_GROWTH_PER_MIN, pressureMinutes(elapsedSeconds, playerLevel)));
 }
 
 export function enemyDamageMultiplier(elapsedSeconds: number, playerLevel = 1): number {
-  return Math.min(2.1, 1 + 0.085 * pressureMinutes(elapsedSeconds, playerLevel));
+  return Math.min(DAMAGE_MULT_CAP, Math.pow(DAMAGE_GROWTH_PER_MIN, pressureMinutes(elapsedSeconds, playerLevel)));
+}
+
+/** Extra HP multiplier for bosses on top of enemyHpMultiplier: flat 1.5x, compounding +10%/min. */
+export function bossHpMultiplier(elapsedSeconds: number, playerLevel = 1): number {
+  return BOSS_HP_BASE_MULT * Math.pow(BOSS_HP_GROWTH_PER_MIN, pressureMinutes(elapsedSeconds, playerLevel));
+}
+
+/** Extra damage multiplier for bosses on top of enemyDamageMultiplier. */
+export function bossDamageMultiplier(elapsedSeconds: number, playerLevel = 1): number {
+  return BOSS_DAMAGE_BASE_MULT * Math.pow(BOSS_DAMAGE_GROWTH_PER_MIN, pressureMinutes(elapsedSeconds, playerLevel));
 }
 
 export function getEnemyLevel(elapsedSeconds: number, playerLevel: number): number {
@@ -286,7 +311,11 @@ export class WaveDirector {
     if (!slot) return null;
 
     const level = world.player.level;
-    const hpMult = enemyHpMultiplier(world.elapsedSeconds, level);
+    const isBoss = Boolean(archetype.boss);
+    const hpMult = enemyHpMultiplier(world.elapsedSeconds, level) *
+      (isBoss ? bossHpMultiplier(world.elapsedSeconds, level) : 1);
+    const dmgMult = enemyDamageMultiplier(world.elapsedSeconds, level) *
+      (isBoss ? bossDamageMultiplier(world.elapsedSeconds, level) : 1);
     const spdMult = enemySpeedMultiplier(world.elapsedSeconds, level);
     const eliteCfg = eliteModifier !== 'none' ? ELITE_MODIFIERS[eliteModifier] : undefined;
 
@@ -301,7 +330,7 @@ export class WaveDirector {
     slot.hp = slot.maxHp;
     slot.radius = archetype.radius * (eliteCfg?.scaleMult ?? 1);
     slot.speed = archetype.speed * spdMult * (eliteCfg?.speedMult ?? 1);
-    slot.damage = Math.round(archetype.damage * enemyDamageMultiplier(world.elapsedSeconds, level) * (eliteCfg?.damageMult ?? 1));
+    slot.damage = Math.round(archetype.damage * dmgMult * (eliteCfg?.damageMult ?? 1));
     slot.xpValue = Math.round(archetype.loot.xpValue * (eliteCfg?.xpMult ?? 1));
     slot.displacementResist = Math.min(0.92, archetype.displacementResist + (eliteCfg ? 0.35 : 0));
     slot.isElite = Boolean(eliteCfg);

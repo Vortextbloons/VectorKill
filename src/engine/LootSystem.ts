@@ -346,6 +346,13 @@ export class LootSystem {
     }
   }
 
+  /** Player hurry-up (Space / screen tap): jumps the opening cinematic a third of the way along. */
+  hurryChestOpening(world: World): void {
+    const c = world.getOpeningChest();
+    if (!c) return;
+    c.openingTimer = Math.min(c.openingDuration, c.openingTimer + c.openingDuration * 0.34);
+  }
+
   /**
    * Advances the in-world chest opening cinematic (rattle -> charge -> crack -> burst).
    * Returns true on the burst frame, once the chest is released and its rarity is queued.

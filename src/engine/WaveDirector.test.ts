@@ -4,12 +4,15 @@ import { CombatSystem } from './combat/CombatSystem';
 import { FIXED_DT, Game } from './Game';
 import {
   BURST_DURATION,
+  bossDamageMultiplier,
+  bossHpMultiplier,
   creditsPerSecond,
   enemyDamageMultiplier,
   enemyHpMultiplier,
   enemySpeedMultiplier,
   getEnemyLevel,
   getWavePhase,
+  HP_MULT_CAP,
   LULL_DURATION,
   WaveDirector,
 } from './WaveDirector';
@@ -38,9 +41,23 @@ describe('WaveDirector credit rate, rhythm, and scaling caps', () => {
     expect(enemyHpMultiplier(120, 7)).toBeGreaterThan(enemyHpMultiplier(120, 1));
     expect(getEnemyLevel(120, 7)).toBeGreaterThan(getEnemyLevel(120, 1));
     expect(enemySpeedMultiplier(0)).toBe(1);
-    expect(enemySpeedMultiplier(3600)).toBe(1.35);
+    expect(enemySpeedMultiplier(3600)).toBe(1.45);
     expect(enemyDamageMultiplier(120)).toBeGreaterThan(1);
-    expect(enemyDamageMultiplier(3600)).toBe(2.1);
+    expect(enemyDamageMultiplier(3600)).toBe(2.8);
+  });
+
+  it('compounds HP, damage, speed, and spawn income exponentially per pressure-minute', () => {
+    // HP: +28%/min compounding — matches the old quadratic early, then diverges hard.
+    expect(enemyHpMultiplier(600)).toBeCloseTo(Math.pow(1.28, 10), 6);
+    expect(enemyHpMultiplier(600)).toBeGreaterThan(8.4); // old quadratic value at 10 min
+    expect(enemyHpMultiplier(1200)).toBeGreaterThan(100); // old quadratic value was 24.8 at 20 min
+    expect(enemyHpMultiplier(36000 * 24)).toBe(HP_MULT_CAP); // overflow guard stays finite
+    // Damage and speed compound too, until their raised caps.
+    expect(enemyDamageMultiplier(600)).toBeCloseTo(Math.pow(1.09, 10), 6);
+    expect(enemySpeedMultiplier(600)).toBeGreaterThan(enemySpeedMultiplier(300));
+    // Spawn income compounds on top of its linear base.
+    expect(creditsPerSecond(600)).toBeGreaterThan(50);
+    expect(creditsPerSecond(600) / creditsPerSecond(300)).toBeGreaterThan(2.5);
   });
 
   it('uses the doubled base damage for contact and projectile hits at spawn', () => {
@@ -158,6 +175,34 @@ describe('Boss and elite encounters', () => {
     expect(hit(1)).toBe(20);
     guard.modifierTimer = 0.8;
     expect(hit(-1)).toBe(20);
+  });
+
+  it('layers extra exponential HP and damage onto bosses, growing the later the boss arrives', () => {
+    const waves = new WaveDirector();
+    const world = new World();
+    world.reset('kensei');
+    world.elapsedSeconds = 150;
+    world.player.level = 6;
+
+    const arch = getEnemyArchetype('iron_magistrate');
+    const boss = waves.spawnEnemy(world, arch, 270, 0, 'none')!;
+    expect(bossHpMultiplier(150, 6)).toBeGreaterThan(1.9);
+    expect(bossHpMultiplier(330, 10)).toBeGreaterThan(bossHpMultiplier(150, 6));
+    expect(boss.maxHp).toBe(Math.round(arch.maxHp * enemyHpMultiplier(150, 6) * bossHpMultiplier(150, 6)));
+    expect(boss.damage).toBe(Math.round(arch.damage * enemyDamageMultiplier(150, 6) * bossDamageMultiplier(150, 6)));
+    expect(boss.damage).toBeGreaterThan(arch.damage * 1.5);
+  });
+
+  it('makes elites measurably tougher than their base archetype', () => {
+    const waves = new WaveDirector();
+    const world = new World();
+    world.reset('kensei');
+    world.elapsedSeconds = 0;
+
+    const normal = waves.spawnEnemy(world, ENEMY_ARCHETYPES.brute, -300, 0, 'none')!;
+    const warded = waves.spawnEnemy(world, ENEMY_ARCHETYPES.brute, -260, 0, 'warded')!;
+    expect(warded.maxHp / normal.maxHp).toBeCloseTo(2.3, 1);
+    expect(warded.damage / normal.damage).toBeCloseTo(1.35, 1);
   });
 
   it('runs the scheduled encounters through the game loop and publishes their phases to the HUD', () => {

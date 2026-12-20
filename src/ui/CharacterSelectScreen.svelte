@@ -114,7 +114,7 @@
   });
 </script>
 
-<div class="pointer-events-auto vk-fade-in absolute inset-0 overflow-hidden select-none">
+<div class="pointer-events-auto vk-safe-frame vk-scroll vk-fade-in absolute inset-0 overflow-y-auto select-none lg:overflow-hidden">
   <!-- Studio scrim keeping center-left open to glimpse the live dojo -->
   <div
     class="pointer-events-none absolute inset-0"
@@ -156,7 +156,7 @@
     style:background="linear-gradient(to right, {selected.accentHex}, transparent 65%)"
   ></div>
 
-  <div class="relative z-10 flex h-full w-full flex-col justify-between p-4 sm:p-6 lg:p-7">
+  <div class="relative z-10 flex min-h-full w-full flex-col gap-3 p-4 sm:p-6 lg:h-full lg:min-h-0 lg:justify-between lg:gap-0 lg:p-7">
     <!-- Top Header -->
     <div class="flex items-center justify-between border-b border-white/12 pb-3">
       <div class="flex items-center gap-4">
@@ -179,7 +179,7 @@
         </div>
       </div>
 
-      <div class="hidden items-center gap-2 font-mono text-[10px] tracking-[0.2em] text-zinc-400 uppercase sm:flex">
+      <div class="vk-no-touch hidden items-center gap-2 font-mono text-[10px] tracking-[0.2em] text-zinc-400 uppercase sm:flex">
         <span class="border border-white/20 bg-white/5 px-1.5 py-0.5 text-zinc-200">← / →</span>
         <span>Switch</span>
         <span class="ml-2 border border-white/20 bg-white/5 px-1.5 py-0.5 text-zinc-200">ENTER</span>
@@ -189,27 +189,27 @@
 
     <!-- Main 3-Column Studio Grid (dossier always takes the majority of the screen) -->
     <div
-      class="my-4 grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[284px_minmax(300px,0.45fr)_1.9fr] lg:gap-5"
+      class="grid grid-cols-1 gap-4 lg:my-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[284px_minmax(300px,0.45fr)_1.9fr] lg:gap-5"
     >
-      <!-- Column 1: Roster List -->
-      <div class="flex flex-col gap-3.5 overflow-y-auto pr-1">
+      <!-- Column 1: Roster — horizontal snap rail on phones, vertical list on desktop -->
+      <div class="vk-scroll flex snap-x gap-3 overflow-x-auto pb-1 lg:snap-none lg:flex-col lg:gap-3.5 lg:overflow-x-visible lg:overflow-y-auto lg:pr-1 lg:pb-0">
         {#each CHARACTERS as char (char.id)}
           {@const active = char.id === selectedId}
           {@const cw = getWeaponConfig(char.weaponId)}
           <button
             type="button"
             onclick={() => choose(char.id)}
-            class="vk-chamfer-sm group relative flex cursor-pointer items-center gap-4 border p-4 text-left transition duration-150 {active
+            class="vk-chamfer-sm group relative flex min-w-[248px] snap-start cursor-pointer items-center gap-3 border p-3 text-left transition duration-150 lg:min-w-0 lg:gap-4 lg:p-4 {active
               ? 'border-white/40 bg-[#131824]/95 shadow-[0_12px_32px_rgba(0,0,0,0.45)]'
               : 'border-white/10 bg-[#0b0e16]/80 hover:border-white/25 hover:bg-[#111622]/90'}"
             style:border-left-width="3px"
             style:border-left-color={active ? char.accentHex : 'rgba(255,255,255,0.14)'}
           >
             <div
-              class="vk-chamfer-sm relative flex h-20 w-20 shrink-0 items-center justify-center border bg-black/50"
+              class="vk-chamfer-sm relative flex h-16 w-16 shrink-0 items-center justify-center border bg-black/50 lg:h-20 lg:w-20"
               style:border-color={active ? `${char.accentHex}75` : 'rgba(255,255,255,0.12)'}
             >
-              <CharacterPortrait characterId={char.id} size={68} />
+              <CharacterPortrait characterId={char.id} size={68} class="h-full w-full" />
             </div>
 
             <div class="min-w-0 flex-1">
@@ -234,7 +234,7 @@
       </div>
 
       <!-- Column 2: Hero Spotlight -->
-      <div class="relative flex flex-col items-center justify-between overflow-hidden border border-white/10 bg-[#0a0d14]/45 p-7 backdrop-blur-[2px]">
+      <div class="relative flex flex-col items-center justify-between overflow-hidden border border-white/10 bg-[#0a0d14]/45 p-4 backdrop-blur-[2px] sm:p-7">
         <div
           class="pointer-events-none absolute inset-x-0 top-[26%] mx-auto h-72 w-72 rounded-full blur-3xl opacity-20"
           style:background-color={selected.accentHex}
@@ -253,7 +253,7 @@
             {/each}
           </div>
 
-          <h1 class="mt-3 text-5xl leading-none font-black tracking-tight text-white uppercase sm:text-6xl">
+          <h1 class="mt-3 text-4xl leading-none font-black tracking-tight text-white uppercase sm:text-6xl">
             {selected.name}
           </h1>
           <div class="mt-1.5 text-sm font-bold tracking-[0.22em] uppercase" style:color={selected.accentHex}>
@@ -264,8 +264,10 @@
           </p>
         </div>
 
-        <div class="relative z-10 flex flex-1 items-center justify-center py-4">
-          <CharacterPortrait characterId={selected.id} size={212} />
+        <div class="relative z-10 flex flex-1 items-center justify-center py-3 sm:py-4">
+          <div class="h-28 w-28 sm:h-36 sm:w-36 lg:h-[212px] lg:w-[212px]">
+            <CharacterPortrait characterId={selected.id} size={212} class="h-full w-full" />
+          </div>
         </div>
 
         <div class="relative z-10 flex w-full items-center justify-between gap-3 border-t border-white/12 pt-4 text-xs">
@@ -286,7 +288,7 @@
           <button
             type="button"
             onclick={() => (activeTab = 'overview')}
-            class="cursor-pointer border-b-2 py-4 text-xs font-black tracking-[0.22em] uppercase transition {activeTab === 'overview'
+            class="vk-tap cursor-pointer border-b-2 px-1 py-3.5 text-[11px] sm:py-4 sm:text-xs font-black tracking-[0.22em] uppercase transition {activeTab === 'overview'
               ? 'bg-white/6 text-white'
               : 'border-transparent text-zinc-500 hover:text-zinc-200'}"
             style:border-bottom-color={activeTab === 'overview' ? selected.accentHex : 'transparent'}
@@ -296,7 +298,7 @@
           <button
             type="button"
             onclick={() => (activeTab = 'mutations')}
-            class="cursor-pointer border-b-2 py-4 text-xs font-black tracking-[0.22em] uppercase transition {activeTab === 'mutations'
+            class="vk-tap cursor-pointer border-b-2 px-1 py-3.5 text-[11px] sm:py-4 sm:text-xs font-black tracking-[0.22em] uppercase transition {activeTab === 'mutations'
               ? 'bg-white/6 text-white'
               : 'border-transparent text-zinc-500 hover:text-zinc-200'}"
             style:border-bottom-color={activeTab === 'mutations' ? selected.accentHex : 'transparent'}
@@ -306,7 +308,7 @@
           <button
             type="button"
             onclick={() => (activeTab = 'tree')}
-            class="cursor-pointer border-b-2 py-4 text-xs font-black tracking-[0.22em] uppercase transition {activeTab === 'tree'
+            class="vk-tap cursor-pointer border-b-2 px-1 py-3.5 text-[11px] sm:py-4 sm:text-xs font-black tracking-[0.22em] uppercase transition {activeTab === 'tree'
               ? 'bg-white/6 text-white'
               : 'border-transparent text-zinc-500 hover:text-zinc-200'}"
             style:border-bottom-color={activeTab === 'tree' ? selected.accentHex : 'transparent'}
@@ -316,7 +318,7 @@
         </div>
 
         <!-- Tab Body -->
-        <div class="flex-1 overflow-y-auto {activeTab === 'tree' ? 'p-4' : 'p-6'}">
+        <div class="vk-scroll min-h-[340px] flex-1 overflow-y-auto lg:min-h-0 {activeTab === 'tree' ? 'p-3 sm:p-4' : 'p-4 sm:p-6'}">
           {#if activeTab === 'overview'}
             <!-- Base Stat Bars -->
             <div class="mb-6">
@@ -325,7 +327,7 @@
               </div>
               <div class="space-y-3">
                 {#each statBars as bar (bar.label)}
-                  <div class="grid grid-cols-[104px_1fr_64px] items-center gap-3">
+                  <div class="grid grid-cols-[88px_1fr_56px] items-center gap-2.5 sm:grid-cols-[104px_1fr_64px] sm:gap-3">
                     <span class="text-xs font-semibold text-zinc-400">{bar.label}</span>
                     <div class="h-2.5 overflow-hidden bg-zinc-900">
                       <div
@@ -440,8 +442,8 @@
       </div>
     </div>
 
-    <!-- Bottom Deploy Bar -->
-    <div class="flex flex-wrap items-center justify-between gap-4 border-t border-white/12 pt-4">
+    <!-- Bottom Deploy Bar (sticky within the mobile scroll so Deploy is always reachable) -->
+    <div class="sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/12 bg-[#070a11]/94 px-4 pt-3 pb-1 backdrop-blur-md lg:static lg:mx-0 lg:gap-4 lg:border-t lg:bg-transparent lg:px-0 lg:pt-4 lg:pb-0 lg:backdrop-blur-none">
       <div class="text-[11px] font-medium tracking-[0.18em] text-zinc-400 uppercase">
         Ready: <strong class="text-white">{selected.name}</strong> · <span style:color={selected.accentHex}>{weapon.name}</span>
       </div>
@@ -449,7 +451,7 @@
       <button
         type="button"
         onclick={() => hudStore.startGame(selected.id)}
-        class="vk-chamfer-btn flex min-w-[260px] cursor-pointer items-center justify-between bg-red-500 px-8 py-4 text-sm font-black tracking-[0.26em] text-white uppercase shadow-[0_14px_40px_rgba(239,68,68,0.38)] transition hover:bg-red-400 active:scale-[0.98]"
+        class="vk-chamfer-btn vk-tap flex w-full cursor-pointer items-center justify-between bg-red-500 px-8 py-4 text-sm font-black tracking-[0.26em] text-white uppercase shadow-[0_14px_40px_rgba(239,68,68,0.38)] transition hover:bg-red-400 active:scale-[0.98] sm:w-auto sm:min-w-[260px]"
       >
         <span>Deploy {selected.name}</span>
         <ChevronRight size={18} />

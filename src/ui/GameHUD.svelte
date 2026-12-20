@@ -43,7 +43,7 @@
   });
 </script>
 
-<div class="pointer-events-none absolute inset-0 flex flex-col justify-between">
+<div class="pointer-events-none vk-safe-frame absolute inset-0 flex flex-col justify-between">
   <!-- Full-width razor XP Bar -->
   <div class="relative h-[5px] w-full bg-black/75">
     <div
@@ -52,13 +52,13 @@
     ></div>
   </div>
 
-  <!-- Top HUD Row -->
-  <div class="flex items-start justify-between px-4 pt-3 sm:px-6">
+  <!-- Top HUD Row: HP card + buttons on row 1, timer drops to its own row on phones -->
+  <div class="flex flex-wrap items-start gap-x-2 gap-y-2 px-3 pt-2.5 min-[480px]:px-4 sm:justify-between sm:px-6 sm:pt-3">
     <!-- Left: Level, HP, Passive Meter, Kill Chest Progress (click to open Character Sheet) -->
     <button
       type="button"
       onclick={() => hudStore.toggleCharacterSheet()}
-      class="pointer-events-auto vk-chamfer-sm w-64 cursor-pointer border border-white/12 bg-[#090c12]/80 px-3.5 py-2.5 text-left backdrop-blur-md transition hover:border-white/35"
+      class="pointer-events-auto vk-chamfer-sm min-w-0 flex-1 cursor-pointer border border-white/12 bg-[#090c12]/80 px-3 py-2.5 text-left backdrop-blur-md transition hover:border-white/35 min-[480px]:max-w-[240px] sm:w-64 sm:flex-none sm:px-3.5"
       title="Open Character Sheet (C)"
     >
       <div class="flex items-baseline justify-between">
@@ -68,7 +68,7 @@
               LV {hud.level}
             </span>
           {/key}
-          <span class="text-[11px] font-bold tracking-[0.18em] text-zinc-200 uppercase">
+          <span class="truncate text-[11px] font-bold tracking-[0.18em] text-zinc-200 uppercase">
             {hud.characterName}
           </span>
         </div>
@@ -138,10 +138,10 @@
       </div>
     </button>
 
-    <!-- Center: Timer & Wave Cadence + Buffs -->
-    <div class="flex flex-col items-center gap-1.5">
-      <div class="vk-chamfer-sm border border-white/12 bg-[#090c12]/80 px-5 py-2 backdrop-blur-md">
-        <div class="text-center font-mono text-2xl font-black tracking-tight text-white tabular-nums">
+    <!-- Center: Timer & Wave Cadence + Buffs (own centered row under the top bar on phones) -->
+    <div class="order-3 flex w-full flex-col items-center gap-1.5 sm:order-none sm:w-auto">
+      <div class="vk-chamfer-sm border border-white/12 bg-[#090c12]/80 px-3.5 py-1.5 backdrop-blur-md sm:px-5 sm:py-2">
+        <div class="text-center font-mono text-lg leading-none font-black tracking-tight text-white tabular-nums min-[480px]:text-2xl">
           {formatRunTime(hud.elapsedSeconds)}
         </div>
         <div class="mt-0.5 flex items-center justify-center gap-2 text-[9px] font-bold tracking-[0.22em] uppercase">
@@ -153,7 +153,7 @@
             {#if hud.boss}Boss encounter{:else}Elite {Math.ceil(hud.nextEliteSeconds)}s{/if}
           </span>
         </div>
-        <div class="mt-1.5 flex items-center justify-center gap-2 whitespace-nowrap border-t border-white/10 pt-1.5 text-[10px] font-bold uppercase tracking-wider">
+        <div class="mt-1.5 hidden items-center justify-center gap-2 border-t border-white/10 pt-1.5 text-[10px] font-bold uppercase tracking-wider whitespace-nowrap min-[480px]:flex [@media(max-height:520px)]:hidden">
           <span class={hud.enemyLevel >= 11 ? 'text-rose-300' : 'text-orange-300'}>{hud.difficultyLabel}</span>
           <span class="font-mono text-zinc-200 tabular-nums">Enemy LV {hud.enemyLevel}</span>
         </div>
@@ -191,11 +191,19 @@
       {/if}
 
       {#if hud.phase === 'CHEST_OPENING'}
-        <div class="vk-chamfer-sm flex items-center gap-1.5 border border-amber-300/50 bg-[#0d1017]/85 px-2.5 py-1 text-[10px] font-bold tracking-wider text-amber-200 uppercase backdrop-blur-sm">
+        <button
+          type="button"
+          onclick={() => {
+            if (navigator.vibrate) navigator.vibrate(10);
+            hudStore.triggerAbility(0);
+          }}
+          class="pointer-events-auto vk-chamfer-sm flex cursor-pointer items-center gap-1.5 border border-amber-300/50 bg-[#0d1017]/85 px-2.5 py-1.5 text-[10px] font-bold tracking-wider text-amber-200 uppercase backdrop-blur-sm transition hover:border-amber-200"
+        >
           <Gift size={11} class="animate-pulse" />
           <span>Cracking the seal…</span>
-          <span class="font-mono text-[9px] font-bold text-zinc-400 normal-case">Space to burst it open</span>
-        </div>
+          <span class="vk-no-touch font-mono text-[9px] font-bold text-zinc-400 normal-case">Space to burst it open</span>
+          <span class="vk-touch-only font-mono text-[9px] font-bold text-zinc-400 normal-case">Tap to burst it open</span>
+        </button>
       {/if}
 
       {#if hud.wrathBuffSeconds > 0 || hud.slipstreamSeconds > 0}
@@ -219,21 +227,22 @@
     </div>
 
     <!-- Right: Kills + Character Sheet + Skill Tree Button + Controls -->
-    <div class="flex items-start gap-2">
+    <div class="ml-auto flex items-start gap-1.5 sm:ml-0 sm:gap-2">
+      <!-- Redundant with the HP card on phones — only shown where there is room -->
       <button
         type="button"
-        class="pointer-events-auto vk-chamfer-sm flex h-[42px] cursor-pointer items-center gap-1.5 border border-white/12 bg-[#090c12]/80 px-3 text-zinc-300 backdrop-blur-md transition hover:border-white/35 hover:bg-[#151c29] hover:text-white"
+        class="pointer-events-auto vk-chamfer-sm hidden h-11 cursor-pointer items-center gap-1.5 border border-white/12 bg-[#090c12]/80 px-3 text-zinc-300 backdrop-blur-md transition hover:border-white/35 hover:bg-[#151c29] hover:text-white min-[540px]:flex"
         onclick={() => hudStore.toggleCharacterSheet()}
         aria-label="Open Character Sheet"
       >
         <User size={14} class="text-zinc-300" />
         <span class="hidden font-mono text-[11px] font-black tracking-wider uppercase sm:inline">Hero</span>
-        <span class="border border-white/15 bg-black/40 px-1 font-mono text-[9px] text-zinc-400">C</span>
+        <span class="vk-no-touch border border-white/15 bg-black/40 px-1 font-mono text-[9px] text-zinc-400">C</span>
       </button>
 
       <button
         type="button"
-        class="pointer-events-auto vk-chamfer-sm flex h-[42px] cursor-pointer items-center gap-1.5 border px-3 backdrop-blur-md transition {hud.skillPoints > 0
+        class="pointer-events-auto vk-chamfer-sm flex h-11 cursor-pointer items-center gap-1.5 border px-3 backdrop-blur-md transition {hud.skillPoints > 0
           ? 'animate-pulse border-amber-300/80 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
           : 'border-white/12 bg-[#090c12]/80 text-zinc-300 hover:border-white/35 hover:bg-[#151c29]'}"
         onclick={() => hudStore.toggleSkillTree()}
@@ -243,10 +252,10 @@
         <span class="font-mono text-[11px] font-black tracking-wider uppercase">
           {hud.skillPoints > 0 ? `${hud.skillPoints} SP` : 'Tree'}
         </span>
-        <span class="border border-white/15 bg-black/40 px-1 font-mono text-[9px] text-zinc-400">T</span>
+        <span class="vk-no-touch border border-white/15 bg-black/40 px-1 font-mono text-[9px] text-zinc-400">T</span>
       </button>
 
-      <div class="vk-chamfer-sm flex h-[42px] items-baseline gap-2 border border-white/12 bg-[#090c12]/80 px-3.5 pt-2 backdrop-blur-md">
+      <div class="vk-chamfer-sm hidden h-11 items-baseline gap-2 border border-white/12 bg-[#090c12]/80 px-3.5 pt-2 backdrop-blur-md lg:flex">
         <span class="text-[10px] font-bold tracking-[0.2em] text-zinc-400 uppercase">KO</span>
         {#key killPopKey}
           <span class="vk-pop inline-block font-mono text-xl font-black text-white tabular-nums">{hud.kills}</span>
@@ -255,7 +264,7 @@
 
       <button
         type="button"
-        class="pointer-events-auto vk-chamfer-sm inline-flex h-[42px] w-[42px] cursor-pointer items-center justify-center border border-white/12 bg-[#090c12]/80 text-zinc-200 backdrop-blur-md transition hover:border-white/35 hover:bg-[#151c29]"
+        class="pointer-events-auto vk-chamfer-sm inline-flex h-11 w-11 cursor-pointer items-center justify-center border border-white/12 bg-[#090c12]/80 text-zinc-200 backdrop-blur-md transition hover:border-white/35 hover:bg-[#151c29]"
         onclick={() => hudStore.toggleMute()}
         aria-label={hud.muted ? 'Unmute audio' : 'Mute audio'}
       >
@@ -268,7 +277,7 @@
 
       <button
         type="button"
-        class="pointer-events-auto vk-chamfer-sm inline-flex h-[42px] w-[42px] cursor-pointer items-center justify-center border border-white/12 bg-[#090c12]/80 text-zinc-200 backdrop-blur-md transition hover:border-white/35 hover:bg-[#151c29]"
+        class="pointer-events-auto vk-chamfer-sm inline-flex h-11 w-11 cursor-pointer items-center justify-center border border-white/12 bg-[#090c12]/80 text-zinc-200 backdrop-blur-md transition hover:border-white/35 hover:bg-[#151c29]"
         onclick={() => hudStore.togglePause()}
         aria-label="Pause game"
       >
@@ -278,14 +287,14 @@
   </div>
 
   <!-- Bottom Row: Active Build Strips + 2 Active Ability Slots + Minimap -->
-  <div class="mt-auto flex items-end justify-between gap-4 px-4 pb-4 sm:px-6">
+  <div class="mt-auto flex items-end justify-between gap-2 px-3 pb-3 min-[480px]:gap-4 min-[480px]:px-4 sm:px-6 sm:pb-4">
     <!-- Left: Active Mutations & Rarity-Tinted Items -->
-    <div class="relative flex max-w-[36vw] flex-col gap-1.5">
+    <div class="relative flex max-w-[29vw] flex-col gap-1.5 min-[480px]:max-w-[36vw]">
       <div class="absolute bottom-full left-0 mb-3 flex flex-col gap-1" aria-live="polite">
         {#each hud.recentRewards as reward (reward.id + ':' + reward.stacks)}
           {@const rank = reward.stacks + 1}
           {@const maxed = !reward.infinite && rank >= reward.maxStacks}
-          <div class="reward {reward.isMutation ? 'vk-chamfer-sm' : 'rounded-xl border'} flex w-max max-w-[36vw] items-center gap-3 overflow-hidden border-l-2 bg-[#080e19]/95 px-3 py-2"
+          <div class="reward {reward.isMutation ? 'vk-chamfer-sm' : 'rounded-xl border'} flex w-max max-w-[66vw] items-center gap-3 overflow-hidden border-l-2 bg-[#080e19]/95 px-3 py-2 min-[480px]:max-w-[36vw]"
             style:color={reward.accentColor} style:border-color={reward.accentColor}
             style:animation-play-state={hud.phase === 'PLAYING' ? 'running' : 'paused'}>
             {#if reward.isMutation}
@@ -334,15 +343,19 @@
       {/if}
     </div>
 
-    <!-- Center: 2 Active Ability Slots (SPACE / E) -->
-    <div class="flex items-center gap-2.5">
+    <!-- Center: 2 Active Ability Slots (SPACE / E · tap on touch) -->
+    <div class="flex items-center gap-2 sm:gap-2.5">
       {#each hud.abilities as ab (ab.id)}
         {@const ready = ab.charges > 0}
         {@const cdPct = ready ? 0 : Math.min(100, (ab.cooldownLeft / Math.max(0.01, ab.cooldownMax)) * 100)}
         <button
           type="button"
-          onclick={() => hudStore.triggerAbility(ab.slot)}
-          class="pointer-events-auto vk-chamfer-sm relative flex h-14 w-36 cursor-pointer flex-col justify-between overflow-hidden border bg-[#090c12]/85 px-2.5 py-1.5 text-left backdrop-blur-md transition {ready
+          onclick={() => {
+            if (navigator.vibrate) navigator.vibrate(12);
+            hudStore.triggerAbility(ab.slot);
+          }}
+          aria-label={`${ab.name} ability`}
+          class="pointer-events-auto vk-chamfer-sm relative flex h-16 w-[104px] cursor-pointer flex-col justify-between overflow-hidden border bg-[#090c12]/85 px-2.5 py-1.5 text-left backdrop-blur-md transition min-[480px]:w-30 sm:h-14 lg:w-36 {ready
             ? 'hover:brightness-125'
             : 'opacity-75'}"
           style:border-color={ready ? ab.accentHex : 'rgba(255,255,255,0.12)'}
@@ -360,8 +373,11 @@
           {/if}
 
           <div class="relative flex items-center justify-between">
-            <span class="border border-white/20 bg-black/55 px-1.5 py-0.5 font-mono text-[9px] font-black text-zinc-200">
+            <span class="vk-no-touch border border-white/20 bg-black/55 px-1.5 py-0.5 font-mono text-[9px] font-black text-zinc-200">
               {ab.keyLabel}
+            </span>
+            <span class="vk-touch-only border border-white/20 bg-black/55 px-1.5 py-0.5 font-mono text-[9px] font-black text-zinc-200">
+              TAP
             </span>
             {#if ab.maxCharges > 1}
               <div class="flex items-center gap-1">
@@ -384,14 +400,14 @@
             {/if}
           </div>
 
-          <div class="relative truncate text-[11px] font-black tracking-wide text-white uppercase">
+          <div class="relative truncate text-[9px] font-black tracking-[0.02em] text-white uppercase min-[480px]:text-[11px] min-[480px]:tracking-wide">
             {ab.name}
           </div>
         </button>
       {/each}
     </div>
 
-    <div class="shrink-0">
+    <div class="hidden shrink-0 min-[480px]:block">
       <Minimap />
     </div>
   </div>

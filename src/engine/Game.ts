@@ -225,10 +225,21 @@ export class Game {
     renderer.resetCamera(this.world);
   }
 
+  private readonly handleVisibilityChange = (): void => {
+    // Background tabs / locked phones suspend rAF — park the run instead of
+    // resuming into a pile-up the moment the player returns.
+    if (typeof document !== 'undefined' && document.hidden && this.world.phase === 'PLAYING') {
+      this.transitionTo('PAUSED', null);
+    }
+  };
+
   startLoop(): void {
     if (this.running) return;
     this.running = true;
     this.input.attach();
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    }
     this.lastTimestamp = performance.now();
     this.pushSnapshot();
     this.rafId = requestAnimationFrame(this.rafTick);
@@ -239,6 +250,9 @@ export class Game {
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     }
     this.input.detach();
     this.renderer?.destroy();
@@ -680,7 +694,18 @@ export class Game {
     }
   }
 
+  /** Virtual touch-stick input from the HUD joystick (screen space, magnitude 0..1). */
+  setTouchMoveVector(x: number, y: number): void {
+    this.input.setTouchMoveVector(x, y);
+  }
+
   triggerAbility(slot: 0 | 1): void {
+    // Space / tap during the chest cinematic hurries the seal toward its burst.
+    if (this.world.phase === 'CHEST_OPENING' && slot === 0) {
+      this.audio.unlock();
+      this.loot.hurryChestOpening(this.world);
+      return;
+    }
     if (this.world.phase !== 'PLAYING') return;
     this.audio.unlock();
     if (this.combat.triggerAbility(this.world, slot)) {

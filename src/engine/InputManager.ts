@@ -8,9 +8,15 @@ export interface MoveVector {
  * Maps screen-space input (WASD/Arrows/Gamepad) into isometric ground-plane world direction
  * so pressing Up moves visually straight up on screen, Right moves visually straight right.
  */
+/** Screen-space deadzone for the touch stick (fraction of full deflection). */
+export const TOUCH_STICK_DEADZONE = 0.12;
+
 export class InputManager {
   private readonly keys = new Set<string>();
   private readonly moveOut: MoveVector = { x: 0, y: 0, magnitude: 0 };
+  // Virtual touch stick in screen space, fed by the HUD joystick (already deadzone-shaped).
+  private touchX = 0;
+  private touchY = 0;
   private readonly keydownHandler: (e: KeyboardEvent) => void;
   private readonly keyupHandler: (e: KeyboardEvent) => void;
   private readonly blurHandler: () => void;
@@ -85,20 +91,45 @@ export class InputManager {
 
     this.blurHandler = () => {
       this.keys.clear();
+      this.touchX = 0;
+      this.touchY = 0;
     };
   }
 
   attach(): void {
+    if (typeof window === 'undefined') return;
     window.addEventListener('keydown', this.keydownHandler, { passive: false });
     window.addEventListener('keyup', this.keyupHandler);
     window.addEventListener('blur', this.blurHandler);
   }
 
   detach(): void {
-    window.removeEventListener('keydown', this.keydownHandler);
-    window.removeEventListener('keyup', this.keyupHandler);
-    window.removeEventListener('blur', this.blurHandler);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('keydown', this.keydownHandler);
+      window.removeEventListener('keyup', this.keyupHandler);
+      window.removeEventListener('blur', this.blurHandler);
+    }
     this.keys.clear();
+    this.touchX = 0;
+    this.touchY = 0;
+  }
+
+  /**
+   * Feed the virtual touch stick (screen-space, x right / y down, magnitude 0..1).
+   * Takes precedence over keyboard/gamepad while deflected so thumb input never
+   * fights a stray key; releasing to (0, 0) hands control straight back.
+   */
+  setTouchMoveVector(x: number, y: number): void {
+    this.onUserGesture?.();
+    const len = Math.hypot(x, y);
+    if (len < TOUCH_STICK_DEADZONE || len < 0.001) {
+      this.touchX = 0;
+      this.touchY = 0;
+      return;
+    }
+    const mag = Math.min(1, len);
+    this.touchX = (x / len) * mag;
+    this.touchY = (y / len) * mag;
   }
 
   /**
@@ -114,8 +145,11 @@ export class InputManager {
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) sy -= 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) sy += 1;
 
-    // Optional gamepad polling
-    if (sx === 0 && sy === 0 && typeof navigator !== 'undefined' && navigator.getGamepads) {
+    // Virtual touch stick wins while the thumb is down and deflected.
+    if (this.touchX !== 0 || this.touchY !== 0) {
+      sx = this.touchX;
+      sy = this.touchY;
+    } else if (sx === 0 && sy === 0 && typeof navigator !== 'undefined' && navigator.getGamepads) {
       const pads = navigator.getGamepads();
       for (let i = 0; i < pads.length; i++) {
         const pad = pads[i];
