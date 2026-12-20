@@ -34,6 +34,7 @@ export interface WeaponStats {
   pierce: number;
   knockbackXY: number;
   knockbackZ: number;
+  /** Total critical-hit chance as a fraction; values above 1.0 roll higher crit tiers (see weaponStats). */
   critChance: number;
   critMultiplier: number;
   magnetRadius: number;

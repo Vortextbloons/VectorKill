@@ -356,6 +356,7 @@ export class CombatHooks {
       stacks: 0,
       attackCounter: 0,
       isCrit: false,
+      critTier: 0,
       damageDealt: 0,
       weaponDamage: 0,
       damageSource: 'projectile',
@@ -396,6 +397,7 @@ export class CombatHooks {
       stacks: 0,
       attackCounter: 0,
       isCrit: false,
+      critTier: 0,
       damageDealt: 0,
       weaponDamage: 0,
       damageSource: 'projectile',
@@ -460,7 +462,7 @@ export class CombatHooks {
     stacks: number,
     damageSource: DamageSource,
     killDepth: number,
-    isCrit = false,
+    critTier = 0,
     damageDealt = 0,
     overkillDamage = 0,
     hitDirX = 1,
@@ -470,7 +472,8 @@ export class CombatHooks {
     const ctx = this.mutContexts[idx]!;
     ctx.stacks = stacks;
     ctx.attackCounter = world.player.attackCounter;
-    ctx.isCrit = isCrit;
+    ctx.critTier = critTier;
+    ctx.isCrit = critTier > 0;
     ctx.damageDealt = damageDealt;
     ctx.weaponDamage = world.computedWeaponStats.damage;
     ctx.damageSource = damageSource;
@@ -497,7 +500,7 @@ export class CombatHooks {
   private acquireItemCtx(
     world: World,
     stacks: number,
-    isCrit: boolean,
+    critTier: number,
     damageDealt: number,
     damageSource: DamageSource,
     killDepth: number,
@@ -506,7 +509,8 @@ export class CombatHooks {
     const ctx = this.itemContexts[idx]!;
     ctx.stacks = stacks;
     ctx.attackCounter = world.player.attackCounter;
-    ctx.isCrit = isCrit;
+    ctx.critTier = critTier;
+    ctx.isCrit = critTier > 0;
     ctx.damageDealt = damageDealt;
     ctx.weaponDamage = world.computedWeaponStats.damage;
     ctx.damageSource = damageSource;
@@ -530,7 +534,7 @@ export class CombatHooks {
     try {
       for (let i = 0; i < itemHooks.length; i++) {
         const entry = itemHooks[i]!;
-        const ctx = this.acquireItemCtx(world, entry.stacks, false, 0, 'projectile', 0);
+        const ctx = this.acquireItemCtx(world, entry.stacks, 0, 0, 'projectile', 0);
         try {
           entry.def.onMove!(dt, moveMagnitude, ctx);
         } finally {
@@ -569,7 +573,7 @@ export class CombatHooks {
       }
       for (let i = 0; i < itemHooks.length; i++) {
         const entry = itemHooks[i]!;
-        const ctx = this.acquireItemCtx(world, entry.stacks, false, proj.damage, 'projectile', 0);
+        const ctx = this.acquireItemCtx(world, entry.stacks, 0, proj.damage, 'projectile', 0);
         try {
           entry.def.onFire!(proj, ctx);
         } finally {
@@ -643,7 +647,7 @@ export class CombatHooks {
     world: World,
     proj: Projectile,
     enemy: Enemy,
-    isCrit: boolean,
+    critTier: number,
     damageDealt: number,
     outKb: { xy: number; z: number },
     hitDirX = 1,
@@ -657,7 +661,7 @@ export class CombatHooks {
     try {
       for (let i = 0; i < mutHooks.length; i++) {
         const entry = mutHooks[i]!;
-        const ctx = this.acquireMutCtx(world, entry.stacks, 'projectile', 0, isCrit, damageDealt, 0, hitDirX, hitDirY);
+        const ctx = this.acquireMutCtx(world, entry.stacks, 'projectile', 0, critTier, damageDealt, 0, hitDirX, hitDirY);
         try {
           const result = entry.def.onHit!(proj, enemy, ctx);
           if (result.overrideKnockbackXY !== undefined) outKb.xy = result.overrideKnockbackXY;
@@ -668,7 +672,7 @@ export class CombatHooks {
       }
       for (let i = 0; i < itemHooks.length; i++) {
         const entry = itemHooks[i]!;
-        const ctx = this.acquireItemCtx(world, entry.stacks, isCrit, damageDealt, 'projectile', 0);
+        const ctx = this.acquireItemCtx(world, entry.stacks, critTier, damageDealt, 'projectile', 0);
         try {
           const result = entry.def.onHit!(proj, enemy, ctx);
           if (result.overrideKnockbackXY !== undefined) outKb.xy = result.overrideKnockbackXY;
@@ -691,7 +695,7 @@ export class CombatHooks {
     try {
       for (let i = 0; i < hooks.length; i++) {
         const entry = hooks[i]!;
-        const ctx = this.acquireItemCtx(world, entry.stacks, false, baseDamage, 'ability', 0);
+        const ctx = this.acquireItemCtx(world, entry.stacks, 0, baseDamage, 'ability', 0);
         try {
           extraZ += entry.def.onEnemyLaunch!(enemy, baseDamage, ctx);
         } finally {
@@ -709,7 +713,7 @@ export class CombatHooks {
     proj: Projectile | null,
     enemy: Enemy,
     damageSource: DamageSource,
-    isCrit: boolean,
+    critTier: number,
     damageDealt: number,
     killDepth: number,
     overkillDamage = 0,
@@ -722,7 +726,7 @@ export class CombatHooks {
     try {
       for (let i = 0; i < mutHooks.length; i++) {
         const entry = mutHooks[i]!;
-        const ctx = this.acquireMutCtx(world, entry.stacks, damageSource, killDepth, isCrit, damageDealt, overkillDamage);
+        const ctx = this.acquireMutCtx(world, entry.stacks, damageSource, killDepth, critTier, damageDealt, overkillDamage);
         try {
           entry.def.onKill!(proj, enemy, ctx);
         } finally {
@@ -731,7 +735,7 @@ export class CombatHooks {
       }
       for (let i = 0; i < itemHooks.length; i++) {
         const entry = itemHooks[i]!;
-        const ctx = this.acquireItemCtx(world, entry.stacks, isCrit, damageDealt, damageSource, killDepth);
+        const ctx = this.acquireItemCtx(world, entry.stacks, critTier, damageDealt, damageSource, killDepth);
         try {
           entry.def.onKill!(proj, enemy, ctx);
         } finally {
@@ -752,7 +756,7 @@ export class CombatHooks {
     try {
       for (let i = 0; i < itemHooks.length; i++) {
         const entry = itemHooks[i]!;
-        const ctx = this.acquireItemCtx(world, entry.stacks, false, world.computedWeaponStats.damage, 'ability', 0);
+        const ctx = this.acquireItemCtx(world, entry.stacks, 0, world.computedWeaponStats.damage, 'ability', 0);
         try {
           entry.def.onAbilityCast!(slot, ctx);
         } finally {
@@ -801,7 +805,7 @@ export class CombatHooks {
     try {
       for (let i = 0; i < hooks.length; i++) {
         const entry = hooks[i]!;
-        const ctx = this.acquireItemCtx(world, entry.stacks, false, 0, 'revive', 0);
+        const ctx = this.acquireItemCtx(world, entry.stacks, 0, 0, 'revive', 0);
         try {
           if (entry.def.onFatalDamage!(ctx)) {
             return true;

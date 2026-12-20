@@ -12,21 +12,26 @@ export class EffectSpawner {
     isCrit = false,
     isWallSlam = false,
     isHeal = false,
+    critTier = 0,
   ): DamageNumber {
     const slot = this.pools.acquireDamageNumber();
+    const tier = Math.max(0, Math.round(critTier));
     slot.x = x + (Math.random() - 0.5) * 18;
     slot.y = y + (Math.random() - 0.5) * 18;
     slot.z = z;
     slot.vx = (Math.random() - 0.5) * 90;
     slot.vy = (Math.random() - 0.5) * 60;
-    slot.vz = isCrit ? 190 : 145;
+    slot.vz = isCrit ? 190 + 22 * Math.min(tier, 6) : 145;
     slot.value = Math.max(1, Math.round(value));
     slot.isCrit = isCrit;
+    slot.critTier = tier;
     slot.isWallSlam = isWallSlam;
     slot.isHeal = isHeal;
-    slot.life = isCrit ? 0.82 : 0.62;
+    // Higher tiers pop harder and linger a touch longer; growth is capped so
+    // stacked-tier numbers stay readable instead of swallowing the screen.
+    slot.life = isCrit ? 0.82 + 0.04 * Math.min(tier, 6) : 0.62;
     slot.maxLife = slot.life;
-    slot.scale = isCrit ? 1.35 : isWallSlam ? 1.2 : 1.0;
+    slot.scale = isCrit ? 1.35 + 0.16 * Math.min(tier, 6) : isWallSlam ? 1.2 : 1.0;
     return slot;
   }
 

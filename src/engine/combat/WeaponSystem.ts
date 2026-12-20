@@ -229,7 +229,7 @@ export class WeaponSystem {
     child.trailInterval = 0.012;
     child.arcWidth = 0.4;
     child.damage = damage;
-    child.critChance = Math.min(0.95, world.computedWeaponStats.critChance + 0.15);
+    child.critChance = world.computedWeaponStats.critChance + 0.15;
     child.critMultiplier = world.computedWeaponStats.critMultiplier;
     child.knockbackXY = 140;
     child.knockbackZ = 45;
@@ -276,7 +276,7 @@ export class WeaponSystem {
     child.trailInterval = 0.012;
     child.arcWidth = 0.4;
     child.damage = damage;
-    child.critChance = Math.min(0.95, stats.critChance);
+    child.critChance = stats.critChance;
     child.critMultiplier = stats.critMultiplier;
     child.knockbackXY = 80;
     child.knockbackZ = 18;

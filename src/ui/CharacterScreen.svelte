@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Shield, Sparkles, Swords, User, X, Zap } from '@lucide/svelte';
   import { RARITY_COLORS } from '../data/items';
+  import { guaranteedCritTier } from '../data/weaponStats';
   import { formatRunTime, hudStore } from '../state/hudStore.svelte';
   import CharacterPortrait from './CharacterPortrait.svelte';
   import SkillTreeGraph from './SkillTreeGraph.svelte';
@@ -22,6 +23,9 @@
   );
   const hpPct = $derived(Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100)));
   const momPct = $derived(Math.round(hud.momentum * 100));
+  const critGuaranteedTier = $derived(guaranteedCritTier(hud.stats.critChance));
+  const critRemainderPct = $derived(Math.round((hud.stats.critChance - critGuaranteedTier) * 100));
+  const critTierTwoMult = $derived((1 + 2 * (hud.stats.critMultiplier - 1)).toFixed(2));
 </script>
 
 <div class="pointer-events-auto vk-scrim vk-fade-in vk-gutter absolute inset-0 flex items-center justify-center backdrop-blur-md">
@@ -154,6 +158,15 @@
               <span class="min-w-0 truncate text-zinc-500">Critical-hit damage</span>
               <span class="font-bold text-white">{hud.stats.critMultiplier.toFixed(2)}×</span>
             </div>
+            {#if hud.stats.critChance >= 1}
+              <div class="col-span-2 border-b border-white/6 pb-1 text-[10px] leading-snug text-zinc-500">
+                <span class="font-bold text-amber-300">Tier {critGuaranteedTier} critical hits guaranteed</span>
+                {#if critRemainderPct > 0}
+                  · {critRemainderPct}% chance at Tier {critGuaranteedTier + 1}
+                {/if}
+                — each higher tier hits harder with no cap (Tier 2 deals {critTierTwoMult}× damage at your critical-hit damage).
+              </div>
+            {/if}
             <div class="flex justify-between border-b border-white/6 pb-1">
               <span class="min-w-0 truncate text-zinc-500">Attacks at once</span>
               <span class="font-bold text-white">{hud.stats.projectileCount}</span>

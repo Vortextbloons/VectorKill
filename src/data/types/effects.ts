@@ -52,6 +52,8 @@ export interface DamageResult {
   applied: boolean;
   finalDamage: number;
   isCrit: boolean;
+  /** Rolled critical tier (0 = no crit, 1 = 100%+ chance, 2 = 200%+, ... uncapped). */
+  critTier: number;
   killed: boolean;
   knockbackXY: number;
   knockbackZ: number;
@@ -92,6 +94,8 @@ export interface DamageNumber {
   vz: number;
   value: number;
   isCrit: boolean;
+  /** Critical tier for coloring/scaling the number; 0 when not a crit. */
+  critTier: number;
   isHeal: boolean;
   isWallSlam: boolean;
   life: number;

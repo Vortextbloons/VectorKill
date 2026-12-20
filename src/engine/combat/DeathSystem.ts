@@ -47,7 +47,7 @@ export class DeathSystem {
     deathKind?: EnemyDeathKind,
     source: DamageSource = 'projectile',
     proj: Projectile | null = null,
-    isCrit = false,
+    critTier = 0,
     damageDealt = 0,
   ): void {
     if (enemy.state === 'dying') return;
@@ -201,7 +201,7 @@ export class DeathSystem {
     if (fromPlayer && this.killDepth < MAX_KILL_HOOK_DEPTH) {
       this.killDepth++;
       try {
-        this.hooks.runOnKill(world, proj, enemy, source, isCrit, damageDealt, this.killDepth, overkillDamage);
+        this.hooks.runOnKill(world, proj, enemy, source, critTier, damageDealt, this.killDepth, overkillDamage);
       } finally {
         this.killDepth--;
       }

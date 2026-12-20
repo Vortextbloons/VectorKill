@@ -374,11 +374,11 @@ export class CombatSystem {
     deathKind?: EnemyDeathKind,
     source: DamageSource = 'projectile',
     proj: Projectile | null = null,
-    isCrit = false,
+    critTier = 0,
     damageDealt = 0,
   ): void {
     this.withWorld(world, () =>
-      this.deaths.killEnemy(world, enemy, dirX, dirY, fromPlayer, deathKind, source, proj, isCrit, damageDealt),
+      this.deaths.killEnemy(world, enemy, dirX, dirY, fromPlayer, deathKind, source, proj, critTier, damageDealt),
     );
   }
 
@@ -536,7 +536,7 @@ export class CombatSystem {
             dirY: pushY,
             fromPlayer: true,
             canCrit: true,
-            critChance: Math.min(0.95, stats.critChance + 0.25),
+            critChance: stats.critChance + 0.25,
             critMultiplier: stats.critMultiplier + 0.4,
             knockbackXY: 420,
             knockbackZ: 120,

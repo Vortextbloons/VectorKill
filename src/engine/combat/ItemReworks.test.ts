@@ -83,7 +83,7 @@ describe('Rare & Legendary Item Reworks', () => {
     const enemy = spawnEnemy(world, 60, 0, 1000);
     const proj = world.acquireProjectile()!;
     proj.damage = 40;
-    combat.hooks.runOnHit(world, proj, enemy, true, 40, { xy: 0, z: 0 });
+    combat.hooks.runOnHit(world, proj, enemy, 1, 40, { xy: 0, z: 0 });
     expect(world.activeBloodOrbCount).toBe(1);
 
     // Picking up while hurt heals 5 HP.
@@ -99,7 +99,7 @@ describe('Rare & Legendary Item Reworks', () => {
     // Picking up 4 orbs at full HP caps overcharge at 3 stacks.
     world.player.hp = world.player.maxHp;
     for (let i = 0; i < 4; i++) {
-      combat.hooks.runOnHit(world, proj, enemy, true, 40, { xy: 0, z: 0 });
+      combat.hooks.runOnHit(world, proj, enemy, 1, 40, { xy: 0, z: 0 });
       const o = world.bloodOrbs[0]!;
       o.x = world.player.x;
       o.y = world.player.y;
@@ -296,7 +296,7 @@ describe('Rare & Legendary Item Reworks', () => {
     const enemy = spawnEnemy(world, 50, 0, 1000);
     const proj = world.acquireProjectile()!;
     proj.damage = 40;
-    combat.hooks.runOnHit(world, proj, enemy, false, 40, { xy: 0, z: 0 });
+    combat.hooks.runOnHit(world, proj, enemy, 0, 40, { xy: 0, z: 0 });
     expect(enemy.burnTimer).toBeGreaterThan(0);
 
     // Dying revives at 50% HP, spends the aura, and requires 500 kills to recharge.

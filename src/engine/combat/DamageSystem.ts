@@ -20,6 +20,7 @@ import { RUIN_BRAND_AMP_PER_JUMP, RUIN_MARK_CRIT_BONUS } from '../../data/mutati
 import { getPassiveBehavior, type PassiveContext, type PassiveHitModifier } from '../../data/passives';
 import type { WeaponBlockContext, WeaponDamageContext } from '../../data/weaponBehavior';
 import type { DamageRequest, DamageResult, DamageSource, Enemy, EnemyDeathKind, Projectile, StormCoil } from '../../data/types';
+import { critTierDamageMultiplier, getCritTierColor, rollCritTier } from '../../data/weaponStats';
 import type { World } from '../world/World';
 import type { CombatHooks } from './CombatHooks';
 import { normalizeDirection, type DeathSystem } from './DeathSystem';
@@ -124,6 +125,7 @@ export class DamageSystem {
       applied: false,
       finalDamage: 0,
       isCrit: false,
+      critTier: 0,
       killed: false,
       knockbackXY: 0,
       knockbackZ: 0,
@@ -133,6 +135,7 @@ export class DamageSystem {
       res.applied = false;
       res.finalDamage = 0;
       res.isCrit = false;
+      res.critTier = 0;
       res.killed = false;
       res.knockbackXY = 0;
       res.knockbackZ = 0;
@@ -202,9 +205,13 @@ export class DamageSystem {
       dmgMult *= 1 + enemy.markedJumps * RUIN_BRAND_AMP_PER_JUMP;
     }
 
-    // Stage 2: Crit calculation
+    // Stage 2: Crit calculation. Total chance rolls a tier: each full 100% is a
+    // guaranteed tier and the remainder chances the next one, scaling infinitely
+    // (100% = tier 1, 200% = tier 2, 300% = tier 3, 150% = tier 1 or 2 at 50/50).
     const slowFraction = req.applyTargetModifiers ? getEnemySlowFraction(enemy) : 0;
-    const isCrit = req.canCrit && Math.random() < (req.critChance ?? 0) + bonusCrit;
+    const critTier = rollCritTier((req.critChance ?? 0) + bonusCrit, req.canCrit);
+    const isCrit = critTier > 0;
+    const critColor = getCritTierColor(critTier);
     let critMult = req.critMultiplier ?? world.computedWeaponStats.critMultiplier;
     if (proj && proj.boomerangState === 2 && proj.boomerangReturnCritBonus > 0) {
       critMult += proj.boomerangReturnCritBonus;
@@ -297,7 +304,7 @@ export class DamageSystem {
       }
     }
 
-    let dmg = req.baseDamage * dmgMult * (isCrit ? critMult : 1);
+    let dmg = req.baseDamage * dmgMult * critTierDamageMultiplier(critTier, critMult);
 
     // Seismic Anvil: airborne enemies take +40% damage (+15% per extra rank) from ALL sources!
     if (enemy.z > 8) {
@@ -378,7 +385,7 @@ export class DamageSystem {
     this.kbScratch.z = req.knockbackZ ?? 0;
 
     if (req.triggerOnHitHooks && proj) {
-      this.hooks.runOnHit(world, proj, enemy, isCrit, finalDmg, this.kbScratch, dirX, dirY);
+      this.hooks.runOnHit(world, proj, enemy, critTier, finalDmg, this.kbScratch, dirX, dirY);
     }
 
     // Allow item hooks (e.g. Seismic Anvil) to augment launches from abilities
@@ -428,12 +435,14 @@ export class DamageSystem {
       }
     }
 
-    // Stage 6: Hit feedback
+    // Stage 6: Hit feedback. Visual intensity grows with tier but is capped so
+    // absurd stacked tiers stay readable; color and damage numbers still track tier.
+    const tierPop = isCrit ? Math.min(critTier - 1, 4) : 0;
     if (req.emitHitVfx) {
-      enemy.hitRecoilTimer = isCrit ? 0.2 : 0.14;
+      enemy.hitRecoilTimer = isCrit ? 0.2 + 0.02 * tierPop : 0.14;
       enemy.hitRecoilDirX = dirX;
       enemy.hitRecoilDirY = dirY;
-      enemy.squash = Math.min(1, enemy.squash + (isCrit ? 0.55 : 0.34));
+      enemy.squash = Math.min(1, enemy.squash + (isCrit ? 0.55 + 0.11 * tierPop : 0.34));
 
       const slashAng = Math.atan2(dirY, dirX) + (Math.random() - 0.5) * 0.65;
       const coreColor = req.coreColor ?? 0xffffff;
@@ -443,24 +452,27 @@ export class DamageSystem {
         enemy.y,
         enemy.z + 24,
         slashAng,
-        isCrit ? 26 : 18,
-        isCrit ? 0xfef08a : coreColor,
+        isCrit ? 26 + 4 * tierPop : 18,
+        isCrit ? critColor : coreColor,
         isCrit ? 0.16 : 0.12,
       );
       if (isCrit) {
-        world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 24, slashAng + Math.PI * 0.5, 18, 0xf97316, 0.13);
-        world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 20, 5, 24, 0xfef08a, 0.14, true);
+        world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 24, slashAng + Math.PI * 0.5, 18 + 3 * tierPop, getCritTierColor(critTier + 1), 0.13);
+        world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 20, 5, 24 + 6 * tierPop, critColor, 0.14, true);
+      }
+      if (critTier >= 3) {
+        world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 24, slashAng + Math.PI * 0.25, 22 + 3 * tierPop, 0xffffff, 0.12);
       }
       world.spawnParticleBurst(
         enemy.x,
         enemy.y,
         enemy.z + 24,
-        isCrit ? 10 : 5,
-        isCrit ? 0xfef08a : fxColor,
+        isCrit ? 10 + 4 * tierPop : 5,
+        isCrit ? critColor : fxColor,
         80,
-        isCrit ? 260 : 180,
+        isCrit ? 260 + 35 * tierPop : 180,
         2,
-        isCrit ? 4.5 : 3.5,
+        isCrit ? 4.5 + 0.5 * tierPop : 3.5,
         0.12,
         0.26,
         180,
@@ -471,9 +483,10 @@ export class DamageSystem {
 
     if (req.emitHitEvent) {
       if (isCrit) {
-        world.run.addImpactStop();
-        world.addShake(3.4, dirX, dirY);
-        world.events.push('crit', enemy.x, enemy.y, enemy.z + 24, dirX, dirY, finalDmg, 0xfef08a);
+        world.run.addImpactStop(0.008 + 0.004 * tierPop);
+        world.addShake(3.4 + 0.9 * tierPop, dirX, dirY);
+        // Magnitude carries the tier so audio pitch can climb with it.
+        world.events.push('crit', enemy.x, enemy.y, enemy.z + 24, dirX, dirY, critTier, critColor);
       } else {
         world.events.push('hit', enemy.x, enemy.y, enemy.z + 24, dirX, dirY, finalDmg, req.color ?? 0xffffff);
       }
@@ -488,6 +501,7 @@ export class DamageSystem {
         Boolean(req.forceCritDisplay || isCrit || isLongshot || req.isExecute),
         Boolean(req.isWallSlam),
         false,
+        critTier,
       );
     }
 
@@ -523,7 +537,7 @@ export class DamageSystem {
         preferredKind,
         req.source,
         req.triggerOnKillHooks ? proj : null,
-        isCrit,
+        critTier,
         finalDmg,
       );
     }
@@ -539,6 +553,7 @@ export class DamageSystem {
     }
     res.finalDamage = finalDmg;
     res.isCrit = isCrit;
+    res.critTier = critTier;
     res.killed = killed;
     res.knockbackXY = this.kbScratch.xy;
     res.knockbackZ = this.kbScratch.z;

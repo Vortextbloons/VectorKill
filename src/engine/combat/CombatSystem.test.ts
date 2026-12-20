@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ITEMS } from '../../data/items';
 import { getSkillTreeForCharacter } from '../../data/skillTrees';
 import { Game } from '../Game';
@@ -105,7 +105,7 @@ describe('CombatSystem correctness & architectural regressions', () => {
     const shot = world.acquireProjectile()!;
     shot.damage = 100;
     for (let i = 0; i < 2; i++) {
-      combat.hooks.runOnHit(world, shot, enemy, false, 100, { xy: 0, z: 0 });
+      combat.hooks.runOnHit(world, shot, enemy, 0, 100, { xy: 0, z: 0 });
     }
     expect(world.player.staticCharge).toBe(0);
     expect(enemy.hp).toBe(380);
@@ -126,7 +126,7 @@ describe('CombatSystem correctness & architectural regressions', () => {
     const events: string[] = [];
     for (let i = 1; i <= 2; i++) {
       for (const enemy of enemies) {
-        combat.hooks.runOnHit(world, shot, enemy, false, 100, { xy: 0, z: 0 });
+        combat.hooks.runOnHit(world, shot, enemy, 0, 100, { xy: 0, z: 0 });
         expect(enemy.bleedStacks).toBe(i);
         expect(enemy.burnStacks).toBe(i);
         expect(enemy.burnTimer).toBe(4);
@@ -851,6 +851,60 @@ describe('CombatSystem correctness & architectural regressions', () => {
     const hpBefore = launched.hp;
     combat.handleSkyImpact(world, launched, impact);
     expect(hpBefore - launched.hp).toBe(impact);
+  });
+
+  it('crit tiers scale infinitely: 100% is tier 1, 200% tier 2, 300% tier 3, and beyond', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+
+    const hit = (critChance: number, canCrit = true, x = 100) =>
+      combat.damage.applyDamage(world, {
+        source: 'projectile' as const,
+        target: spawnTestEnemy(world, x, 0, 100000),
+        baseDamage: 10,
+        dirX: 1,
+        dirY: 0,
+        fromPlayer: true,
+        canCrit,
+        critChance,
+        critMultiplier: 2,
+        applySourceModifiers: false,
+        applyTargetModifiers: false,
+        triggerOnHitHooks: false,
+        triggerOnKillHooks: false,
+        triggerPassiveHit: false,
+        showDamageNumber: false,
+      });
+
+    // Guaranteed tiers at exact multiples of 100% (2.0x crit damage, additive per tier).
+    expect(hit(1).critTier).toBe(1);
+    expect(hit(1).finalDamage).toBe(20);
+    expect(hit(2).critTier).toBe(2);
+    expect(hit(2).finalDamage).toBe(30);
+    expect(hit(3).critTier).toBe(3);
+    expect(hit(3).finalDamage).toBe(40);
+    // No cap: tier 7 at 700% chance.
+    expect(hit(7).critTier).toBe(7);
+    expect(hit(7).finalDamage).toBe(80);
+    // canCrit false never tiers, however high the chance is.
+    expect(hit(5, false).critTier).toBe(0);
+    expect(hit(5, false).finalDamage).toBe(10);
+
+    // Fractional remainder rolls for the next tier: 150% is tier 2 below the roll, tier 1 above it.
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.4);
+    try {
+      const upgraded = hit(1.5);
+      expect(upgraded.critTier).toBe(2);
+      expect(upgraded.finalDamage).toBe(30);
+      random.mockReturnValue(0.6);
+      const plain = hit(1.5);
+      expect(plain.critTier).toBe(1);
+      expect(plain.finalDamage).toBe(20);
+    } finally {
+      random.mockRestore();
+    }
   });
 
   it('Momentum Cashout drains Momentum into the next slash after a 0.35s pause', () => {

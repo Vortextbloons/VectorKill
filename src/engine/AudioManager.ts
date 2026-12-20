@@ -675,6 +675,9 @@ export class AudioManager {
         this.playHit();
         break;
       case 'crit':
+        // Crit events carry their rolled tier in magnitude; pitch climbs with it.
+        this.playCritOrBreak(Math.max(1, Math.round(ev.magnitude || 1)));
+        break;
       case 'pillar_break':
       case 'wall_slam':
         this.playCritOrBreak();
@@ -1175,14 +1178,17 @@ export class AudioManager {
     this.trackVoice(0.06);
   }
 
-  /** Layered metallic ring (two detuned high partials) + crisp noise transient */
-  playCritOrBreak(): void {
+  /** Layered metallic ring (two detuned high partials) + crisp noise transient.
+   * Higher crit tiers pitch the ring up (capped) and add a sparkle partial. */
+  playCritOrBreak(critTier = 1): void {
     if (!this.canPlay('crit', 45)) return;
     const ctx = this.ctx!;
     const out = this.compressor!;
     const t = ctx.currentTime;
+    const tierPop = Math.max(0, Math.min(Math.round(critTier) - 1, 8));
+    const pitch = 1 + 0.09 * tierPop;
 
-    const freqs = [1180, 1490];
+    const freqs = [1180 * pitch, 1490 * pitch, ...(critTier >= 3 ? [2360 * pitch] : [])];
     for (let i = 0; i < freqs.length; i++) {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();

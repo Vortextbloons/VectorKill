@@ -325,6 +325,7 @@ export function createDamageNumberSlot(): DamageNumber {
     vz: 140,
     value: 0,
     isCrit: false,
+    critTier: 0,
     isHeal: false,
     isWallSlam: false,
     life: 0,

@@ -38,7 +38,7 @@ export interface AbilityContext {
     isAbility: boolean,
     override?: AbilityProjectileOptions,
   ) => Projectile | null;
-  applyDamage: (req: DamageRequest) => { killed: boolean; finalDamage: number; isCrit: boolean };
+  applyDamage: (req: DamageRequest) => { killed: boolean; finalDamage: number; isCrit: boolean; critTier: number };
   dealRadialBurst: (
     x: number,
     y: number,

@@ -192,11 +192,12 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     expect(params.haloTickInterval).toBeCloseTo(0.18, 5);
   });
 
-  it('Cracked Lens converts crit-chance overflow into crit damage instead of going dead', () => {
-    const stats = resolveWeaponStats(slashBase, [], [{ id: 'cracked_lens', stacks: 14 }]);
-    // Chance contribution caps at +60% (0.1 base -> 0.7); excess 0.24 converts at 3x.
-    // Crit mult would be 2.0 + 14*0.2 + 0.72 = 5.52, clamped to the 5.0 stat cap.
-    expect(stats.critChance).toBeCloseTo(0.7, 5);
+  it('Cracked Lens stacks crit chance past 100% into higher tiers instead of going dead', () => {
+    const stats = resolveWeaponStats(slashBase, [], [{ id: 'cracked_lens', stacks: 30 }]);
+    // 0.1 base + 30*0.06 = 1.9 total chance (tier 1 guaranteed, 90% at tier 2).
+    // Crit mult would be 2.0 + 30*0.2 = 8.0, still clamped to the 5.0 stat cap;
+    // the chance itself is never capped, so tiers keep scaling.
+    expect(stats.critChance).toBeCloseTo(1.9, 5);
     expect(stats.critMultiplier).toBeCloseTo(5, 5);
   });
 });
@@ -216,6 +217,7 @@ describe('Pruned generic mutation patterns', () => {
       stacks: 1,
       attackCounter: 0,
       isCrit: false,
+      critTier: 0,
       damageDealt: 0,
       weaponDamage: 20,
       damageSource: 'projectile',
@@ -355,15 +357,15 @@ describe('Pruned generic mutation patterns', () => {
     expect(def.modifyStatsFlat).toBeUndefined();
     expect(def.modifyStatsMult).toBeUndefined();
 
-    const plain = makeCtx({ isCrit: false });
+    const plain = makeCtx({ isCrit: false, critTier: 0 });
     def.onHit!(fakeProj(), fakeEnemy(), plain.ctx);
     expect(plain.calls.shockwaves).toBe(0);
 
-    const crit = makeCtx({ isCrit: true });
+    const crit = makeCtx({ isCrit: true, critTier: 1 });
     def.onHit!(fakeProj(), fakeEnemy(), crit.ctx);
     expect(crit.calls.shockwaves).toBe(1);
 
-    const abilityCrit = makeCtx({ isCrit: true });
+    const abilityCrit = makeCtx({ isCrit: true, critTier: 1 });
     def.onHit!(fakeProj({ isAbility: true }), fakeEnemy(), abilityCrit.ctx);
     expect(abilityCrit.calls.shockwaves).toBe(0);
   });

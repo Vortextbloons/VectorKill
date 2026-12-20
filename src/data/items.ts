@@ -178,6 +178,8 @@ export interface ItemHookContext {
   stacks: number;
   attackCounter: number;
   isCrit: boolean;
+  /** Rolled critical tier (0 = no crit); isCrit mirrors critTier > 0. */
+  critTier: number;
   damageDealt: number;
   weaponDamage: number;
   damageSource: DamageSource;
@@ -379,18 +381,16 @@ export const ITEM_REGISTRY = {
   cracked_lens: {
     id: 'cracked_lens',
     name: 'Cracked Lens',
-    description: `Your hits land as critical hits ${pct(LENS_CRIT)} more often, and critical hits deal ${pct(LENS_CRIT_MULT)} more damage.`,
+    description: `Your hits land as critical hits ${pct(LENS_CRIT)} more often, and critical hits deal ${pct(LENS_CRIT_MULT)} more damage. Critical-hit chance past 100% raises your critical-hit tier instead of being wasted (100% is Tier 1, 200% is Tier 2, and higher tiers keep scaling with no cap).`,
     rarity: 'common',
     maxStacks: 999,
     infinite: true,
     tags: ['item', 'crit'],
     accentColor: '#94a3b8',
     modifyStatsFlat: (stats, stacks) => {
-      // Overflow past the crit-chance sweet spot converts to crit damage.
-      const critAdd = Math.min(stacks * LENS_CRIT, 0.6);
-      const excessCrit = Math.max(0, stacks * LENS_CRIT - 0.6);
-      stats.critChance += critAdd;
-      stats.critMultiplier += stacks * LENS_CRIT_MULT + excessCrit * 3;
+      // Chance above 100% rolls higher crit tiers instead of going dead, so no cap here.
+      stats.critChance += stacks * LENS_CRIT;
+      stats.critMultiplier += stacks * LENS_CRIT_MULT;
     },
   },
 

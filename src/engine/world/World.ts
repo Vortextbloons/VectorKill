@@ -485,8 +485,9 @@ export class World {
     isCrit = false,
     isWallSlam = false,
     isHeal = false,
+    critTier = 0,
   ): DamageNumber {
-    return this.effects.acquireDamageNumber(x, y, z, value, isCrit, isWallSlam, isHeal);
+    return this.effects.acquireDamageNumber(x, y, z, value, isCrit, isWallSlam, isHeal, critTier);
   }
   spawnDecal(
     x: number,

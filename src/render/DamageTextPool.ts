@@ -1,9 +1,11 @@
 import { BitmapFont, BitmapText, type Container } from 'pixi.js';
+import { getCritTierColor } from '../data/weaponStats';
 import type { World } from '../engine/world/World';
 import { POOL_DAMAGE_NUMBERS } from '../engine/world/World';
 import { ISO_SCALE_X, ISO_SCALE_Y, type ViewBounds } from './IsoMath';
 
 const FONT_NAME = 'VectorKillDmgFont';
+const CRIT_SUFFIXES = ['', '!', '!!', '!!!', '!!!!', '!!!!!', '!!!!!!'];
 let fontInstalled = false;
 
 export class DamageTextPool {
@@ -65,7 +67,9 @@ export class DamageTextPool {
               : 1.0;
 
         txt.visible = true;
-        txt.text = d.isCrit ? `${d.value}!` : `${d.value}`;
+        // One exclamation per crit tier, capped at six marks so infinite tiers
+        // stay legible; color and scale keep signalling beyond that.
+        txt.text = d.isCrit ? `${d.value}${CRIT_SUFFIXES[Math.max(1, Math.min(d.critTier || 1, 6))]}` : `${d.value}`;
         txt.position.set(sx, sy);
         txt.scale.set(d.scale * pop * 0.8);
         txt.rotation = d.isCrit
@@ -76,7 +80,7 @@ export class DamageTextPool {
         txt.alpha = age > 0.6 ? Math.max(0, (1 - age) / 0.4) : 1;
 
         if (d.isCrit) {
-          txt.tint = age < 0.25 ? 0xfef08a : 0xf97316;
+          txt.tint = getCritTierColor(d.critTier || 1);
         } else if (d.isWallSlam) {
           txt.tint = 0xfbbf24;
         } else if (d.isHeal) {

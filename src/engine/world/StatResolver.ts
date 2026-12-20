@@ -300,7 +300,7 @@ export class StatResolver {
       const speedBonus = this.passiveBonuses.moveSpeedBonus;
       const rankScale = 0.75 + 0.25 * this.skillMechanics.velocityEdgeRank;
       this.finalStats.damage *= 1 + Math.min(0.3, speedBonus * rankScale);
-      this.finalStats.critChance = Math.min(0.95, this.finalStats.critChance + 1.5 * speedBonus * rankScale);
+      this.finalStats.critChance += 1.5 * speedBonus * rankScale;
       this.finalStats.area *= 1 + Math.min(0.6, 2 * speedBonus * rankScale);
     }
 

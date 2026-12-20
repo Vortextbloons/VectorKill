@@ -84,6 +84,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
     killed: false,
     finalDamage: 0,
     isCrit: false,
+    critTier: 0,
     knockbackXY: 0,
     knockbackZ: 0,
   };

@@ -68,6 +68,8 @@ export interface MutationHookContext {
   stacks: number;
   attackCounter: number;
   isCrit: boolean;
+  /** Rolled critical tier (0 = no crit); isCrit mirrors critTier > 0. */
+  critTier: number;
   damageDealt: number;
   weaponDamage: number;
   damageSource: DamageSource;
@@ -1016,7 +1018,8 @@ export function clampWeaponStats(stats: WeaponStats): WeaponStats {
   stats.area = Math.max(0.5, Math.min(3.5, stats.area));
   stats.duration = Math.max(0.15, Math.min(2.8, stats.duration));
   stats.pierce = Math.max(1, Math.min(40, Math.floor(stats.pierce)));
-  stats.critChance = Math.max(0, Math.min(0.95, stats.critChance));
+  // Crit tiers scale infinitely: chance is only floored at 0, never capped above.
+  stats.critChance = Math.max(0, stats.critChance);
   stats.critMultiplier = Math.max(1.2, Math.min(5, stats.critMultiplier));
   stats.projectileSpeed = Math.max(120, Math.min(2000, stats.projectileSpeed));
   stats.projectileCount = Math.max(1, Math.min(9, Math.floor(stats.projectileCount)));
