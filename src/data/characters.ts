@@ -13,8 +13,9 @@ const kenseiPassive: CharacterConfig['passive'] = {
   maxSpeedBonus: 0.25,
   maxAttackRateBonus: 0.4,
   maxCritBonus: 0.15,
-  buildTime: 2.0,
-  decayTime: 1.5,
+  // Upkeep: 2.5s moving to fill, 1.0s stopped to drain (faster to lose than Wind Footing/Coyote Flow can buy back).
+  buildTime: 2.5,
+  decayTime: 1.0,
   overdriveAbilityCdRate: 1.35,
 };
 kenseiPassive.description = `Keep moving to build Momentum. The more Momentum you have, the faster you move (up to ${pct(kenseiPassive.maxSpeedBonus)} faster) and the faster you attack (up to ${pct(kenseiPassive.maxAttackRateBonus)} faster). When Momentum is full, you enter Flow State. Your hits land as critical hits ${pct(kenseiPassive.maxCritBonus)} more often. Your abilities (SPACE and E) recharge ${pct((kenseiPassive.overdriveAbilityCdRate ?? 1) - 1)} faster. Effects triggered by your hits, like item bursts and lightning, also grow stronger and chain further.`;

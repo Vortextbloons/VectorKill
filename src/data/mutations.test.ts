@@ -175,10 +175,17 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     expect(isMutationEligible(MUTATION_MAP.far_crescent!, [], 'kinetic_slash')).toBe(true);
   });
 
-  it('weapon mutations trade flat damage for signature scaling at 10% per rank', () => {
-    // Razor Tether: only +10%/rank damage now (behavior scaling lives in WeaponArts).
+  it('Razor Tether trades 50% attack speed and 20% base damage for its orbit, scaling +10% damage per extra rank', () => {
+    // Rank 1: attack speed halved (cooldown doubled: 0.5s -> 1.0s) and damage cut to 80% of base.
+    const base = resolveWeaponStats(slashBase, [{ id: 'orbiting_edge', stacks: 1 }]);
+    expect(base.cooldown).toBeCloseTo(slashBase.cooldown / 0.5, 5);
+    expect(base.damage).toBeCloseTo(slashBase.damage * 0.8, 5);
+
+    // Extra ranks keep the attack-speed trade-off and add +10% damage each on the reduced base:
+    // rank 4 = 0.8 * 1.3 = 1.04x base damage at the same doubled cooldown.
     const ranked = resolveWeaponStats(slashBase, [{ id: 'orbiting_edge', stacks: 4 }]);
-    expect(ranked.damage).toBeCloseTo(slashBase.damage * 1.3, 5);
+    expect(ranked.cooldown).toBeCloseTo(slashBase.cooldown / 0.5, 5);
+    expect(ranked.damage).toBeCloseTo(slashBase.damage * 0.8 * 1.3, 5);
   });
 
   it('ability reshapes scale their shape, not just damage, with stacks', () => {

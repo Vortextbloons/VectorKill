@@ -257,10 +257,14 @@ export const MUTATION_REGISTRY = {
   // Preserve the original save key for Razor Tether.
   orbiting_edge: {
     id: 'orbiting_edge', name: 'Razor Tether', weaponId: 'kinetic_slash',
-    description: 'Your slashes fly to their full range, then spin around you for 1.5 seconds. Moving or dashing makes the spinning blades sweep with cutting wires. Each extra rank strengthens this effect and adds 10% more weapon damage.',
+    description: 'Your slashes fly to their full range, then spin around you for 1.5 seconds. Moving or dashing makes the spinning blades sweep with cutting wires. While you have this, your base attack speed is reduced by 50% and your slashes deal 20% less damage. Each extra rank strengthens this effect and adds 10% more weapon damage.',
     tags: ['slash'], accentColor: '#22d3ee', maxStacks: 999, infinite: true,
     incompatibleWith: ['pinball_edge', 'boomerang_arc'],
-    modifyStatsMult: (stats, stacks) => { stats.damage *= 1 + 0.1 * (stacks - 1); },
+    modifyStatsMult: (stats, stacks) => {
+      // Trade-off while owned: -50% attack speed and -20% base damage; extra ranks add +10% damage on the reduced base.
+      stats.cooldown /= 0.5;
+      stats.damage *= 0.8 * (1 + 0.1 * (stacks - 1));
+    },
   },
   sky_juggler: {
     id: 'sky_juggler', name: 'Sky-Juggler', weaponId: 'kinetic_slash',
