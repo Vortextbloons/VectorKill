@@ -208,6 +208,8 @@ export class World {
   get activeSkyArrowCount(): number { return this.pools.activeSkyArrowCount; }
   get particles(): Particle[] { return this.pools.particles; }
   get activeParticleCount(): number { return this.pools.activeParticleCount; }
+  get gpuParticles(): boolean { return this.pools.gpuParticles; }
+  set gpuParticles(v: boolean) { this.pools.gpuParticles = v; }
   get damageNumbers(): DamageNumber[] { return this.pools.damageNumbers; }
   get activeDamageNumberCount(): number { return this.pools.activeDamageNumberCount; }
   get decals(): GroundDecal[] { return this.pools.decals; }

@@ -107,6 +107,10 @@ export class EntityPools {
   // Renderer-owned soft cap (quality tiers); defaults to the full pool and
   // intentionally survives reset() so a new run keeps the current quality.
   private particleBudget = POOL_PARTICLES;
+  // Engine-owned GPU-particle switch: false (headless/tests/default) keeps the
+  // legacy CPU integrator for decorative kinds; the renderer enables it when
+  // its instanced GPU meshes are live. Survives reset() like particleBudget.
+  gpuParticles = false;
 
   readonly damageNumbers: DamageNumber[];
   activeDamageNumberCount = 0;

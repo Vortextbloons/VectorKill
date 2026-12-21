@@ -4,6 +4,8 @@ import { drawWeaponArts } from './WeaponArtsRenderer';
 import { Graphics, type Container } from 'pixi.js';
 import { SpritePool, type EffectTextures } from './SpritePool';
 import { BatchedVfxMesh } from './BatchedVfxMesh';
+import { isGpuParticleKind } from './GpuParticles';
+import { GpuParticleMesh } from './GpuParticleMesh';
 import {
   POOL_DECALS,
   POOL_ENEMY_PROJECTILES,
@@ -31,8 +33,13 @@ const PARTICLE_MAX_INDICES = 262_144;
 export class VfxRenderer {
   private readonly decalMesh = new BatchedVfxMesh(DECAL_MAX_VERTS, DECAL_MAX_INDICES, 'normal');
   private readonly telegraphG = new Graphics();
-  private readonly dust: SpritePool;
-  private readonly sparks: SpritePool;
+  // Sprite pools exist only on the CPU fallback path (never built when GPU meshes are live).
+  private readonly dust: SpritePool | null;
+  private readonly sparks: SpritePool | null;
+  // GPU instanced decorative particles; null when unsupported/disabled.
+  private readonly dustGpu: GpuParticleMesh | null;
+  private readonly sparkGpu: GpuParticleMesh | null;
+  readonly gpuParticlesActive: boolean;
   private readonly enemyGlow: SpritePool;
   private readonly slashG = new Graphics();
   private readonly slashMesh = new BatchedVfxMesh(SLASH_MAX_VERTS, SLASH_MAX_INDICES, 'add');
@@ -59,11 +66,31 @@ export class VfxRenderer {
   private visualRngState = 0x811c9dc5;
 
   constructor(decalLayer: Container, vfxLayer: Container,
-    private readonly textures: EffectTextures, private readonly view: ViewBounds) {
+    private readonly textures: EffectTextures, private readonly view: ViewBounds,
+    gpuParticles: boolean) {
     decalLayer.addChild(this.decalMesh.mesh);
     decalLayer.addChild(this.telegraphG);
+    // GPU meshes take the same layer slots as the pools they replace when
+    // active; the 900-sprite pools are constructed only on the CPU fallback.
+    let dustGpu: GpuParticleMesh | null = null;
+    let sparkGpu: GpuParticleMesh | null = null;
+    if (gpuParticles) {
+      try {
+        dustGpu = new GpuParticleMesh(POOL_PARTICLES, 'normal');
+        sparkGpu = new GpuParticleMesh(POOL_PARTICLES, 'add');
+      } catch {
+        dustGpu?.destroy();
+        sparkGpu?.destroy();
+        dustGpu = null;
+        sparkGpu = null;
+      }
+    }
+    this.dustGpu = dustGpu;
+    this.sparkGpu = sparkGpu;
+    this.gpuParticlesActive = dustGpu !== null && sparkGpu !== null;
     // Soft non-additive dust layer sits just below glowing slashes
-    this.dust = new SpritePool(vfxLayer, POOL_PARTICLES);
+    this.dust = this.gpuParticlesActive ? null : new SpritePool(vfxLayer, POOL_PARTICLES);
+    if (dustGpu) vfxLayer.addChild(dustGpu.mesh);
 
     this.slashG.blendMode = 'add';
     this.particleG.blendMode = 'add';
@@ -72,7 +99,8 @@ export class VfxRenderer {
     vfxLayer.addChild(this.particleMesh.mesh);
     vfxLayer.addChild(this.particleG);
     this.enemyGlow = new SpritePool(vfxLayer, POOL_ENEMY_PROJECTILES * 4, true);
-    this.sparks = new SpritePool(vfxLayer, POOL_PARTICLES, true);
+    this.sparks = this.gpuParticlesActive ? null : new SpritePool(vfxLayer, POOL_PARTICLES, true);
+    if (sparkGpu) vfxLayer.addChild(sparkGpu.mesh);
   }
 
   private nextVisualRandom(): number {
@@ -1146,25 +1174,73 @@ export class VfxRenderer {
     const g = this.particleG;
     g.clear();
     b.begin();
+    const dustGpu = this.dustGpu;
+    const sparkGpu = this.sparkGpu;
+    dustGpu?.begin();
+    sparkGpu?.begin();
 
     for (let i = 0; i < world.activeParticleCount; i++) {
       const pt = world.particles[i]!;
       if (!pt.active) continue;
+      // Decorative kinds are GPU-integrated from their (physics-frozen) spawn
+      // state when GPU meshes are live — see GpuParticles. The else branch is
+      // the legacy CPU path verbatim (physics integrated pt into its current
+      // state), reached only when world.gpuParticles is off. Cull-then-budget
+      // order matches legacy in both branches.
+      if (isGpuParticleKind(pt.kind)) {
+        const age = Math.max(0, pt.maxLife - pt.life);
+        const t = 1 - pt.life / Math.max(0.01, pt.maxLife);
+        const size = pt.size + (pt.endSize - pt.size) * t;
+        if (dustGpu && sparkGpu) {
+          // Conservative spawn-point cull: speed*age bounds horizontal travel
+          // and |vz|*age + |gravity|*age^2/2 bounds vertical, so the pad never
+          // culls a particle the legacy current-position cull would draw.
+          const sx = (pt.x - pt.y) * ISO_SCALE_X;
+          const sy = (pt.x + pt.y) * ISO_SCALE_Y - pt.z;
+          const pad = (Math.hypot(pt.vx, pt.vy) * age + Math.abs(pt.vz) * age +
+            0.5 * Math.abs(pt.gravity) * age * age) * 1.21 + size * 2 + 64;
+          if (!this.view.contains(sx, sy, pad)) continue;
+          if (remaining <= 0) continue;
+          remaining--;
+          (pt.kind === 'dust' ? dustGpu : sparkGpu).push(pt, age, pad);
+        } else {
+          const s = this.proj(pt.x, pt.y, pt.z);
+          if (!this.view.contains(s.sx, s.sy, size * 2 + 64)) continue;
+          if (remaining <= 0) continue;
+          remaining--;
+          // Pools are non-null exactly when the GPU meshes are absent (ctor invariant).
+          const dust = this.dust!;
+          const sparks = this.sparks!;
+          if (pt.kind === 'dust') {
+            // Soft expanding smoke/dust puff on non-additive layer
+            const expand = pt.size + pt.size * 0.9 * Math.pow(t, 0.7);
+            dust.draw(this.textures.disc, s.sx, s.sy, expand * 2, expand * 1.24, pt.color, pt.alpha * 0.38);
+          } else if (pt.kind === 'shard') {
+            // Spinning angular vector splinter diamond
+            const r = Math.max(1.6, size);
+            sparks.draw(this.textures.diamond, s.sx, s.sy, r * 3.9, r * 1.36, pt.color, pt.alpha * 0.94, pt.angle);
+          } else if (pt.kind === 'ember') {
+            const flicker = 0.72 + Math.sin(timeSec * 30 + pt.angle * 5) * 0.28;
+            const r = Math.max(1.2, size * 1.25);
+            sparks.draw(this.textures.diamond, s.sx, s.sy, r * 1.5, r * 2, pt.color, pt.alpha * flicker);
+          } else {
+            // Velocity-stretched glowing spark
+            const dx = (pt.vx - pt.vy) * 0.028;
+            const dy = (pt.vx + pt.vy) * 0.014 - pt.vz * 0.02;
+            const width = Math.max(1.2, size);
+            sparks.draw(this.textures.streak, s.sx, s.sy, 2 * Math.hypot(dx, dy) + width,
+              width, pt.color, pt.alpha, Math.atan2(dy, dx));
+          }
+        }
+        continue;
+      }
       const t = 1 - pt.life / Math.max(0.01, pt.maxLife);
       const size = pt.size + (pt.endSize - pt.size) * t;
       const s = this.proj(pt.x, pt.y, pt.z);
 
       if (pt.kind !== 'lightning' && !this.view.contains(s.sx, s.sy, size * 2 + 64)) continue;
       // Preserve impact cues and lightning even when decorative sparks saturate the pool.
-      if (pt.kind !== 'lightning' && pt.kind !== 'ring' && pt.kind !== 'slashLine') {
-        if (remaining <= 0) continue;
-        remaining--;
-      }
-      if (pt.kind === 'dust') {
-        // Soft expanding smoke/dust puff on non-additive layer
-        const expand = pt.size + pt.size * 0.9 * Math.pow(t, 0.7);
-        this.dust.draw(this.textures.disc, s.sx, s.sy, expand * 2, expand * 1.24, pt.color, pt.alpha * 0.38);
-      } else if (pt.kind === 'ring') {
+      if (pt.kind === 'ring') {
         const rx = size * ISO_SCALE_X;
         const ry = size * ISO_SCALE_Y;
         const large = Math.max(pt.size, pt.endSize) >= 70;
@@ -1224,14 +1300,6 @@ export class VfxRenderer {
             .lineTo(bx * 0.72 + s.sx * 0.28, by * 0.72 + s.sy * 0.28)
             .stroke({ width: Math.max(1, thick * 0.45), color: 0xffffff, alpha: pt.alpha, cap: 'round' });
         }
-      } else if (pt.kind === 'shard') {
-        // Spinning angular vector splinter diamond
-        const r = Math.max(1.6, size);
-        this.sparks.draw(this.textures.diamond, s.sx, s.sy, r * 3.9, r * 1.36, pt.color, pt.alpha * 0.94, pt.angle);
-      } else if (pt.kind === 'ember') {
-        const flicker = 0.72 + Math.sin(timeSec * 30 + pt.angle * 5) * 0.28;
-        const r = Math.max(1.2, size * 1.25);
-        this.sparks.draw(this.textures.diamond, s.sx, s.sy, r * 1.5, r * 2, pt.color, pt.alpha * flicker);
       } else if (pt.kind === 'lightning') {
         const ex = pt.tx ?? 0;
         const ey = pt.ty ?? 0;
@@ -1274,18 +1342,13 @@ export class VfxRenderer {
             .lineTo(end.sx, end.sy)
             .stroke({ width: 2.0 * (1 - t * 0.4), color: 0xffffff, alpha: pt.alpha, cap: 'round', join: 'round' });
         }
-      } else {
-        // Velocity-stretched glowing spark
-        const dx = (pt.vx - pt.vy) * 0.028;
-        const dy = (pt.vx + pt.vy) * 0.014 - pt.vz * 0.02;
-        const width = Math.max(1.2, size);
-        this.sparks.draw(this.textures.streak, s.sx, s.sy, 2 * Math.hypot(dx, dy) + width,
-          width, pt.color, pt.alpha, Math.atan2(dy, dx));
       }
     }
     b.finish();
-    this.dust.finish();
-    this.sparks.finish();
+    this.dust?.finish();
+    this.sparks?.finish();
+    dustGpu?.finish();
+    sparkGpu?.finish();
   }
 
   destroy(): void {
@@ -1295,8 +1358,10 @@ export class VfxRenderer {
     this.particleMesh.destroy();
     this.particleG.destroy();
     this.slashG.destroy();
-    this.dust.destroy();
-    this.sparks.destroy();
+    this.dust?.destroy();
+    this.sparks?.destroy();
+    this.dustGpu?.destroy();
+    this.sparkGpu?.destroy();
     this.enemyGlow.destroy();
   }
 }

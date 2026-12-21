@@ -71,22 +71,40 @@ export const SCENES = {
     character: 'yumi', seed: 0x3003, enemies: 110, projectiles: 240, particles: 0, decals: 0, numbers: 0,
     build: STRESS_BUILD, abilityEverySteps: 300,
   },
-  // Fixed-input particle load: 330 active particles on BOTH versions, under
-  // the tier-1 balanced budget (450; decorative admission ceiling 450-96=354
-  // on the budgeted build) and numbers under the tier-1 draw cap (70), so this
-  // scene is satisfiable identically on both versions.
+  // Particle load with a 330-particle top-up FLOOR on both versions (burst
+  // top-up may overshoot and combat-emitted particles add more, so measured
+  // means sit above 330 — NOT an exact pin; the controlled scenes below are
+  // the exact pins). Numbers sit under the tier-1 draw cap (70).
   'particle-decal-heavy': {
     character: 'kensei', seed: 0x4004, enemies: 70, projectiles: 0, particles: 330, decals: 96, numbers: 60,
     build: STRESS_BUILD, abilityEverySteps: 240,
   },
   // OPT-IN ONLY (not in the default scene set): unbounded pool saturation.
-  // 850 particles exceeds the balanced 450 budget, so baseline (900 pool)
-  // admits them while the budgeted build caps admission — this measures
-  // saturation behaviour, it is NOT a fixed-input comparison.
+  // 850 particles exceeds the tier-1 balanced budget (450; decorative ceiling
+  // 354), so admission depends on each build's budget at the pinned tier —
+  // this measures saturation behaviour, it is NOT a fixed-input comparison.
+  // (A fixed 900-vs-450 baseline/current pairing was only ever true of the
+  // historic 6858 baseline; post-f67d7b3 builds share the budget system.)
   //   node scripts/bench/bench.mjs --scenes particle-stress-unbounded
   'particle-stress-unbounded': {
     character: 'kensei', seed: 0x5005, enemies: 70, projectiles: 0, particles: 850, decals: 96, numbers: 60,
     build: STRESS_BUILD, abilityEverySteps: 240,
+  },
+  // OPT-IN ONLY (not in the default scene set): particle-only controlled
+  // scenes for GPU particle prototype benchmarking. No enemies/projectiles/
+  // decals/numbers/build — only seeded DECORATIVE bursts (spark/shard/ember/
+  // dust) topped up to a pinned live count every frame, so the count is
+  // identical on baseline and current when it sits under BOTH decorative
+  // admission ceilings (budget minus the 96-slot important reserve):
+  // tier 1 balanced 450-96=354 -> pin 340; tier 2 ultra 900-96=804 -> pin 800.
+  //   node scripts/bench/bench.mjs --scenes particle-only-balanced,particle-only-high
+  'particle-only-balanced': {
+    character: 'kensei', seed: 0x6006, enemies: 0, projectiles: 0, particles: 340, decals: 0, numbers: 0,
+    build: null, abilityEverySteps: 0, controlled: true, tier: 1,
+  },
+  'particle-only-high': {
+    character: 'kensei', seed: 0x7007, enemies: 0, projectiles: 0, particles: 800, decals: 0, numbers: 0,
+    build: null, abilityEverySteps: 0, controlled: true, tier: 2,
   },
 };
 
@@ -114,12 +132,22 @@ export function runBenchScene(cfg) {
     // Scene PREP (Renderer.render minus Pixi submission) is separated from Pixi
     // SUBMISSION (app.render) so versions with different render schedules can be
     // compared per submitted frame and per sim-second, never per skipped frame.
-    // Baseline: Pixi autoStart ticker submits on its own RAF; submission time
-    //   accumulated during Renderer.render is 0, so prep == render total.
-    // Current:  autoStart off; Renderer.render ends with this.app.render(), whose
-    //   duration is captured by the Pixi-renderer wrapper during the same call.
+    // Ticker-scheduled builds (only the historic 6858 baseline): Pixi
+    //   autoStart submits on its own RAF; submission time accumulated during
+    //   Renderer.render is 0, so prep == render total there.
+    // Manual builds (post-f67d7b3 baseline AND current): autoStart off;
+    //   Renderer.render ends with this.app.render(), whose duration is
+    //   captured by the Pixi-renderer wrapper during the same call. Never
+    //   assume the schedule by variant name — counters record which ran.
     let S = window.__vkState;
     if (!S) {
+      // Preallocated sample sinks: wrappers push into typed arrays with no
+      // per-call allocation (the buffer only doubles if a run overflows it).
+      const makeSink = (cap) => ({ buf: new Float64Array(cap), n: 0 });
+      const pushSample = (sink, ms) => {
+        if (sink.n >= sink.buf.length) { const nb = new Float64Array(sink.buf.length * 2); nb.set(sink.buf); sink.buf = nb; }
+        sink.buf[sink.n++] = ms;
+      };
       S = window.__vkState = {
         installed: false, measuring: false, wrapErrors: [],
         simSamples: [], renderSamples: [], prepSamples: [], submitSamples: [],
@@ -127,6 +155,11 @@ export function runBenchScene(cfg) {
         renderCalls: 0, submissions: 0, measFrames: 0, submitAccum: 0,
         hasStep: typeof game.stepSimulation === 'function',
         hasPixiRenderWrap: false,
+        particleUpdateSink: makeSink(16384), particleRenderSink: makeSink(16384),
+        particleUpdateTotalMs: 0, particleRenderTotalMs: 0,
+        particleUpdateCalls: 0, particleRenderCalls: 0,
+        hasParticleUpdateWrap: false, hasParticleRenderWrap: false,
+        particleUpdateOwner: null, particleRenderOwner: null,
       };
       if (S.hasStep) {
         const origStep = game.stepSimulation.bind(game);
@@ -140,7 +173,7 @@ export function runBenchScene(cfg) {
       }
       // Wrap Pixi's renderer, NOT app.render: Pixi's TickerPlugin captures the
       // prototype app.render reference at init, so an instance override on
-      // app.render is bypassed by the baseline autoStart ticker. Both paths
+      // app.render is bypassed on ticker-scheduled builds. Both paths
       // (ticker app.render and manual app.render) converge on
       // renderer.render({ container: stage }); count only root-stage calls.
       try {
@@ -175,6 +208,50 @@ export function runBenchScene(cfg) {
         S.lastRenderMs = total; S.lastPrepMs = prep;
         if (S.measuring) { S.renderSamples.push(total); S.prepSamples.push(prep); }
       };
+      // Particle-path timing (minified production builds keep property/method
+      // names, so an instance shadow wrap works; internal `this.` calls
+      // dispatch to it). Fixed-arity wrappers over preallocated sinks: no
+      // per-call allocations. Best-effort: if a future build renames or
+      // removes a method (e.g. a GPU replacement for renderParticles), the
+      // found flags/counts record that instead of silently timing nothing.
+      function findMethodOwner(root, directKey, method) {
+        try {
+          const direct = directKey ? root[directKey] : null;
+          if (direct && typeof direct[method] === 'function') return { owner: direct, label: directKey };
+          for (const v of Object.values(root || {})) {
+            if (v && (typeof v === 'object' || typeof v === 'function') && typeof v[method] === 'function') return { owner: v, label: 'nested' };
+          }
+        } catch (e) { S.wrapErrors.push('findMethodOwner ' + method + ': ' + String(e && e.message || e)); }
+        return null;
+      }
+      try {
+        const found = findMethodOwner(game, 'physics', 'updateParticlesAndEffects');
+        if (found) {
+          const phys = found.owner, origUpd = phys.updateParticlesAndEffects;
+          phys.updateParticlesAndEffects = function (w, dt) {
+            const t0 = performance.now();
+            const r = origUpd.call(phys, w, dt);
+            const ms = performance.now() - t0;
+            if (S.measuring) { pushSample(S.particleUpdateSink, ms); S.particleUpdateTotalMs += ms; S.particleUpdateCalls++; }
+            return r;
+          };
+          S.hasParticleUpdateWrap = true; S.particleUpdateOwner = found.label;
+        } else S.wrapErrors.push('particle update wrapper: updateParticlesAndEffects owner not found');
+      } catch (e) { S.wrapErrors.push('particle update wrap: ' + String(e && e.message || e)); }
+      try {
+        const found = findMethodOwner(renderer, 'vfx', 'renderParticles');
+        if (found) {
+          const vfx = found.owner, origRen = vfx.renderParticles;
+          vfx.renderParticles = function (w, timeSec, remaining) {
+            const t0 = performance.now();
+            const r = origRen.call(vfx, w, timeSec, remaining);
+            const ms = performance.now() - t0;
+            if (S.measuring) { pushSample(S.particleRenderSink, ms); S.particleRenderTotalMs += ms; S.particleRenderCalls++; }
+            return r;
+          };
+          S.hasParticleRenderWrap = true; S.particleRenderOwner = found.label;
+        } else S.wrapErrors.push('particle render wrapper: renderParticles owner not found');
+      } catch (e) { S.wrapErrors.push('particle render wrap: ' + String(e && e.message || e)); }
       S.installed = true;
     }
     const pageErrors = [];
@@ -220,20 +297,49 @@ export function runBenchScene(cfg) {
       } catch (e) { /* noop */ }
       return out;
     }
+    // Scene-requested tier (default 1). The pre-init shim pins tier 1; a
+    // scene asking for another tier (particle-only-high = tier 2) is pinned
+    // at runtime per scene — level/ceiling + sampler off, then syncQualityTier
+    // if reachable (sets particle budget + bloom), else setParticleBudget
+    // from quality.current. The capture below proves what actually applied,
+    // and a later tier-1 scene demotes the same way, so scene order is safe.
+    const sceneTier = typeof sceneCfg.tier === 'number' ? sceneCfg.tier : 1;
     if (quality) {
-      if (quality.__vkPinned === true) {
+      if (quality.__vkPinned === true && quality.level === sceneTier) {
         pinSource = 'pre-init shim';
       } else {
+        const shimPinned = quality.__vkPinned === true;
         try {
-          quality.level = 1; quality.ceiling = 1;
+          quality.level = sceneTier; quality.ceiling = sceneTier;
           quality.sample = () => false;
           quality.__vkPinned = true;
-          pinSource = 'runtime-fallback (after init - bloom/resolution may NOT match; see verification)';
-          pageErrors.push('quality tier pin fell back to runtime (pre-init shim missing)');
+          let synced = false;
+          try {
+            if (typeof renderer.syncQualityTier === 'function') { renderer.syncQualityTier(world); synced = true; }
+          } catch (e) { pageErrors.push('syncQualityTier failed: ' + String(e && e.message || e)); }
+          if (!synced) {
+            try { if (quality.current && typeof world.setParticleBudget === 'function') world.setParticleBudget(quality.current.particles); }
+            catch (e) { pageErrors.push('setParticleBudget fallback failed: ' + String(e && e.message || e)); }
+          }
+          pinSource = 'runtime scene-tier pin (' + (synced ? 'syncQualityTier' : 'setParticleBudget fallback') + ')';
+          if (sceneTier === 1 && !shimPinned) pageErrors.push('quality tier pin fell back to runtime (pre-init shim missing)');
         } catch (e) { pageErrors.push('quality pin failed: ' + String(e && e.message || e)); }
       }
     }
     const qualityStart = captureQuality();
+    // Instanced GPU particle activation probe (generic: reads only the two
+    // known fields, absent/false on builds without the GPU path). Reported
+    // per repeat at scene start and end; the end value is the headline —
+    // activation may be lazy, so only the post-run capture proves it ran.
+    function captureGpuParticles() {
+      let dustGpu = false, sparkGpu = false;
+      try {
+        dustGpu = !!(renderer.vfx && renderer.vfx.dustGpu);
+        sparkGpu = !!(renderer.vfx && renderer.vfx.sparkGpu);
+      } catch (e) { /* absent fields stay false */ }
+      return { dustGpu, sparkGpu, active: !!(renderer.vfx?.dustGpu && renderer.vfx?.sparkGpu) };
+    }
+    const gpuParticlesStart = captureGpuParticles();
 
     // ---- deterministic inputs ----
     const realRandom = Math.random;
@@ -324,6 +430,35 @@ export function runBenchScene(cfg) {
       } catch (e) { topupErrors.particles = String(e && e.message || e); }
     }
 
+    // Controlled-scene top-up: realistic decorative bursts only (same kinds/
+    // ranges combat DeathSystem/WeaponSystem emit: spark ~45%, shard ~25%,
+    // ember ~18%, dust ~12%; 18-28 per burst), seeded via benchRng and
+    // positioned/drifted around the player so renderParticles culling keeps
+    // them on screen. Decorative-only keeps admission under the pinned
+    // budget-minus-reserve ceiling identical on both versions.
+    function topUpControlledParticles(target) {
+      if (!target || topupErrors.particles) return;
+      try {
+        const p = world.player;
+        let guard = 96;
+        while (world.activeParticleCount < target && guard-- > 0) {
+          const kr = benchRng();
+          const x = p.x + (benchRng() - 0.5) * 520;
+          const y = p.y + (benchRng() - 0.5) * 520;
+          const z = 6 + benchRng() * 36;
+          const color = P_COLORS[(benchRng() * P_COLORS.length) | 0];
+          // Trim the final burst to the exact shortfall so the pinned count
+          // lands on target (admission then admits it identically on both
+          // versions) instead of overshooting toward the ceiling.
+          const count = Math.min(18 + ((benchRng() * 11) | 0), target - world.activeParticleCount);
+          if (kr < 0.45) world.spawnParticleBurst(x, y, z, count, color, 70, 280, 2, 5, 0.18, 0.42, 120 + benchRng() * 140, 'spark', true);
+          else if (kr < 0.70) world.spawnParticleBurst(x, y, z, count, color, 60, 240, 2, 5.5, 0.16, 0.36, 300 + benchRng() * 120, 'shard', true);
+          else if (kr < 0.88) world.spawnParticleBurst(x, y, z, count, color, 25, 120, 2, 4.5, 0.18, 0.45, -60 + benchRng() * 220, 'ember', true);
+          else world.spawnParticleBurst(x, y, z, count, color, 35, 130, 5, 11, 0.30, 0.55, 20 + benchRng() * 20, 'dust', false);
+        }
+      } catch (e) { topupErrors.particles = String(e && e.message || e); }
+    }
+
     const D_KINDS = ['ink', 'scorch', 'rubble', 'snare'];
     function topUpDecals(target) {
       if (!target || topupErrors.decals) return;
@@ -355,7 +490,8 @@ export function runBenchScene(cfg) {
     function topUpAll() {
       topUpEnemies(sceneCfg.enemies);
       topUpProjectiles(sceneCfg.projectiles);
-      topUpParticles(sceneCfg.particles);
+      if (sceneCfg.controlled) topUpControlledParticles(sceneCfg.particles);
+      else topUpParticles(sceneCfg.particles);
       topUpDecals(sceneCfg.decals);
       topUpNumbers(sceneCfg.numbers);
     }
@@ -393,7 +529,14 @@ export function runBenchScene(cfg) {
     setupScene();
 
     // ---- measurement loop (own rAF runs right after the game's frame) ----
+    function resetParticleTiming() {
+      if (!S.particleUpdateSink) return;
+      S.particleUpdateSink.n = 0; S.particleRenderSink.n = 0;
+      S.particleUpdateTotalMs = 0; S.particleRenderTotalMs = 0;
+      S.particleUpdateCalls = 0; S.particleRenderCalls = 0;
+    }
     S.simSamples.length = 0; S.renderSamples.length = 0; S.prepSamples.length = 0; S.submitSamples.length = 0;
+    resetParticleTiming();
     S.measuring = false;
     const rows = [];
     let prevRc = 0, prevSub = 0;
@@ -414,9 +557,19 @@ export function runBenchScene(cfg) {
           renderSamples: S.renderSamples.slice(),
           prepSamples: S.prepSamples.slice(),
           submitSamples: S.submitSamples.slice(),
+          particleUpdateSamples: S.particleUpdateSink ? Array.from(S.particleUpdateSink.buf.subarray(0, S.particleUpdateSink.n)) : [],
+          particleRenderSamples: S.particleRenderSink ? Array.from(S.particleRenderSink.buf.subarray(0, S.particleRenderSink.n)) : [],
+          particleUpdateTotalMs: S.particleUpdateTotalMs || 0,
+          particleRenderTotalMs: S.particleRenderTotalMs || 0,
+          particleTiming: {
+            updateWrapFound: !!S.hasParticleUpdateWrap, renderWrapFound: !!S.hasParticleRenderWrap,
+            updateOwner: S.particleUpdateOwner || null, renderOwner: S.particleRenderOwner || null,
+            updateCalls: S.particleUpdateCalls || 0, renderCalls: S.particleRenderCalls || 0,
+          },
           counters: {
             renderCalls: S.renderCalls, submissions: S.submissions,
             measFrames: S.measFrames, hasPixiRenderWrap: S.hasPixiRenderWrap, wrapErrors: S.wrapErrors,
+            particleUpdateCalls: S.particleUpdateCalls || 0, particleRenderCalls: S.particleRenderCalls || 0,
           },
           autoPicks, autoSkillCloses, abilityUses, pickupsCleared, warmupRestarts,
           pickupClearError,
@@ -509,6 +662,7 @@ export function runBenchScene(cfg) {
           if (warmSteps >= cfg.warmupSteps) {
             S.measuring = true;
             S.simSamples.length = 0; S.renderSamples.length = 0; S.prepSamples.length = 0; S.submitSamples.length = 0;
+            resetParticleTiming();
             S.renderCalls = 0; S.submissions = 0; S.measFrames = 0;
             prevRc = 0; prevSub = 0;
             rows.length = 0; measSteps = 0;
@@ -541,9 +695,11 @@ export function runBenchScene(cfg) {
 
     result.qualityPinSource = pinSource;
     result.quality = { pinSource, start: qualityStart, end: captureQuality() };
+    result.gpuParticles = { start: gpuParticlesStart, end: captureGpuParticles() };
+    result.gpuParticlesActive = !!result.gpuParticles.end.active;
     result.scene = cfg.scene;
     result.repeat = cfg.repeat;
-    result.targets = { enemies: sceneCfg.enemies, projectiles: sceneCfg.projectiles, particles: sceneCfg.particles, decals: sceneCfg.decals, numbers: sceneCfg.numbers };
+    result.targets = { enemies: sceneCfg.enemies, projectiles: sceneCfg.projectiles, particles: sceneCfg.particles, decals: sceneCfg.decals, numbers: sceneCfg.numbers, tier: sceneTier, controlled: !!sceneCfg.controlled };
     result.appliedBuild = applied;
     result.topupErrors = topupErrors;
     result.pageErrors = pageErrors;

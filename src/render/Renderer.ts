@@ -1,5 +1,6 @@
 import { BloomFilter } from 'pixi-filters';
-import { Application, Container, Graphics, Sprite } from 'pixi.js';
+import { Application, Container, Graphics, RendererType, Sprite } from 'pixi.js';
+import type { WebGLRenderer } from 'pixi.js';
 import { getEnemyArchetype, getEnemyAttack } from '../data/enemies';
 import { RenderQuality } from './RenderQuality';
 import { EnemyAtlas } from './EnemyAtlas';
@@ -251,7 +252,24 @@ export class Renderer implements GameRenderHost {
     this.entityLayer.addChild(this.afterimageG);
     this.entityLayer.addChild(this.playerG);
 
-    this.vfx = new VfxRenderer(this.decalLayer, this.vfxLayer, this.textures, this.view);
+    // GPU decorative particles run only on Pixi's real GPU backends, checked
+    // via the renderer's own type enum (no eager WebGPU import, no probe
+    // contexts). Shader compilation is lazy, so a WebGL backend must also
+    // prove a WebGL2 context (instancing + GLSL 300 es); WebGL1/canvas fall
+    // back to CPU sprites. ?gpuParticles=0 forces the same fallback for A/B.
+    // The engine flag is set from the constructed meshes, so physics and
+    // rendering can never disagree about which path owns particle motion.
+    const rendererType = this.app.renderer.type;
+    let gpuBackend = rendererType === RendererType.WEBGPU;
+    if (rendererType === RendererType.WEBGL) {
+      const gl = (this.app.renderer as WebGLRenderer).gl;
+      gpuBackend = !!gl && String(gl.getParameter(7938 /* gl.VERSION */)).startsWith('WebGL 2');
+    }
+    const gpuParticles =
+      gpuBackend &&
+      new URLSearchParams(globalThis.location?.search ?? '').get('gpuParticles') !== '0';
+    this.vfx = new VfxRenderer(this.decalLayer, this.vfxLayer, this.textures, this.view, gpuParticles);
+    world.gpuParticles = this.vfx.gpuParticlesActive;
     this.aura = new MutationAuraRenderer(this.vfxLayer);
     this.titleFxG.blendMode = 'add';
     this.vfxLayer.addChild(this.titleFxG);

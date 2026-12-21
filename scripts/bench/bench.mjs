@@ -16,12 +16,17 @@
 //      tier 1 BEFORE init with sample() disabled) and measure fixed SIMULATION
 //      steps, separating sim / scene-prep / Pixi submission timings:
 //      warm early game, dense late game, projectile-heavy, particle/decal-heavy.
+//      Opt-in controlled scenes (particle-only-balanced @ tier 1, 340 live;
+//      particle-only-high @ tier 2, 800 live) additionally time
+//      updateParticlesAndEffects / VfxRenderer.renderParticles per call.
 //
 // Usage:
 //   node scripts/bench/bench.mjs [--baseline <sha>] [--variants both|baseline|current]
 //     [--scenes warm-early,dense-late,...] [--repeats 2] [--measure-steps 480]
 //     [--warmup-steps 120] [--gpu hardware|swiftshader] [--chrome <path-or-name>]
-//     [--out <dir>] [--scratch <dir>] [--keep-scratch]
+//     [--out <dir>] [--scratch <dir>] [--keep-scratch] [--require-gpu-particles]
+//   --require-gpu-particles: exit 1 unless the current variant actually
+//     activated instanced GPU particles (vfx dustGpu && sparkGpu) at runtime.
 //   Env: VK_CHROME=<path to chrome.exe/msedge.exe>
 //
 // Exit code: 0 if every requested variant/scene ran with no page errors, else 1.
@@ -50,6 +55,7 @@ function parseArgs(argv) {
     scenes: ['warm-early', 'dense-late', 'projectile-heavy', 'particle-decal-heavy'],
     repeats: 2, measureSteps: 480, warmupSteps: 120, gpu: 'hardware',
     chrome: process.env.VK_CHROME || null, out: null, scratch: null, keepScratch: false,
+    requireGpuParticles: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -68,6 +74,7 @@ function parseArgs(argv) {
       case '--out': o.out = val(); break;
       case '--scratch': o.scratch = val(); break;
       case '--keep-scratch': o.keepScratch = true; break;
+      case '--require-gpu-particles': o.requireGpuParticles = true; break;
       case '-h': case '--help':
         console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('Usage:')[1].split('Exit code:')[0]);
         process.exit(0); break;
@@ -158,12 +165,31 @@ function summarizeRepeat(res) {
   // Rate-normalized CPU cost: total JS (sim + scene prep + Pixi submission) per
   // simulated second. Comparable even if submission cadences differ.
   const jsPerSimSecond = simSeconds > 0 ? r3((sum(res.simSamples) + sum(res.prepSamples) + sum(res.submitSamples)) / simSeconds) : null;
+  // Particle-path timing (updateParticlesAndEffects / renderParticles samples
+  // from the page wrappers). Per-sim-second totals use the same simulated-time
+  // basis as JS/sim-s, falling back to counted frame steps if step samples
+  // are unavailable; null (not 0) when a wrapper was absent/unreachable.
+  const pUpdSt = stats(res.particleUpdateSamples), pRenSt = stats(res.particleRenderSamples);
+  const pt = res.particleTiming || {};
+  const pUpdCalls = pt.updateCalls ?? (res.counters || {}).particleUpdateCalls ?? 0;
+  const pRenCalls = pt.renderCalls ?? (res.counters || {}).particleRenderCalls ?? 0;
+  const measuredSteps = (res.simSamples ? res.simSamples.length : 0) || rows.reduce((a, r) => a + (r.steps || 0), 0);
+  const particleSimSeconds = measuredSteps / 60;
+  const pCounts = rows.map((r) => r.pt).filter((v) => typeof v === 'number');
   const c = res.counters || {};
   return {
     scene: res.scene, repeat: res.repeat,
     simStepMs: statsOut(simSt), renderMs: statsOut(renderSt), frameDeltaMs: statsOut(frameSt), jsPerSubmittedFrameMs: statsOut(jsSt),
     prepMs: statsOut(prepSt), submitMs: statsOut(submitSt),
     jsPerSimSecondMs: jsPerSimSecond,
+    particleUpdateMs: statsOut(pUpdSt), particleRenderMs: statsOut(pRenSt),
+    particleUpdateTotalMs: pUpdCalls > 0 ? r3(res.particleUpdateTotalMs || 0) : null,
+    particleRenderTotalMs: pRenCalls > 0 ? r3(res.particleRenderTotalMs || 0) : null,
+    particleUpdatePerSimSecondMs: pUpdCalls > 0 && particleSimSeconds > 0 ? r3((res.particleUpdateTotalMs || 0) / particleSimSeconds) : null,
+    particleRenderPerSimSecondMs: pRenCalls > 0 && particleSimSeconds > 0 ? r3((res.particleRenderTotalMs || 0) / particleSimSeconds) : null,
+    particleTiming: res.particleTiming || null,
+    particleCountMin: pCounts.length ? Math.min(...pCounts) : null,
+    particleCountMax: pCounts.length ? Math.max(...pCounts) : null,
     residualMsMedian: r3((stats(residual) || {}).median), residualMsP95: r3((stats(residual) || {}).p95),
     stepsPerFrame: r3(stepsPerFrame),
     effectiveFps: frameSt && frameSt.mean > 0 ? r3(1000 / frameSt.mean) : null,
@@ -185,6 +211,8 @@ function summarizeRepeat(res) {
     autoPicks: res.autoPicks, autoSkillCloses: res.autoSkillCloses ?? null, abilityUses: res.abilityUses, phase: res.phase,
     pickupsCleared: res.pickupsCleared ?? null, pickupClearError: res.pickupClearError ?? null, warmupRestarts: res.warmupRestarts ?? null,
     quality: res.quality, qualityPinSource: res.qualityPinSource, instrumentedStep: res.instrumentedStep,
+    gpuParticles: res.gpuParticles || null,
+    gpuParticlesActive: typeof res.gpuParticlesActive === 'boolean' ? res.gpuParticlesActive : null,
     simStepCount: res.simStepCount, renderCallCount: res.renderCallCount, frames: rows.length,
     topupErrors: res.topupErrors, pageErrors: res.pageErrors,
     appliedBuild: res.appliedBuild,
@@ -486,7 +514,7 @@ async function runVariantInBrowser({ name, distDir, chromePath, gpu, scenes, rep
           const sum = summarizeRepeat(raw);
           sum.cdpErrorsDuringScene = pageErrors.slice(errBefore);
           results.push(sum);
-          console.log('  [' + name + '] ' + scene + ' r' + repeat + ': frameMed=' + (sum.frameDeltaMs && sum.frameDeltaMs.median) + 'ms simMed=' + (sum.simStepMs && sum.simStepMs.median) + 'ms prepMed=' + (sum.prepMs && sum.prepMs.median) + 'ms submitMed=' + (sum.submitMs && sum.submitMs.median) + 'ms js/sim-s=' + sum.jsPerSimSecondMs + ' sub/render=' + (sum.counters && sum.counters.submissionsPerRenderCall) + ' counts=' + JSON.stringify(sum.meanCounts) + (sum.cdpErrorsDuringScene.length ? ' ERRORS=' + sum.cdpErrorsDuringScene.length : ''));
+          console.log('  [' + name + '] ' + scene + ' r' + repeat + ': frameMed=' + (sum.frameDeltaMs && sum.frameDeltaMs.median) + 'ms simMed=' + (sum.simStepMs && sum.simStepMs.median) + 'ms prepMed=' + (sum.prepMs && sum.prepMs.median) + 'ms submitMed=' + (sum.submitMs && sum.submitMs.median) + 'ms js/sim-s=' + sum.jsPerSimSecondMs + ' sub/render=' + (sum.counters && sum.counters.submissionsPerRenderCall) + ' gpuParticles=' + sum.gpuParticlesActive + ' counts=' + JSON.stringify(sum.meanCounts) + (sum.cdpErrorsDuringScene.length ? ' ERRORS=' + sum.cdpErrorsDuringScene.length : ''));
         } catch (e) {
           results.push({ scene, repeat, error: String(e && e.message || e), cdpErrorsDuringScene: pageErrors.slice(errBefore) });
           console.log('  [' + name + '] ' + scene + ' r' + repeat + ': FAILED ' + String(e && e.message || e));
@@ -535,6 +563,19 @@ function aggregateVariant(reps) {
       submitMedianMs: medOf((r) => r.submitMs && r.submitMs.median),
       submitP95Ms: medOf((r) => r.submitMs && r.submitMs.p95),
       jsPerSimSecondMs: medOf((r) => r.jsPerSimSecondMs),
+      particleUpdateMedianMs: medOf((r) => r.particleUpdateMs && r.particleUpdateMs.median),
+      particleUpdateP95Ms: medOf((r) => r.particleUpdateMs && r.particleUpdateMs.p95),
+      particleRenderMedianMs: medOf((r) => r.particleRenderMs && r.particleRenderMs.median),
+      particleRenderP95Ms: medOf((r) => r.particleRenderMs && r.particleRenderMs.p95),
+      particleUpdatePerSimSecondMs: medOf((r) => r.particleUpdatePerSimSecondMs),
+      particleRenderPerSimSecondMs: medOf((r) => r.particleRenderPerSimSecondMs),
+      particleUpdateTotalMs: medOf((r) => r.particleUpdateTotalMs),
+      particleRenderTotalMs: medOf((r) => r.particleRenderTotalMs),
+      particleCountMin: medOf((r) => r.particleCountMin),
+      particleCountMax: medOf((r) => r.particleCountMax),
+      particleTiming: g.repeats[0] ? g.repeats[0].particleTiming : null,
+      gpuParticles: g.repeats[0] ? g.repeats[0].gpuParticles : null,
+      gpuParticlesActive: g.repeats.length ? g.repeats.every((r) => r.gpuParticlesActive === true) : null,
       jsPerFrameMedianMs: medOf((r) => r.jsPerSubmittedFrameMs && r.jsPerSubmittedFrameMs.median),
       counters: {
         submissionsPerRenderCall: medOf((r) => r.counters && r.counters.submissionsPerRenderCall),
@@ -561,9 +602,14 @@ function aggregateVariant(reps) {
   return out;
 }
 
-function pctDelta(base, cur) {
-  if (base === null || base === undefined || cur === null || cur === undefined || base === 0) return null;
-  return Math.round(((cur - base) / base) * 1000) / 10;
+function pctText(base, cur) {
+  // Medians at/below performance.now() granularity can round to exactly
+  // 0 ms; printing a percent off a rounded-to-zero median would be
+  // misleading, so degrade to n/a and let totals/per-sim-s carry the signal.
+  if (base === null || base === undefined || cur === null || cur === undefined || !Number.isFinite(base) || !Number.isFinite(cur)) return 'n/a';
+  if (base === 0) return 'n/a (base 0)';
+  if (cur === 0) return 'n/a (quantized to 0)';
+  return (Math.round(((cur - base) / base) * 1000) / 10) + '%';
 }
 
 function buildMarkdown(S) {
@@ -576,8 +622,9 @@ function buildMarkdown(S) {
   L.push('- Chrome: ' + (S.chromeVersion || 'unknown') + ' | GPU mode: ' + S.gpuMode);
   if (S.gpu) L.push('- WebGL: ' + JSON.stringify(S.gpu));
   L.push('- Machine: ' + S.machine.cpu + ' (' + S.machine.cpus + ' threads), ' + S.machine.memGb + ' GB RAM, ' + S.machine.platform + ', Node ' + S.machine.node);
+  L.push('- Instanced GPU particles active (vfx `dustGpu && sparkGpu` at scene end): ' + ['baseline', 'current'].map((n) => { const v = S.variants[n]; return n + '=' + (v && !v.error ? String(!!v.gpuParticlesActive) : '?'); }).join(', ') + (S.params.requireGpuParticles ? ' (required for current)' : '') + '. Per-repeat start/end detail in `gpuParticles` (summary.json); absent/false on builds without the GPU path.');
   L.push('- Viewport: 1280x720 @1x. Warmup ' + S.params.warmupSteps + ' sim steps, measured ' + S.params.measureSteps + ' sim steps/scene, repeats ' + S.params.repeats + '.');
-  L.push('- Quality forced to tier 1 (balanced) BEFORE Renderer.init on both versions via the TEMP-copy shim, sample() disabled; verified per repeat below (tier, bloom filter/object, dataset tier, resolution/pixel ratio, particle & number caps, particle budget).');
+  L.push('- Quality pinned per scene on both versions: tier 1 (balanced) via the TEMP-copy shim BEFORE Renderer.init by default (sample() disabled), with opt-in controlled scenes able to override at runtime (particle-only-high pins tier 2 via syncQualityTier/budget fallback); verified per repeat below (tier, bloom filter/object, dataset tier, resolution/pixel ratio, particle & number caps, particle budget — see the Pin column).');
   L.push('- Timings are separated into simulation step, scene PREP (Renderer.render minus Pixi submission), and Pixi SUBMISSION (app.render). JS/sim-second normalizes total JS by simulated time so render-skipped frames are never credited as speedups.');
   L.push('');
   const wanted = S.params.variants || ['baseline', 'current'];
@@ -596,10 +643,36 @@ function buildMarkdown(S) {
     const b = S.variants.baseline && S.variants.baseline.aggregate && S.variants.baseline.aggregate[scene];
     const c = S.variants.current && S.variants.current.aggregate && S.variants.current.aggregate[scene];
     if (b && c && b.repeatsOk && c.repeatsOk) {
-      L.push('| **Δ ' + scene + '** | current-base | sim ' + pctDelta(b.simMedianMs, c.simMedianMs) + '% | | prep ' + pctDelta(b.prepMedianMs, c.prepMedianMs) + '% | | submit ' + pctDelta(b.submitMedianMs, c.submitMedianMs) + '% | | JS/sim-s ' + pctDelta(b.jsPerSimSecondMs, c.jsPerSimSecondMs) + '% | frame ' + pctDelta(b.frameMedianMs, c.frameMedianMs) + '% | | |');
+      L.push('| **Δ ' + scene + '** | current-base | sim ' + pctText(b.simMedianMs, c.simMedianMs) + ' | | prep ' + pctText(b.prepMedianMs, c.prepMedianMs) + ' | | submit ' + pctText(b.submitMedianMs, c.submitMedianMs) + ' | | JS/sim-s ' + pctText(b.jsPerSimSecondMs, c.jsPerSimSecondMs) + ' | frame ' + pctText(b.frameMedianMs, c.frameMedianMs) + ' | | |');
     }
   }
   L.push('');
+  const hasControlled = S.params.scenes.some((scene) => ['baseline', 'current'].some((n) => {
+    const a = S.variants[n] && !S.variants[n].error && S.variants[n].aggregate[scene];
+    return a && a.targets && a.targets.controlled;
+  }));
+  if (hasControlled) {
+    L.push('## Particle-only controlled scenes (opt-in; decorative bursts pinned under both admission ceilings)');
+    L.push('');
+    L.push('| Scene | Variant | Target particles | Mean particles | Min particles | Update med (ms) | Update p95 | Update total (ms) | Update ms/sim-s | Render med (ms) | Render p95 | Render total (ms) | Render ms/sim-s | JS/sim-s (ms) |');
+    L.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+    for (const scene of S.params.scenes) {
+      for (const name of wanted) {
+        const v = S.variants[name];
+        const a = v && !v.error && v.aggregate[scene];
+        if (!a || !a.repeatsOk || !(a.targets && a.targets.controlled)) continue;
+        L.push(['| ' + scene, name, a.targets.particles, a.meanCounts.particles, a.particleCountMin, a.particleUpdateMedianMs, a.particleUpdateP95Ms, a.particleUpdateTotalMs, a.particleUpdatePerSimSecondMs, a.particleRenderMedianMs, a.particleRenderP95Ms, a.particleRenderTotalMs, a.particleRenderPerSimSecondMs, a.jsPerSimSecondMs + ' |'].join(' | '));
+      }
+      const b = S.variants.baseline && S.variants.baseline.aggregate && S.variants.baseline.aggregate[scene];
+      const c2 = S.variants.current && S.variants.current.aggregate && S.variants.current.aggregate[scene];
+      if (b && c2 && b.repeatsOk && c2.repeatsOk && b.targets && b.targets.controlled) {
+        L.push('| **Δ ' + scene + '** | current-base | | | | update ' + pctText(b.particleUpdateMedianMs, c2.particleUpdateMedianMs) + ' | | | update/sim-s ' + pctText(b.particleUpdatePerSimSecondMs, c2.particleUpdatePerSimSecondMs) + ' | render ' + pctText(b.particleRenderMedianMs, c2.particleRenderMedianMs) + ' | | | render/sim-s ' + pctText(b.particleRenderPerSimSecondMs, c2.particleRenderPerSimSecondMs) + ' | JS/sim-s ' + pctText(b.jsPerSimSecondMs, c2.jsPerSimSecondMs) + ' |');
+      }
+    }
+    L.push('');
+    L.push('- `Update` = `updateParticlesAndEffects` JS per call; `Render` = `VfxRenderer.renderParticles` JS per call (instance wrappers in the page, preallocated sample sinks). Totals and ms/sim-s aggregate the same measured window as JS/sim-s. Per-call medians at/below `performance.now()` granularity can round to exactly 0 ms; those Δ cells read `n/a (quantized to 0)` instead of a misleading percent, and the totals/ms-per-sim-s carry the signal. A null timing means the wrapper could not find the method on that build (see `particleTiming` in summary.json) — e.g. a prototype that replaces renderParticles records wrapFound/renderCalls there instead of a fabricated 0.');
+    L.push('');
+  }
   L.push('## Tier / workload verification (first repeat, start-of-scene capture)');
   L.push('');
   L.push('| Scene | Variant | Tier | Pin | Bloom (filter/obj/quality) | Pixel ratio | Canvas px | Particles cap | Particle budget | Numbers cap | Submissions / render call | Submissions / game frame | Skipped render % |');
@@ -650,11 +723,11 @@ function buildMarkdown(S) {
   L.push('');
   L.push('## Interpretation notes');
   L.push('');
-  L.push('- `Sim step` = JS inside one fixed 1/60s Game.stepSimulation. `Prep` = Renderer.render JS minus Pixi submission. `Submit` = Pixi app.render JS (baseline: autoStart ticker; current: manual call at end of Renderer.render). `JS/sim-s` = (sim+prep+submit JS) per simulated second — the rate-normalized headline CPU metric. `Frame` = rAF delta on the 60 Hz virtual vsync. `Residual` = frameDelta − JS on frames that actually rendered (idle/vsync wait + HUD snapshot push + audio drain + sampler overhead).');
-  L.push('- Submission accounting: current must show exactly 1.0 submissions per Renderer.render call (manual app.render); baseline submits via Pixi autoStart ticker on its own RAF, so submissions/game-frame ≈ 1.0 in aggregate (per-tick phase may give 0/2). Render-skipped game frames (Game.renderFrame throttle on the current build) are counted separately (`Skipped render %`) and excluded from per-frame JS medians; use JS/sim-s when they occur.');
+  L.push('- `Sim step` = JS inside one fixed 1/60s Game.stepSimulation. `Prep` = Renderer.render JS minus Pixi submission. `Submit` = Pixi stage-submission JS; how submission is scheduled is build-dependent (manual `app.render` at the end of Renderer.render, or a Pixi autoStart ticker on its own RAF) and is recorded per variant in the counters — do not assume a fixed schedule by variant name: post-f67d7b3 builds (including baseline 547f8628) submit manually like current, while only the historic 6858 baseline used the ticker. Read this run\'s actual schedule from the Submissions columns above. `JS/sim-s` = (sim+prep+submit JS) per simulated second — the rate-normalized headline CPU metric. `Frame` = rAF delta on the 60 Hz virtual vsync. `Residual` = frameDelta − JS on frames that actually rendered (idle/vsync wait + HUD snapshot push + audio drain + sampler overhead).');
+  L.push('- Submission accounting: a manual-submission build shows exactly 1.0 submissions per Renderer.render call; a ticker-scheduled build shows ≈1.0 submissions per game frame in aggregate (per-tick phase may give 0/2). Render-skipped game frames (render throttling on builds that have it) are counted separately (`Skipped render %`) and excluded from per-frame JS medians; use JS/sim-s when they occur.');
   L.push('- Actual GPU execution is asynchronous after submission; with a real GPU (see WebGL line) submit medians measure CPU-side submission, and GPU saturation shows up indirectly as frame-delta/residual growth if the pipeline back-pressures. With `--gpu swiftshader` rasterization runs on CPU threads instead — do not compare those numbers against hardware-GPU runs.');
   L.push('- Sim steps are capped at 4/frame by the game, so very slow frames dilate sim time but not measured step cost. Scenes measure a fixed number of sim steps, not wall frames.');
-  L.push('- Scenes freeze WaveDirector.update and top entities up to fixed targets every frame from a seeded RNG (Math.random replaced per scene; note the current build also moved cosmetic jitter to private RNG streams), force RenderQuality tier 1 pre-init with sampler disabled, auto-pick level-up choices[0], close skill-tree/sheet gates, clear hit-stop every frame, remove XP gems/blood orbs/chests before pickup, and hold invulnerability (all scenario-only) — so sim steps keep flowing and workloads stay comparable even if frame rates differ. Particle-decal-heavy pins 330 active particles (under the 450 balanced budget) on both versions; the opt-in particle-stress-unbounded scene (850) is saturation-only and NOT a fixed-input comparison. Combat-generated particles beyond top-up targets still interact with the current build\'s 450 budget vs the baseline 900 pool — divergence there is a real measured effect, flagged in Warnings when >15%.');
+  L.push('- Scenes freeze WaveDirector.update and top entities up to fixed targets every frame from a seeded RNG (Math.random replaced per scene; note newer builds also moved cosmetic jitter to private RNG streams), pin RenderQuality per scene (tier 1 pre-init shim by default with sampler disabled; opt-in particle-only-high overrides to tier 2 at runtime — see the Pin column), auto-pick level-up choices[0], close skill-tree/sheet gates, clear hit-stop every frame, remove XP gems/blood orbs/chests before pickup, and hold invulnerability (all scenario-only) — so sim steps keep flowing and workloads stay comparable even if frame rates differ. Particle-decal-heavy tops particles up to a 330 floor only (burst top-up may overshoot and combat-emitted particles add more; see measured means in the workload table) — it is NOT an exact pin; the controlled particle-only scenes are the exact pins (340 at tier 1, 800 at tier 2 via the runtime override). Particle budgets/caps are whatever the pinned tier sets on each build (verification table, per variant/scene) — never assume a fixed pairing by variant name: 900-vs-450 belonged to the historic 6858-ticker-baseline comparison, whereas post-f67d7b3 baselines run the same budget system as current at the same pinned tier. The opt-in particle-stress-unbounded scene (850) is saturation-only and NOT a fixed-input comparison. Workload count divergence >15% is flagged in Warnings.');
   L.push('- Screenshots per scene (first repeat) are in `shots/` next to this file when capture succeeded.');
   L.push('');
   L.push('## Reproduce');
@@ -696,9 +769,9 @@ async function main() {
     current: { head, dirtyFiles, srcHash: hashSourceTree() },
     chromePath, chromeVersion: null, gpuMode: opts.gpu, gpu: null,
     machine: { cpu: (cpus()[0] || {}).model || 'unknown', cpus: cpus().length, memGb: Math.round(totalmem() / 1073741824), platform, node: process.version },
-    params: { scenes: opts.scenes, repeats: opts.repeats, warmupSteps: opts.warmupSteps, measureSteps: opts.measureSteps, variants: opts.variants === 'both' ? ['baseline', 'current'] : [opts.variants] },
+    params: { scenes: opts.scenes, repeats: opts.repeats, warmupSteps: opts.warmupSteps, measureSteps: opts.measureSteps, variants: opts.variants === 'both' ? ['baseline', 'current'] : [opts.variants], requireGpuParticles: !!opts.requireGpuParticles },
     variants: {}, warnings: [],
-    reproduceCommand: 'node scripts/bench/bench.mjs --baseline ' + opts.baseline + ' --variants ' + opts.variants + ' --scenes ' + opts.scenes.join(',') + ' --repeats ' + opts.repeats + ' --measure-steps ' + opts.measureSteps + ' --warmup-steps ' + opts.warmupSteps + ' --gpu ' + opts.gpu,
+    reproduceCommand: 'node scripts/bench/bench.mjs --baseline ' + opts.baseline + ' --variants ' + opts.variants + ' --scenes ' + opts.scenes.join(',') + ' --repeats ' + opts.repeats + ' --measure-steps ' + opts.measureSteps + ' --warmup-steps ' + opts.warmupSteps + ' --gpu ' + opts.gpu + (opts.requireGpuParticles ? ' --require-gpu-particles' : ''),
   };
 
   let failed = false;
@@ -725,6 +798,11 @@ async function main() {
       summary.variants[name] = {
         prep: prepInfo, patch, deps: { method: deps.method, ms: deps.ms }, buildMs: build.ms,
         gpu: run.gpu, chromeVersion: run.chromeVersion, pageErrors: run.pageErrors,
+        // Instanced GPU particles actually active at runtime (per-repeat end
+        // capture of vfx dustGpu && sparkGpu; false/absent on builds without
+        // the GPU path, e.g. baseline). Not an equality-gated field: it is
+        // expected to differ between baseline and a GPU prototype.
+        gpuParticlesActive: okReps.length ? okReps.every((r) => r.gpuParticlesActive === true) : false,
         aggregate: agg, repeats: run.results,
       };
       for (const r of run.results) {
@@ -735,19 +813,50 @@ async function main() {
           if (qs && !qs.found) summary.warnings.push(name + ' ' + r.scene + ' r' + r.repeat + ': RenderQuality object not found on renderer (pin skipped)');
           if (qs && qs.found && qs.pinned !== true) summary.warnings.push(name + ' ' + r.scene + ' r' + r.repeat + ': pre-init tier pin missing (pinSource=' + (r.qualityPinSource || '?') + ')');
           if (qs && qe && (qs.tier !== qe.tier || qs.pixelRatio !== qe.pixelRatio)) summary.warnings.push(name + ' ' + r.scene + ' r' + r.repeat + ': quality drift start tier=' + qs.tier + ' pr=' + qs.pixelRatio + ' -> end tier=' + qe.tier + ' pr=' + qe.pixelRatio);
-          if (qs && qs.bloomFilter) summary.warnings.push(name + ' ' + r.scene + ' r' + r.repeat + ': BLOOM FILTER ACTIVE at forced tier (workload mismatch)');
+          if (qs && qs.bloomFilter && (r.targets || {}).tier !== 2) summary.warnings.push(name + ' ' + r.scene + ' r' + r.repeat + ': BLOOM FILTER ACTIVE at forced tier (workload mismatch)');
           if (r.counters && r.counters.wrapErrors && r.counters.wrapErrors.length) summary.warnings.push(name + ' ' + r.scene + ' r' + r.repeat + ': instrumentation wrap errors: ' + r.counters.wrapErrors.join('; '));
           if (name === 'current' && r.counters && r.counters.submissions !== r.counters.renderCalls) {
             failed = true;
             summary.warnings.push(name + ' ' + r.scene + ' r' + r.repeat + ': VIOLATION submissions=' + r.counters.submissions + ' != renderCalls=' + r.counters.renderCalls + ' (expected exactly one Pixi submission per Renderer.render)');
           }
           if (name === 'baseline' && r.counters && r.counters.submissionsPerGameFrame !== null && (r.counters.submissionsPerGameFrame < 0.9 || r.counters.submissionsPerGameFrame > 1.1)) {
-            summary.warnings.push(name + ' ' + r.scene + ' r' + r.repeat + ': Pixi ticker submissions/gameFrame=' + r.counters.submissionsPerGameFrame + ' outside [0.9,1.1]');
+            summary.warnings.push(name + ' ' + r.scene + ' r' + r.repeat + ': submissions/gameFrame=' + r.counters.submissionsPerGameFrame + ' outside ticker-schedule band [0.9,1.1]');
           }
           if (r.counters && r.counters.skippedPct !== null && r.counters.skippedPct > 5) summary.warnings.push(name + ' ' + r.scene + ' r' + r.repeat + ': render skipped on ' + r.counters.skippedPct + '% of game frames (throttled schedule; prefer JS/sim-s over frame delta)');
           if (r.pickupClearError) summary.warnings.push(name + ' ' + r.scene + ' r' + r.repeat + ': pickup suppression failed: ' + r.pickupClearError);
           if (r.warmupRestarts) summary.warnings.push(name + ' ' + r.scene + ' r' + r.repeat + ': warmup restarted ' + r.warmupRestarts + 'x after GAME_OVER (measurement unaffected)');
           if (!r.instrumentedStep) summary.warnings.push(name + ' ' + r.scene + ' r' + r.repeat + ': Game.stepSimulation not instrumentable (sim samples missing)');
+          if ((r.targets || {}).controlled) {
+            // Controlled-scene gates (opt-in scenes only): pinned particle
+            // count, absolute tier/caps, and near-exact submission accounting
+            // on BOTH variants (baseline 547f+ submits manually like current).
+            const tg = r.targets, meanP = r.meanCounts && r.meanCounts.particles;
+            if (!(meanP >= tg.particles * 0.9 && meanP <= tg.particles * 1.05)) {
+              failed = true;
+              summary.warnings.push('CONTROLLED COUNT FAILURE ' + name + ' ' + r.scene + ' r' + r.repeat + ': mean particles=' + meanP + ' outside [90%,105%] of target ' + tg.particles);
+            }
+            if (r.particleCountMin !== null && r.particleCountMin !== undefined && r.particleCountMin < tg.particles * 0.8) {
+              failed = true;
+              summary.warnings.push('CONTROLLED COUNT FAILURE ' + name + ' ' + r.scene + ' r' + r.repeat + ': min particles=' + r.particleCountMin + ' below 80% of target ' + tg.particles);
+            }
+            const qst = r.quality && r.quality.start;
+            const expectedCaps = { 1: 450, 2: 900 };
+            if (qst && tg.tier !== undefined && qst.tier !== tg.tier) {
+              failed = true;
+              summary.warnings.push('CONTROLLED TIER FAILURE ' + name + ' ' + r.scene + ' r' + r.repeat + ': tier=' + qst.tier + ' != scene tier ' + tg.tier);
+            }
+            if (qst && expectedCaps[tg.tier] !== undefined && qst.particlesCap !== null && qst.particlesCap !== expectedCaps[tg.tier]) {
+              failed = true;
+              summary.warnings.push('CONTROLLED CAP FAILURE ' + name + ' ' + r.scene + ' r' + r.repeat + ': particlesCap=' + qst.particlesCap + ' != expected ' + expectedCaps[tg.tier] + ' for tier ' + tg.tier);
+            }
+            const spr = r.counters && r.counters.submissionsPerRenderCall;
+            if (spr !== null && spr !== undefined && (spr < 0.99 || spr > 1.01)) {
+              failed = true;
+              summary.warnings.push('CONTROLLED SUBMISSION FAILURE ' + name + ' ' + r.scene + ' r' + r.repeat + ': submissions/renderCall=' + spr + ' outside [0.99,1.01]');
+            }
+            const ptm = r.particleTiming || {};
+            if (!ptm.updateWrapFound || !ptm.renderWrapFound) summary.warnings.push(name + ' ' + r.scene + ' r' + r.repeat + ': particle timing wrapper unavailable (updateFound=' + !!ptm.updateWrapFound + ' renderFound=' + !!ptm.renderWrapFound + '); per-call particle timings are null on this build');
+          }
           for (const k of ['enemies', 'projectiles', 'particles', 'decals']) {
             const target = (r.targets || {})[k], mean = (r.meanCounts || {})[k];
             if (target > 0 && mean < target * 0.8) summary.warnings.push(name + ' ' + r.scene + ' r' + r.repeat + ': mean ' + k + '=' + mean + ' below 80% of target ' + target);
@@ -755,12 +864,24 @@ async function main() {
         }
       }
       if (run.pageErrors.length) failed = true;
+      if (opts.requireGpuParticles && name === 'current') {
+        const activeReps = okReps.filter((r) => r.gpuParticlesActive === true);
+        if (!okReps.length || activeReps.length !== okReps.length) {
+          failed = true;
+          summary.warnings.push('REQUIRE GPU PARTICLES FAILURE current: instanced GPU particles active in ' + activeReps.length + '/' + okReps.length + ' successful repeats (expected dustGpu && sparkGpu present at scene end in every repeat; see gpuParticles in summary)');
+        }
+      }
       console.log('[' + name + '] done in ' + Math.round((now() - t0) / 1000) + 's; repeats ok=' + okReps.length + '/' + run.results.length);
     }
   } catch (e) {
     failed = true;
     summary.fatalError = String(e && e.message || e);
     console.error('\nFATAL: ' + summary.fatalError);
+  }
+
+  if (opts.requireGpuParticles && !summary.variants.current) {
+    failed = true;
+    summary.warnings.push('REQUIRE GPU PARTICLES FAILURE: current variant was not run (--variants must include current)');
   }
 
   // Cross-variant comparability + tier-equivalence gates.
