@@ -1,3 +1,4 @@
+import { prismChamberPassive } from './prismChamber';
 import { keenSightPassive } from './keenSight';
 import { momentumPassive } from './momentum';
 import type { PassiveBehavior } from './types';
@@ -16,9 +17,18 @@ export const PASSIVE_BEHAVIORS = {
     },
     shieldBonus: p => 10 * (p.skillRanks.r_pas_1 ?? 0),
     rechargeRate: p => p.momentum >= 0.5 || p.passiveOverdriveTimer > 0 ? 0.32 : 0.18,
+    // Furnace Pressure thickens Raigo's hull: +5 permanent max HP per level (heals the gained amount too).
+    onLevelUp({ player, params }) {
+      const bonus = Math.round(params.levelUpMaxHpBonus ?? 0);
+      if (bonus <= 0) return;
+      player.baseMaxHp += bonus;
+      player.maxHp += bonus;
+      player.hp = Math.min(player.maxHp, player.hp + bonus);
+    },
   },
   momentum: momentumPassive,
   keen_sight: keenSightPassive,
+  prism_chamber: prismChamberPassive,
 } as const satisfies Record<string, PassiveBehavior>;
 
 export function getPassiveBehavior(id: string): PassiveBehavior {

@@ -1,0 +1,15 @@
+export { PrismLockRifle } from './PrismLockRifle';
+export {
+  MAX_MIRROR_LENSES,
+  MAX_PRISM_MINES,
+  PRISM_BASE_MAG,
+  PRISM_BASE_RELOAD,
+  PRISM_FRACTURE_DMG_PER_STACK,
+  PRISM_FRACTURE_CRIT_PER_STACK,
+  PRISM_FRACTURE_PROC_PER_STACK,
+  PRISM_REFRACT_KB_MULT,
+  PRISM_REFRACT_SHOT_SPEED,
+  PRISM_FACETS,
+  getFacetProfile,
+  segmentCrossesLens,
+} from './config';

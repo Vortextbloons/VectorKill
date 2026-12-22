@@ -594,7 +594,7 @@ export class Renderer implements GameRenderHost {
         }
         const ap = arch.appearance;
         const status = e.rallyTimer > 0 || e.weakenStacks > 0 || e.vitalityTimer > 0 || e.markedTimer > 0 || e.slowTimer > 0 || e.pinStacks > 0 ||
-          e.bleedStacks > 0 || e.floatTime > 0 ||
+          e.bleedStacks > 0 || e.floatTime > 0 || (e.fractureMarks ?? 0) > 0 || (e.refractTimer ?? 0) > 0 ||
           e.burnTimer > 0 || e.stunTimer > 0 || e.bountyTimer > 0 || (showAirborneVuln && isAirborne(e)) ||
           (ap.showHpBarWhenDamaged && e.hp < e.maxHp);
         if (!status) {

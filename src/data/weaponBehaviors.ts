@@ -1,6 +1,7 @@
 import { createDamageRequest } from '../engine/combat/DamagePolicies';
 import type { DamageRequest, Projectile } from './types';
 import type { WeaponId } from './types/ids';
+import { PrismLockRifle } from './weapons/prismLock';
 import { ThrusterMaul } from './weapons/thrusterMaul';
 import type { WeaponBehavior, WeaponFireContext } from './weaponBehavior';
 
@@ -229,6 +230,7 @@ export const WEAPON_BEHAVIORS = {
   kinetic_slash: () => new KineticSlashBehavior(),
   spirit_bow: () => new SpiritBowBehavior(),
   thruster_maul: () => new ThrusterMaul(),
+  prism_lock_rifle: () => new PrismLockRifle(),
 } as const satisfies Record<WeaponId, () => WeaponBehavior>;
 
 export function createWeaponBehavior(id: WeaponId): WeaponBehavior {

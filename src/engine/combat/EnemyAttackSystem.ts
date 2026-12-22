@@ -1,5 +1,7 @@
 import { createEnemySlot } from '../world/EntityFactories';
 import { RALLY_HASTE_MULT, applyBurnStack, outgoingDamage } from './StatusEffectSystem';
+import { isPrismWeapon } from '../../data/weaponBehavior';
+import { PRISM_REFRACT_SHOT_SPEED } from '../../data/weapons/prismLock';
 import { BURN_DURATION } from '../../data/items';
 import { SHUTTER_FREEZE_CD_SHAVE } from '../../data/mutations';
 import { ELITE_MODIFIERS, SUMMON_SPAWN_PAD, getEnemyArchetype, getEnemyAttack, orbitAngle, summonSpawnOffset } from '../../data/enemies';
@@ -12,6 +14,8 @@ import { createDamageRequest } from './DamagePolicies';
 import type { DamageSystem } from './DamageSystem';
 
 export class EnemyAttackSystem {
+  private prismWorld: World | null = null;
+  private readonly acquirePrismBolt = () => this.prismWorld!.acquireProjectile();
   constructor(private readonly damage: DamageSystem) {}
 
   updateEnemyAttacksAndTelegraphs(world: World, dt: number): void {
@@ -90,9 +94,20 @@ export class EnemyAttackSystem {
         continue;
       }
       stepDt *= world.weaponBehavior.shotSpeed?.(ep.x, ep.y) ?? 1;
+      const prevEpX = ep.x;
+      const prevEpY = ep.y;
       ep.life -= stepDt;
       ep.x += ep.vx * stepDt;
       ep.y += ep.vy * stepDt;
+
+      if (isPrismWeapon(world.weaponBehavior) && world.weaponBehavior.interceptEnemyShot) {
+        this.prismWorld = world;
+        const res = world.weaponBehavior.interceptEnemyShot(world, ep, prevEpX, prevEpY, this.acquirePrismBolt);
+        if (res === 'inverted' || res === 'parried') {
+          world.releaseEnemyProjectile(epi);
+          continue;
+        }
+      }
 
       // Folding Mirror Silhouette reflects enemy projectiles back at 3x damage!
       let reflected = false;
@@ -740,7 +755,7 @@ export class EnemyAttackSystem {
     const count = e.shotsLeft > 0 ? 1 : atk.projectileCount ?? 1;
     const spread = atk.spread ?? 0;
     const angle = Math.atan2(e.aimY, e.aimX);
-    const speed = atk.projectileSpeed ?? 330;
+    const speed = (atk.projectileSpeed ?? 330) * ((e.refractTimer ?? 0) > 0 ? PRISM_REFRACT_SHOT_SPEED : 1);
     const color = atk.projectileColor ?? arch.appearance.accentColor;
     const damage = Math.round((atk.projectileDamage ?? arch.damage) * outgoingDamage(e) / arch.damage);
     for (let i = 0; i < count; i++) {

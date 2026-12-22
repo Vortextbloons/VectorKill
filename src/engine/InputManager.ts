@@ -103,15 +103,20 @@ export class InputManager {
     window.addEventListener('blur', this.blurHandler);
   }
 
+  /** Drops held movement input so a new round never starts moving on stale keys/touch. */
+  reset(): void {
+    this.keys.clear();
+    this.touchX = 0;
+    this.touchY = 0;
+  }
+
   detach(): void {
     if (typeof window !== 'undefined') {
       window.removeEventListener('keydown', this.keydownHandler);
       window.removeEventListener('keyup', this.keyupHandler);
       window.removeEventListener('blur', this.blurHandler);
     }
-    this.keys.clear();
-    this.touchX = 0;
-    this.touchY = 0;
+    this.reset();
   }
 
   /**

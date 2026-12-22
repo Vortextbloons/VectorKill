@@ -2,7 +2,7 @@ import { SHUTTER_FREEZE_DURATION, SHUTTER_FREEZE_RADIUS } from '../../data/mutat
 import { getZoneAt } from '../../data/maps';
 import { getAbilityBehavior } from '../../data/abilities';
 import { getPassiveBehavior, type PassiveContext } from '../../data/passives';
-import { isForgeWeapon } from '../../data/weaponBehavior';
+import { isForgeWeapon, isPrismWeapon } from '../../data/weaponBehavior';
 import { CHILL_MOVE_MULT, NULL_FIELD_COOLDOWN_MULT, NULL_FIELD_MOVE_MULT, isInsideNullField } from '../combat/StatusEffectSystem';
 import type { MoveVector } from '../InputManager';
 import type { World } from '../world/World';
@@ -245,8 +245,13 @@ export function updatePlayer(
     p.dashTimer = Math.max(0, p.dashTimer - dt);
     p.vx = p.dashDirX * p.dashSpeed;
     p.vy = p.dashDirY * p.dashSpeed;
+    const prevPX = p.x;
+    const prevPY = p.y;
     p.x += p.vx * dt;
     p.y += p.vy * dt;
+    if (isPrismWeapon(world.weaponBehavior) && world.weaponBehavior.getActiveLensCount() > 0) {
+      world.weaponBehavior.onPlayerPassThrough?.(world, prevPX, prevPY);
+    }
     p.speedRatio = 1;
     // Sky-Step Vault: parabolic high Z-axis arc over enemies, projectiles, and pillars
     if (p.dashArcHeight > 0 && p.dashDuration > 0) {
@@ -291,8 +296,13 @@ export function updatePlayer(
     const speed = Math.hypot(p.vx, p.vy);
     p.speedRatio = Math.min(1, speed / Math.max(1, p.moveSpeed));
 
+    const prevPX = p.x;
+    const prevPY = p.y;
     p.x += p.vx * dt;
     p.y += p.vy * dt;
+    if (isPrismWeapon(world.weaponBehavior) && world.weaponBehavior.getActiveLensCount() > 0) {
+      world.weaponBehavior.onPlayerPassThrough?.(world, prevPX, prevPY);
+    }
 
     if (move.magnitude > 0.05) {
       p.facingX = move.x;

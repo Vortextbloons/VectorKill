@@ -109,7 +109,7 @@ export interface HudBuff {
   fraction: number;
 }
 
-export type PassiveGaugeKind = 'chevrons' | 'reticle' | 'furnace';
+export type PassiveGaugeKind = 'chevrons' | 'reticle' | 'furnace' | 'prism';
 
 export interface PassiveHudSpec {
   title: string;
@@ -206,6 +206,14 @@ export interface HudSnapshot {
   shieldDelaySeconds: number;
   /** Raigo Meltdown redline heat (0..1). */
   redlineHeat: number;
+  /** Optional Kyoka Prism-Lock magazine / facet readout. */
+  prismFacet?: 0 | 1 | 2;
+  prismAmmo?: number;
+  prismMaxAmmo?: number;
+  prismReloadProgress?: number;
+  prismReloading?: boolean;
+  prismTriadSeconds?: number;
+  prismActiveLenses?: number;
   buffs: readonly HudBuff[];
   hp: number;
   maxHp: number;

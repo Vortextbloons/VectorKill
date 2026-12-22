@@ -45,7 +45,21 @@ export const PASSIVE_HUD_SPECS = {
       idle: 'Hit · block · ram',
       active: 'Venting',
     },
-    tip: 'Hits, blocks and collisions build Pressure. At 100% you enter Overdrive.',
+    tip: 'Hits, blocks and collisions build Pressure. At 100% you enter Overdrive. Each level up: +5 maximum health.',
+  },
+  prism_chamber: {
+    title: 'Chamber',
+    activeTitle: 'Triad Lock',
+    icon: 'ky_shf_key',
+    gauge: 'prism',
+    states: {
+      building: 'Reloading',
+      holding: 'Loaded',
+      decaying: 'Low',
+      idle: 'Ready',
+      active: 'All facets',
+    },
+    tip: 'Fires 30 hard-light shards before reloading. Press SPACE to cycle between Primer, Detonator, and Lance and refill the clip immediately.',
   },
 } as const satisfies Record<PassiveBehaviorId, PassiveHudSpec>;
 

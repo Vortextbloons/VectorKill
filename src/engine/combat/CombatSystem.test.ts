@@ -286,16 +286,16 @@ describe('CombatSystem correctness & architectural regressions', () => {
     expect(world.player.phoenixKillsLeft).toBeGreaterThan(0);
   });
 
-  it('Yumi Piercing Dawn plants feet for ~1.0s then releases a massive charged piercing shot', () => {
+  it('Yumi Piercing Dawn plants feet for ~0.8s then releases a massive charged piercing shot', () => {
     const world = new World();
     const combat = new CombatSystem();
     world.reset('yumi');
     world.phase = 'PLAYING';
     const baseMove = world.player.moveSpeed;
-    expect(baseMove).toBe(250); // retuned movement baseline
+    expect(baseMove).toBe(260); // retuned movement baseline
 
     expect(combat.triggerAbility(world, 0)).toBe(true);
-    expect(world.player.chargeTimer).toBeCloseTo(1.0, 2);
+    expect(world.player.chargeTimer).toBeCloseTo(0.8, 2);
     expect(world.player.chargeKind).toBe('piercing_dawn');
     expect(world.activeProjectileCount).toBe(0);
 

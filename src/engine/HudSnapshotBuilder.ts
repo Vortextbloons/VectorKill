@@ -17,6 +17,7 @@ import type {
   HudSnapshot,
 } from '../data/types';
 import { getWeaponConfig } from '../data/weapons';
+import { isPrismWeapon } from '../data/weaponBehavior';
 import { deriveCombatSummary } from '../data/weaponStats';
 import { getDifficultyLabel, getEnemyLevel, type WaveDirector } from './WaveDirector';
 import { getNullFieldRemaining } from './combat/StatusEffectSystem';
@@ -459,6 +460,7 @@ export function buildHudSnapshot(
   const cs = w.computedWeaponStats;
   const summary = deriveCombatSummary(cs);
   const passiveHud = getPassiveHudSpec(w.character.passive.id);
+  const prism = isPrismWeapon(w.weaponBehavior) ? w.weaponBehavior : null;
 
   return {
     phase: w.phase,
@@ -484,6 +486,13 @@ export function buildHudSnapshot(
       p.shieldMax > 0 && p.shieldHp < p.shieldMax && p.shieldDelayTimer <= 0,
     shieldDelaySeconds: p.shieldDelayTimer,
     redlineHeat: p.redlineHeat,
+    prismFacet: prism ? prism.getFacet() : undefined,
+    prismAmmo: prism ? prism.getAmmo() : undefined,
+    prismMaxAmmo: prism ? prism.getMaxAmmo() : undefined,
+    prismReloadProgress: prism ? prism.getReloadProgress() : undefined,
+    prismReloading: prism ? prism.isReloading() : undefined,
+    prismTriadSeconds: prism ? prism.getTriadTimer() : undefined,
+    prismActiveLenses: prism ? prism.getActiveLensCount() : undefined,
     buffs: buildHudBuffs(w),
     elapsedSeconds: w.elapsedSeconds,
     kills: w.kills,

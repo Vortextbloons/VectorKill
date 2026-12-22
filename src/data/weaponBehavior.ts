@@ -134,3 +134,149 @@ export interface ForgeWeaponPort extends WeaponBehavior {
 export function isForgeWeapon(behavior: WeaponBehavior | undefined): behavior is ForgeWeaponPort {
   return !!behavior && 'isForgeWeapon' in behavior && behavior.isForgeWeapon === true;
 }
+
+export type PrismFacetId = 0 | 1 | 2;
+
+export interface MirrorLensState {
+  active: boolean;
+  id: number;
+  x: number;
+  y: number;
+  /** Unit normal perpendicular to the lens pane (faces the player's aim). */
+  nx: number;
+  ny: number;
+  /** Unit tangent along the lens pane. */
+  tx: number;
+  ty: number;
+  halfWidth: number;
+  life: number;
+  maxLife: number;
+  flashTimer: number;
+  playerCooldown: number;
+  speedBoost: number;
+  /** Optional mutation states: Prism Dome circular cage & Mirror Orbit revolving lens. */
+  isDome?: boolean;
+  isOrbit?: boolean;
+  orbitAngle?: number;
+  orbitRadius?: number;
+}
+
+export interface PrismWireState {
+  active: boolean;
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+  life: number;
+  maxLife: number;
+  tickTimer: number;
+  damage: number;
+}
+
+export interface PrismNodeState {
+  active: boolean;
+  x: number;
+  y: number;
+  life: number;
+  maxLife: number;
+  cooldown: number;
+  facet: PrismFacetId;
+}
+
+export interface PrismDecoyState {
+  active: boolean;
+  x: number;
+  y: number;
+  angle: number;
+  life: number;
+  maxLife: number;
+  flashTimer: number;
+}
+
+export interface PrismMineState {
+  active: boolean;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  facet: PrismFacetId;
+  timer: number;
+  maxTimer: number;
+  radius: number;
+  damage: number;
+  spin: number;
+}
+
+/**
+ * Capability port implemented by the Prism-Lock Rifle so abilities, combat
+ * systems, physics, renderer, and HUD query Kyoka cleanly without concrete casts.
+ */
+export interface PrismWeaponPort extends WeaponBehavior {
+  readonly isPrismWeapon: true;
+  readonly lenses: readonly MirrorLensState[];
+  readonly mines: readonly PrismMineState[];
+  readonly wires?: readonly PrismWireState[];
+  readonly nodes?: readonly PrismNodeState[];
+  readonly decoy?: PrismDecoyState;
+  getPrismCharges?(): number;
+  getOverclockHeat?(): number;
+  getFacet(): PrismFacetId;
+  getAmmo(): number;
+  getMaxAmmo(): number;
+  isReloading(): boolean;
+  getReloadProgress(): number;
+  getTriadTimer(): number;
+  getActiveLensCount(): number;
+  getShiftFlash(): number;
+  getParryTimer(): number;
+  getCorridorActive(): boolean;
+  triggerPrismShift(world: WeaponWorld, port: WeaponCombatPort, angle: number): void;
+  plantMirrorLens(world: WeaponWorld, angle: number): void;
+  onProjectileStep?(
+    world: WeaponWorld,
+    proj: Projectile,
+    oldX: number,
+    oldY: number,
+    port: WeaponCombatPort,
+  ): void;
+  onProjectileWall?(world: WeaponWorld, proj: Projectile, port: WeaponCombatPort): boolean;
+  onProjectileHit?(
+    world: WeaponWorld,
+    proj: Projectile,
+    enemy: Enemy,
+    dirX: number,
+    dirY: number,
+    isCrit: boolean,
+    damage: number,
+    port: WeaponCombatPort,
+  ): void;
+  onProjectileKill?(
+    world: WeaponWorld,
+    enemy: Enemy,
+    port: WeaponCombatPort,
+  ): void;
+  onPillarHit?(
+    world: WeaponWorld,
+    proj: Projectile,
+    pillar: PillarState,
+    dx: number,
+    dy: number,
+  ): void;
+  interceptEnemyShot?(
+    world: WeaponWorld,
+    ep: import('./types').EnemyProjectile,
+    oldX: number,
+    oldY: number,
+    acquireBolt?: () => Projectile | null,
+  ): 'none' | 'inverted' | 'parried';
+  getEnemyShotSpeedMult?(x: number, y: number): number;
+  onEnemyPassThrough?(world: WeaponWorld, enemy: Enemy, oldX: number, oldY: number, port: WeaponCombatPort): void;
+  onPlayerPassThrough?(world: WeaponWorld, oldX: number, oldY: number): void;
+  reset(): void;
+}
+
+export function isPrismWeapon(behavior: WeaponBehavior | undefined): behavior is PrismWeaponPort {
+  return !!behavior && 'isPrismWeapon' in behavior && behavior.isPrismWeapon === true;
+}

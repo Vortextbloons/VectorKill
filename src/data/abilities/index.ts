@@ -1,4 +1,5 @@
 import { jetRam, forgeBastion } from './forge';
+import { mirrorLensBehavior, prismShiftBehavior } from './prism';
 import { galeStepBehavior } from './galeStep';
 import { piercingDawnBehavior } from './piercingDawn';
 import { starfallVolleyBehavior } from './starfallVolley';
@@ -14,6 +15,8 @@ export const ABILITY_BEHAVIORS = {
   tempest_draw: tempestDrawBehavior,
   piercing_dawn: piercingDawnBehavior,
   starfall_volley: starfallVolleyBehavior,
+  prism_shift: prismShiftBehavior,
+  mirror_lens: mirrorLensBehavior,
 } as const satisfies Record<string, AbilityBehavior>;
 
 export function getAbilityBehavior(id: string): AbilityBehavior | undefined {

@@ -2,7 +2,27 @@ import { HANG_TIME_DURATION, HANG_TIME_GRAVITY_MULT, HANG_TIME_TRIGGER_Z } from 
 import { RICOCHET_SLAM_BONUS } from '../../data/items';
 import { SOURCE_PROC_COEFF, childProcCoeff } from '../../data/procScaling';
 import { ELITE_MODIFIERS, getEnemyArchetype } from '../../data/enemies';
+import { isPrismWeapon, type WeaponCombatPort } from '../../data/weaponBehavior';
 import { RALLY_SPEED_MULT, getEnemySlowFraction } from '../combat/StatusEffectSystem';
+
+// Zero-allocation adapter bridging Mirror Lens knock-through shatter damage to PhysicsCallbacks.
+const prismLensResultScratch = { applied: true, finalDamage: 0, isCrit: false, critTier: 0, killed: false, knockbackXY: 0, knockbackZ: 0, procCoeff: 0 };
+let activeLensCallbacks: PhysicsCallbacks | undefined;
+let activeLensEnemy: Enemy | null = null;
+const prismLensPort: WeaponCombatPort = {
+  fireProjectile: () => null,
+  spawnVolleyArrow: () => {},
+  applyDamage(req) {
+    if (activeLensEnemy && activeLensCallbacks?.onPrismLensDamage) {
+      activeLensCallbacks.onPrismLensDamage(activeLensEnemy, req.baseDamage, req.dirX, req.dirY, req.knockbackXY ?? 0, req.knockbackZ ?? 0);
+    }
+    prismLensResultScratch.finalDamage = req.baseDamage;
+    return prismLensResultScratch;
+  },
+  dealRadialBurst: () => {},
+  clearSwing: () => {},
+  commitAttack: () => 0,
+};
 import type { Enemy } from '../../data/types';
 import type { World } from '../world/World';
 import { damageBrazier, damagePillar, notifyWeaponCollision } from './WorldObstacles';
@@ -316,8 +336,17 @@ export function updateEnemies(
     }
 
     const moveDt = world.travel.inside(e.x, e.y) ? dt * 0.5 : dt;
+    const prevEX = e.x;
+    const prevEY = e.y;
     e.x += e.vx * moveDt;
     e.y += e.vy * moveDt;
+    if (isPrismWeapon(world.weaponBehavior) && world.weaponBehavior.onEnemyPassThrough && world.weaponBehavior.getActiveLensCount() > 0) {
+      activeLensCallbacks = callbacks;
+      activeLensEnemy = e;
+      world.weaponBehavior.onEnemyPassThrough(world, e, prevEX, prevEY, prismLensPort);
+      activeLensEnemy = null;
+      activeLensCallbacks = undefined;
+    }
 
     const speed = Math.hypot(e.vx, e.vy);
     if (speed > 12 && e.aiPhase !== 'windup') {

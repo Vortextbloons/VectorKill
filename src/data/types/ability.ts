@@ -82,6 +82,16 @@ export interface AbilityParams {
   dawnLance: boolean;
   curtainBarrage: boolean;
   orbitalHalo: boolean;
+  /** Optional character skill fields for Mirror Lens & Prism Shift */
+  lensWidth?: number;
+  lensDuration?: number;
+  lensMaxCount?: number;
+  lensSpeedBoost?: number;
+  shiftAspdBonus?: number;
+  shiftAspdDuration?: number;
+  shiftParryRadius?: number;
+  shiftParryDuration?: number;
+  shiftParryShield?: number;
   starfallSlowDuration: number;
 }
 
@@ -218,7 +228,7 @@ export function createDefaultAbilityParams(): AbilityParams {
     healCap: 20,
     arrowCount: 10,
     finalSupernova: false,
-    chargeDuration: 1.0,
+    chargeDuration: 0.8,
     chargeDamageMult: 5.0,
     chargeArrowSpeed: 1680,
     chargeArrowRadius: 40,

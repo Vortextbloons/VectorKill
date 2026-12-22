@@ -358,10 +358,147 @@ const thrusterMaulPresentation: WeaponPresentation = {
   },
 };
 
+const prismFacetColor = (f: number): number => (f === 1 ? 0xd946ef : f === 2 ? 0x818cf8 : 0x22d3ee);
+
+const prismLockPresentation: WeaponPresentation = {
+  drawsHeadband: true,
+  outlineWidth: 7.0,
+  bodyWidth: 4.1,
+  computeHands(ctx, out) {
+    const aim = ctx.baseAtkAngle;
+    const recoil = ctx.attackT * 4.5;
+    const nx = Math.cos(aim);
+    const ny = Math.sin(aim);
+    const px = -ny;
+    const py = nx;
+    // Two-handed carbine hold with crisp recoil kick back into the shoulder
+    out.rHandX = ctx.neckX + nx * (8 - recoil) - px * ctx.fDir * 4;
+    out.rHandY = ctx.neckY + 7 + ny * (8 - recoil) - py * ctx.fDir * 4;
+    out.lHandX = ctx.neckX + nx * (20 - recoil * 0.7) + px * ctx.fDir * 2;
+    out.lHandY = ctx.neckY + 8 + ny * (20 - recoil * 0.7) + py * ctx.fDir * 2;
+    out.aimAngle = aim;
+    out.pull = recoil;
+  },
+  drawBackAccessory(g, ctx) {
+    // Floating iridescent 3-crystal prism halo behind Kyoka's shoulders
+    const activeFacet = ctx.player.prismFacet ?? 0;
+    const cx = ctx.neckX - ctx.fDir * 3;
+    const cy = ctx.neckY + 1;
+    const rot = ctx.timeSec * 1.45 + (ctx.player.prismShiftFlash ?? 0) * 14;
+    const rx = ctx.player.prismTriadActive ? 22 : 17;
+    const ry = ctx.player.prismTriadActive ? 10 : 8;
+    g.ellipse(cx, cy, rx, ry)
+      .stroke({ width: 1.4, color: ctx.player.prismTriadActive ? 0xd946ef : 0x38bdf8, alpha: ctx.blinkAlpha * 0.55 });
+    for (let k = 0; k < 3; k++) {
+      const a = rot + (k / 3) * Math.PI * 2;
+      const sx = cx + Math.cos(a) * rx;
+      const sy = cy + Math.sin(a) * ry - 2;
+      const isActive = k === activeFacet || !!ctx.player.prismTriadActive;
+      const sz = isActive ? 5.6 : 3.6;
+      const col = prismFacetColor(k);
+      g.moveTo(sx, sy - sz * 1.25)
+        .lineTo(sx + sz * 0.72, sy)
+        .lineTo(sx, sy + sz * 1.25)
+        .lineTo(sx - sz * 0.72, sy)
+        .closePath()
+        .fill({ color: col, alpha: ctx.blinkAlpha * (isActive ? 0.96 : 0.52) })
+        .stroke({ width: isActive ? 1.4 : 0.9, color: 0xffffff, alpha: ctx.blinkAlpha * (isActive ? 0.95 : 0.45) });
+    }
+  },
+  drawWeapon(g, ctx) {
+    const { rHandX, rHandY, aimAngle, timeSec, blinkAlpha, player, attackT } = ctx;
+    const facet = player.prismFacet ?? 0;
+    const fCol = player.prismTriadActive ? prismFacetColor(Math.floor(timeSec * 8) % 3) : prismFacetColor(facet);
+    const nx = Math.cos(aimAngle);
+    const ny = Math.sin(aimAngle);
+    const px = -ny;
+    const py = nx;
+
+    // Rifle silhouette: stock, pistol grip, receiver, holo scope, crystal mag, twin-rail barrel, muzzle brake
+    const buttX = rHandX - nx * 12;
+    const buttY = rHandY - ny * 12;
+    const chX = rHandX + nx * 8;
+    const chY = rHandY + ny * 8;
+    const barrelStartX = rHandX + nx * 13;
+    const barrelStartY = rHandY + ny * 13;
+    const muzzleX = rHandX + nx * 35;
+    const muzzleY = rHandY + ny * 35;
+    const sideSign = ctx.fDir >= 0 ? -1 : 1; // keep scope "up" on screen regardless of facing
+
+    // Buttstock + angled pad
+    g.moveTo(buttX, buttY)
+      .lineTo(rHandX + nx * 2, rHandY + ny * 2)
+      .stroke({ width: 6.2, color: 0x1e1b4b, alpha: blinkAlpha, cap: 'round' })
+      .moveTo(buttX - px * 3, buttY - py * 3)
+      .lineTo(buttX + px * 3, buttY + py * 3)
+      .stroke({ width: 2.2, color: 0x22d3ee, alpha: blinkAlpha, cap: 'round' });
+    // Pistol grip & angled crystal magazine
+    g.moveTo(rHandX + nx * 1, rHandY + ny * 1)
+      .lineTo(rHandX - nx * 1 - px * sideSign * 6, rHandY - ny * 1 - py * sideSign * 6)
+      .stroke({ width: 3.4, color: 0x1e1b4b, alpha: blinkAlpha, cap: 'round' });
+    g.moveTo(chX, chY)
+      .lineTo(chX - nx * 1.5 - px * sideSign * 7, chY - ny * 1.5 - py * sideSign * 7)
+      .stroke({ width: 3.4, color: fCol, alpha: blinkAlpha * 0.92, cap: 'round' });
+    // Main receiver + raised holo scope
+    g.moveTo(rHandX - nx * 1, rHandY - ny * 1)
+      .lineTo(barrelStartX, barrelStartY)
+      .stroke({ width: 5.8, color: 0x2e2a66, alpha: blinkAlpha, cap: 'round' });
+    g.moveTo(rHandX + nx * 2 + px * sideSign * 5.2, rHandY + ny * 2 + py * sideSign * 5.2)
+      .lineTo(rHandX + nx * 11 + px * sideSign * 5.2, rHandY + ny * 11 + py * sideSign * 5.2)
+      .stroke({ width: 3.2, color: 0x1e1b4b, alpha: blinkAlpha, cap: 'round' });
+    g.circle(rHandX + nx * 11.5 + px * sideSign * 5.2, rHandY + ny * 11.5 + py * sideSign * 5.2, 1.3)
+      .fill({ color: 0x22d3ee, alpha: blinkAlpha });
+    // Twin-rail hard-light barrel & muzzle brake
+    g.moveTo(barrelStartX + px * 1.6, barrelStartY + py * 1.6)
+      .lineTo(muzzleX + px * 1.1, muzzleY + py * 1.1)
+      .moveTo(barrelStartX - px * 1.6, barrelStartY - py * 1.6)
+      .lineTo(muzzleX - px * 1.1, muzzleY - py * 1.1)
+      .stroke({ width: 1.7, color: 0xe0f2fe, alpha: blinkAlpha * 0.95, cap: 'round' });
+    g.moveTo(barrelStartX, barrelStartY)
+      .lineTo(muzzleX - nx * 2, muzzleY - ny * 2)
+      .stroke({ width: 2.6, color: 0x1e1b4b, alpha: blinkAlpha, cap: 'round' });
+    g.moveTo(muzzleX - nx * 1 - px * 2.5, muzzleY - ny * 1 - py * 2.5)
+      .lineTo(muzzleX - nx * 1 + px * 2.5, muzzleY - ny * 1 + py * 2.5)
+      .stroke({ width: 2.6, color: 0x1e1b4b, alpha: blinkAlpha, cap: 'round' });
+
+    // Rotating crystal chamber (splits wide open during natural crystal reload!)
+    const reloadOpen = player.prismReloading ? Math.sin((player.prismReloadProgress ?? 0) * Math.PI) * 9 : 0;
+    const shiftPop = (player.prismShiftFlash ?? 0) > 0 ? 1.45 : 1;
+    const spin = timeSec * (player.prismReloading ? 12 : 4.2) + (player.prismShiftFlash ?? 0) * 18;
+    for (let k = 0; k < 3; k++) {
+      const a = spin + (k / 3) * Math.PI * 2;
+      const dist = (2.6 + reloadOpen) * shiftPop;
+      const sx = chX + px * Math.cos(a) * dist + nx * Math.sin(a) * dist * 0.55;
+      const sy = chY + py * Math.cos(a) * dist + ny * Math.sin(a) * dist * 0.55;
+      g.moveTo(sx, sy - 3.6)
+        .lineTo(sx + 2.4, sy)
+        .lineTo(sx, sy + 3.6)
+        .lineTo(sx - 2.4, sy)
+        .closePath()
+        .fill({ color: player.prismReloading ? prismFacetColor(k) : fCol, alpha: blinkAlpha * 0.95 })
+        .stroke({ width: 0.9, color: 0xffffff, alpha: blinkAlpha });
+    }
+    // Core glow + muzzle flash
+    const lowClip = !player.prismReloading && (player.prismAmmoRatio ?? 1) <= 0.25;
+    g.circle(chX, chY, 3.2 + (lowClip ? 1.2 * Math.sin(timeSec * 22) : 0))
+      .fill({ color: lowClip ? 0xfef08a : 0xffffff, alpha: blinkAlpha * 0.92 });
+    if (attackT > 0.2) {
+      g.circle(muzzleX + nx * 3, muzzleY + ny * 3, 5.5 * attackT)
+        .fill({ color: fCol, alpha: attackT * 0.72 });
+      g.circle(muzzleX + nx * 3, muzzleY + ny * 3, 2.5 * attackT)
+        .fill({ color: 0xffffff, alpha: attackT });
+    }
+  },
+  drawDroppedWeapon(g, ctx) {
+    drawDefaultDroppedWeapon(g, ctx);
+  },
+};
+
 export const WEAPON_PRESENTATIONS = {
   kinetic_slash: kineticSlashPresentation,
   spirit_bow: spiritBowPresentation,
   thruster_maul: thrusterMaulPresentation,
+  prism_lock_rifle: prismLockPresentation,
 } as const satisfies Record<WeaponId, WeaponPresentation>;
 
 export function getWeaponPresentation(weaponId: WeaponId): WeaponPresentation {

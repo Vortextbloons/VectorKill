@@ -36,6 +36,26 @@ import {
   playVolleyFan,
   playZeroGDrop,
 } from './audio/EffectSfx';
+import {
+  playLensInvert,
+  playLensRefract,
+  playLensSlipstream,
+  playMirrorLensPlant,
+  playPrismBlank,
+  playPrismCollapse,
+  playPrismDetonator,
+  playPrismGateWarp,
+  playPrismLance,
+  playPrismMineBoom,
+  playPrismNodeSplit,
+  playPrismOverheat,
+  playPrismParry,
+  playPrismPrimer,
+  playPrismReloadDone,
+  playPrismReloadStart,
+  playPrismShift,
+  playTriadLock,
+} from './audio/PrismSfx';
 import { playAbilityReady, playAegisOverflow, playBrazierExplode, playCrimsonPrice, playFlowState, playLightning, playMomentumCashout, playShrineActivate, playShrineCharge, playSkybreakerSlam, playStarfall, playStoredKinetic, playStormAegisPulse, playVacuumPulse, playVelocityEdge, playWindstreamBoost, playZoneEnter } from './audio/WorldSfx';
 
 /**
@@ -111,6 +131,60 @@ export class AudioManager {
     }
     case 'slash':
       playSlash(this.core, ev.isEcho);
+      break;
+    case 'prism_primer':
+      playPrismPrimer(this.core, ev.magnitude);
+      break;
+    case 'prism_detonator':
+      playPrismDetonator(this.core, ev.magnitude);
+      break;
+    case 'prism_lance':
+      playPrismLance(this.core, ev.magnitude);
+      break;
+    case 'prism_shift':
+      playPrismShift(this.core, Math.round(ev.magnitude));
+      break;
+    case 'prism_reload_start':
+      playPrismReloadStart(this.core);
+      break;
+    case 'prism_reload_done':
+      playPrismReloadDone(this.core);
+      break;
+    case 'mirror_lens_plant':
+      playMirrorLensPlant(this.core);
+      break;
+    case 'lens_refract':
+      playLensRefract(this.core);
+      break;
+    case 'lens_slipstream':
+      playLensSlipstream(this.core);
+      break;
+    case 'lens_invert':
+      playLensInvert(this.core);
+      break;
+    case 'prism_collapse':
+      playPrismCollapse(this.core);
+      break;
+    case 'prism_mine_boom':
+      playPrismMineBoom(this.core);
+      break;
+    case 'prism_parry':
+      playPrismParry(this.core);
+      break;
+    case 'triad_lock':
+      playTriadLock(this.core);
+      break;
+    case 'prism_overheat':
+      playPrismOverheat(this.core);
+      break;
+    case 'prism_node_split':
+      playPrismNodeSplit(this.core);
+      break;
+    case 'prism_blank':
+      playPrismBlank(this.core);
+      break;
+    case 'prism_gate_warp':
+      playPrismGateWarp(this.core);
       break;
     case 'arrow':
       playArrowShot(this.core, ev.isEcho);

@@ -255,6 +255,13 @@ export interface Enemy {
   hangTimeDuration: number;
   hangTimeArmed: boolean;
   hangTimeSlamming: boolean;
+  /** Kyoka Prism-Lock: Fracture Marks (up to 10-18) raising crit/proc of non-primer hits. */
+  fractureMarks?: number;
+  fractureTimer?: number;
+  /** Kyoka Mirror Lens: Refracted state (slowed, +knockback taken, slower enemy shots). */
+  refractTimer?: number;
+  /** Kyoka Mirror Lens: cooldown preventing rapid re-trigger of pass-through knockback burst. */
+  refractLensCd?: number;
   /** Slow state */
   slowTimer: number;
   /** Fraction of movement speed removed while slowTimer > 0 (0.3 = 30% slow). */

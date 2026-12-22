@@ -8,6 +8,11 @@ import {
   SEISMIC_DOMINO_HEIGHT_RATIO,
 } from '../../data/items';
 import { RUIN_BRAND_AMP_PER_JUMP, RUIN_MARK_CRIT_BONUS } from '../../data/mutations';
+import {
+  PRISM_FRACTURE_CRIT_PER_STACK,
+  PRISM_FRACTURE_DMG_PER_STACK,
+  PRISM_FRACTURE_PROC_PER_STACK,
+} from '../../data/weapons/prismLock';
 import { SOURCE_PROC_COEFF, canProc, childProcCoeff, critProcScale, isAirborne, procCritTier } from '../../data/procScaling';
 import type { DamageRequest, Enemy, Projectile } from '../../data/types';
 import type { World } from '../world/World';
@@ -114,6 +119,18 @@ export class UpgradeMechanics {
     // Bouncing Brand: marked enemies transferred via hits amplify all incoming damage by +10% per jump (up to 6 jumps).
     if (ctx.req.applyTargetModifiers && ctx.enemy.markedTimer > 0 && ctx.enemy.markedJumps > 0) {
       ctx.dmgMult *= 1 + ctx.enemy.markedJumps * RUIN_BRAND_AMP_PER_JUMP;
+    }
+
+    // Kyoka Fracture Marks: every stack adds +5% bonus damage taken (+1% extra per Deep Refraction rank)
+    // from ALL player hits, and raises crit chance & proc coefficient for non-Primer hits!
+    const fMarks = ctx.enemy.fractureMarks ?? 0;
+    if (fMarks > 0 && ctx.req.fromPlayer) {
+      const alc1 = ctx.world.getSkillRank('ky_alc_1');
+      ctx.dmgMult *= 1 + fMarks * (PRISM_FRACTURE_DMG_PER_STACK + 0.01 * alc1);
+      if ((ctx.proj?.prismFacet ?? -1) !== 0) {
+        ctx.bonusCrit += fMarks * (PRISM_FRACTURE_CRIT_PER_STACK + 0.008 * alc1);
+        ctx.procCoeff = Math.min(1.5, ctx.procCoeff + fMarks * PRISM_FRACTURE_PROC_PER_STACK);
+      }
     }
   }
 

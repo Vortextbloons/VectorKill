@@ -27,6 +27,11 @@ export interface CharacterPassiveConfig {
   longshotDamageBonus?: number;
   /** Longshot additive crit chance bonus */
   longshotCritBonus?: number;
+  // Optional Kyoka Prism-Lock base magazine & reload params
+  prismBaseMag?: number;
+  prismBaseReload?: number;
+  /** Permanent max HP granted on every level up (e.g. Raigo's Furnace Pressure). */
+  levelUpMaxHpBonus?: number;
 }
 
 export interface PassiveParams {
@@ -45,6 +50,8 @@ export interface PassiveParams {
   longshotDamageBonus: number;
   longshotCritBonus: number;
   shutterFreeze: boolean;
+  /** Permanent max HP granted on every level up by this passive (0 = none). */
+  levelUpMaxHpBonus: number;
 }
 
 export interface CharacterConfig {
@@ -203,6 +210,16 @@ export interface PlayerState {
   nullFieldPulseTimer: number;
   /** Chilling elite slow remaining (movement reduced while > 0). */
   chillTimer: number;
+  // Kyoka Prism-Lock optional stat bonuses (written on PlayerState for StatResolver/UI)
+  prismSurgeTimer?: number;
+  prismSurgeAspdBonus?: number;
+  /** Optional Kyoka facet tint for quick rig reads without casting behavior. */
+  prismFacet?: 0 | 1 | 2;
+  prismReloadProgress?: number;
+  prismReloading?: boolean;
+  prismAmmoRatio?: number;
+  prismTriadActive?: boolean;
+  prismShiftFlash?: number;
   currentZoneId: string;
   abilities: [AbilityRuntimeState, AbilityRuntimeState];
 }

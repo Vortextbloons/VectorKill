@@ -1581,6 +1581,34 @@ export function drawEnemyStatus(
   neckX: number, neckY: number, hs: number, ws: number,
   markStyle = 1, frostfall = false,
 ): void {
+  if (enemy.state === 'alive' && (enemy.fractureMarks ?? 0) > 0) {
+    const marks = enemy.fractureMarks ?? 0;
+    const my = headY - headR - 14 + Math.sin(timeSec * 8 + enemy.id) * 1.4;
+    const hot = marks >= 10;
+    const col = hot ? 0xd946ef : 0x22d3ee;
+    const pips = Math.min(5, Math.ceil(marks / 2));
+    const span = (pips - 1) * 7.2;
+    for (let k = 0; k < pips; k++) {
+      const px = headX - span * 0.5 + k * 7.2;
+      const s = hot ? 3.8 : 3.0;
+      g.moveTo(px, my - s)
+        .lineTo(px + s * 0.72, my)
+        .lineTo(px, my + s)
+        .lineTo(px - s * 0.72, my)
+        .closePath()
+        .fill({ color: col, alpha: 0.94 })
+        .stroke({ width: 0.9, color: 0xffffff, alpha: 0.92 });
+    }
+  }
+  if (enemy.state === 'alive' && (enemy.refractTimer ?? 0) > 0) {
+    const midY = (neckY + hipY) * 0.5;
+    const shimmer = 0.55 + 0.35 * Math.sin(timeSec * 14 + enemy.id);
+    g.ellipse(0, midY, 16 * ws, 8 * hs)
+      .stroke({ width: 1.6, color: 0xa855f7, alpha: 0.62 * shimmer });
+    g.moveTo(headX - 8 * ws, neckY + 4 * hs)
+      .lineTo(headX + 8 * ws, hipY - 2 * hs)
+      .stroke({ width: 1.4, color: 0x67e8f9, alpha: 0.55 * shimmer });
+  }
   if (enemy.rallyTimer > 0 && enemy.state === 'alive') {
     const rAlpha = Math.min(1, enemy.rallyTimer * 4);
     const y = headY - headR - 7 - (timeSec * 18 % 6);

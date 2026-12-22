@@ -14,6 +14,10 @@ export class EffectSpawner {
 
   constructor(private readonly pools: EntityPools) {}
 
+  reset(): void {
+    this.cosmeticState = 0x2545f491;
+  }
+
   private nextCosmetic(): number {
     let t = (this.cosmeticState = (this.cosmeticState + 0x6d2b79f5) | 0);
     t = Math.imul(t ^ (t >>> 15), t | 1);

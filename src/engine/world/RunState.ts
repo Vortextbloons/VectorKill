@@ -64,7 +64,9 @@ export class RunState {
     this.shakeDirX = 0;
     this.shakeDirY = 0;
     this.screenFlashAlpha = 0;
+    this.screenFlashColor = 0xffffff;
     this.playerDeathTimer = 0;
+    this.playerDeathDuration = 0.9;
     this.playerDeathDirX = 1;
     this.playerDeathDirY = 0;
     this.levelUpInputGuardTimer = 0;

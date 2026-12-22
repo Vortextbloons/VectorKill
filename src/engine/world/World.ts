@@ -349,6 +349,7 @@ export class World {
       s.chargeProgress = 0;
       s.cooldownLeft = 0;
       s.tickSoundTimer = 0;
+      s.pulseTimer = Math.random() * Math.PI * 2;
     }
 
     for (let i = 0; i < this.windstreams.length; i++) {
@@ -368,6 +369,7 @@ export class World {
 
     this.spatialHash.clear();
     this.events.clear();
+    this.effects.reset();
 
     this.player = createInitialPlayerState(this.character, this.map);
     this.statResolver.reset(this.weapon.stats, this.character);

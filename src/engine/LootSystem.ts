@@ -5,6 +5,7 @@ import {
   getChestOpenDuration,
   rollChestRarity,
 } from '../data/items';
+import { getPassiveBehavior } from '../data/passives';
 import { hasRemainingSkillTreeCapacity } from '../data/skillTrees';
 import { grantsMutation, grantsSkillPoint, xpToNextLevel, type World } from './world/World';
 
@@ -278,6 +279,21 @@ export class LootSystem {
             }
           } else if (grantsMutation(p.level)) {
             p.pendingLevelUps++;
+          }
+          // Passive level-up perk (e.g. Furnace Pressure: +5 max HP) lands before the mend,
+          // so the 20% heal is calculated on the grown max HP.
+          const maxHpBefore = p.maxHp;
+          getPassiveBehavior(world.character.passive.id).onLevelUp?.({
+            player: p,
+            params: world.passiveParams,
+            markStatsDirty: () => world.recomputeStats(),
+          });
+          const gainedMaxHp = p.maxHp - maxHpBefore;
+          if (gainedMaxHp > 0) {
+            const accent = world.character.passive.accentColor;
+            world.spawnRingParticle(p.x, p.y, 14, 18, 64, accent, 0.36, true);
+            world.spawnParticleBurst(p.x, p.y, 20, 8, accent, 40, 130, 1.8, 3.4, 0.14, 0.3, 60, 'ember', true);
+            world.events.push('vitality', p.x, p.y, 40, 0, 0, gainedMaxHp, accent);
           }
           // Level-up mend: 20% of max HP, shown as a floating heal number.
           const healed = world.healPlayer(

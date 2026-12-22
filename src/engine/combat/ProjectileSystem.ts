@@ -1,3 +1,4 @@
+import { isPrismWeapon, type WeaponCombatPort } from '../../data/weaponBehavior';
 import type { DamageRequest, Enemy, Projectile, StormCoil } from '../../data/types';
 import { childProcCoeff } from '../../data/procScaling';
 import {
@@ -31,12 +32,26 @@ export class ProjectileSystem {
   private readonly obstacleIndex = new StaticObstacleIndex();
   private onCoilArc: ((world: World, coil: StormCoil, fromX: number, fromY: number, fromZ: number, procCoeff?: number, critTier?: number) => void) | null = null;
   private onDawnLanceExpire: ((world: World) => void) | null = null;
+  private activeWorld: World | null = null;
+  private readonly prismPort: WeaponCombatPort;
 
   constructor(
     private readonly hooks: CombatHooks,
     private readonly damage: DamageSystem,
     private readonly weapons: WeaponSystem,
-  ) {}
+  ) {
+    this.prismPort = {
+      fireProjectile: (x, y, z, angle, swingIndex, isEcho, isAbility, override, ray) =>
+        this.weapons.fireWeaponProjectile(this.activeWorld!, x, y, z, angle, swingIndex, isEcho, isAbility, override, ray),
+      spawnVolleyArrow: (angleOffset, damageMult) =>
+        this.weapons.spawnVolleyArrow(this.activeWorld!, angleOffset, damageMult),
+      applyDamage: (req, proj, out) => this.damage.applyDamage(this.activeWorld!, req, proj ?? null, out),
+      dealRadialBurst: (x, y, radius, damage, color, excludeId, kbXY, kbZ, skipRing, procCoeff) =>
+        this.damage.dealRadialBurst(this.activeWorld!, x, y, radius, damage, color, excludeId ?? -1, kbXY, kbZ, skipRing, 'radial_burst', procCoeff),
+      clearSwing: (projId) => this.damage.clearSwing(projId),
+      commitAttack: () => 0,
+    };
+  }
 
   bindCoilArcHandler(handler: (world: World, coil: StormCoil, fromX: number, fromY: number, fromZ: number, procCoeff?: number, critTier?: number) => void): void {
     this.onCoilArc = handler;
@@ -212,6 +227,16 @@ export class ProjectileSystem {
       proj.x += proj.vx * dt;
       proj.y += proj.vy * dt;
 
+      const prism = isPrismWeapon(world.weaponBehavior) ? world.weaponBehavior : null;
+      if (prism?.onProjectileStep) {
+        this.activeWorld = world;
+        prism.onProjectileStep(world, proj, oldX, oldY, this.prismPort);
+      }
+      if (prism?.onProjectileWall && proj.bounces > 0 && (Math.abs(proj.x) > world.map.halfWidth - 16 || Math.abs(proj.y) > world.map.halfHeight - 16)) {
+        this.activeWorld = world;
+        prism.onProjectileWall(world, proj, this.prismPort);
+      }
+
       this.hooks.runOnProjectileUpdate(world, proj, dt);
 
       if (world.activeMutations.length) world.arts.travel(world, this.damage, proj, dt, oldX, oldY);
@@ -241,6 +266,9 @@ export class ProjectileSystem {
           const dLen = Math.hypot(dx, dy) || 1;
           world.arts.pillar(world, proj, -dx / dLen, -dy / dLen, this.weapons);
           damagePillar(world, pil, Math.max(12, proj.damage * 0.65), dx / dLen, dy / dLen);
+          if (isPrismWeapon(world.weaponBehavior)) {
+            world.weaponBehavior.onPillarHit?.(world, proj, pil, dx / dLen, dy / dLen);
+          }
           // The hit may have bounced/grown the projectile (pinball scale) or
           // run callbacks: later pillars were tested against the resulting
           // state by the linear scan, so revalidate and re-query the rest.
@@ -333,7 +361,7 @@ export class ProjectileSystem {
         const dirX = len > 0.001 ? rawDx / len : Math.cos(proj.angle);
         const dirY = len > 0.001 ? rawDy / len : Math.sin(proj.angle);
 
-        this.damage.applyDamage(
+        const hitResult = this.damage.applyDamage(
           world,
           applyDamagePolicyInto(this.hitReq, 'projectile', {
             source: 'projectile',
@@ -354,6 +382,23 @@ export class ProjectileSystem {
           }),
           proj,
         );
+
+        if (isPrismWeapon(world.weaponBehavior)) {
+          this.activeWorld = world;
+          world.weaponBehavior.onProjectileHit?.(
+            world,
+            proj,
+            enemy,
+            dirX,
+            dirY,
+            hitResult.isCrit,
+            hitResult.finalDamage,
+            this.prismPort,
+          );
+          if (hitResult.killed) {
+            world.weaponBehavior.onProjectileKill?.(world, enemy, this.prismPort);
+          }
+        }
 
         if (proj.isDawnLance && world.player.dawnLancePending) {
           world.player.dawnLanceLastX = enemy.x;

@@ -1,5 +1,6 @@
 import type { RenderQuality } from './RenderQuality';
 import { drawForge } from './ForgeRenderer';
+import { drawPrismWorld } from './PrismRenderer';
 import { WeaponArtsRenderer } from './WeaponArtsRenderer';
 import { Graphics, type Container } from 'pixi.js';
 import { SpritePool, type EffectTextures } from './SpritePool';
@@ -693,7 +694,10 @@ export class VfxRenderer {
     const b = this.slashMesh;
     b.begin();
     g.clear();
-    if (world.weaponBehavior) drawForge(g, world, this.view);
+    if (world.weaponBehavior) {
+      drawForge(g, world, this.view);
+      drawPrismWorld(g, world, this.view, timeSec);
+    }
     if (world.activeMutations.length) this.weaponArts.drawGraphics(g, world, this.view);
 
     // Active Horizon Sweep 75-degree sweeping scythe beam
@@ -922,6 +926,51 @@ export class VfxRenderer {
       }
 
       if (proj.kind === 'arrow') {
+        const prismFacet = proj.prismFacet ?? -1;
+        if (prismFacet >= 0) {
+          const tip = this.scr0;
+          const tail = this.scr1;
+          const boosted = !!proj.prismBoosted;
+          if (prismFacet === 2) {
+            // Lance: razor-thin long hard-light needle rail
+            worldToScreenInto(proj.x + Math.cos(proj.angle) * 24, proj.y + Math.sin(proj.angle) * 24, proj.z, tip);
+            worldToScreenInto(proj.x - Math.cos(proj.angle) * 44, proj.y - Math.sin(proj.angle) * 44, proj.z, tail);
+            b.pushThickLine(tail.sx, tail.sy, tip.sx, tip.sy, boosted ? 12 : 8.5, proj.color, alpha * 0.42);
+            b.pushThickLine(tail.sx, tail.sy, tip.sx, tip.sy, 3.8, boosted ? 0x67e8f9 : 0xc7d2fe, alpha * 0.88);
+            b.pushThickLine(tail.sx, tail.sy, tip.sx, tip.sy, 1.8, 0xffffff, alpha);
+          } else if (prismFacet === 1) {
+            // Detonator: thick faceted magenta crystal hex-bolt
+            const sp = this.proj(proj.x, proj.y, proj.z);
+            const r = (boosted ? 12 : 9.2) * Math.min(1.6, proj.scale);
+            const ang = proj.angle;
+            const cs = Math.cos(ang);
+            const sn = Math.sin(ang) * 0.65;
+            b.pushQuad(
+              sp.sx + cs * r * 1.3, sp.sy + sn * r * 1.3,
+              sp.sx - sn * r * 0.9, sp.sy + cs * r * 0.65,
+              sp.sx - cs * r * 1.15, sp.sy - sn * r * 1.15,
+              sp.sx + sn * r * 0.9, sp.sy - cs * r * 0.65,
+              proj.color, alpha * 0.92,
+            );
+            g.circle(sp.sx, sp.sy, r * 1.55).fill({ color: boosted ? 0x22d3ee : proj.color, alpha: alpha * 0.22 });
+            g.circle(sp.sx, sp.sy, r * 0.42).fill({ color: proj.coreColor, alpha });
+          } else {
+            // Primer: crisp iridescent cyan diamond shard
+            const sp = this.proj(proj.x, proj.y, proj.z);
+            const r = (boosted ? 8.8 : 6.8) * Math.min(1.4, proj.scale);
+            const cs = Math.cos(proj.angle);
+            const sn = Math.sin(proj.angle) * 0.6;
+            b.pushQuad(
+              sp.sx + cs * r * 1.5, sp.sy + sn * r * 1.5,
+              sp.sx - sn * r * 0.72, sp.sy + cs * r * 0.52,
+              sp.sx - cs * r * 1.3, sp.sy - sn * r * 1.3,
+              sp.sx + sn * r * 0.72, sp.sy - cs * r * 0.52,
+              proj.color, alpha * 0.96,
+            );
+            g.circle(sp.sx, sp.sy, r * 0.36).fill({ color: proj.coreColor, alpha });
+          }
+          continue;
+        }
         if (proj.isOverkillBolt) {
           // Soul Reaper Overkill Conduit: thick crimson-white piercing spirit bolt
           const tip = this.scr0;

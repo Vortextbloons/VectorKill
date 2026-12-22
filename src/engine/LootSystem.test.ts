@@ -276,6 +276,33 @@ describe('LootSystem XP curve, gem merging & kill-threshold chests', () => {
     expect(world.player.hp).toBe(world.player.maxHp);
   });
 
+  it('grants Raigo +5 permanent max HP per level from Furnace Pressure, and other passives none', () => {
+    const world = new World();
+    world.reset('raigo');
+    const loot = new LootSystem();
+    const startBase = world.player.baseMaxHp;
+    const startMax = world.player.maxHp;
+
+    // Two levels in one gem: +5 max HP each, surviving stat recompute (baseMaxHp owns it).
+    spawnXpGem(world, world.player.x, world.player.y, xpToNextLevel(1) + xpToNextLevel(2));
+    loot.update(world, 1 / 60);
+    expect(world.player.level).toBe(3);
+    expect(world.player.baseMaxHp).toBe(startBase + 10);
+    expect(world.player.maxHp).toBe(startMax + 10);
+    world.recomputeStats(true);
+    expect(world.player.maxHp).toBe(startMax + 10);
+    expect(world.player.hp).toBe(world.player.maxHp);
+
+    // The perk is data-driven off the passive, not universal: Kensei gains nothing.
+    const other = new World();
+    other.reset('kensei');
+    const otherBase = other.player.baseMaxHp;
+    spawnXpGem(other, other.player.x, other.player.y, xpToNextLevel(1));
+    loot.update(other, 1 / 60);
+    expect(other.player.level).toBe(2);
+    expect(other.player.baseMaxHp).toBe(otherBase);
+  });
+
   it('auto-reveals the single chest item after a short sealed beat, then allows claiming it', () => {
     const game = new Game();
     const world = game.world;

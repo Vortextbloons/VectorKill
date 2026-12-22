@@ -32,4 +32,6 @@ export interface PassiveBehavior {
     out: PassiveHitModifier,
   ) => void;
   onProjectileCrit?: (ctx: PassiveContext) => void;
+  /** Fired once per level gained, before the level-up heal is applied. */
+  onLevelUp?: (ctx: PassiveContext) => void;
 }

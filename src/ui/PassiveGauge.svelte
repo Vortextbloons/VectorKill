@@ -11,26 +11,55 @@
   const CHEVRON_SEGMENTS = [0, 1, 2, 3, 4, 5, 6, 7];
   const RETICLE_PIPS = [0, 1, 2, 3, 4];
   const FURNACE_CHAMBERS = [0, 1, 2, 3, 4, 5];
+  const PRISM_PIPS = [0, 1, 2];
+  const PRISM_FACET_META = [
+    { name: 'Primer', color: '#22d3ee' },
+    { name: 'Detonator', color: '#d946ef' },
+    { name: 'Lance', color: '#818cf8' },
+  ] as const;
 
   const hud = $derived(hudStore.state);
   const spec = $derived(getPassiveHudSpec(hud.passiveId));
-  const accent = $derived(hud.passiveAccentHex);
-  const overdrive = $derived(hud.passiveOverdrive);
+  const isPrism = $derived(spec.gauge === 'prism');
+  const prismFacetIdx = $derived(hud.prismFacet ?? 0);
+  const prismMeta = $derived(PRISM_FACET_META[prismFacetIdx] ?? PRISM_FACET_META[0]);
+  const prismReloading = $derived(Boolean(hud.prismReloading));
+  const prismTriad = $derived((hud.prismTriadSeconds ?? 0) > 0);
+  const prismAmmo = $derived(hud.prismAmmo ?? 0);
+  const prismMaxAmmo = $derived(Math.max(1, hud.prismMaxAmmo ?? 30));
+  const accent = $derived(isPrism ? (prismTriad ? '#d946ef' : prismMeta.color) : hud.passiveAccentHex);
+  const overdrive = $derived(hud.passiveOverdrive || prismTriad);
   const clamped = $derived(Math.max(0, Math.min(1, hud.momentum)));
   const pct = $derived(getPassivePercent(hud.momentum));
 
-  const title = $derived(overdrive ? hud.passiveActiveTitle : spec.title);
+  const title = $derived(isPrism ? (prismTriad ? 'Triad Lock' : prismMeta.name) : overdrive ? hud.passiveActiveTitle : spec.title);
   const valueLabel = $derived(
-    getPassiveValueLabel(overdrive, hud.passiveOverdriveSeconds, hud.momentum),
+    isPrism
+      ? (prismTriad
+          ? `${(hud.prismTriadSeconds ?? 0).toFixed(1)}s`
+          : prismReloading
+            ? `${Math.round((hud.prismReloadProgress ?? 0) * 100)}%`
+            : `${prismAmmo}/${prismMaxAmmo}`)
+      : getPassiveValueLabel(overdrive, hud.passiveOverdriveSeconds, hud.momentum),
   );
   const stateLabel = $derived(
-    getPassiveStateLabel(
-      spec,
-      overdrive,
-      hud.passiveOverdriveSeconds,
-      hud.momentum,
-      hud.passiveTrend,
-    ),
+    isPrism
+      ? (prismTriad
+          ? 'All facets'
+          : prismReloading
+            ? 'Reloading'
+            : prismAmmo <= Math.ceil(prismMaxAmmo * 0.25)
+              ? 'Low clip'
+              : (hud.prismActiveLenses ?? 0) > 0
+                ? `${hud.prismActiveLenses} Lens`
+                : 'Loaded')
+      : getPassiveStateLabel(
+          spec,
+          overdrive,
+          hud.passiveOverdriveSeconds,
+          hud.momentum,
+          hud.passiveTrend,
+        ),
   );
   const trendLit = $derived(overdrive || hud.passiveTrend > 0);
   const hintWarning = $derived(
@@ -142,6 +171,34 @@
             class="pointer-events-none absolute inset-y-0 right-0 w-[5px] border-t-2 border-b-2 border-r-2"
             style:border-color={`${accent}99`}
           ></span>
+        {:else if spec.gauge === 'prism'}
+          <div class="absolute inset-x-0 top-1/2 flex h-[8px] -translate-y-1/2 items-center gap-1.5">
+            <div class="flex shrink-0 items-center gap-[3px]" aria-hidden="true">
+              {#each PRISM_PIPS as f (f)}
+                {@const active = prismTriad || f === prismFacetIdx}
+                <span
+                  class="inline-block h-[7px] w-[7px] rotate-45 border transition-all duration-150"
+                  style:border-color={active ? '#ffffff' : 'rgba(255,255,255,0.2)'}
+                  style:background-color={active ? PRISM_FACET_META[f]!.color : 'rgba(24,24,27,0.8)'}
+                  style:box-shadow={active ? `0 0 6px ${PRISM_FACET_META[f]!.color}` : undefined}
+                ></span>
+              {/each}
+            </div>
+            <div class="relative h-[6px] min-w-0 flex-1 overflow-hidden bg-zinc-900/90">
+              <div
+                class="h-full transition-[width,background-color] duration-75 ease-linear"
+                style:width={`${(prismTriad ? 1 : prismReloading ? (hud.prismReloadProgress ?? 0) : prismAmmo / prismMaxAmmo) * 100}%`}
+                style:background={prismTriad
+                  ? 'linear-gradient(90deg, #22d3ee, #d946ef, #818cf8)'
+                  : prismReloading
+                    ? `linear-gradient(90deg, ${accent}66, #ffffff)`
+                    : !prismReloading && prismAmmo <= Math.ceil(prismMaxAmmo * 0.25)
+                      ? `linear-gradient(90deg, ${accent}, #fef08a)`
+                      : accent}
+                style:box-shadow={`0 0 6px ${accent}99`}
+              ></div>
+            </div>
+          </div>
         {:else}
           <div class="absolute inset-x-0 top-1/2 flex h-[7px] -translate-y-1/2 items-stretch gap-[2px] sm:h-2">
             {#each FURNACE_CHAMBERS as i (i)}

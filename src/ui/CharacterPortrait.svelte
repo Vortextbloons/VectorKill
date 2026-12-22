@@ -17,7 +17,74 @@
   class={className}
   aria-hidden="true"
 >
-  {#if characterId === 'raigo'}
+  {#if characterId === 'kyoka'}
+    <!-- Ambient iridescent cyan-violet prism aura -->
+    <circle cx="60" cy="60" r="47" fill="#22d3ee" fill-opacity="0.1" />
+    <ellipse cx="58" cy="58" rx="44" ry="22" transform="rotate(-16 58 58)" stroke="#a855f7" stroke-opacity="0.38" stroke-dasharray="10 4 2 4" stroke-width="1.6" />
+    <ellipse cx="58" cy="58" rx="38" ry="18" transform="rotate(14 58 58)" stroke="#22d3ee" stroke-opacity="0.35" stroke-width="1.3" />
+
+    <!-- Orbiting tri-crystal halo shards -->
+    <polygon points="24,42 30,52 24,62 18,52" fill="#22d3ee" stroke="#ffffff" stroke-width="1.4" />
+    <polygon points="94,25 99,33 94,41 89,33" fill="#d946ef" stroke="#ffffff" stroke-width="1.3" />
+    <polygon points="36,18 40,25 36,32 32,25" fill="#818cf8" stroke="#ffffff" stroke-width="1.2" />
+
+    <!-- Flowing cyan-violet prism scarf ribbons -->
+    <path d="M48 36C34 32 23 36 13 30" stroke="#22d3ee" stroke-width="5.2" stroke-linecap="round" />
+    <path d="M48 39C35 45 25 49 16 56" stroke="#c084fc" stroke-width="3.4" stroke-linecap="round" opacity="0.9" />
+
+    <!-- Stickman body (cool pearl white with deep indigo outline) -->
+    <path d="M50 72L36 99M50 72L68 99M50 72L51 48" stroke="#1e1b4b" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M50 72L36 99M50 72L68 99M50 72L51 48" stroke="#f1f5ff" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round" />
+    <!-- Rear arm bracing grip -->
+    <path d="M51 50L58 58" stroke="#1e1b4b" stroke-width="7.2" stroke-linecap="round" />
+    <path d="M51 50L58 58" stroke="#f1f5ff" stroke-width="3.6" stroke-linecap="round" />
+
+    <!-- Prism sash & head -->
+    <path d="M44 72H56" stroke="#a855f7" stroke-width="4" stroke-linecap="round" />
+    <circle cx="52" cy="36" r="10.2" fill="#f1f5ff" stroke="#1e1b4b" stroke-width="2.5" />
+    <path d="M42 34H62" stroke="#22d3ee" stroke-width="3.8" stroke-linecap="round" />
+    <circle cx="56.5" cy="37" r="2.1" fill="#d946ef" />
+
+    <!-- Prism-Lock Rifle (stock, grip, receiver, holo scope, crystal mag, twin-rail barrel, muzzle brake) -->
+    <g transform="translate(56 54) rotate(-14)">
+      <!-- Buttstock & shoulder pad -->
+      <path d="M-20 -3L-5 -3L-3 4L-18 8L-22 6Z" fill="#1e1b4b" stroke="#0f172a" stroke-width="1.6" stroke-linejoin="round" />
+      <path d="M-21 -3L-19 7" stroke="#22d3ee" stroke-width="2.2" stroke-linecap="round" />
+      <!-- Pistol grip & trigger guard -->
+      <path d="M1 4L-3 14L2 14L6 4Z" fill="#1e1b4b" stroke="#0f172a" stroke-width="1.4" stroke-linejoin="round" />
+      <path d="M6 5L11 5L11 9L6 9" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" />
+      <!-- Angled crystal magazine -->
+      <polygon points="14,4 20,4 17,15 11,14" fill="#22d3ee" stroke="#1e1b4b" stroke-width="1.4" stroke-linejoin="round" />
+      <polygon points="15,6 18,6 16.2,12.5 13.4,12" fill="#e0f2fe" opacity="0.85" />
+      <!-- Main receiver body -->
+      <path d="M-5 -4H26L28 0L26 5H-5Z" fill="#2e2a66" stroke="#1e1b4b" stroke-width="1.7" stroke-linejoin="round" />
+      <path d="M-3 -2H23" stroke="#94a3b8" stroke-width="1" opacity="0.7" />
+      <!-- Recessed glowing prism chamber window -->
+      <polygon points="12,-2 19,-2 21,1 19,3.5 12,3.5 10,1" fill="#0f172a" stroke="#67e8f9" stroke-width="1.1" />
+      <polygon points="15.5,-1.6 18.8,1 15.5,3.2 12.2,1" fill="#d946ef" />
+      <!-- Raised holo-optic scope -->
+      <path d="M5 -4V-7M17 -4V-7" stroke="#1e1b4b" stroke-width="2" />
+      <rect x="2" y="-11.5" width="19" height="5" rx="1.4" fill="#1e1b4b" stroke="#0f172a" stroke-width="1.3" />
+      <line x1="21" y1="-10.5" x2="21" y2="-7.5" stroke="#22d3ee" stroke-width="2.2" stroke-linecap="round" />
+      <line x1="4" y1="-9.5" x2="18" y2="-9.5" stroke="#a855f7" stroke-width="1.1" opacity="0.8" />
+      <!-- Slender twin-rail barrel shroud with cooling vents -->
+      <line x1="26" y1="-2" x2="48" y2="-2" stroke="#1e1b4b" stroke-width="3.6" stroke-linecap="round" />
+      <line x1="26" y1="2.2" x2="45" y2="2.2" stroke="#1e1b4b" stroke-width="2.6" stroke-linecap="round" />
+      <line x1="26" y1="-2" x2="48" y2="-2" stroke="#e0f2fe" stroke-width="1.4" stroke-linecap="round" />
+      <line x1="26" y1="2.2" x2="44" y2="2.2" stroke="#67e8f9" stroke-width="1.2" stroke-linecap="round" />
+      <line x1="31" y1="-1" x2="31" y2="1.6" stroke="#a855f7" stroke-width="1.3" />
+      <line x1="36" y1="-1" x2="36" y2="1.6" stroke="#a855f7" stroke-width="1.3" />
+      <line x1="41" y1="-1" x2="41" y2="1.6" stroke="#a855f7" stroke-width="1.3" />
+      <!-- Flared hard-light muzzle brake & tip glow -->
+      <path d="M47 -3.8L54 -2.4L54 2.8L47 3.6Z" fill="#1e1b4b" stroke="#67e8f9" stroke-width="1.1" stroke-linejoin="round" />
+      <circle cx="55.5" cy="0.2" r="3.4" fill="#a855f7" opacity="0.8" />
+      <circle cx="55.5" cy="0.2" r="1.6" fill="#ffffff" />
+    </g>
+
+    <!-- Front support arm holding rifle handguard -->
+    <path d="M51 51L78 51" stroke="#1e1b4b" stroke-width="6.8" stroke-linecap="round" />
+    <path d="M51 51L78 51" stroke="#f1f5ff" stroke-width="3.4" stroke-linecap="round" />
+  {:else if characterId === 'raigo'}
     <circle cx="60" cy="60" r="47" fill="#ff7a18" fill-opacity=".12" />
     <ellipse cx="52" cy="101" rx="40" ry="5" fill="#070a0e" fill-opacity=".65" />
     <path d="M11 71A49 49 0 0 1 84 17M105 47A49 49 0 0 1 90 97" stroke="#ff7a18" stroke-width="3" stroke-dasharray="14 4 3 4" opacity=".52" />

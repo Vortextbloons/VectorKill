@@ -76,6 +76,16 @@ export interface Projectile {
   squallKills: number;
   bindingMode: boolean;
   chargeBlastRadius: number;
+  /** Kyoka Prism-Lock metadata (0 = primer, 1 = detonator, 2 = lance; -1 = non-prism). */
+  prismFacet?: -1 | 0 | 1 | 2;
+  /** Bitmask of Mirror Lenses this projectile has already refracted through. */
+  lensMask?: number;
+  /** True for shots spawned by Prism Corridor or Harmonic Echo / Overflow Dump. */
+  prismBoosted?: boolean;
+  /** Number of enemies this Lance shard has already pierced (for Siege Crystal scaling). */
+  prismPierceHits?: number;
+  /** Optional angle-bend target id for Tri-Facet Optics Lance redirect. */
+  prismCorridorChild?: boolean;
   tags: WeaponTag[];
   /** Fixed-capacity hit tracking (no Set allocation per frame) */
   hitIds: Int32Array;

@@ -129,6 +129,7 @@ export class StatResolver {
       longshotDamageBonus: p.longshotDamageBonus ?? 0,
       longshotCritBonus: p.longshotCritBonus ?? 0,
       shutterFreeze: false,
+      levelUpMaxHpBonus: p.levelUpMaxHpBonus ?? 0,
     };
   }
 
@@ -177,6 +178,7 @@ export class StatResolver {
     pp.longshotDamageBonus = base.longshotDamageBonus ?? 0;
     pp.longshotCritBonus = base.longshotCritBonus ?? 0;
     pp.shutterFreeze = false;
+    pp.levelUpMaxHpBonus = base.levelUpMaxHpBonus ?? 0;
 
     // Reset & resolve ability params via SkillNode.modifyAbility
     for (let s = 0; s < 2; s++) {

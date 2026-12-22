@@ -249,6 +249,10 @@ export class EntityPools {
     slot.bountyTimer = 0;
     slot.pinStacks = 0;
     slot.pinTimer = 0;
+    slot.fractureMarks = 0;
+    slot.fractureTimer = 0;
+    slot.refractTimer = 0;
+    slot.refractLensCd = 0;
     slot.pinDamage = 0;
     slot.aimX = 1;
     slot.aimY = 0;
@@ -320,10 +324,20 @@ export class EntityPools {
     slot.pinballScaleMult = 1;
     slot.isDawnLance = false;
     slot.isSquall = false;
+    slot.prismFacet = -1;
+    slot.lensMask = 0;
+    slot.prismBoosted = false;
+    slot.prismPierceHits = 0;
+    slot.prismCorridorChild = false;
     slot.squallTickTimer = 0;
     slot.squallKills = 0;
     slot.bindingMode = false;
     slot.chargeBlastRadius = 0;
+    slot.orbitAngle = 0;
+    slot.orbitRadius = 64;
+    slot.orbitSpeed = 7;
+    slot.orbitRadialSpeed = 160;
+    slot.swingIndex = 0;
     return slot;
   }
 

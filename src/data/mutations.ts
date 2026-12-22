@@ -1129,6 +1129,224 @@ export const MUTATION_REGISTRY = {
     accentColor: '#ffce68',
     incompatibleWith: ['furnace_conveyor'],
   },
+
+  // ---- KYOKA / PRISM-LOCK RIFLE (6 WEAPON + 9 KIT = 15) ----
+  tri_chamber_volley: {
+    id: 'tri_chamber_volley',
+    name: 'Tri-Chamber Volley',
+    description: 'Every trigger pull fires one Primer, one Detonator, and one Lance shard together in a tight burst, spending 3 shards per pull. Each shard deals 25% less damage. Extra ranks widen Detonator splash by 12%, and every 2nd rank adds 1 extra cycling shard (up to 3 extra).',
+    category: 'weapon',
+    weaponId: 'prism_lock_rifle',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['arrow', 'volley'],
+    accentColor: '#22d3ee',
+    incompatibleWith: ['single_bore_prism'],
+    modifyStatsMult: (stats, stacks) => {
+      stats.damage *= 1 + 0.08 * (stacks - 1);
+    },
+  },
+  single_bore_prism: {
+    id: 'single_bore_prism',
+    name: 'Single-Bore Prism',
+    description: 'Cuts fire rate and magazine size in half, then merges every shot into a heavy light beam dealing 3.2 times damage with 4 extra enemy passes and full trigger odds. Each extra rank adds 1 more enemy pass and widens the beam by 18%. Rank 3 and up bursts a crystal echo ring when a beam passes through 2 or more enemies.',
+    category: 'weapon',
+    weaponId: 'prism_lock_rifle',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['arrow', 'pierce'],
+    accentColor: '#818cf8',
+    incompatibleWith: ['tri_chamber_volley', 'scatter_crystal'],
+    modifyStatsMult: (stats, stacks) => {
+      stats.cooldown *= 2;
+      stats.damage *= 1 + 0.1 * (stacks - 1);
+    },
+  },
+  scatter_crystal: {
+    id: 'scatter_crystal',
+    name: 'Scatter Crystal',
+    description: 'Every shot fans out into a 5-shard cone at shorter range. Each shard deals 55% damage, range drops by 45%, and fire rate drops by 20%. Each extra rank adds 1 more shard to the cone (up to 11) and stronger pushback. Rank 2 and up lets every shard pass through 1 extra enemy.',
+    category: 'weapon',
+    weaponId: 'prism_lock_rifle',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['arrow', 'split'],
+    accentColor: '#d946ef',
+    incompatibleWith: ['single_bore_prism'],
+    modifyStatsMult: (stats, stacks) => {
+      stats.cooldown /= 0.8;
+      stats.range *= 0.55;
+      stats.duration *= 0.62;
+      stats.damage *= 1 + 0.06 * (stacks - 1);
+    },
+  },
+  tethered_shards: {
+    id: 'tethered_shards',
+    name: 'Tethered Shards',
+    description: 'Your shards leave a light wire between the last two enemies they hit for 2 seconds. Enemies crossing the wire take slicing ticks and receive Fracture Marks. Extra ranks unlock more active wires at once, faster slicing ticks, and extra Fracture Marks every 2nd rank.',
+    category: 'weapon',
+    weaponId: 'prism_lock_rifle',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['arrow', 'mark'],
+    accentColor: '#67e8f9',
+    modifyStatsMult: (stats, stacks) => {
+      stats.damage *= 1 + 0.06 * (stacks - 1);
+    },
+  },
+  rebounding_facets: {
+    id: 'rebounding_facets',
+    name: 'Rebounding Facets',
+    description: 'Shards bounce off arena walls and pillars 2 times, switching to the next ammo mode on every bounce while gaining 15% speed and 20% critical-hit chance. Each extra rank adds 1 more bounce and boosts bounced damage by 15%.',
+    category: 'weapon',
+    weaponId: 'prism_lock_rifle',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['arrow', 'ricochet'],
+    accentColor: '#a855f7',
+    modifyStatsMult: (stats, stacks) => {
+      stats.damage *= 1 + 0.05 * (stacks - 1);
+    },
+  },
+  overclocked_spool: {
+    id: 'overclocked_spool',
+    name: 'Overclocked Spool',
+    description: 'Firing continuously ramps your fire rate up by 8% per shot (up to 120% faster). Reaching full heat vents a brief 0.5 seconds crystal blast that pushes, slows, and Fracture-Marks nearby enemies. Extra ranks widen the vent blast, ramp heat faster, and apply more Fracture Marks.',
+    category: 'weapon',
+    weaponId: 'prism_lock_rifle',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['arrow', 'crit'],
+    accentColor: '#f472b6',
+    modifyStatsMult: (stats, stacks) => {
+      stats.damage *= 1 + 0.05 * (stacks - 1);
+    },
+  },
+  shatter_resonance: {
+    id: 'shatter_resonance',
+    name: 'Shatter Resonance',
+    description: 'Enemies that die with 5 or more Fracture Marks leave behind a floating prism node for 3 seconds. Any shard hitting a node splits into 3 mini shards aiming at nearby enemies with your active ammo mode. Extra ranks add 1 extra split shard (up to 6), longer node duration, and lower the mark requirement down to 3.',
+    category: 'passive',
+    slotBadge: 'PASSIVE',
+    characterId: 'kyoka',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['mark', 'split'],
+    accentColor: '#22d3ee',
+  },
+  empty_chamber_gambit: {
+    id: 'empty_chamber_gambit',
+    name: 'Empty-Chamber Gambit',
+    description: 'Disables automatic reload. At 0 shards your rifle fires weak glass blanks that push slightly until you refill with Prism Shift (SPACE). The final 30% of your clip deals 120% more damage with 40% higher critical-hit chance. Extra ranks widen the boosted clip window (up to 55%), boost critical-hit chance further, and make rank 2 and up blanks apply 1 Fracture Mark.',
+    category: 'passive',
+    slotBadge: 'PASSIVE',
+    characterId: 'kyoka',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['crit', 'mark'],
+    accentColor: '#fbbf24',
+  },
+  prismatic_debt: {
+    id: 'prismatic_debt',
+    name: 'Prismatic Debt',
+    description: 'Every 10th hit on a primed enemy banks a Prism Charge (up to 5). Each charge keeps Fracture Marks alive longer and adds 15% Detonator splash width. Taking a hit shatters all charges in a crystal wave that pushes enemies and erases enemy shots. Extra ranks bank charges in fewer hits, raise the charge cap (up to 10), restore shield on shatter, and Fracture-Mark hit enemies.',
+    category: 'passive',
+    slotBadge: 'PASSIVE',
+    characterId: 'kyoka',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['defense', 'mark'],
+    accentColor: '#c084fc',
+  },
+  blink_shift: {
+    id: 'blink_shift',
+    name: 'Blink Shift',
+    description: 'Prism Shift (SPACE) now teleports you a short distance in your move direction and leaves a glass decoy for 2 seconds that repeats your shots at 50% damage and blocks enemy shots. Prism Shift takes 40% longer to be ready again. Extra ranks extend teleport range, boost decoy shot damage, and make rank 3 and up decoys burst in a crystal nova when destroyed or expired.',
+    category: 'ability',
+    slotBadge: 'SPACE',
+    characterId: 'kyoka',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['ability', 'echo'],
+    accentColor: '#38bdf8',
+    incompatibleWith: ['anchor_shift'],
+    modifyAbility: (id, params) => {
+      if (id === 'prism_shift') params.cooldownMult *= 1.4;
+    },
+  },
+  anchor_shift: {
+    id: 'anchor_shift',
+    name: 'Anchor Shift',
+    description: 'Prism Shift (SPACE) pulls nearby enemies inward, snaps every active prism gem closer to your target, and overloads your clip to 120% capacity. Extra ranks widen the pull, apply Fracture Marks to pulled enemies, add more bonus shards, and at rank 2 and up erase enemy shots caught in the pull.',
+    category: 'ability',
+    slotBadge: 'SPACE',
+    characterId: 'kyoka',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['ability', 'vacuum'],
+    accentColor: '#a855f7',
+    incompatibleWith: ['blink_shift'],
+  },
+  phase_skip_lock: {
+    id: 'phase_skip_lock',
+    name: 'Phase-Skip Lock',
+    description: 'Prism Shift (SPACE) no longer changes your ammo mode. Instead, every Fracture-Marked enemy takes an instant hit of the next ammo mode in order (Primer triggers a Detonator splash, Detonator triggers a Lance hit, Lance adds 3 Fracture Marks). Extra ranks make Prism Shift ready again sooner and strengthen each cross-mode hit with extra marks or wider splash.',
+    category: 'ability',
+    slotBadge: 'SPACE',
+    characterId: 'kyoka',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['ability', 'mark'],
+    accentColor: '#e879f9',
+    modifyAbility: (id, params, stacks) => {
+      if (id === 'prism_shift' && stacks > 1) {
+        params.cooldownMult *= Math.max(0.55, Math.pow(0.94, stacks - 1));
+      }
+    },
+  },
+  prism_dome: {
+    id: 'prism_dome',
+    name: 'Prism Dome',
+    description: 'Expands your floating prism gem (E) into a wide crystal dome field for 5 seconds. Every shot crossing its border receives the lens boost, enemies entering it become Refracted, and enemy shots slow and bend away. Extra ranks widen the dome, extend its duration, and let rank 2 and up keep an extra dome active at once.',
+    category: 'ability',
+    slotBadge: 'E',
+    characterId: 'kyoka',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['ability', 'defense'],
+    accentColor: '#38bdf8',
+    incompatibleWith: ['mirror_orbit'],
+    modifyAbility: (id, params, stacks) => {
+      if (id === 'mirror_lens' && stacks >= 2) {
+        params.lensMaxCount = Math.min(4, (params.lensMaxCount ?? 2) + 1);
+      }
+    },
+  },
+  mirror_orbit: {
+    id: 'mirror_orbit',
+    name: 'Mirror Orbit',
+    description: 'Instead of planting prism gems on the floor, E orbits 2 compact floating gems with smaller fields around you for 7 seconds so nearly every shot you fire passes through a field automatically. Extra ranks add 1 more orbiting gem (up to 4), widen their fields, spin faster, and last longer.',
+    category: 'ability',
+    slotBadge: 'E',
+    characterId: 'kyoka',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['ability', 'orbit'],
+    accentColor: '#67e8f9',
+    incompatibleWith: ['prism_dome'],
+  },
+  kaleidoscope_gate: {
+    id: 'kaleidoscope_gate',
+    name: 'Kaleidoscope Gate',
+    description: 'Stepping into a prism gem field warps you out of the oldest other active gem with a speed burst and shaves 1.5 seconds off Prism Shift (SPACE). Knocking an enemy into one gem warps it out the other at double knockback speed. Extra ranks fire a crystal burst at the exit gem, apply 2 Fracture Marks to warped enemies, and shave more time off Prism Shift.',
+    category: 'ability',
+    slotBadge: 'E',
+    characterId: 'kyoka',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['ability', 'launch'],
+    accentColor: '#818cf8',
+  },
 } as const satisfies Record<string, MutationDefinition>;
 
 export const MUTATIONS: MutationDefinition[] = Object.values(MUTATION_REGISTRY);

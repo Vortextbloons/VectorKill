@@ -14,6 +14,7 @@ import {
   procCoeffOf,
   procCritTier,
 } from '../../data/procScaling';
+import { PRISM_REFRACT_KB_MULT } from '../../data/weapons/prismLock';
 import type { World } from '../world/World';
 import type { CombatHooks } from './CombatHooks';
 import { applyDamagePolicyInto, createDamageRequest } from './DamagePolicies';
@@ -225,6 +226,7 @@ export class DamageSystem {
     this.mechanics.applyPostSourceModifiers(stage);
     dmgMult = stage.dmgMult;
     bonusCrit = stage.bonusCrit;
+    const finalProcCoeff = stage.procCoeff;
 
     // Stage 2: Crit calculation. Total chance rolls a tier: each full 100% is a
     // guaranteed tier and the remainder chances the next one, scaling infinitely
@@ -324,7 +326,7 @@ export class DamageSystem {
     // Physics/status reactions re-enter cascades from the enemy itself (wall slams,
     // Seismic landings, brazier impacts have no projectile or hook context).
     if (req.fromPlayer) {
-      enemy.lastProcCoeff = effectiveProcCoeff;
+      enemy.lastProcCoeff = finalProcCoeff;
       enemy.lastCritTier = hookCritTier;
     }
     this.mechanics.afterDamageApplied(stage);
@@ -334,8 +336,8 @@ export class DamageSystem {
     this.kbScratch.xy = req.knockbackXY ?? 0;
     this.kbScratch.z = req.knockbackZ ?? 0;
 
-    if (req.triggerOnHitHooks && proj && canProc(effectiveProcCoeff)) {
-      this.hooks.runOnHit(world, proj, enemy, hookCritTier, finalDmg, this.kbScratch, dirX, dirY, effectiveProcCoeff);
+    if (req.triggerOnHitHooks && proj && canProc(finalProcCoeff)) {
+      this.hooks.runOnHit(world, proj, enemy, hookCritTier, finalDmg, this.kbScratch, dirX, dirY, finalProcCoeff);
     }
 
     // Allow item hooks (e.g. Seismic Anvil) to augment launches from abilities
@@ -348,13 +350,14 @@ export class DamageSystem {
 
     if (this.kbScratch.xy !== 0 || this.kbScratch.z > 0) {
       const kbResist = 1 - enemy.displacementResist;
+      const refractKb = (enemy.refractTimer ?? 0) > 0 ? PRISM_REFRACT_KB_MULT : 1;
       if (req.fromPlayer && kbResist > 0) enemy.impulseTime = 0.45;
       if (this.kbScratch.xy !== 0) {
-        enemy.vx += dirX * this.kbScratch.xy * kbResist;
-        enemy.vy += dirY * this.kbScratch.xy * kbResist;
+        enemy.vx += dirX * this.kbScratch.xy * kbResist * refractKb;
+        enemy.vy += dirY * this.kbScratch.xy * kbResist * refractKb;
       }
       if (this.kbScratch.z > 0) {
-        const appliedVz = this.kbScratch.z * Math.max(0.45, kbResist);
+        const appliedVz = this.kbScratch.z * Math.max(0.45, kbResist) * (refractKb > 1 ? 1.2 : 1);
         enemy.vz = Math.max(enemy.vz, appliedVz);
         enemy.lastLaunchVz = Math.max(enemy.lastLaunchVz, appliedVz);
         this.mechanics.onEnemyLaunched(stage);
@@ -477,12 +480,12 @@ export class DamageSystem {
         req.triggerOnKillHooks ? proj : null,
         hookCritTier,
         finalDmg,
-        effectiveProcCoeff,
+        finalProcCoeff,
       );
     }
 
-    if (finalDmg > 0 && canProc(effectiveProcCoeff) && this.hooks.canTriggerCopy() && this.deaths.canTriggerCopy()) {
-      world.relics.proc(world, damageSource, enemy, effectiveProcCoeff);
+    if (finalDmg > 0 && canProc(finalProcCoeff) && this.hooks.canTriggerCopy() && this.deaths.canTriggerCopy()) {
+      world.relics.proc(world, damageSource, enemy, finalProcCoeff);
     }
     res.applied = true;
     if (world.weaponBehavior.onDamage) {
@@ -499,7 +502,7 @@ export class DamageSystem {
     res.killed = killed;
     res.knockbackXY = this.kbScratch.xy;
     res.knockbackZ = this.kbScratch.z;
-    res.procCoeff = effectiveProcCoeff;
+    res.procCoeff = finalProcCoeff;
     return res;
   }
 

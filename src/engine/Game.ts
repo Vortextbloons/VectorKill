@@ -157,6 +157,19 @@ export class Game {
       onBrittleShatter: (x, y, procCoeff?: number, critTier = 0) => {
         this.combat.damage.triggerBrittleShatter(this.world, x, y, procCoeff, critTier);
       },
+      onPrismLensDamage: (enemy, damage, dirX, dirY, kbXY, kbZ) => {
+        this.combat.damage.applyDamage(this.world, createDamageRequest('secondaryEffect', {
+          source: 'ability',
+          target: enemy,
+          baseDamage: damage,
+          dirX,
+          dirY,
+          knockbackXY: kbXY,
+          knockbackZ: kbZ,
+          procCoeff: 0.55,
+          color: 0x38bdf8,
+        }));
+      },
     };
     this.input = new InputManager({
       onPauseToggle: () => this.handleEscape(),
@@ -424,12 +437,15 @@ export class Game {
     this.audio.unlock();
     this.world.reset(characterId);
     this.recentRewards = [];
+    this.rewardsUntil = 0;
     this.combat.reset();
     this.waves.reset();
     this.accumulator = 0;
     this.hudTimer = 0;
-    this.renderer?.resetCamera(this.world);
+    this.input.reset();
     this.transitionTo('PLAYING', null);
+    // Reset camera after the phase switch so it frames gameplay, never the title/select showcase.
+    this.renderer?.resetCamera(this.world);
   }
 
   restart(): void {
@@ -438,10 +454,16 @@ export class Game {
 
   returnToTitle(): void {
     this.world.reset(this.world.character.id);
+    this.recentRewards = [];
+    this.rewardsUntil = 0;
+    this.accumulator = 0;
+    this.hudTimer = 0;
+    this.input.reset();
     this.combat.reset();
     this.waves.reset();
-    this.renderer?.resetCamera(this.world);
     this.transitionTo('TITLE', null);
+    // Phase is TITLE before resetting camera so the showcase framing is used.
+    this.renderer?.resetCamera(this.world);
   }
 
   openCharacterSelect(): void {
