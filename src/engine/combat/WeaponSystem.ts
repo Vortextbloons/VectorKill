@@ -204,6 +204,14 @@ export class WeaponSystem {
     pierce: number,
     procCoeff = 1,
   ): void {
+    // One Soul Reaper bolt in flight at a time: extra overkill kills (multi-kill
+    // fans) never spawn a second one until it expires or pierces out. A spent
+    // bolt (life <= 0, set when it kills and hands off to its chain successor)
+    // doesn't count, so bolt kills still chain — one live bolt at any moment.
+    for (let i = 0; i < world.activeProjectileCount; i++) {
+      const p = world.projectiles[i]!;
+      if (p.isOverkillBolt && p.life > 0) return;
+    }
     const count = world.spatialHash.queryRadius(x, y, 420, world.queryScratch);
     let target = null;
     let bestDSq = Number.POSITIVE_INFINITY;
@@ -239,7 +247,9 @@ export class WeaponSystem {
     child.trailInterval = 0.012;
     child.arcWidth = 0.4;
     child.damage = damage;
-    child.critChance = world.computedWeaponStats.critChance + 0.15;
+    // Inherits the player's current weapon crits exactly (base weapon + items/
+    // mutations/passive bonuses in computedWeaponStats), for every damage source.
+    child.critChance = world.computedWeaponStats.critChance;
     child.critMultiplier = world.computedWeaponStats.critMultiplier;
     child.knockbackXY = 140;
     child.knockbackZ = 45;

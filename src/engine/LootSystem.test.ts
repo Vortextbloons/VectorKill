@@ -7,6 +7,7 @@ import {
   GEM_MERGE_THRESHOLD,
   grantsMutation,
   grantsSkillPoint,
+  LEVEL_UP_HEAL_FRACTION,
   LootSystem,
   mergeExcessGems,
   spawnChest,
@@ -254,7 +255,28 @@ describe('LootSystem XP curve, gem merging & kill-threshold chests', () => {
     expect(game.buildSnapshot().recentRewards).toHaveLength(0);
   });
 
-  it('auto-reveals chest loot after a short sealed beat, flips cards in one by one, then allows picking', () => {
+  it('heals 20% of max HP on level up, capped at max HP', () => {
+    expect(LEVEL_UP_HEAL_FRACTION).toBe(0.2);
+    const world = new World();
+    world.reset('kensei');
+    const loot = new LootSystem();
+    const healAmount = Math.round(world.player.maxHp * LEVEL_UP_HEAL_FRACTION);
+
+    world.player.hp = world.player.maxHp - healAmount - 10;
+    spawnXpGem(world, world.player.x, world.player.y, xpToNextLevel(1));
+    loot.update(world, 1 / 60);
+    expect(world.player.level).toBe(2);
+    expect(world.player.hp).toBe(world.player.maxHp - 10);
+
+    // The mend never overheals past max HP.
+    world.player.hp = world.player.maxHp - 3;
+    spawnXpGem(world, world.player.x, world.player.y, xpToNextLevel(2));
+    loot.update(world, 1 / 60);
+    expect(world.player.level).toBe(3);
+    expect(world.player.hp).toBe(world.player.maxHp);
+  });
+
+  it('auto-reveals the single chest item after a short sealed beat, then allows claiming it', () => {
     const game = new Game();
     const world = game.world;
     world.player.pendingChests.push('rare');
@@ -264,28 +286,31 @@ describe('LootSystem XP curve, gem merging & kill-threshold chests', () => {
     expect(world.chestRevealStage).toBe('sealed');
     expect(world.chestRevealTimer).toBeGreaterThan(0);
     expect(world.chestRevealCount).toBe(0);
-    expect(world.pendingChoices.length).toBe(3);
+    // Chests drop exactly one item — no choice of three — and it still matches the chest rarity.
+    expect(world.pendingChoices.length).toBe(1);
+    expect(world.pendingChoices[0]!.rarity).toBe('rare');
+    expect(world.pendingChoices[0]!.kind).toBe('item');
 
     const frame = (dt: number) =>
       (game as unknown as { frame(dt: number): void }).frame(dt);
 
-    // No input at all: the sealed beat expires on its own and cards start flipping.
-    for (let i = 0; i < 6; i++) frame(0.1);
+    // Picking while sealed cannot take it sight-unseen — it only advances the reveal.
+    const choice = world.pendingChoices[0]!;
+    game.pickUpgrade(choice.id);
     expect(world.chestRevealStage).toBe('revealing');
-    expect(world.chestRevealCount).toBeGreaterThanOrEqual(1);
-    expect(world.activeItems).toEqual([]);
-
-    // Picking a still face-down card cannot take it sight-unseen — it only finishes the reveal.
-    const firstChoice = world.pendingChoices[0]!;
-    const faceDownChoice = world.pendingChoices[world.chestRevealCount]!;
-    game.pickUpgrade(faceDownChoice.id);
-    expect(world.chestRevealStage).toBe('revealed');
-    expect(world.chestRevealCount).toBe(3);
     expect(world.activeItems).toEqual([]);
     expect(world.phase).toBe('CHEST');
 
-    game.pickUpgrade(firstChoice.id);
+    // No further input: the lone card flips face-up on its own.
+    for (let i = 0; i < 12 && world.chestRevealStage !== 'revealed'; i++) frame(0.1);
+    expect(world.chestRevealStage).toBe('revealed');
+    expect(world.chestRevealCount).toBe(1);
+    expect(world.activeItems).toEqual([]);
+
+    frame(0.3); // let the post-reveal input guard expire
+    game.pickUpgrade(choice.id);
     expect(world.activeItems.length).toBe(1);
+    expect(world.activeItems[0]!.id).toBe(choice.id);
     expect(world.phase).toBe('PLAYING');
     // No game.destroy(): InputManager touches `window`, which node tests don't provide.
   });

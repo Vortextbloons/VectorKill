@@ -44,7 +44,7 @@ describe('CombatSystem correctness & architectural regressions', () => {
     const opened = game.checkPendingModals();
     expect(opened).toBe(true);
     expect(w.phase).toBe('CHEST');
-    expect(w.pendingChoices.length).toBe(3);
+    expect(w.pendingChoices.length).toBe(1);
     expect(w.pendingChoices.every((c) => c.infinite)).toBe(true);
     // Remaining chest stays queued until this one is picked.
     expect(w.player.pendingChests).toEqual(['legendary']);

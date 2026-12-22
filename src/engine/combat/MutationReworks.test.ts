@@ -17,6 +17,7 @@ import { CombatSystem } from './CombatSystem';
 import { PhysicsSystem } from '../PhysicsSystem';
 import { World } from '../world/World';
 import type { SimEventType } from '../Events';
+import type { Projectile } from '../../data/types';
 
 function spawnEnemy(world: World, x: number, y: number, hp = 1000) {
   const e = world.acquireEnemy()!;
@@ -42,6 +43,25 @@ function collectEventTypes(world: World): SimEventType[] {
   const out: SimEventType[] = [];
   world.events.drain((ev) => out.push(ev.type));
   return out;
+}
+
+/** Lethal hit with 100 excess damage (300 vs 200 HP), kill hooks on, no source/target modifiers. */
+function killWithOverkill(combat: CombatSystem, world: World, target: ReturnType<typeof spawnEnemy>, proj: Projectile | null = null): void {
+  combat.damage.applyDamage(world, {
+    source: 'projectile',
+    target,
+    baseDamage: 300,
+    dirX: 1,
+    dirY: 0,
+    fromPlayer: true,
+    canCrit: false,
+    applySourceModifiers: false,
+    applyTargetModifiers: false,
+    triggerOnHitHooks: false,
+    triggerOnKillHooks: true,
+    triggerPassiveHit: false,
+    showDamageNumber: false,
+  }, proj);
 }
 
 describe('Universal hit effects', () => {
@@ -312,6 +332,107 @@ describe('Mutation reworks & new kit mutations', () => {
 
     expect(victim.state).toBe('dying');
     expect(world.activeProjectileCount).toBe(0);
+  });
+
+  it('Soul Reaper bolt inherits the player weapon crit chance and crit damage exactly', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.addMutation('executioners_edge');
+    world.addItem('cracked_lens');
+    world.addItem('cracked_lens');
+
+    const victim = spawnEnemy(world, 60, 0, 200);
+    spawnEnemy(world, 180, 0, 1000);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+
+    const expectedCritChance = world.computedWeaponStats.critChance;
+    const expectedCritMultiplier = world.computedWeaponStats.critMultiplier;
+    killWithOverkill(combat, world, victim);
+
+    expect(world.activeProjectileCount).toBe(1);
+    const bolt = world.projectiles[0]!;
+    expect(bolt.isOverkillBolt).toBe(true);
+    expect(bolt.critChance).toBe(expectedCritChance);
+    expect(bolt.critMultiplier).toBe(expectedCritMultiplier);
+  });
+
+  it('Soul Reaper spawns only one bolt in flight instead of fanning out on multi-kills', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.addMutation('executioners_edge');
+
+    const first = spawnEnemy(world, 60, 0, 200);
+    const second = spawnEnemy(world, 90, 0, 200);
+    const third = spawnEnemy(world, 180, 0, 200);
+    spawnEnemy(world, 260, 0, 1000);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+
+    killWithOverkill(combat, world, first);
+    expect(world.activeProjectileCount).toBe(1);
+    expect(collectEventTypes(world).filter((t) => t === 'overkill_bolt')).toHaveLength(1);
+
+    // Second overkill kill while the first bolt is still flying: no fan-out.
+    killWithOverkill(combat, world, second);
+    expect(world.activeProjectileCount).toBe(1);
+    expect(world.projectiles[0]!.isOverkillBolt).toBe(true);
+    expect(collectEventTypes(world).filter((t) => t === 'overkill_bolt')).toHaveLength(0);
+
+    // Once that bolt is gone, the next overkill kill may launch a fresh one.
+    let boltIndex = -1;
+    for (let i = 0; i < world.activeProjectileCount; i++) {
+      if (world.projectiles[i]!.isOverkillBolt) boltIndex = i;
+    }
+    world.releaseProjectile(boltIndex);
+    expect(world.activeProjectileCount).toBe(0);
+
+    killWithOverkill(combat, world, third);
+    expect(world.activeProjectileCount).toBe(1);
+    expect(world.projectiles[0]!.isOverkillBolt).toBe(true);
+    expect(collectEventTypes(world).filter((t) => t === 'overkill_bolt')).toHaveLength(1);
+  });
+
+  it('Soul Reaper bolts chain on their own kills without ever having two live at once', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.addMutation('executioners_edge'); // rank 1: 50% of overkill carries
+
+    const first = spawnEnemy(world, 60, 0, 200);
+    const second = spawnEnemy(world, 120, 0, 200);
+    spawnEnemy(world, 220, 0, 1000);
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+
+    killWithOverkill(combat, world, first);
+    const bolt = world.projectiles[0]!;
+    expect(bolt.isOverkillBolt).toBe(true);
+    collectEventTypes(world);
+
+    // The bolt itself lands the killing blow on the second enemy: it chains into
+    // a successor carrying 50% of that kill's 100 overkill, and spends itself.
+    killWithOverkill(combat, world, second, bolt);
+    expect(bolt.life).toBe(0);
+    const liveBolts = world.projectiles
+      .slice(0, world.activeProjectileCount)
+      .filter((p) => p.isOverkillBolt && p.life > 0);
+    expect(liveBolts).toHaveLength(1);
+    expect(liveBolts[0]).not.toBe(bolt);
+    expect(liveBolts[0]!.damage).toBe(50);
+    expect(collectEventTypes(world).filter((t) => t === 'overkill_bolt')).toHaveLength(1);
+
+    // The spent parent is released by the projectile loop after the hit, leaving
+    // exactly the successor in flight.
+    let spentIndex = -1;
+    for (let i = 0; i < world.activeProjectileCount; i++) {
+      if (world.projectiles[i] === bolt) spentIndex = i;
+    }
+    world.releaseProjectile(spentIndex);
+    expect(world.activeProjectileCount).toBe(1);
+    expect(world.projectiles[0]).toBe(liveBolts[0]);
   });
 
   it('Mark of Ruin Bouncing Brand transfers mark behind target and amps damage by +10% per jump up to 6 jumps', () => {

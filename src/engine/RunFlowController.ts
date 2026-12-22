@@ -5,6 +5,8 @@ import type { ItemRarity, RunPhase } from '../data/types';
 import type { World } from './world/World';
 
 const LEVEL_UP_INPUT_GUARD_SEC = 0.25;
+// Chests drop a single item — no choice to make, take what you opened.
+export const CHEST_ITEM_COUNT = 1;
 // Chest loot sits sealed for a short beat after the burst, then flips itself face-up card by card.
 const CHEST_SEAL_HOLD_SEC = 0.45;
 const CHEST_REVEAL_FIRST_SEC = 0.14;
@@ -130,7 +132,7 @@ export class RunFlowController {
 
   private openChestModal(rarity: ItemRarity): boolean {
     const w = this.host.world;
-    const choices = rollItemChoices(w.activeItems, rarity, 3);
+    const choices = rollItemChoices(w.activeItems, rarity, CHEST_ITEM_COUNT);
     if (choices.length === 0) {
       w.healPlayer(30);
       w.acquireDamageNumber(w.player.x, w.player.y, 56, 30, false, false, true);

@@ -507,7 +507,7 @@ export const MUTATION_REGISTRY = {
   executioners_edge: {
     id: 'executioners_edge',
     name: 'Soul Reaper',
-    description: `Enemies below 35% health take 35% more damage from your weapon hits. Every 5 extra ranks raise that threshold by 5% and each extra rank adds 20% more damage. Excess damage on a killing blow launches as a piercing spirit bolt into the next enemy, carrying 50% of that excess damage (plus 25% more per rank), capped at 100% of the slain enemy's max health (plus 50% more per rank).`,
+    description: `Enemies below 35% health take 35% more damage from your weapon hits. Every 5 extra ranks raise that threshold by 5% and each extra rank adds 20% more damage. Excess damage on a killing blow launches as a piercing spirit bolt into the next enemy, carrying 50% of that excess damage (plus 25% more per rank), capped at 100% of the slain enemy's max health (plus 50% more per rank). The bolt rolls critical hits with your weapon's critical-hit chance and critical-hit damage, and only one bolt can be in flight at a time.`,
     slotBadge: 'KILL',
     category: 'universal',
     maxStacks: 999,
@@ -521,7 +521,7 @@ export const MUTATION_REGISTRY = {
       if (ratio <= threshold) return 1 + EXEC_LOW_BONUS_BASE + (stacks - 1) * EXEC_LOW_BONUS_STACK;
       return 1;
     },
-    onKill: (_proj, enemy, ctx) => {
+    onKill: (proj, enemy, ctx) => {
       if (!canProc(ctx.procCoeff)) return;
       // Carry-over only: bolt is pure overkill scaled by stacks, no flat weapon-damage fallback.
       const carryRatio = 0.5 + (ctx.stacks - 1) * 0.25;
@@ -529,6 +529,13 @@ export const MUTATION_REGISTRY = {
       if (ctx.overkillDamage > 0) {
         const dmg = Math.min(cap, Math.max(10, Math.round(ctx.overkillDamage * carryRatio)));
         const pierce = Math.min(8, 2 + ctx.stacks);
+        // Bolt kills chain: spend the killer bolt (life 0, released by the
+        // projectile loop right after this hit) so the one-in-flight cap lets
+        // its successor spawn instead of flying on alongside it.
+        if (proj?.isOverkillBolt) {
+          proj.life = 0;
+          proj.pierceLeft = 0;
+        }
         ctx.spawnOverkillBolt(enemy.x, enemy.y, enemy.z + 20, enemy.id, dmg, pierce);
       }
     },

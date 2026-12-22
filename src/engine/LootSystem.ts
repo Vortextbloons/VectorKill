@@ -15,6 +15,8 @@ const GEM_GRAVITY = 560;
 const GEM_PICKUP_RADIUS = 28;
 const BLOOD_ORB_PICKUP_RADIUS = 34;
 const CHEST_PICKUP_RADIUS = 44;
+// Every level-up mends this fraction of the player's max HP.
+export const LEVEL_UP_HEAL_FRACTION = 0.2;
 
 export function spawnXpGem(
   world: World,
@@ -277,8 +279,13 @@ export class LootSystem {
           } else if (grantsMutation(p.level)) {
             p.pendingLevelUps++;
           }
-          // Small heal pulse on level up feels rewarding
-          world.healPlayer(10);
+          // Level-up mend: 20% of max HP, shown as a floating heal number.
+          const healed = world.healPlayer(
+            Math.max(1, Math.round(p.maxHp * LEVEL_UP_HEAL_FRACTION)),
+          );
+          if (healed > 0) {
+            world.acquireDamageNumber(p.x, p.y, 56, healed, false, false, true);
+          }
           world.addScreenFlash(0x38bdf8, 0.2);
           world.spawnRingParticle(p.x, p.y, 12, 20, 120, 0x38bdf8, 0.44, true);
           world.events.push('level_up', p.x, p.y, 24, 0, 0, 1, 0x38bdf8);

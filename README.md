@@ -118,9 +118,12 @@ The swarm starts as a trickle of **Swarmers** and never stops escalating. Before
 - **Flank Lancers** — fast duelists that circle wide, then dart in
 - **War Drummers** — rally nearby enemies to fight faster; silence the drum first
 - **Gravity Monks** — plant a vortex that drags you toward the swarm
+- **Void Summoners** — open portals that call in Swarmers and Strikers
+- **Nullifiers** — plant suppression fields that slow you and your abilities
+- **Juggernauts** — heavy armoured chargers that wind up a devastating ram
 - **Brutes** — huge, slow, and swinging a ground-shaking slam
 
-Watch for **elites**: bigger, tougher variants wrapped in a colored ring, each with a nasty twist —
+Watch for **elites**: bigger, tougher variants wrapped in a colored ring, each with a nasty twist. From minute 4, **Greater Elites** can carry two affixes at once:
 
 | Elite | Threat |
 |---|---|
@@ -128,6 +131,11 @@ Watch for **elites**: bigger, tougher variants wrapped in a colored ring, each w
 | 🟠 **Explosive** | Detonates on death — don't stand in the ring |
 | 🟢 **Warded** | Guarded most of the time, vulnerable in brief openings |
 | 🟣 **Stormbound** | Periodically calls down lightning around itself |
+| 🔴 **Frenzied** | Enrages below half health, moving and hitting faster |
+| 🟠 **Warbanner** | Plants a banner that hastens nearby enemies |
+| 🩷 **Volatile** | Primes a telegraphed blast after absorbing enough hits |
+| ❄️ **Chilling** | Casts a chilling burst that slows you |
+| 🟢 **Mitotic** | Splits into smaller clones when it dies |
 
 And every run, the compound sends its bosses:
 
@@ -141,7 +149,7 @@ And every run, the compound sends its bosses:
 No two runs play the same. Three systems shape your build:
 
 - **Mutations** — equip up to **5** that completely change how your signature weapon behaves: ricochets, echoes, orbiting blades, gravity wells, boomerang arcs, marks that jump between enemies… Mutations stack and argue with each other in fun ways.
-- **Items from chests** — drops roll three rarities (silver, rare blue, legendary gold) and stack. Whetstones, voltaic batteries, phoenix embers, cursed bells — small passives that quietly warp a run. Ten of them are *travel items* (Traveler's Gourd, Straw Decoy, Sanctuary Bell, Zero-G Biwa…) with their own little physics: decoys that blink you away, domes that freeze enemy shots, debts that spread damage over time.
+- **Items from chests** — drops roll three rarities (silver, rare blue, legendary gold) and stack. Whetstones, voltaic batteries, phoenix embers, reaper's bells — small passives that quietly warp a run. Ten of the 50 items are *travel items* (Traveler's Gourd, Straw Decoy, Sanctuary Bell, Zero-G Biwa…) with their own little physics: decoys that blink you away, domes that freeze enemy shots, debts that spread damage over time. Twelve more are *relic items* (Silk Bobbin, Gambler's Dice, Alchemist's Flask…) that track gems, kills, chests, and dice rolls.
 - **Skill Trees** — spend skill points across branching trees: **Ronin Mastery** (Kinetic Slash, Momentum, Gale Step, Tempest Draw) for Kensei; **Warden Mastery** (Spirit Bow, Keen Sight, Piercing Dawn, Starfall Volley) for Yumi; **Forge Mastery** (Thruster Maul, Furnace Pressure, Jet Ram, Forge Bastion) for Raigo. Press `T` in-game to plan your next points.
 
 Your character sheet (`C`) shows everything your build has become.
@@ -214,33 +222,34 @@ pnpm check      # typecheck (svelte-check)
 pnpm test       # gameplay correctness tests (excludes hardware-sensitive perf)
 pnpm test:perf  # late-game stress profile (timing thresholds)
 pnpm test:all   # all Vitest tests
+pnpm test:watch # Vitest watch mode
 pnpm build      # production build into dist/
 pnpm preview    # preview the production build
 ```
 
 Pushing to `main` deploys `dist/` to GitHub Pages via GitHub Actions (`.github/workflows/deploy.yml`). Typecheck and the gameplay test suite are deploy gates; the stress profile runs as a non-blocking informational step.
 
-Developer documentation lives in the local `docs/` drafts (gitignored; start with `docs/README.md`, then `docs/02-architecture/01-how-it-fits-together.md`, `04-game-loop.md`, and `03-damage-pipeline.md` covering architecture, game loop, damage pipeline, content recipes, performance rules, and CI). `pnpm docs:combine` regenerates the single-file `docs/all.md` bundle from them.
+Developer documentation lives in the local `docs/` folder (gitignored; start with `docs/README.md`, then `docs/02-architecture/01-how-it-fits-together.md`, `04-game-loop.md`, and `03-damage-pipeline.md` covering architecture, game loop, damage pipeline, content recipes, performance rules, and CI). `pnpm docs:combine` regenerates the single-file `docs/all.md` bundle from them. Renderer/performance benchmarking lives in `scripts/bench/` (see `scripts/bench/README.md`).
 
 ### Architecture
 
-- **`src/engine/`** — simulation only: game loop, combat systems (weapons, projectiles, damage pipelines/policies, upgrade mechanics, status effects, abilities, enemy attacks, death/loot), spatial hashing, split physics modules (`engine/physics/`), wave direction, and category-based audio synthesis (`engine/audio/`). No rendering imports.
-- **`src/ecs/` / `src/engine/world/`** — world state, entity pools, factories, player/run/progression state, and stat resolution. Projectiles, enemies, particles, XP gems, and damage numbers are pooled — hot paths avoid per-frame allocations.
-- **`src/render/`** — PixiJS presentation: isometric projection (`(x, y, z)` world → depth-sorted screen), procedural stickman rigs, map/enemy rendering, VFX, and damage-text pools. Airborne entities always project a shadow at `z = 0`.
-- **`src/data/`** — data-driven registries for characters, weapons, mutations, items, enemies, skill trees, abilities, passives, weapon arts, and the map. Combat behavior is extended through weapon lifecycle hooks (`modifyStats`, `onFire`, `onUpdate`, `onHit`, `onKill`, `onExpire`) rather than character-specific branches in core systems.
+- **`src/engine/`** — simulation only: game loop, combat systems (weapons, projectiles, damage pipelines/policies, upgrade mechanics, status effects, abilities, enemy attacks, death/loot), spatial hashing, split physics modules (`engine/physics/`), wave direction, run flow, and category-based audio synthesis (`engine/audio/`). No rendering imports.
+- **`src/engine/world/`** — world state, entity pools, factories, player/run/progression state, and stat resolution. Projectiles, enemies, particles, XP gems, and damage numbers are pooled — hot paths avoid per-frame allocations.
+- **`src/render/`** — PixiJS presentation: isometric projection (`(x, y, z)` world → depth-sorted screen), procedural stickman rigs, map/enemy rendering, VFX batching, optional GPU-instanced decorative particles, adaptive quality tiers, and damage-text pools. Airborne entities always project a shadow at `z = 0`.
+- **`src/data/`** — data-driven registries for characters, weapons, weapon behaviors, mutations, items, enemies, skill trees, abilities, passives, buffs, weapon arts, visual synergies, and the map. Combat behavior is extended through weapon lifecycle hooks (`modifyStats`, `onFire`, `onUpdate`, `onHit`, `onKill`, `onExpire`) rather than character-specific branches in core systems. Stateful data runtimes live in `weaponArts.ts`, `travelItems.ts`, `relicItems.ts`, and `weapons/thrusterMaul/`.
 - **`src/state/`** — Svelte 5 reactive snapshots. UI components read state and dispatch intents (pause, pick upgrade, select character); no frame-loop logic lives in components.
-- **`src/ui/`** — Svelte screens and HUD: title, character select, level-up, pause, game-over, skill tree, character sheet, minimap, touch controls.
+- **`src/ui/`** — Svelte screens and HUD: title, character select, level-up, pause, game-over with end-run stats, skill tree, character sheet, minimap, timers/buffs/boss bar, touch controls.
 
 ### Content registries
 
 Everything gameplay-facing lives in `src/data/` and is sanity-checked by `validateRegistries` tests:
 
 - `characters.ts` — Kensei (Kinetic Slash), Yumi (Spirit Bow), and Raigo (Thruster Maul), each with a passive and two abilities
-- `enemies.ts` — 12 regular archetypes (incl. six specialists: Pouncer, Gunslinger, Deadeye, Orb Weaver, War Drummer, Gravity Monk), 4 elite modifiers, 2 multi-phase bosses (Iron Magistrate, Storm Regent)
+- `enemies.ts` — 15 regular archetypes (incl. nine specialists: Pouncer, Gunslinger, Deadeye, Orb Weaver, War Drummer, Gravity Monk, Void Summoner, Nullifier, Juggernaut), 9 elite affixes (Greater Elites roll two after 4 minutes), 2 multi-phase bosses (Iron Magistrate, Storm Regent)
 - `maps.ts` — the Grand Obsidian Compound: 9 zones, 36 pillars, 4 torii gates, 4 shrines, 8 slipstream pads, 12 explosive braziers
-- `mutations.ts` (58), `items.ts` (38), `skillTrees.ts`, `statResolution.ts` — progression content and stat resolution
+- `mutations.ts` (54), `items.ts` (50: 28 hook items, 10 travel items, 12 relic items), `skillTrees.ts`, `statResolution.ts` — progression content and stat resolution
 - `weapons/thrusterMaul/` — focused modules for Raigo's Forge weapon behavior
-- `weaponArts.ts`, `travelItems.ts`, `procScaling.ts` — emergent projectile fields, the stateful travel-item runtime, and proc-coefficient/crit-tier scaling
+- `weaponArts.ts`, `travelItems.ts`, `relicItems.ts`, `procScaling.ts`, `visualSynergies.ts`, `buffs.ts`, `passiveHud.ts` — emergent projectile fields, stateful travel/relic item runtimes, proc-coefficient/crit-tier scaling, presentational visual resonances, and HUD presentation registries
 - `abilities/`, `passives/` — per-character ability and passive definitions
 
 </details>
