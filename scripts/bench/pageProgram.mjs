@@ -106,6 +106,53 @@ export const SCENES = {
     character: 'kensei', seed: 0x7007, enemies: 0, projectiles: 0, particles: 800, decals: 0, numbers: 0,
     build: null, abilityEverySteps: 0, controlled: true, tier: 2,
   },
+  // OPT-IN ONLY (not in the default scene set): Gravity Well / Spirit Loom
+  // art A/B (baseline 1a6e19a vs current). Controlled scene pins a fixed
+  // visible field load every frame — 12 wells plus 16 anchors (7 charged in
+  // one linked component, 5 uncharged in a chain, 4 unlinked singles) at
+  // player-relative world offsets (iso-inverse of screen targets, so both
+  // builds frame identically; linked neighbours <=260 world = the
+  // renderer's `linked` range, no mixed charged/uncharged drawn links,
+  // every well >=94 world from any anchor). Slot writes are harness-only
+  // into the existing world.arts.fields array (same shape on both builds);
+  // no gameplay code is modified. Life values span the growth phases at
+  // 3-stack durations (wells 2.6s, anchors 5s; wells: fresh 2.55 /
+  // growing 2.46 / full <=2.0 / fading 0.35-0.9 remaining).
+  //   node scripts/bench/bench.mjs --scenes gravity-spirit-controlled
+  'gravity-spirit-controlled': {
+    character: 'yumi', seed: 0x9009, enemies: 0, projectiles: 0, particles: 0, decals: 0, numbers: 0,
+    build: {
+      mutations: ['gravity_well', 'gravity_well', 'gravity_well', 'spirit_loom', 'spirit_loom', 'spirit_loom'],
+      items: [],
+    },
+    abilityEverySteps: 0, controlledFields: true, tier: 1, still: true,
+    wellMaxLife: 2.6, anchorMaxLife: 5,
+    fieldWells: [
+      [118, -118, 2.55], [252, 18, 1.8], [420, 232, 2.46], [376, 376, 0.35],
+      [232, 420, 2.55], [18, 252, 1.8], [-188, 188, 2.46], [-252, -18, 2.55],
+      [-420, -232, 0.9], [-376, -376, 1.8], [-232, -420, 2.46], [-18, -252, 2.55],
+    ],
+    fieldAnchors: [
+      [-106, 459, 4.5, 0], [47, 400, 3.8, 0], [129, 271, 2.6, 0], [271, 200, 1.4, 0], [353, 71, 4.9, 0],
+      [-341, 12, 4.2, 4], [-282, -141, 3.4, 4], [-153, -224, 2.2, 4], [-82, -365, 4.8, 4], [71, -424, 1.1, 4],
+      [12, -553, 2.9, 4], [165, -494, 0.4, 4],
+      [-635, 24, 3.3, 0], [635, -24, 2.4, 0], [400, -259, 4.4, 0], [-376, 282, 1.8, 0],
+    ],
+  },
+  // OPT-IN ONLY: live Yumi combat with the same field build (3x gravity_well
+  // + 3x spirit_loom, plus mark_of_ruin + twin_cadence and the
+  // projectile-heavy stress items; no sword mutations). Wells/anchors arise
+  // from real combat (impact wells, expiry anchors) over the 50-arrow
+  // top-up; field counts are natural and reported per repeat, not pinned.
+  //   node scripts/bench/bench.mjs --scenes yumi-spirit-live
+  'yumi-spirit-live': {
+    character: 'yumi', seed: 0x8008, enemies: 220, projectiles: 50, particles: 0, decals: 0, numbers: 0,
+    build: {
+      mutations: ['gravity_well', 'gravity_well', 'gravity_well', 'spirit_loom', 'spirit_loom', 'spirit_loom', 'mark_of_ruin', 'twin_cadence'],
+      items: [...STRESS_BUILD.items],
+    },
+    abilityEverySteps: 300,
+  },
 };
 
 // Runs one scene repeat inside the page. cfg: { scene, repeat, warmupSteps, measureSteps, timeoutMs }.
@@ -348,7 +395,7 @@ export function runBenchScene(cfg) {
     Math.random = simRng; // sim-side randomness (spawns, bursts, crits) becomes reproducible
 
     let spawnCounter = 0;
-    let topupErrors = { enemies: null, projectiles: null, particles: null, decals: null, numbers: null };
+    let topupErrors = { enemies: null, projectiles: null, particles: null, decals: null, numbers: null, fields: null };
     const clampMap = (v, half) => Math.max(-half + 48, Math.min(half - 48, v));
 
     function topUpEnemies(target) {
@@ -487,6 +534,61 @@ export function runBenchScene(cfg) {
       } catch (e) { topupErrors.numbers = String(e && e.message || e); }
     }
 
+    // Live WeaponArts field counts (wells / anchors / charged anchors) for
+    // per-frame rows + finalCounts on every scene (0 where the build/combat
+    // produces none). Cheap fixed scan of the pooled slots.
+    function countFields() {
+      const c = { wells: 0, anchors: 0, chargedAnchors: 0 };
+      try {
+        const fields = world.arts && world.arts.fields;
+        if (fields) for (let i = 0; i < fields.length; i++) {
+          const f = fields[i];
+          if (!f || f.life <= 0) continue;
+          if (f.kind === 'well') c.wells++;
+          else if (f.kind === 'anchor') { c.anchors++; if (f.charge > 0) c.chargedAnchors++; }
+        }
+      } catch (e) { /* absent arts leaves zeros; the pin below records the real error */ }
+      return c;
+    }
+
+    // Controlled-scene field pin (gravity-spirit-controlled only): rewrites
+    // the first N world.arts.fields slots every frame with the scene's fixed
+    // player-relative layout — the same slot shape WeaponArts.add fills
+    // (kind/x/y/u/v/life/maxLife/power/charge), read by the art renderer on
+    // this and the baseline build. Re-pinning each frame holds growth phase
+    // and charge steady against update() ageing, so positions/counts/phases
+    // are equivalent across builds without touching gameplay code. A slot
+    // shape change on a future build fails loudly via topupErrors.fields
+    // (and the driver's mean-count gate) instead of passing silently.
+    function topUpControlledFields() {
+      if (topupErrors.fields) return;
+      try {
+        const fields = world.arts && world.arts.fields;
+        if (!fields || !fields.length) { topupErrors.fields = 'world.arts.fields missing on this build'; return; }
+        const p = world.player;
+        const dmg = (world.computedWeaponStats && world.computedWeaponStats.damage) || 10;
+        let slot = 0;
+        const put = (kind, dx, dy, life, maxLife, power, charge) => {
+          const f = fields[slot];
+          if (!f) { topupErrors.fields = 'field slot ' + slot + ' missing'; return false; }
+          if (!('kind' in f) || !('life' in f) || !('maxLife' in f) || !('charge' in f) || !('x' in f) || !('y' in f)) {
+            topupErrors.fields = 'field slot shape changed on this build (kind/life/maxLife/charge/x/y missing)';
+            return false;
+          }
+          f.kind = kind; f.x = f.u = p.x + dx; f.y = f.v = p.y + dy;
+          f.life = life; f.maxLife = maxLife; f.power = power; f.charge = charge; f.id = slot;
+          slot++;
+          return true;
+        };
+        for (const w of sceneCfg.fieldWells || []) if (!put('well', w[0], w[1], w[2], sceneCfg.wellMaxLife || 2.6, 0, 0)) return;
+        for (const a of sceneCfg.fieldAnchors || []) if (!put('anchor', a[0], a[1], a[2], sceneCfg.anchorMaxLife || 5, dmg, a[3] || 0)) return;
+        // Clear every remaining slot so stray gameplay-spawned fields (e.g.
+        // a Yumi auto-fire arrow expiring into an anchor) cannot drift the
+        // pinned counts between builds.
+        for (let i = slot; i < fields.length; i++) if (fields[i]) fields[i].life = 0;
+      } catch (e) { topupErrors.fields = String(e && e.message || e); }
+    }
+
     function topUpAll() {
       topUpEnemies(sceneCfg.enemies);
       topUpProjectiles(sceneCfg.projectiles);
@@ -494,6 +596,7 @@ export function runBenchScene(cfg) {
       else topUpParticles(sceneCfg.particles);
       topUpDecals(sceneCfg.decals);
       topUpNumbers(sceneCfg.numbers);
+      if (sceneCfg.controlledFields) topUpControlledFields();
     }
 
     // Scenario-only pickup suppression: XP gems / blood orbs / chests are
@@ -551,6 +654,11 @@ export function runBenchScene(cfg) {
       function finish() {
         done = true;
         clearTimeout(timer);
+        // Freshest possible pin for finalCounts + the driver's repeat-0
+        // screenshot (captured right after this resolves): controlled
+        // fields restart at their pinned life/charge this frame.
+        if (sceneCfg.controlledFields) topUpControlledFields();
+        const finFields = countFields();
         resolve({
           rows,
           simSamples: S.simSamples.slice(),
@@ -579,6 +687,7 @@ export function runBenchScene(cfg) {
             enemies: world.activeEnemyCount, projectiles: world.activeProjectileCount,
             particles: world.activeParticleCount, decals: world.activeDecalCount,
             numbers: world.activeDamageNumberCount, gems: world.activeGemCount,
+            wells: finFields.wells, anchors: finFields.anchors, chargedAnchors: finFields.chargedAnchors,
           },
         });
       }
@@ -595,6 +704,7 @@ export function runBenchScene(cfg) {
         if (world.player.x < -halfW + 220) mx = Math.abs(mx);
         if (world.player.y > halfH - 220) my = -Math.abs(my);
         if (world.player.y < -halfH + 220) my = Math.abs(my);
+        if (sceneCfg.still) { mx = 0; my = 0; } // controlled-fields scenes hold position for a stable screenshot framing
         try { game.setTouchMoveVector(mx, my); } catch (e) { /* touch vector optional */ }
 
         // Keep the run alive and in PLAYING without letting modals shrink the workload.
@@ -673,11 +783,13 @@ export function runBenchScene(cfg) {
           const rc = S.renderCalls - prevRc, sub = S.submissions - prevSub;
           prevRc = S.renderCalls; prevSub = S.submissions;
           if (delta > 0) {
+            const fc = countFields();
             rows.push({
               d: delta, sim: simMs, render: S.lastRenderMs, prep: S.lastPrepMs, steps, rc, sub,
               e: world.activeEnemyCount, p: world.activeProjectileCount,
               pt: world.activeParticleCount, dec: world.activeDecalCount,
               num: world.activeDamageNumberCount, gems: world.activeGemCount,
+              fw: fc.wells, fa: fc.anchors, fc: fc.chargedAnchors,
             });
           }
           if (measSteps >= cfg.measureSteps) { finish(); return; }
@@ -699,7 +811,7 @@ export function runBenchScene(cfg) {
     result.gpuParticlesActive = !!result.gpuParticles.end.active;
     result.scene = cfg.scene;
     result.repeat = cfg.repeat;
-    result.targets = { enemies: sceneCfg.enemies, projectiles: sceneCfg.projectiles, particles: sceneCfg.particles, decals: sceneCfg.decals, numbers: sceneCfg.numbers, tier: sceneTier, controlled: !!sceneCfg.controlled };
+    result.targets = { enemies: sceneCfg.enemies, projectiles: sceneCfg.projectiles, particles: sceneCfg.particles, decals: sceneCfg.decals, numbers: sceneCfg.numbers, tier: sceneTier, controlled: !!sceneCfg.controlled, wells: (sceneCfg.fieldWells || []).length, anchors: (sceneCfg.fieldAnchors || []).length, chargedAnchors: (sceneCfg.fieldAnchors || []).filter((a) => a[3] > 0).length, controlledFields: !!sceneCfg.controlledFields };
     result.appliedBuild = applied;
     result.topupErrors = topupErrors;
     result.pageErrors = pageErrors;

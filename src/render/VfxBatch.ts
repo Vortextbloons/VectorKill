@@ -91,7 +91,8 @@ export class VfxBatch {
     this.boundsMaxY = -Infinity;
   }
 
-  private canFit(verts: number, indices: number): boolean {
+  /** Whole-primitive fit test so multi-pass callers can fall back atomically instead of drawing a partial glow. */
+  canFit(verts: number, indices: number): boolean {
     return (
       this.vertCount + verts <= this.positions.length / 2 &&
       this.idxCount + indices <= this.indices.length

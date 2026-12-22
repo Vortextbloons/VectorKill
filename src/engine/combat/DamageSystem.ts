@@ -298,7 +298,7 @@ export class DamageSystem {
     enemy.hitFlashTimer = 0.05;
     if (req.fromPlayer) {
       enemy.lastHitByPlayer = true;
-      world.damageDealt += finalDmg;
+      world.recordPlayerHitDealt(finalDmg, isCrit);
     }
 
     // Volatile elite: absorbs N player hits, then primes a telegraphed retaliation blast.
@@ -744,10 +744,12 @@ export class DamageSystem {
     const jadeStacks = world.getItemStacks('jade_ward');
     p.shieldDelayTimer = jadeStacks > 0 ? Math.max(2, WARD_RECHARGE_DELAY - (jadeStacks - 1) * 0.3) : WARD_RECHARGE_DELAY;
     let remaining = mitigated;
+    let absorbedTotal = 0;
     if (p.shieldHp > 0) {
       const absorbed = Math.min(p.shieldHp, remaining);
       p.shieldHp -= absorbed;
       remaining -= absorbed;
+      absorbedTotal = absorbed;
       const broken = p.shieldHp === 0;
       if (world.weaponBehavior.onBlock) {
         const ctx = this.blockCtxScratch;
@@ -769,6 +771,7 @@ export class DamageSystem {
           this.dealRadialBurst(world, p.x, p.y, 90, burstDmg, 0x5eead4, -1, 200, 80, true);
         }
         world.travel.hurt(world, fromX, fromY, false);
+        world.recordPlayerHit(mitigated, absorbedTotal);
         this.hooks.runOnPlayerDamaged(world);
         // Shield-absorbed hits still count as being hit for mutation reactions (Titan/Adrenaline).
         this.hooks.runOnPlayerHurt(world);
@@ -784,6 +787,7 @@ export class DamageSystem {
     remaining = world.travel.defer(world, remaining);
     const lostHp = Math.min(p.hp, remaining);
     p.hp = Math.max(0, p.hp - remaining);
+    world.recordPlayerHit(mitigated, absorbedTotal + lostHp);
     world.travel.hurt(world, fromX, fromY, true);
 
     // Storm Aegis: a hit that reaches HP still discharges any barrier that held.

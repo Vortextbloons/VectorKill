@@ -94,7 +94,9 @@ export class TravelItems {
       bill.amount -= tick;
       bill.time -= dt;
       this.debt += bill.amount;
-      w.player.hp = Math.max(0, w.player.hp - tick);
+      const before = w.player.hp;
+      w.player.hp = Math.max(0, before - tick);
+      w.recordPlayerDamage(before - w.player.hp);
     }
   }
 

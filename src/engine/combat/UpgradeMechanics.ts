@@ -564,6 +564,7 @@ export class UpgradeMechanics {
     world.recomputeStats();
     p.hp = Math.round(p.maxHp * reviveRatio);
     p.invulnTimer = 1.6;
+    world.revivesUsed++;
     world.addHitStop(0.06);
     world.addShake(14, 0, -1);
     world.addScreenFlash(0xfbbf24, 0.55);

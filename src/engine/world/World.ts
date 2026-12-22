@@ -243,8 +243,26 @@ export class World {
   set kills(v: number) { this.run.kills = v; }
   get eliteKills(): number { return this.run.eliteKills; }
   set eliteKills(v: number) { this.run.eliteKills = v; }
+  get bossKills(): number { return this.run.bossKills; }
+  set bossKills(v: number) { this.run.bossKills = v; }
   get damageDealt(): number { return this.run.damageDealt; }
   set damageDealt(v: number) { this.run.damageDealt = v; }
+  get highestHitDealt(): number { return this.run.highestHitDealt; }
+  set highestHitDealt(v: number) { this.run.highestHitDealt = v; }
+  get damageTaken(): number { return this.run.damageTaken; }
+  set damageTaken(v: number) { this.run.damageTaken = v; }
+  get highestHitTaken(): number { return this.run.highestHitTaken; }
+  set highestHitTaken(v: number) { this.run.highestHitTaken = v; }
+  get healingDone(): number { return this.run.healingDone; }
+  set healingDone(v: number) { this.run.healingDone = v; }
+  get hitsLanded(): number { return this.run.hitsLanded; }
+  set hitsLanded(v: number) { this.run.hitsLanded = v; }
+  get critHits(): number { return this.run.critHits; }
+  set critHits(v: number) { this.run.critHits = v; }
+  get hitsTaken(): number { return this.run.hitsTaken; }
+  set hitsTaken(v: number) { this.run.hitsTaken = v; }
+  get revivesUsed(): number { return this.run.revivesUsed; }
+  set revivesUsed(v: number) { this.run.revivesUsed = v; }
   get pillarsBroken(): number { return this.run.pillarsBroken; }
   set pillarsBroken(v: number) { this.run.pillarsBroken = v; }
   get shrinesActivated(): number { return this.run.shrinesActivated; }
@@ -386,6 +404,27 @@ export class World {
     if (this.travel.chime > 0) this.player.magnetRadius += 60 + 20 * Math.max(0, this.getItemStacks('wind_chime') - 1);
   }
 
+  /** Records one landed damage instance against the player (barrier absorb + HP loss). */
+  recordPlayerHit(instanceDamage: number, effectiveDamage: number): void {
+    this.run.hitsTaken++;
+    if (instanceDamage > this.run.highestHitTaken) this.run.highestHitTaken = instanceDamage;
+    if (effectiveDamage > 0) this.run.damageTaken += effectiveDamage;
+  }
+
+  /** Records damage taken without a discrete hit (debt drain, self-sacrifice). */
+  recordPlayerDamage(amount: number): void {
+    if (amount > 0) this.run.damageTaken += amount;
+  }
+
+  /** Records one player-sourced damage application and tracks high-water marks. */
+  recordPlayerHitDealt(amount: number, isCrit: boolean): void {
+    if (amount <= 0) return;
+    this.run.damageDealt += amount;
+    this.run.hitsLanded++;
+    if (isCrit) this.run.critHits++;
+    if (amount > this.run.highestHitDealt) this.run.highestHitDealt = amount;
+  }
+
   /**
    * Central heal path: restores HP, and under Storm Aegis any excess healing
    * overflows into the Wind Barrier (capped at 50% Max HP). Returns HP actually restored.
@@ -395,6 +434,7 @@ export class World {
     if (amount <= 0 || p.hp <= 0) return 0;
     const healed = Math.min(amount, p.maxHp - p.hp);
     p.hp += healed;
+    this.run.healingDone += healed;
     const overflow = amount - healed;
     if (overflow > 0 && this.skillMechanics.stormAegis) {
       const cap = Math.max(p.shieldMax, Math.round(p.maxHp * 0.5));

@@ -263,6 +263,15 @@ export interface HudSnapshot {
     arrivalSeconds: number;
   } | null;
   damageDealt: number;
+  highestHitDealt: number;
+  damageTaken: number;
+  highestHitTaken: number;
+  healingDone: number;
+  hitsLanded: number;
+  critHits: number;
+  hitsTaken: number;
+  bossKills: number;
+  revivesUsed: number;
   pillarsBroken: number;
   zoneId: string;
   zoneName: string;

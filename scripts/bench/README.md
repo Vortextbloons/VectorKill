@@ -105,6 +105,17 @@ pause released, chest cinematics hurried, invulnerability held, HP refilled.
   tier-1 scene demotes the same way, so scene order in one run is safe.
   Note tier 2 also enables bloom on both versions equally — the per-call
   particle timings below isolate the particle path from that shared cost.
+- `gravity-spirit-controlled` (opt-in controlled) — Gravity Well / Spirit
+  Loom **art** scene: Yumi, tier 1, player held still, no enemies/arrows.
+  **12 wells + 16 anchors (7 charged)** pinned every frame at fixed
+  player-relative offsets (uncharged chain of 5, charged component of 7,
+  4 unlinked singles; wells span fresh/growing/full/fading life at the
+  3-stack 2.6s duration, anchors at 5s). See the A/B section below.
+- `yumi-spirit-live` (opt-in live) — Yumi, **220 enemies, 50-arrow top-up**,
+  build `gravity_well`×3 + `spirit_loom`×3 + `mark_of_ruin` +
+  `twin_cadence` with the projectile-heavy stress items (no sword
+  mutations). Wells/anchors arise from real combat; counts are natural,
+  not pinned. See caveats below.
 
 ## What is measured, and the equivalence gates
 
@@ -196,6 +207,74 @@ update median quantizes to 0 at `performance.now()` granularity for these
 tiny calls, so its per-sim-second total (1.4 / 4.7 ms) is the usable
 signal. `chart.mjs` was smoke-run against this summary (baseline-only
 output renders, current bars show “no data”).
+
+## Gravity Well / Spirit Loom art A/B (opt-in, baseline `1a6e19a`)
+
+For comparing well/anchor **art** (renderer-only changes) between baseline
+`1a6e19a385e9113caf236cc25cf091bd664161ca` and the working tree, with the
+current harness injected into both builds as usual. Neither scene is in the
+default set; existing scenes are unchanged.
+
+```powershell
+# Smoke (baseline only) — wiring + screenshot check:
+node scripts/bench/bench.mjs --baseline 1a6e19a385e9113caf236cc25cf091bd664161ca --variants baseline --scenes gravity-spirit-controlled,yumi-spirit-live --repeats 1 --warmup-steps 30 --measure-steps 60 --gpu hardware
+
+# Full A/B (final numbers + side-by-side screenshots):
+node scripts/bench/bench.mjs --baseline 1a6e19a385e9113caf236cc25cf091bd664161ca --variants both --scenes gravity-spirit-controlled,yumi-spirit-live --repeats 2 --warmup-steps 120 --measure-steps 480 --gpu hardware
+```
+
+Append `,warm-early,dense-late,projectile-heavy,particle-decal-heavy` to
+`--scenes` to also re-run the default set in the same invocation. Then
+`node scripts/bench/chart.mjs scripts/bench/results/<timestamp>/summary.json`
+charts the JS/sim-s deltas as usual.
+
+**Controlled scene mechanics.** No gameplay code is modified: the harness
+rewrites the first `world.arts.fields` slots in-page every frame (the same
+slot shape `WeaponArts.add` fills and the renderer reads on both builds —
+`kind/x/y/u/v/life/maxLife/power/charge/id`) with a fixed layout, and
+re-pins once more at finish so `finalCounts` and the repeat-0 screenshot
+see the pinned state. Offsets are iso-inverse of screen targets (1280×720,
+player centred, held still): linked neighbours are ≤260 world units apart
+(the renderer's `linked` range) with **zero mixed charged/uncharged drawn
+links**, singles are unlinked, and every well is ≥94 world units from any
+anchor. Well life values (maxLife 2.6s = 3-stack duration) cover fresh
+(2.55 left), growing (2.46), full (≤2.0) and fading (0.35/0.9); anchors
+(maxLife 5s) range 0.4–4.9 left, charged ones pinned at the real flood
+value `charge = 4`. Slots beyond the layout are cleared on every pin so a
+stray auto-fire expiry anchor cannot drift the counts between builds.
+
+**Confirm the fields were actually active** (all in `summary.json`; the run
+also exit-fails otherwise):
+
+1. `variants.<v>.aggregate.gravity-spirit-controlled.targets` =
+   `wells: 12, anchors: 16, chargedAnchors: 7`.
+2. `meanCounts.wells/anchors/chargedAnchors` ≈ 12/16/7 per variant (gate:
+   outside [90%,105%] ⇒ `CONTROLLED FIELDS FAILURE`, exit 1; per-repeat
+   `finalCounts` shows the same pinned counts). A missing/renamed fields
+   array surfaces as `topupErrors.fields` instead of a silent pass.
+3. `appliedBuild.mutations` = `gravity_well: 3, spirit_loom: 3`
+   (live scene adds `mark_of_ruin: 1, twin_cadence: 1`).
+4. `quality.start` tier 1, bloom off (tier/cap equivalence gates as usual).
+5. Visual: `shots/<variant>-gravity-spirit-controlled.png` — 12 violet
+   spirals and mint (uncharged) vs blue-white (charged) anchor links around
+   Yumi, same layout both variants. Live shots show wells forming in combat.
+
+**Caveats.** (a) Screenshot phase: fields are re-pinned every frame plus at
+finish, and capture follows within ~a frame, so growth buckets can drift by
+≤~0.1 sim-second between builds — positions, counts and charges are exact.
+(b) Live counts are natural combat outcomes, not pins: cross-variant
+divergence >15% in wells/anchors is a warning, not a gate. (c) In live
+play the well impact consumes the arrow (`pierceLeft = 0`), so anchors come
+mainly from missed/expired arrows (top-up arrows share `attackId` 0, which
+the one-anchor-per-attack loom claim admits only once) — expect wells to
+dominate and anchors to be sparse (at 220-enemy density wells alone can
+saturate the 128-slot field pool; baseline smoke ended at 124 wells);
+charged anchors need Piercing Dawn
+(slot 0, never fired by the harness), so `chargedAnchors ≈ 0` live is
+expected. The controlled scene is the charged-link evidence. (d) The pin
+requires the `fields` slot shape above on both builds (true at `1a6e19a`);
+a future sim-side field refactor must update `topUpControlledFields` in
+`pageProgram.mjs` — the gate fails loudly until then.
 
 ## Limitations
 

@@ -3,6 +3,7 @@
   import { ChevronRight, Gift, Pause, Sparkles, User, Volume2, VolumeX } from '@lucide/svelte';
   import { formatRunTime, hudStore } from '../state/hudStore.svelte';
   import BuffBar from './BuffBar.svelte';
+  import BossHealthBar from './BossHealthBar.svelte';
   import Minimap from './Minimap.svelte';
   import LootDisplay from './LootDisplay.svelte';
   import PassiveGauge from './PassiveGauge.svelte';
@@ -235,40 +236,10 @@
     <PassiveGauge />
   </div>
 
-  <!-- Boss bar: slim strip under the vitals instead of a floating center card -->
-  {#if hud.boss}
-    <div
-      class="vk-chamfer-sm pointer-events-none mx-3 mt-2 flex items-center gap-3 border bg-[#090c12]/88 px-3 py-2 backdrop-blur-md min-[480px]:mx-4 sm:mx-5"
-      style:border-color={hud.boss.color}
-    >
-      <div class="min-w-0 shrink-0">
-        <div class="truncate text-[11px] font-black tracking-[0.14em] text-white uppercase">{hud.boss.name}</div>
-        <div class="text-[9px] font-semibold" style:color={hud.boss.color}>
-          {hud.boss.arriving ? 'Arriving' : `Phase ${hud.boss.phase}/${hud.boss.phaseCount} · ${hud.boss.phaseName}`}
-        </div>
-      </div>
-      <div
-        class="relative h-2.5 min-w-0 flex-1 bg-zinc-800"
-        role="progressbar"
-        aria-label={`${hud.boss.name} health`}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.ceil(hud.boss.health * 100)}
-      >
-        <div
-          class="h-full transition-[width] duration-150"
-          style:width={`${hud.boss.health * 100}%`}
-          style:background-color={hud.boss.color}
-        ></div>
-        {#each hud.boss.phaseBreaks as threshold (threshold)}
-          <div class="absolute inset-y-0 w-px bg-zinc-950" style:left={`${threshold * 100}%`}></div>
-        {/each}
-      </div>
-      <span class="shrink-0 font-mono text-xs font-black text-white tabular-nums">
-        {Math.ceil(hud.boss.health * 100)}<span class="text-zinc-500">%</span>
-      </span>
-    </div>
-  {:else if hud.nextBoss}
+  <!-- Centered traditional boss health bar, bounded so it never spans the whole viewport -->
+  <BossHealthBar />
+
+  {#if !hud.boss && hud.nextBoss}
     <div class="vk-next-boss-chip mx-3 mt-2 flex justify-center min-[480px]:mx-4 sm:mx-5">
       <div class="vk-chamfer-sm border border-white/10 bg-[#090c12]/80 px-2.5 py-1 text-center text-[9px] text-zinc-300 backdrop-blur-md">
         <span class="font-bold text-zinc-100">{hud.nextBoss.name}</span>

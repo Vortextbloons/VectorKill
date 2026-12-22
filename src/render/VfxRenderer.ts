@@ -1,6 +1,6 @@
 import type { RenderQuality } from './RenderQuality';
 import { drawForge } from './ForgeRenderer';
-import { drawWeaponArts } from './WeaponArtsRenderer';
+import { WeaponArtsRenderer } from './WeaponArtsRenderer';
 import { Graphics, type Container } from 'pixi.js';
 import { SpritePool, type EffectTextures } from './SpritePool';
 import { BatchedVfxMesh } from './BatchedVfxMesh';
@@ -48,6 +48,7 @@ export class VfxRenderer {
   private readonly slashG = new Graphics();
   private readonly slashMesh = new BatchedVfxMesh(SLASH_MAX_VERTS, SLASH_MAX_INDICES, 'add');
   private readonly particleMesh = new BatchedVfxMesh(PARTICLE_MAX_VERTS, PARTICLE_MAX_INDICES, 'add');
+  private readonly weaponArts = new WeaponArtsRenderer();
   // Fallback only: drawn when the particle batch saturates on important cues.
   private readonly particleG = new Graphics();
   private readonly endpoint = { sx: 0, sy: 0 };
@@ -693,7 +694,7 @@ export class VfxRenderer {
     b.begin();
     g.clear();
     if (world.weaponBehavior) drawForge(g, world, this.view);
-    if (world.activeMutations.length) drawWeaponArts(g, world, this.view);
+    if (world.activeMutations.length) this.weaponArts.drawGraphics(g, world, this.view);
 
     // Active Horizon Sweep 75-degree sweeping scythe beam
     const pl = world.player;
@@ -1178,6 +1179,10 @@ export class VfxRenderer {
       }
     }
     this.enemyGlow.finish();
+    // Field batch emits last: every original consumer above pushes into `b`
+    // without checking success, so wells/loom fill only what remains and
+    // fall back to Graphics whole-primitive on overflow (see drawFields).
+    if (world.activeMutations.length) this.weaponArts.drawFields(g, b, world, this.view);
     b.finish();
   }
 

@@ -19,6 +19,11 @@
 //      Opt-in controlled scenes (particle-only-balanced @ tier 1, 340 live;
 //      particle-only-high @ tier 2, 800 live) additionally time
 //      updateParticlesAndEffects / VfxRenderer.renderParticles per call.
+//      Opt-in Gravity Well / Spirit Loom art scenes (gravity-spirit-
+//      controlled: 12 pinned wells + 16 pinned anchors incl. 7 charged;
+//      yumi-spirit-live: live 220-enemy Yumi field build) report live
+//      WeaponArts field counts per repeat (meanCounts wells/anchors/
+//      chargedAnchors); the controlled scene gates on them (see README).
 //
 // Usage:
 //   node scripts/bench/bench.mjs [--baseline <sha>] [--variants both|baseline|current]
@@ -205,6 +210,9 @@ function summarizeRepeat(res) {
     meanCounts: {
       enemies: r3(avg('e')), projectiles: r3(avg('p')), particles: r3(avg('pt')),
       decals: r3(avg('dec')), numbers: r3(avg('num')), gems: r3(avg('gems')),
+      wells: rows.some((r) => typeof r.fw === 'number') ? r3(avg('fw')) : null,
+      anchors: rows.some((r) => typeof r.fa === 'number') ? r3(avg('fa')) : null,
+      chargedAnchors: rows.some((r) => typeof r.fc === 'number') ? r3(avg('fc')) : null,
     },
     targets: res.targets, finalCounts: res.finalCounts,
     kills: res.kills, elapsedSeconds: r3(res.elapsedSeconds), wallMs: Math.round(res.wallMs),
@@ -592,6 +600,8 @@ function aggregateVariant(reps) {
         enemies: medOf((r) => r.meanCounts.enemies), projectiles: medOf((r) => r.meanCounts.projectiles),
         particles: medOf((r) => r.meanCounts.particles), decals: medOf((r) => r.meanCounts.decals),
         numbers: medOf((r) => r.meanCounts.numbers), gems: medOf((r) => r.meanCounts.gems),
+        wells: medOf((r) => r.meanCounts.wells), anchors: medOf((r) => r.meanCounts.anchors),
+        chargedAnchors: medOf((r) => r.meanCounts.chargedAnchors),
       },
       targets: g.repeats[0] ? g.repeats[0].targets : null,
       quality: g.repeats.map((r) => r.quality),
@@ -691,15 +701,15 @@ function buildMarkdown(S) {
   L.push('');
   L.push('## Workload comparability (mean active counts during measurement)');
   L.push('');
-  L.push('| Scene | Variant | Enemies | Projectiles | Particles | Decals | Numbers | Gems | Kills med |');
-  L.push('|---|---|---|---|---|---|---|---|---|');
+  L.push('| Scene | Variant | Enemies | Projectiles | Particles | Decals | Numbers | Gems | Wells | Anchors | Charged anchors | Kills med |');
+  L.push('|---|---|---|---|---|---|---|---|---|---|---|---|');
   for (const scene of S.params.scenes) {
     for (const name of ['baseline', 'current']) {
       const v = S.variants[name];
       const a = v && !v.error && v.aggregate[scene];
       if (!a || !a.repeatsOk) continue;
       const m = a.meanCounts;
-      L.push(['| ' + scene, name, m.enemies, m.projectiles, m.particles, m.decals, m.numbers, m.gems, a.killsMedian + ' |'].join(' | '));
+      L.push(['| ' + scene, name, m.enemies, m.projectiles, m.particles, m.decals, m.numbers, m.gems, m.wells, m.anchors, m.chargedAnchors, a.killsMedian + ' |'].join(' | '));
     }
   }
   L.push('');
@@ -857,6 +867,22 @@ async function main() {
             const ptm = r.particleTiming || {};
             if (!ptm.updateWrapFound || !ptm.renderWrapFound) summary.warnings.push(name + ' ' + r.scene + ' r' + r.repeat + ': particle timing wrapper unavailable (updateFound=' + !!ptm.updateWrapFound + ' renderFound=' + !!ptm.renderWrapFound + '); per-call particle timings are null on this build');
           }
+          if ((r.targets || {}).controlledFields) {
+            // Controlled-fields gate (gravity-spirit-controlled only): the
+            // pinned wells/anchors/charged anchors must actually be live at
+            // the pinned counts on BOTH variants — this is what proves the
+            // art under test was really on screen. Failure fails the run.
+            const tgF = r.targets, mcF = r.meanCounts || {};
+            const chkF = (label, mean, target) => {
+              if (!(mean >= target * 0.9 && mean <= target * 1.05)) {
+                failed = true;
+                summary.warnings.push('CONTROLLED FIELDS FAILURE ' + name + ' ' + r.scene + ' r' + r.repeat + ': mean ' + label + '=' + mean + ' outside [90%,105%] of target ' + target + ' (fields inactive or slot shape changed? topupErrors.fields=' + (((r.topupErrors || {}).fields) || 'none') + ')');
+              }
+            };
+            chkF('wells', mcF.wells, tgF.wells);
+            chkF('anchors', mcF.anchors, tgF.anchors);
+            chkF('chargedAnchors', mcF.chargedAnchors, tgF.chargedAnchors);
+          }
           for (const k of ['enemies', 'projectiles', 'particles', 'decals']) {
             const target = (r.targets || {})[k], mean = (r.meanCounts || {})[k];
             if (target > 0 && mean < target * 0.8) summary.warnings.push(name + ' ' + r.scene + ' r' + r.repeat + ': mean ' + k + '=' + mean + ' below 80% of target ' + target);
@@ -889,7 +915,7 @@ async function main() {
     for (const scene of opts.scenes) {
       const b = summary.variants.baseline.aggregate[scene], c = summary.variants.current.aggregate[scene];
       if (!b || !c || !b.repeatsOk || !c.repeatsOk) continue;
-      for (const k of ['enemies', 'projectiles', 'particles', 'decals', 'numbers']) {
+      for (const k of ['enemies', 'projectiles', 'particles', 'decals', 'numbers', 'wells', 'anchors', 'chargedAnchors']) {
         const bv = b.meanCounts[k], cv = c.meanCounts[k];
         if (bv && cv && Math.abs(cv - bv) > 0.15 * Math.max(bv, cv)) summary.warnings.push('workload divergence ' + scene + ': mean ' + k + ' baseline=' + bv + ' current=' + cv + ' (>15%)');
       }

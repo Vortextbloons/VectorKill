@@ -16,6 +16,7 @@ export const tempestDrawBehavior: AbilityBehavior = {
       const sacrifice = Math.min(Math.floor(p.hp * 0.15), p.hp - 1);
       if (sacrifice > 0) {
         p.hp -= sacrifice;
+        world.recordPlayerDamage(sacrifice);
         p.crimsonPriceTimer = 4;
         world.recomputeStats();
         world.spawnParticleBurst(p.x, p.y, 20, 14, 0xf43f5e, 90, 260, 2, 5, 0.16, 0.36, 200, 'spark', true);

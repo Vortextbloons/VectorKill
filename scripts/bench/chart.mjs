@@ -64,6 +64,8 @@ const SCENE_LABELS = {
   'particle-stress-unbounded': 'Particle stress',
   'particle-only-balanced': 'Particles only · 340',
   'particle-only-high': 'Particles only · 800',
+  'gravity-spirit-controlled': 'Wells + loom links · controlled',
+  'yumi-spirit-live': 'Yumi spirit live · 220',
 };
 const sceneLabel = (s) => SCENE_LABELS[s] || String(s).replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
 

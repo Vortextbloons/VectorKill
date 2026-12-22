@@ -173,6 +173,7 @@ export class DeathSystem {
       if (enemy.isElite) world.eliteKills++;
       // No skill points here: levels divisible by 3 are the sole source.
       if (arch.boss) {
+        world.bossKills++;
         world.spawnRingParticle(enemy.x, enemy.y, 9, 28, 260, accentColor, 0.72, true);
         world.addShake(19, dirX, dirY);
         world.addHitStop(0.09);
