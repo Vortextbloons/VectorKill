@@ -50,6 +50,24 @@ export function drawPrismWorld(
     // Subtle secondary inner violet ring + orbiting rim motes
     g.ellipse(sM.sx, sM.sy, isoRx * 0.74, isoRy * 0.74)
       .stroke({ width: 1.2, color: 0xc084fc, alpha: (0.38 + pulse * 0.18) * fade });
+    // Inner cyan core ring + rotating crystal ticks on the rim (counter-rotate against the motes)
+    g.ellipse(sM.sx, sM.sy, isoRx * 0.52, isoRy * 0.52)
+      .stroke({ width: 1.1, color: 0x67e8f9, alpha: (0.3 + pulse * 0.16) * fade });
+    const tickCount = lens.isOrbit ? 4 : 8;
+    for (let k = 0; k < tickCount; k++) {
+      const a = -timeSec * 0.8 + (k / tickCount) * Math.PI * 2 + i * 0.7;
+      const tx = sM.sx + Math.cos(a) * isoRx;
+      const ty = sM.sy + Math.sin(a) * isoRy;
+      const ts = (4 + flash * 2) * (lens.isDome ? 1.25 : 1);
+      const tcol = k % 3 === 0 ? 0xf472b6 : k % 3 === 1 ? 0x67e8f9 : 0xe0f2fe;
+      g.moveTo(tx, ty - ts)
+        .lineTo(tx + ts * 0.62, ty)
+        .lineTo(tx, ty + ts)
+        .lineTo(tx - ts * 0.62, ty)
+        .closePath()
+        .fill({ color: tcol, alpha: (0.75 + pulse * 0.2) * fade })
+        .stroke({ width: 1.1, color: 0xffffff, alpha: 0.8 * fade });
+    }
     const moteCount = lens.isOrbit ? 2 : 3;
     for (let k = 0; k < moteCount; k++) {
       const a = timeSec * (lens.isDome ? 1.4 : 2.1) + (k / moteCount) * Math.PI * 2 + i;

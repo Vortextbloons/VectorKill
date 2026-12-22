@@ -247,7 +247,7 @@ export const CHARACTER_MAP = {
         kind: 'mirror_lens',
         requiredWeaponId: 'prism_lock_rifle',
         params: {
-          lensWidth: 150,
+          lensWidth: 168,
           lensDuration: 6.5,
           lensMaxCount: 2,
           lensSpeedBoost: 0.35,

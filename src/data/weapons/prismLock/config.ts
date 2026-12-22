@@ -4,6 +4,9 @@ export const MAX_MIRROR_LENSES = 4;
 export const MAX_PRISM_MINES = 3;
 
 export const PRISM_BASE_MAG = 30;
+/** Overclocked Spool magazine bonus: +20 shards at rank 1, +10 shards per extra stack (added before Single-Bore halving). */
+export const PRISM_OVERCLOCKED_SPOOL_BASE_AMMO = 20;
+export const PRISM_OVERCLOCKED_SPOOL_AMMO_PER_EXTRA_STACK = 10;
 export const PRISM_BASE_RELOAD = 1.2;
 export const PRISM_FRACTURE_DURATION = 5.0;
 export const PRISM_FRACTURE_BASE_CAP = 10;
@@ -17,7 +20,8 @@ export const PRISM_REFRACT_KB_MULT = 1.45;
 export const PRISM_REFRACT_SHOT_SPEED = 0.65;
 
 export const PRISM_DETONATOR_BASE_RADIUS = 68;
-export const PRISM_LENS_BASE_HALF_WIDTH = 150;
+/** Prism Gem field radius: 150 * sqrt(1.25) ≈ 168 for ~25% more field area. */
+export const PRISM_LENS_BASE_HALF_WIDTH = 168;
 export const PRISM_LENS_BASE_DURATION = 6.5;
 export const PRISM_LENS_BASE_MAX = 2;
 export const PRISM_LENS_PLACE_DIST = 155;

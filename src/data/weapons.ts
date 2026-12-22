@@ -110,7 +110,7 @@ export const WEAPONS = {
     stats: {
       damage: 7,
       cooldown: 0.13,
-      range: 560,
+      range: 500,
       projectileSpeed: 960,
       projectileCount: 1,
       spreadAngle: 0.06,

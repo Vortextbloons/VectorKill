@@ -431,7 +431,7 @@ export const SKILL_TREES: Record<string, SkillTreeConfig> = {
             formatRank: (r) => `${pct(0.14 * r)} wider gem field, ${r} extra ${r === 1 ? 'second' : 'seconds'} duration, ${pct(0.1 * r)} stronger speed burst, and pulses Refracted enemies inside (${r} damage tick bonus)`,
             modifyAbility: (id, p, r) => {
               if (id === 'mirror_lens') {
-                p.lensWidth = 150 * (1 + 0.14 * r);
+                p.lensWidth = 168 * (1 + 0.14 * r);
                 p.lensDuration = 6.5 + r;
                 p.lensSpeedBoost = 0.35 + 0.1 * r;
               }

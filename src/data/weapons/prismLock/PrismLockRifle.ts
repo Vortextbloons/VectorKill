@@ -19,6 +19,8 @@ import {
   MAX_MIRROR_LENSES,
   MAX_PRISM_MINES,
   PRISM_BASE_MAG,
+  PRISM_OVERCLOCKED_SPOOL_AMMO_PER_EXTRA_STACK,
+  PRISM_OVERCLOCKED_SPOOL_BASE_AMMO,
   PRISM_BASE_RELOAD,
   PRISM_DETONATOR_BASE_RADIUS,
   PRISM_FRACTURE_BASE_CAP,
@@ -245,7 +247,12 @@ export class PrismLockRifle implements PrismWeaponPort {
   }
 
   private computeMaxAmmo(world: WeaponWorld): number {
-    const base = PRISM_BASE_MAG + 5 * world.getSkillRank('ky_mag_1');
+    // Overclocked Spool: +20 base shards, +10 per extra stack (Single-Bore halves the total below)
+    const spoolStacks = world.getMutationStacks('overclocked_spool');
+    const spoolAmmo = spoolStacks > 0
+      ? PRISM_OVERCLOCKED_SPOOL_BASE_AMMO + PRISM_OVERCLOCKED_SPOOL_AMMO_PER_EXTRA_STACK * (spoolStacks - 1)
+      : 0;
+    const base = PRISM_BASE_MAG + 5 * world.getSkillRank('ky_mag_1') + spoolAmmo;
     return world.getMutationStacks('single_bore_prism') > 0 ? Math.max(6, Math.ceil(base * 0.5)) : base;
   }
 
@@ -1002,7 +1009,7 @@ export class PrismLockRifle implements PrismWeaponPort {
       const total = 3 + Math.min(3, Math.floor((triStacks - 1) / 2));
       for (let f = 0; f < total; f++) {
         const off = (f - (total - 1) * 0.5) * 0.07;
-        this.fireFacetShard(world, ctx, p.x, p.y, 26, angle + off, (f % 3) as PrismFacetId, false, 0.75, 0.9);
+        this.fireFacetShard(world, ctx, p.x, p.y, 26, angle + off, (f % 3) as PrismFacetId, false, 0.65, 0.9);
       }
     } else if (scatter) {
       const scStacks = Math.max(1, world.getMutationStacks('scatter_crystal'));
@@ -1355,6 +1362,7 @@ export class PrismLockRifle implements PrismWeaponPort {
 
     world.events.push('mirror_lens_plant', lx, ly, 26, nx, ny, halfWidth, 0x38bdf8);
     world.spawnRingParticle(lx, ly, 16, 10, halfWidth * 1.15, 0x38bdf8, 0.32, true);
+    world.spawnRingParticle(lx, ly, 20, 6, halfWidth * 0.68, 0xf472b6, 0.24, true);
     world.spawnParticleBurst(lx, ly, 28, 12, 0xc084fc, 50, 180, 1.8, 4.0, 0.14, 0.34, 40, 'shard', true);
     this.syncPlayerFields(world);
   }

@@ -148,7 +148,7 @@ describe('Kyoka — Prism-Lock Alchemist', () => {
     if (!isPrismWeapon(world.weaponBehavior)) return;
     const prism = world.weaponBehavior;
 
-    // Plant Prism Gem directly along +X axis with 18s cooldown & 150 radius field
+    // Plant Prism Gem directly along +X axis with 18s cooldown & 168 radius field (~25% more area than the old 150)
     world.player.facingAngle = 0;
     world.player.facingX = 1;
     world.player.facingY = 0;
@@ -157,7 +157,7 @@ describe('Kyoka — Prism-Lock Alchemist', () => {
     expect(prism.getActiveLensCount()).toBe(1);
     const lens = prism.lenses[0]!;
     expect(lens.x).toBeGreaterThan(100);
-    expect(lens.halfWidth).toBe(150);
+    expect(lens.halfWidth).toBe(168);
 
     // 1) Shoot-through boosts speed, pierce, crit, and procCoeff from ANY angle inside the gem field!
     const shot = world.acquireProjectile()!;
@@ -297,6 +297,10 @@ describe('Kyoka — Prism-Lock Alchemist', () => {
     combat.updateAutoFire(world, 0.016);
     expect(prism.getAmmo()).toBe(PRISM_BASE_MAG - 3);
     expect(world.activeProjectileCount).toBe(3);
+    // Each volley shard deals 35% less damage (65% scale): Primer 0.55x, Detonator 1.25x, Lance 0.35x of 7 base damage
+    expect(world.projectiles[0]!.damage).toBeCloseTo(7 * 0.55 * 0.65, 4);
+    expect(world.projectiles[1]!.damage).toBeCloseTo(7 * 1.25 * 0.65, 4);
+    expect(world.projectiles[2]!.damage).toBeCloseTo(7 * 0.35 * 0.65, 4);
 
     // Prism Dome converts Mirror Lens into a circular dome
     world.reset('kyoka');
@@ -327,5 +331,67 @@ describe('Kyoka — Prism-Lock Alchemist', () => {
     if (!isPrismWeapon(world.weaponBehavior)) return;
     expect(world.player.x).toBeGreaterThan(100);
     expect(world.weaponBehavior.decoy?.active).toBe(true);
+  });
+
+  it('Overclocked Spool adds a base 20 shards, then 10 per extra stack', () => {
+    const { world, combat } = createKyokaHarness();
+    if (!isPrismWeapon(world.weaponBehavior)) return;
+    const prism = world.weaponBehavior;
+
+    // Rank 1: +20 base shards granted on the next weapon update (no target = no shots spent)
+    world.addMutation('overclocked_spool');
+    combat.updateAutoFire(world, 0.016);
+    expect(world.getMutationStacks('overclocked_spool')).toBe(1);
+    expect(prism.getMaxAmmo()).toBe(PRISM_BASE_MAG + 20);
+    expect(prism.getAmmo()).toBe(PRISM_BASE_MAG + 20);
+
+    // Rank 2: +10 more shards
+    world.addMutation('overclocked_spool');
+    combat.updateAutoFire(world, 0.016);
+    expect(prism.getMaxAmmo()).toBe(PRISM_BASE_MAG + 30);
+    expect(prism.getAmmo()).toBe(PRISM_BASE_MAG + 30);
+
+    // Rank 3: another +10, and Prism Shift refills to the enlarged magazine
+    world.addMutation('overclocked_spool');
+    combat.updateAutoFire(world, 0.016);
+    expect(prism.getMaxAmmo()).toBe(PRISM_BASE_MAG + 40);
+    expect(combat.abilities.triggerAbility(world, 0)).toBe(true);
+    expect(prism.getAmmo()).toBe(PRISM_BASE_MAG + 40);
+
+    // Single-Bore Prism halves the whole magazine, spool shards included
+    world.reset('kyoka');
+    world.phase = 'PLAYING';
+    world.addMutation('overclocked_spool');
+    world.addMutation('single_bore_prism');
+    combat.updateAutoFire(world, 0.016);
+    expect(isPrismWeapon(world.weaponBehavior)).toBe(true);
+    if (!isPrismWeapon(world.weaponBehavior)) return;
+    expect(world.weaponBehavior.getMaxAmmo()).toBe(Math.ceil((PRISM_BASE_MAG + 20) * 0.5));
+    expect(world.weaponBehavior.getAmmo()).toBe(Math.ceil((PRISM_BASE_MAG + 20) * 0.5));
+  });
+
+  it('only aims at targets inside Kyoka reduced 500 range', () => {
+    const { world, combat } = createKyokaHarness();
+    if (!isPrismWeapon(world.weaponBehavior)) return;
+    const prism = world.weaponBehavior;
+    expect(world.computedWeaponStats.range).toBe(500);
+
+    // ~532 away at 45°: inside the old 560 range but outside the reduced 500,
+    // so the rifle fires along the facing angle (-X) instead of aiming at the enemy
+    const far = spawnTarget(world, 376, 376, 5000);
+    world.player.facingAngle = Math.PI;
+    world.player.weaponCooldownTimer = 0;
+    combat.updateAutoFire(world, 0.016);
+    expect(prism.getAmmo()).toBe(PRISM_BASE_MAG - 1);
+    expect(world.player.facingAngle).toBeCloseTo(Math.PI, 5);
+
+    // ~479 away: inside range, auto-fire aims at the enemy
+    far.x = 339;
+    far.y = 339;
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+    world.player.facingAngle = Math.PI;
+    world.player.weaponCooldownTimer = 0;
+    combat.updateAutoFire(world, 0.016);
+    expect(world.player.facingAngle).toBeCloseTo(Math.PI / 4, 5);
   });
 });

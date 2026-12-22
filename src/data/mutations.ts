@@ -1134,7 +1134,7 @@ export const MUTATION_REGISTRY = {
   tri_chamber_volley: {
     id: 'tri_chamber_volley',
     name: 'Tri-Chamber Volley',
-    description: 'Every trigger pull fires one Primer, one Detonator, and one Lance shard together in a tight burst, spending 3 shards per pull. Each shard deals 25% less damage. Extra ranks widen Detonator splash by 12%, and every 2nd rank adds 1 extra cycling shard (up to 3 extra).',
+    description: 'Every trigger pull fires one Primer, one Detonator, and one Lance shard together in a tight burst, spending 3 shards per pull. Each shard deals 35% less damage. Extra ranks widen Detonator splash by 12%, and every 2nd rank adds 1 extra cycling shard (up to 3 extra).',
     category: 'weapon',
     weaponId: 'prism_lock_rifle',
     maxStacks: 999,
@@ -1211,7 +1211,7 @@ export const MUTATION_REGISTRY = {
   overclocked_spool: {
     id: 'overclocked_spool',
     name: 'Overclocked Spool',
-    description: 'Firing continuously ramps your fire rate up by 8% per shot (up to 120% faster). Reaching full heat vents a brief 0.5 seconds crystal blast that pushes, slows, and Fracture-Marks nearby enemies. Extra ranks widen the vent blast, ramp heat faster, and apply more Fracture Marks.',
+    description: 'Adds 20 shards to your crystal magazine. Firing continuously ramps your fire rate up by 8% per shot (up to 120% faster). Reaching full heat vents a brief 0.5 seconds crystal blast that pushes, slows, and Fracture-Marks nearby enemies. Each extra rank adds 10 more shards, widens the vent blast, ramps heat faster, and applies more Fracture Marks.',
     category: 'weapon',
     weaponId: 'prism_lock_rifle',
     maxStacks: 999,
