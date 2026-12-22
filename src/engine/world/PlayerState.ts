@@ -188,7 +188,6 @@ export function createInitialPlayerState(char: CharacterConfig, map: MapConfig):
     adrenalineTimer: 0,
     stillAuraTimer: 0,
     slipstreamTrailTimer: 0,
-    soulHealCounter: 0,
     magnetRadius: char.magnetRadius,
     moveSpeed: char.moveSpeed,
     slipstreamTimer: 0,

@@ -67,7 +67,21 @@ export const EXEC_LOW_BONUS_STACK = 0.2;
 export const RUIN_MARK_CRIT_BONUS = RUIN_CRIT_BONUS;
 export const RUIN_BRAND_MAX_JUMPS = 6;
 export const RUIN_BRAND_AMP_PER_JUMP = 0.1;
-export const BOOMERANG_RETURN_CRIT_BONUS = 0.4;
+/** Boomerang Arc: return-trip hits deal only this fraction of outgoing damage. */
+export const BOOMERANG_RETURN_DAMAGE_MULT = 0.6;
+/** Boomerang Arc: bonus crit multiplier on return hits at rank 1 (+20% crit damage). */
+export const BOOMERANG_RETURN_CRIT_BONUS = 0.2;
+/** Boomerang Arc per extra rank: +15% weapon damage. */
+export const BOOMERANG_STACK_DAMAGE_BONUS = 0.15;
+/** Boomerang Arc per extra rank: +15% return crit damage (crit multiplier points). */
+export const BOOMERANG_STACK_CRIT_BONUS = 0.15;
+export const BOOMERANG_RETURN_CRIT_CAP = 1.2;
+/** Boomerang Arc return speed: base factor of projectile speed, +per extra rank, capped. */
+export const BOOMERANG_RETURN_SPEED_BASE = 1.25;
+export const BOOMERANG_RETURN_SPEED_PER_STACK = 0.1;
+export const BOOMERANG_RETURN_SPEED_CAP = 2.5;
+/** Boomerang Arc apex pause removed per extra rank (seconds). */
+export const BOOMERANG_PAUSE_PER_STACK = 0.03;
 /** Ricochet Fletching: damage multiplier kept after each enemy-to-enemy bounce. */
 export const RICOCHET_FLETCHING_DAMAGE_KEEP = 0.5;
 /** Ricochet Maul: damage multiplier kept after each bounce of a launched enemy. */
@@ -149,7 +163,6 @@ export interface MutationHookContext {
   healPlayer: (amount: number) => void;
   interruptAttack: (enemy: Enemy) => void;
   pulse: (cue: 'weaken' | 'stagger' | 'verdant' | 'vitality' | 'bloom', x: number, y: number, z: number, color: number, radius: number) => void;
-  tickSoulHeal: (everyN: number, healAmount: number) => void;
   tickTimer: (kind: 'phase' | 'still' | 'trail', dt: number, interval: number) => boolean;
   isOverdrive: boolean;
   isStandingStill: boolean;
@@ -304,7 +317,7 @@ export const MUTATION_REGISTRY = {
   },
   spirit_loom: {
     id: 'spirit_loom', name: 'Spirit Loom', weaponId: 'spirit_bow',
-    description: 'Your arrows stick where they land for 4 seconds and connect with other stuck arrows that are close by. Enemies that touch the strings are slowed down and cut. Piercing Dawn electrifies every connected string. Each extra rank strengthens this effect and adds 10% more weapon damage.',
+    description: 'One arrow from each attack sticks where it lands for 4 seconds and connects with other stuck arrows that are close by. Enemies that touch the strings are slowed down and cut. Piercing Dawn electrifies every connected string. Each extra rank strengthens this effect and adds 10% more weapon damage.',
     tags: ['arrow'], accentColor: '#2dd4bf', maxStacks: 999, infinite: true,
     incompatibleWith: ['boomerang_arc'],
     modifyStatsMult: (stats, stacks) => { stats.damage *= 1 + 0.1 * (stacks - 1); },
@@ -494,7 +507,7 @@ export const MUTATION_REGISTRY = {
   executioners_edge: {
     id: 'executioners_edge',
     name: 'Soul Reaper',
-    description: `Enemies below 35% health take 35% more damage from your weapon hits. Every 5 extra ranks raise that threshold by 5% and each extra rank adds 20% more damage. Excess damage on a killing blow launches as a piercing spirit bolt into the next enemy, carrying 100% of that excess damage (plus 25% more per rank). Every 8th kill heals you.`,
+    description: `Enemies below 35% health take 35% more damage from your weapon hits. Every 5 extra ranks raise that threshold by 5% and each extra rank adds 20% more damage. Excess damage on a killing blow launches as a piercing spirit bolt into the next enemy, carrying 50% of that excess damage (plus 25% more per rank), capped at 100% of the slain enemy's max health (plus 50% more per rank).`,
     slotBadge: 'KILL',
     category: 'universal',
     maxStacks: 999,
@@ -511,19 +524,19 @@ export const MUTATION_REGISTRY = {
     onKill: (_proj, enemy, ctx) => {
       if (!canProc(ctx.procCoeff)) return;
       // Carry-over only: bolt is pure overkill scaled by stacks, no flat weapon-damage fallback.
-      const carryRatio = 1 + (ctx.stacks - 1) * 0.25;
+      const carryRatio = 0.5 + (ctx.stacks - 1) * 0.25;
+      const cap = Math.round(enemy.maxHp * (1 + (ctx.stacks - 1) * 0.5));
       if (ctx.overkillDamage > 0) {
-        const dmg = Math.max(10, Math.round(ctx.overkillDamage * carryRatio));
+        const dmg = Math.min(cap, Math.max(10, Math.round(ctx.overkillDamage * carryRatio)));
         const pierce = Math.min(8, 2 + ctx.stacks);
         ctx.spawnOverkillBolt(enemy.x, enemy.y, enemy.z + 20, enemy.id, dmg, pierce);
       }
-      ctx.tickSoulHeal(8, 3 + (ctx.stacks - 1) * 2);
     },
   },
   boomerang_arc: {
     id: 'boomerang_arc',
     name: 'Boomerang Arc',
-    description: `Your weapon shots and slash waves pause at max range and snap back toward your current position, dealing 40% more critical-hit damage on the return trip (more with each rank, and a faster return). Each extra rank adds 7% more weapon damage.`,
+    description: `Your weapon shots and slash waves pause at max range and snap back toward your current position. Return hits deal 60% damage but deal 20% more critical-hit damage. Each extra rank adds 15% more weapon damage, 15% more damage on return critical hits, and a faster return.`,
     slotBadge: 'WEAPON',
     category: 'universal',
     // Maul swings are instantaneous strikes, not traveling shots, so the return trip can never happen.
@@ -534,14 +547,17 @@ export const MUTATION_REGISTRY = {
     tags: ['slash', 'arrow', 'ricochet'],
     accentColor: '#fb923c',
     modifyStatsMult: (stats, stacks) => {
-      if (stacks > 1) stats.damage *= 1 + 0.05 * (stacks - 1);
+      stats.damage *= 1 + BOOMERANG_STACK_DAMAGE_BONUS * (stacks - 1);
     },
     onFire: (proj, ctx) => {
       if (proj.isAbility || proj.isChargedShot || proj.isSplitChild || proj.orbitActive) return;
       proj.boomerangMode = true;
       proj.boomerangState = 0;
       proj.boomerangPauseTimer = 0;
-      proj.boomerangReturnCritBonus = Math.min(1.2, BOOMERANG_RETURN_CRIT_BONUS + (ctx.stacks - 1) * 0.1);
+      proj.boomerangReturnCritBonus = Math.min(
+        BOOMERANG_RETURN_CRIT_CAP,
+        BOOMERANG_RETURN_CRIT_BONUS + (ctx.stacks - 1) * BOOMERANG_STACK_CRIT_BONUS,
+      );
       proj.pierceLeft = Math.max(proj.pierceLeft, 2);
     },
   },

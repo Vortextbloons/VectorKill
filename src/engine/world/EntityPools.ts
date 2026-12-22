@@ -233,6 +233,7 @@ export class EntityPools {
     slot.markedTimer = 0;
     slot.markedJumps = 0;
     slot.hangTimeTimer = 0;
+    slot.hangTimeDuration = 0;
     slot.hangTimeArmed = false;
     slot.hangTimeSlamming = false;
     slot.ink = slot.airHits = slot.webCd = slot.wireCd = 0;
@@ -303,6 +304,7 @@ export class EntityPools {
     slot.bounces = -1;
     slot.hasSplit = false;
     slot.orbitActive = false;
+    slot.attackId = 0;
     slot.vacuumMode = false;
     slot.impactPopMode = false;
     slot.emberMode = false;

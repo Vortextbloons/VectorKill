@@ -3,6 +3,7 @@ import { Graphics, Sprite, type Container, type Renderer, type Texture } from 'p
 
 export class SpritePool {
   private readonly sprites: Sprite[] = [];
+  private readonly defaultBlendMode: 'add' | 'normal';
   private used = 0;
   private previous = 0;
   private lastTexture: Texture | null = null;
@@ -10,6 +11,7 @@ export class SpritePool {
   private invHeight = 1;
 
   constructor(layer: Container, capacity: number, additive = false) {
+    this.defaultBlendMode = additive ? 'add' : 'normal';
     for (let i = 0; i < capacity; i++) {
       const sprite = new Sprite();
       sprite.anchor.set(0.5);
@@ -20,8 +22,10 @@ export class SpritePool {
     }
   }
 
+  // `blendMode` overrides the pool default for this draw only (pooled sprites
+  // are reused, so it is re-applied every draw rather than left sticky).
   draw(texture: Texture, x: number, y: number, width: number, height: number,
-    tint: number, alpha: number, rotation = 0): void {
+    tint: number, alpha: number, rotation = 0, blendMode?: 'add' | 'normal'): void {
     // Saturated pools drop the excess draw instead of indexing past the array.
     if (this.used >= this.sprites.length) return;
     const sprite = this.sprites[this.used++]!;
@@ -34,6 +38,7 @@ export class SpritePool {
     }
     sprite.scale.set(width * this.invWidth, height * this.invHeight);
     sprite.rotation = rotation;
+    sprite.blendMode = blendMode ?? this.defaultBlendMode;
     sprite.tint = tint;
     sprite.alpha = alpha;
     sprite.visible = true;

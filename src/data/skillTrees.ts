@@ -1170,6 +1170,24 @@ export function getTotalInvestedPoints(skillRanks: Readonly<Record<string, numbe
   return total;
 }
 
+export const MAX_COMPLETED_BRANCHES = 2;
+
+/**
+ * Total earnable skill points: enough to fully complete the two largest branches
+ * of this character's tree, so a run can master at most two full paths.
+ */
+export function getSkillPointCap(characterId: string): number {
+  const tree = getSkillTreeForCharacter(characterId);
+  const branchTotals = tree.branches
+    .map((branch) => branch.nodes.reduce((sum, node) => sum + node.maxRank, 0))
+    .sort((a, b) => b - a);
+  let cap = 0;
+  for (let i = 0; i < Math.min(MAX_COMPLETED_BRANCHES, branchTotals.length); i++) {
+    cap += branchTotals[i]!;
+  }
+  return cap;
+}
+
 export function getTotalMaxSkillPoints(characterId: string): number {
   const tree = getSkillTreeForCharacter(characterId);
   let total = 0;
@@ -1187,7 +1205,7 @@ export function hasRemainingSkillTreeCapacity(
   skillRanks: Readonly<Record<string, number>>,
   unspentPoints: number,
 ): boolean {
-  return getTotalInvestedPoints(skillRanks) + unspentPoints < getTotalMaxSkillPoints(characterId);
+  return getTotalInvestedPoints(skillRanks) + unspentPoints < getSkillPointCap(characterId);
 }
 
 /**

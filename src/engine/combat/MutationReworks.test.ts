@@ -165,22 +165,22 @@ describe('Universal hit effects', () => {
 });
 
 describe('Mutation reworks & new kit mutations', () => {
-  it('Soul Reaper Overkill Conduit launches a piercing spirit bolt carrying 100% (+25%/rank) excess damage', () => {
+  it('Soul Reaper Overkill Conduit launches a piercing spirit bolt carrying 50% (+25%/rank) excess damage', () => {
     const world = new World();
     const combat = new CombatSystem();
     world.reset('kensei');
     world.phase = 'PLAYING';
     world.addMutation('executioners_edge');
-    world.addMutation('executioners_edge'); // rank 2 -> 125% overkill carry
+    world.addMutation('executioners_edge'); // rank 2 -> 75% overkill carry
 
-    const victim = spawnEnemy(world, 60, 0, 40);
+    const victim = spawnEnemy(world, 60, 0, 200);
     spawnEnemy(world, 180, 0, 1000);
     world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
 
     combat.damage.applyDamage(world, {
       source: 'projectile',
       target: victim,
-      baseDamage: 140, // 100 overkill damage
+      baseDamage: 300, // 100 overkill damage; rank-2 cap is 300, so the carry is uncapped here
       dirX: 1,
       dirY: 0,
       fromPlayer: true,
@@ -198,9 +198,75 @@ describe('Mutation reworks & new kit mutations', () => {
     const bolt = world.projectiles[0]!;
     expect(bolt.isOverkillBolt).toBe(true);
     expect(bolt.pierceLeft).toBeGreaterThanOrEqual(3);
-    expect(bolt.damage).toBe(125); // 100 overkill * 1.25
+    expect(bolt.damage).toBe(75); // 100 overkill * 0.75
     expect(bolt.procCoeff).toBe(0.5); // child of the parent kill (1.0 x 0.5): bolt kills cannot re-chain at full strength
     expect(collectEventTypes(world)).toContain('overkill_bolt');
+  });
+
+  it('Soul Reaper carry-over is capped at 100% (+50%/rank) of the victim max health', () => {
+    const boltDamageFor = (rank: number, victimMaxHp: number, damage: number) => {
+      const world = new World();
+      const combat = new CombatSystem();
+      world.reset('kensei');
+      world.phase = 'PLAYING';
+      for (let i = 0; i < rank; i++) world.addMutation('executioners_edge');
+      const victim = spawnEnemy(world, 60, 0, victimMaxHp);
+      spawnEnemy(world, 180, 0, 100000);
+      world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+      combat.damage.applyDamage(world, {
+        source: 'projectile',
+        target: victim,
+        baseDamage: damage,
+        dirX: 1,
+        dirY: 0,
+        fromPlayer: true,
+        canCrit: false,
+        applySourceModifiers: false,
+        applyTargetModifiers: false,
+        triggerOnHitHooks: false,
+        triggerOnKillHooks: true,
+        triggerPassiveHit: false,
+        showDamageNumber: false,
+      });
+      expect(victim.state).toBe('dying');
+      expect(world.activeProjectileCount).toBe(1);
+      return world.projectiles[0]!.damage;
+    };
+    // 1000 overkill: rank 1 carries 500 but caps at 100% of 40; rank 2 caps at 150% of 40.
+    expect(boltDamageFor(1, 40, 1040)).toBe(40);
+    expect(boltDamageFor(2, 40, 1040)).toBe(60);
+  });
+
+  it('Soul Reaper no longer heals on every 8th kill', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.addMutation('executioners_edge');
+    world.player.hp = 10;
+
+    for (let i = 0; i < 8; i++) {
+      const victim = spawnEnemy(world, 60, 0, 40);
+      world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+      combat.damage.applyDamage(world, {
+        source: 'projectile',
+        target: victim,
+        baseDamage: 140,
+        dirX: 1,
+        dirY: 0,
+        fromPlayer: true,
+        canCrit: false,
+        applySourceModifiers: false,
+        applyTargetModifiers: false,
+        triggerOnHitHooks: false,
+        triggerOnKillHooks: true,
+        triggerPassiveHit: false,
+        showDamageNumber: false,
+      });
+      expect(victim.state).toBe('dying');
+    }
+
+    expect(world.player.hp).toBe(10);
   });
 
   it('Soul Reaper execute threshold keeps scaling past the old 45% cap', () => {
@@ -319,7 +385,7 @@ describe('Mutation reworks & new kit mutations', () => {
     expect(rAmp.finalDamage).toBe(110);
   });
 
-  it('Boomerang Arc pauses at max range, snaps back toward player, and grants +40% crit damage on return', () => {
+  it('Boomerang Arc pauses at max range, snaps back at 60% damage, and grants +20% crit damage on return', () => {
     const world = new World();
     const combat = new CombatSystem();
     world.reset('kensei');
@@ -336,20 +402,22 @@ describe('Mutation reworks & new kit mutations', () => {
     expect(proj.boomerangState).toBe(1);
     expect(collectEventTypes(world)).toContain('boomerang_snap');
 
-    // Finish pause -> snaps back toward player
+    // Finish pause -> snaps back toward player at 60% of outgoing damage
+    proj.damage = 100;
     proj.x = 200;
     proj.y = 0;
     proj.boomerangPauseTimer = 0.01;
     combat.updateProjectiles(world, 0.02);
     expect(proj.boomerangState).toBe(2);
     expect(proj.vx).toBeLessThan(0);
+    expect(proj.damage).toBeCloseTo(60, 4);
 
-    // Return hit gets +0.4 crit multiplier
+    // Return hit: 60 damage at crit x2.0 + 0.2 return bonus = 132
     const e = spawnEnemy(world, 120, 0, 10000);
     const res = combat.damage.applyDamage(world, {
       source: 'projectile',
       target: e,
-      baseDamage: 100,
+      baseDamage: proj.damage,
       dirX: -1,
       dirY: 0,
       fromPlayer: true,
@@ -363,7 +431,38 @@ describe('Mutation reworks & new kit mutations', () => {
       triggerPassiveHit: false,
       showDamageNumber: false,
     }, proj);
-    expect(res.finalDamage).toBe(240);
+    expect(res.finalDamage).toBe(132);
+  });
+
+  it('Boomerang Arc ranks add +15% damage, +15% return crit damage, and a faster return', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.addMutation('boomerang_arc');
+    const rank1Damage = world.computedWeaponStats.damage;
+
+    world.addMutation('boomerang_arc');
+    world.addMutation('boomerang_arc'); // rank 3
+    expect(world.computedWeaponStats.damage).toBeCloseTo(rank1Damage * 1.3, 4);
+
+    const proj = combat.weapons.fireWeaponProjectile(world, 0, 0, 26, 0, 0)!;
+    // +20% base return crit damage plus +15% per extra rank
+    expect(proj.boomerangReturnCritBonus).toBeCloseTo(0.5, 4);
+
+    // Apex pause shortens per rank (0.16s base - 0.03s/rank at rank 3)
+    proj.life = proj.maxLife * 0.45;
+    combat.updateProjectiles(world, 0.016);
+    expect(proj.boomerangState).toBe(1);
+    expect(proj.boomerangPauseTimer).toBeCloseTo(0.1, 4);
+
+    // Return speed: 1.25x base + 0.1x per extra rank
+    proj.x = 200;
+    proj.y = 0;
+    proj.boomerangPauseTimer = 0.01;
+    combat.updateProjectiles(world, 0.02);
+    expect(proj.boomerangState).toBe(2);
+    expect(Math.hypot(proj.vx, proj.vy)).toBeCloseTo(proj.speed * 1.45, 3);
   });
 
   it('Hang-Time Anchor suspends launched foes above z = 20 for 0.75s, slams at 2x gravity, and pulls crater', () => {
@@ -384,6 +483,8 @@ describe('Mutation reworks & new kit mutations', () => {
 
     physics.updateEnemies(world, 0.016, {});
     expect(e.hangTimeTimer).toBeCloseTo(HANG_TIME_DURATION, 4);
+    // The renderer clock hand divides by this stored total, so it must track the trigger.
+    expect(e.hangTimeDuration).toBeCloseTo(HANG_TIME_DURATION, 4);
     expect(collectEventTypes(world)).toContain('hang_time_suspend');
 
     // Finish hang time -> begins slamming down

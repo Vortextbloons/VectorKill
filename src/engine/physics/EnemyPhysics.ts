@@ -160,7 +160,8 @@ export function updateEnemies(
         e.vz <= 40
       ) {
         e.hangTimeArmed = false;
-        e.hangTimeTimer = Math.min(1.5, HANG_TIME_DURATION + (hangStacks - 1) * 0.1);
+        e.hangTimeDuration = Math.min(1.5, HANG_TIME_DURATION + (hangStacks - 1) * 0.1);
+        e.hangTimeTimer = e.hangTimeDuration;
         e.vz = 0;
         world.spawnRingParticle(e.x, e.y, e.z + 12, 34, 12, 0x818cf8, 0.28, true);
         world.events.pushOnce('hang_time_suspend', e.x, e.y, e.z + 18);

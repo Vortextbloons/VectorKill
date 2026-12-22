@@ -6,7 +6,7 @@ import { DOJO_MAP, getZoneAt } from '../data/maps';
 import { getPassiveHudSpec } from '../data/passiveHud';
 import { getMutationDefinition } from '../data/mutations';
 import { activeSynergyDefs, computeSynergyMask } from '../data/visualSynergies';
-import { canUnlockSkillNode, getSkillTreeForCharacter } from '../data/skillTrees';
+import { canUnlockSkillNode, getSkillPointCap, getSkillTreeForCharacter } from '../data/skillTrees';
 import type {
   HudAbilityState,
   HudBuff,
@@ -20,6 +20,7 @@ import { getWeaponConfig } from '../data/weapons';
 import { deriveCombatSummary } from '../data/weaponStats';
 import { getDifficultyLabel, getEnemyLevel, type WaveDirector } from './WaveDirector';
 import { getNullFieldRemaining } from './combat/StatusEffectSystem';
+import { xpToNextLevel } from './world/EntityFactories';
 import type { World } from './world/World';
 
 const NO_REWARDS: readonly HudChoice[] = [];
@@ -130,7 +131,7 @@ function buildSkillBranches(world: World): {
   const tree = getSkillTreeForCharacter(world.character.id);
   const p = world.player;
   let totalInvested = 0;
-  let totalMax = 0;
+  const totalMax = getSkillPointCap(world.character.id);
 
   const branches: HudSkillBranch[] = tree.branches.map((b) => {
     let investedPoints = 0;
@@ -162,7 +163,6 @@ function buildSkillBranches(world: World): {
       };
     });
     totalInvested += investedPoints;
-    totalMax += maxPoints;
     return {
       id: b.id,
       name: b.name,
@@ -210,10 +210,7 @@ export function createInitialHudSnapshot(characterId = 'kensei'): HudSnapshot {
   const zone = getZoneAt(DOJO_MAP, 0, 0);
   const cs = weapon.stats;
   const summary = deriveCombatSummary(cs);
-  const totalSkillPointsMax = tree.branches.reduce(
-    (sum, branch) => sum + branch.nodes.reduce((s, n) => s + n.maxRank, 0),
-    0,
-  );
+  const totalSkillPointsMax = getSkillPointCap(char.id);
   const ab0 = char.abilities[0];
   const ab1 = char.abilities[1];
   const passiveHud = getPassiveHudSpec(char.passive.id);
@@ -233,7 +230,7 @@ export function createInitialHudSnapshot(characterId = 'kensei'): HudSnapshot {
     hp: char.maxHp,
     maxHp: char.maxHp,
     xp: 0,
-    xpToNext: 18,
+    xpToNext: xpToNextLevel(1),
     level: 1,
     recentRewards: NO_REWARDS,
     shieldHp: char.passive.baseShield ?? 0,

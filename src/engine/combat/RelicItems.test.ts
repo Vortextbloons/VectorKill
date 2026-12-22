@@ -193,9 +193,19 @@ describe('Relic item interactions', () => {
     const points = w.player.skillPoints;
     for (let i = 0; i < 3; i++) w.relics.level(w);
     expect(w.player.skillPoints).toBe(points + 1);
+    // Bonus skill points bypass the two-branch level-up cap.
+    for (const b of getSkillTreeForCharacter(w.character.id).branches.slice(0, 2)) {
+      for (const node of b.nodes) w.player.skillRanks[node.id] = node.maxRank;
+    }
+    w.player.skillPoints = 0;
+    for (let i = 0; i < 3; i++) w.relics.level(w);
+    expect(w.player.skillPoints).toBe(1);
+    expect(w.relics.collect(w, 10, false)).toBeCloseTo(10);
+    // Only a fully maxed tree converts the proc into XP.
     for (const b of getSkillTreeForCharacter(w.character.id).branches) {
       for (const node of b.nodes) w.player.skillRanks[node.id] = node.maxRank;
     }
+    w.player.skillPoints = 0;
     for (let i = 0; i < 3; i++) w.relics.level(w);
     expect(w.relics.collect(w, 10, false)).toBeCloseTo(11);
   });

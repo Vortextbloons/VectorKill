@@ -188,7 +188,6 @@ export interface PlayerState {
   adrenalineTimer: number;
   stillAuraTimer: number;
   slipstreamTrailTimer: number;
-  soulHealCounter: number;
   magnetRadius: number;
   moveSpeed: number;
   slipstreamTimer: number;

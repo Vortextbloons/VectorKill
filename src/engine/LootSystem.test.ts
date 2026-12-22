@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getChestOpenDuration } from '../data/items';
-import { getSkillTreeForCharacter } from '../data/skillTrees';
+import { getSkillPointCap, getSkillTreeForCharacter } from '../data/skillTrees';
 import { Game } from './Game';
 import {
   checkKillThresholdChest,
@@ -16,9 +16,9 @@ import {
 import { World } from './world/World';
 
 describe('LootSystem XP curve, gem merging & kill-threshold chests', () => {
-  it('matches the steeper Mutation XP progression curve', () => {
-    expect(xpToNextLevel(1)).toBe(18);
-    expect(xpToNextLevel(2)).toBe(Math.floor(18 + 12 + Math.pow(1, 1.6) * 6));
+  it('matches the 35% steeper Mutation XP progression curve', () => {
+    expect(xpToNextLevel(1)).toBe(24);
+    expect(xpToNextLevel(2)).toBe(Math.floor((18 + 12 + Math.pow(1, 1.6) * 6) * 1.35));
     expect(xpToNextLevel(10)).toBeGreaterThan(xpToNextLevel(5));
   });
 
@@ -54,6 +54,23 @@ describe('LootSystem XP curve, gem merging & kill-threshold chests', () => {
     expect(world.player.level).toBe(18);
     expect(world.player.pendingLevelUps).toBe(9);
     expect(world.player.skillPoints).toBe(8);
+  });
+
+  it('caps skill points at two fully completed branches and falls back to mutations', () => {
+    const world = new World();
+    world.reset('kensei');
+    expect(getSkillPointCap('kensei')).toBe(22);
+    const tree = getSkillTreeForCharacter('kensei');
+    for (const branch of tree.branches.slice(0, 2)) {
+      for (const node of branch.nodes) world.player.skillRanks[node.id] = node.maxRank;
+    }
+    const loot = new LootSystem();
+    spawnXpGem(world, world.player.x, world.player.y, xpToNextLevel(1) + xpToNextLevel(2));
+    loot.update(world, 1 / 60);
+
+    expect(world.player.level).toBe(3);
+    expect(world.player.skillPoints).toBe(0);
+    expect(world.player.pendingLevelUps).toBe(2); // Lv2 mutation + Lv3 fallback mutation
   });
 
   it('falls back to mutation rank-ups on odd levels once the skill tree is maxed out', () => {

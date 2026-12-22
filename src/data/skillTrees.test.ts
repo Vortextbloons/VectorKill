@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../engine/world/World';
-import { canUnlockSkillNode, getSkillTreeForCharacter, getTotalInvestedPoints } from './skillTrees';
+import { canUnlockSkillNode, getSkillPointCap, getSkillTreeForCharacter, getTotalInvestedPoints, hasRemainingSkillTreeCapacity } from './skillTrees';
 
 describe('Character Skill Trees (4 Dedicated Kit Paths)', () => {
   it('defines 4 distinct kit paths (weapon, passive, space, e) for both Kensei and Yumi', () => {
@@ -15,6 +15,22 @@ describe('Character Skill Trees (4 Dedicated Kit Paths)', () => {
     expect(yNodes.length).toBeGreaterThanOrEqual(16);
     expect(kNodes.reduce((s, n) => s + n.maxRank, 0)).toBeGreaterThanOrEqual(36);
     expect(yNodes.reduce((s, n) => s + n.maxRank, 0)).toBeGreaterThanOrEqual(36);
+  });
+
+  it('caps earnable skill points at two fully completed branches', () => {
+    expect(getSkillPointCap('kensei')).toBe(22);
+    expect(getSkillPointCap('yumi')).toBe(22);
+    expect(getSkillPointCap('raigo')).toBe(24);
+
+    const ranks: Record<string, number> = {};
+    const tree = getSkillTreeForCharacter('kensei');
+    for (const branch of tree.branches.slice(0, 2)) {
+      for (const node of branch.nodes) ranks[node.id] = node.maxRank;
+    }
+    expect(getTotalInvestedPoints(ranks)).toBe(22);
+    // Level-up points stop at the cap, but bonus points can still be spent beyond it.
+    expect(hasRemainingSkillTreeCapacity('kensei', ranks, 0)).toBe(false);
+    expect(canUnlockSkillNode('kensei', 'k_ab1_1', ranks, 1)).toBe(true);
   });
 
   it('enforces prerequisites, multi-rank caps, skill points, and character isolation', () => {

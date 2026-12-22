@@ -98,7 +98,9 @@ export function drawWeaponArts(g: Graphics, w: World, view?: ViewBounds) {
       }
     }
     if (f.kind === 'well' && (!view || circleVisible(view, x, y, 140))) {
-      const grow = Math.min(1, (2 - f.life) * 5, a);
+      // Growth tracks elapsed time since spawn (maxLife - life), not a fixed
+      // 2s life: stacked wells live longer than 2s and must never go negative.
+      const grow = Math.max(0, Math.min(1, (f.maxLife - f.life) * 5, a));
       for (let arm = 0; arm < 3; arm++) {
         g.moveTo(x, y);
         for (let k = 1; k <= 32; k++) {

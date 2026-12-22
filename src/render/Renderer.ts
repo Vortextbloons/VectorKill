@@ -672,6 +672,16 @@ export class Renderer implements GameRenderHost {
     this.damageTextPool.update(world, this.view, this.quality.current.numbers);
 
     // 8) Screen flash overlay (player hurt / level up) + subtle low-HP danger pulse
+    // Simulation decays the flash in EffectsPhysics while PLAYING/CHEST_OPENING;
+    // in paused/modal phases it never runs, so decay by render dt here at the
+    // same rate instead of freezing the tint for the whole modal.
+    if (world.phase !== 'PLAYING' && world.phase !== 'CHEST_OPENING') {
+      if (world.screenFlashAlpha > 0.005) {
+        world.screenFlashAlpha *= Math.exp(-10 * frameDt);
+      } else {
+        world.screenFlashAlpha = 0;
+      }
+    }
     this.flashOverlay.clear();
     if (world.screenFlashAlpha > 0.01) {
       this.flashOverlay
@@ -1412,9 +1422,10 @@ export class Renderer implements GameRenderHost {
 
       const bob = isOpening ? charge * -4 + burstEase * -6 : Math.sin(ch.bobPhase) * 3.5;
       const cp = worldToScreen(ch.x, ch.y, ch.z + 10 + bob);
-      // Beam reaches ~400px upward: cull only when neither chest nor beam can enter the viewport.
+      // Beam peaks at 390 * 1.55 = 605px upward (full charge + burst): cull
+      // only when neither chest nor its tallest beam can enter the viewport.
       if (Math.abs(cp.sx - this.view.x) > this.view.halfWidth + 160 ||
-          cp.sy - 420 > this.view.y + this.view.halfHeight ||
+          cp.sy - 605 > this.view.y + this.view.halfHeight ||
           cp.sy < this.view.y - this.view.halfHeight - 60) {
         g.visible = false;
         continue;

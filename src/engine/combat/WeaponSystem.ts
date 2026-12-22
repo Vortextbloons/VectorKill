@@ -128,6 +128,7 @@ export class WeaponSystem {
     child.vacuumMode = parent.vacuumMode;
     child.impactPopMode = parent.impactPopMode;
     child.swingIndex = parent.swingIndex;
+    child.attackId = parent.attackId;
     for (let i = 0; i < parent.tags.length; i++) child.tags.push(parent.tags[i]!);
     if (!child.tags.includes('split')) child.tags.push('split');
     for (let i = 0; i < parent.hitCount && i < MAX_PROJ_HIT_IDS; i++) {
@@ -183,6 +184,7 @@ export class WeaponSystem {
     child.coreColor = 0xffffff;
     child.alpha = 0.96;
     child.isSplitChild = true;
+    child.attackId = world.player.attackCounter;
     child.procCoeff = procCoeff;
     child.hitIds[0] = excludeId;
     child.hitCount = 1;
@@ -249,6 +251,7 @@ export class WeaponSystem {
     child.alpha = 1;
     child.isSplitChild = true;
     child.isOverkillBolt = true;
+    child.attackId = world.player.attackCounter;
     child.procCoeff = procCoeff;
     child.hitIds[0] = excludeId;
     child.hitCount = 1;
@@ -296,6 +299,7 @@ export class WeaponSystem {
     child.coreColor = 0xffffff;
     child.alpha = 0.97;
     child.isSplitChild = true;
+    child.attackId = world.player.attackCounter;
     child.procCoeff = procCoeff;
     child.homing = true;
     child.tags.push('arrow', 'pierce');
@@ -442,6 +446,8 @@ export class WeaponSystem {
     proj.isChargedShot = override?.isChargedShot ?? false;
     proj.chargeBlastRadius = override?.chargeBlastRadius ?? 0;
     proj.swingIndex = swingIndex;
+    // Every arrow from one committed volley shares this id, so per-attack effects (Spirit Loom) cap at one.
+    proj.attackId = world.player.attackCounter;
 
     for (let i = 0; i < world.weapon.tags.length; i++) {
       proj.tags.push(world.weapon.tags[i]!);

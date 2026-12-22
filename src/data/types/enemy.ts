@@ -250,8 +250,9 @@ export interface Enemy {
   markedTimer: number;
   /** Number of Bouncing Brand transfers accumulated on this enemy (0..6, +10% amp per jump). */
   markedJumps: number;
-  /** Hang-Time Anchor state: mid-air suspension countdown and 2x gravity slam flag. */
+  /** Hang-Time Anchor state: mid-air suspension countdown, its rank-scaled total duration, and 2x gravity slam flag. */
   hangTimeTimer: number;
+  hangTimeDuration: number;
   hangTimeArmed: boolean;
   hangTimeSlamming: boolean;
   /** Slow state */

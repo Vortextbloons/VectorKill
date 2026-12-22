@@ -47,6 +47,8 @@ export interface Projectile {
   orbitSpeed: number;
   orbitRadialSpeed: number;
   swingIndex: number;
+  /** Committed attack sequence (player.attackCounter snapshot at spawn); child spawns inherit it. Spirit Loom anchors at most one arrow per attack. */
+  attackId: number;
   vacuumMode: boolean;
   impactPopMode: boolean;
   emberMode: boolean;

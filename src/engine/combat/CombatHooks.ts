@@ -148,19 +148,6 @@ export class CombatHooks {
     w.spawnParticleBurst(x, y, z, radius > 35 ? 12 : 4, color, 45, radius * 4, 2, 5,
       0.16, 0.4, cold ? 350 : -110, cold ? 'shard' : 'ember', true);
   };
-  private readonly cbTickSoulHeal = (everyN: number, healAmount: number): void => {
-    const w = this.currentWorld;
-    if (!w) return;
-    w.player.soulHealCounter++;
-    if (w.player.soulHealCounter >= everyN) {
-      w.player.soulHealCounter = 0;
-      const p = w.player;
-      const healed = w.healPlayer(healAmount);
-      if (healed > 0) {
-        w.acquireDamageNumber(p.x, p.y, 54, healed, false, false, true);
-      }
-    }
-  };
   private readonly cbTickTimer = (kind: 'phase' | 'still' | 'trail', dt: number, interval: number): boolean => {
     const w = this.currentWorld;
     if (!w) return false;
@@ -431,7 +418,6 @@ export class CombatHooks {
       healPlayer: this.cbHealPlayer,
       interruptAttack: this.cbInterruptAttack,
       pulse: this.cbPulse,
-      tickSoulHeal: this.cbTickSoulHeal,
       tickTimer: this.cbTickTimer,
       isOverdrive: false,
       isStandingStill: false,

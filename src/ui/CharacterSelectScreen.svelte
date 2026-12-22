@@ -446,7 +446,7 @@
               />
             </div>
             <p class="mt-3.5 text-xs leading-relaxed text-zinc-400">
-              Hover or tap a node to see what it does and what it needs first. You unlock nodes during a run. You gain 1 skill point every 2 levels.
+              Hover or tap a node to see what it does and what it needs first. You unlock nodes during a run. You gain 1 skill point every 2 levels; level-up points cap at two full branches.
             </p>
           {/if}
         </div>

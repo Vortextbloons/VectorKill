@@ -7,8 +7,22 @@ export const BURST_DURATION = 9;
 export const WAVE_CYCLE_DURATION = LULL_DURATION + BURST_DURATION;
 export const ELITE_INTERVAL_SECONDS = 65;
 
-function pressureMinutes(elapsedSeconds: number, playerLevel: number): number {
-  return Math.max(0, elapsedSeconds / 60) + Math.min(2, Math.max(0, playerLevel - 1) * 0.1);
+// Two independent scaling axes: the clock runs at 65% speed while each player
+// level adds 3.5x more pressure than before (uncapped until level ~30).
+export const TIME_PRESSURE_PER_MINUTE = 0.65;
+export const LEVEL_PRESSURE_PER_LEVEL = 0.35;
+export const LEVEL_PRESSURE_CAP = 10;
+
+export function timePressureMinutes(elapsedSeconds: number): number {
+  return Math.max(0, elapsedSeconds / 60) * TIME_PRESSURE_PER_MINUTE;
+}
+
+export function levelPressureMinutes(playerLevel: number): number {
+  return Math.min(LEVEL_PRESSURE_CAP, Math.max(0, playerLevel - 1) * LEVEL_PRESSURE_PER_LEVEL);
+}
+
+export function pressureMinutes(elapsedSeconds: number, playerLevel: number): number {
+  return timePressureMinutes(elapsedSeconds) + levelPressureMinutes(playerLevel);
 }
 
 // Exponential scaling: every multiplier compounds per pressure-minute instead of

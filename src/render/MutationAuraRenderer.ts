@@ -1,7 +1,7 @@
 import type { Container, Graphics } from 'pixi.js';
 import { Graphics as PixiGraphics } from 'pixi.js';
 import type { World } from '../engine/world/World';
-import { worldToScreenInto } from './IsoMath';
+import { ISO_SCALE_X, ISO_SCALE_Y, worldToScreenInto } from './IsoMath';
 import { MUTATION_SIGILS, type MutationSigilShape } from '../data/mutationVisuals';
 import {
   SYNERGY_COLOR_A,
@@ -63,7 +63,14 @@ export class MutationAuraRenderer {
     const ry = 19.5 + motion * 2.5;
     const speed = 0.72 + motion * 0.32 + (p.dashTimer > 0 ? 1.8 : 0);
     const step = TAU / count;
-    const facingTilt = p.facingAngle * 0.16;
+    // Tilt from the continuous screen-space facing vector, not atan2: the
+    // vertical component is periodic, so turning across the ±π wrap (facing
+    // screen-left) shifts the constellation smoothly instead of snapping by
+    // 0.32π. Amplitude matches the old max tilt (0.16π ≈ 0.5).
+    const screenFacingX = (p.facingX - p.facingY) * ISO_SCALE_X;
+    const screenFacingY = (p.facingX + p.facingY) * ISO_SCALE_Y;
+    const facingLen = Math.hypot(screenFacingX, screenFacingY);
+    const facingTilt = facingLen > 0.001 ? (screenFacingY / facingLen) * 0.5 : 0;
 
     for (let i = 0; i < count; i++) {
       const up = mutations[i]!;

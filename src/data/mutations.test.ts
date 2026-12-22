@@ -268,7 +268,6 @@ describe('Pruned generic mutation patterns', () => {
       healPlayer: () => {},
       interruptAttack: () => {},
       pulse: () => {},
-      tickSoulHeal: () => {},
       tickTimer: () => false,
       isOverdrive: false,
       isStandingStill: false,
@@ -307,6 +306,7 @@ describe('Pruned generic mutation patterns', () => {
       orbitSpeed: 10,
       orbitRadialSpeed: 140,
       swingIndex: 0,
+      attackId: 0,
       tags: [],
       ...over,
     } as unknown as Projectile;

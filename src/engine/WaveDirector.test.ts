@@ -13,7 +13,10 @@ import {
   getEnemyLevel,
   getWavePhase,
   HP_MULT_CAP,
+  LEVEL_PRESSURE_CAP,
+  levelPressureMinutes,
   LULL_DURATION,
+  timePressureMinutes,
   WaveDirector,
 } from './WaveDirector';
 import { World } from './world/World';
@@ -23,7 +26,8 @@ describe('WaveDirector credit rate, rhythm, and scaling caps', () => {
     expect(creditsPerSecond(0)).toBe(1.5);
     expect(creditsPerSecond(120)).toBeGreaterThan(creditsPerSecond(60));
     expect(creditsPerSecond(120, 8)).toBeGreaterThan(creditsPerSecond(120, 1));
-    expect(creditsPerSecond(120, 50)).toBe(creditsPerSecond(120, 21));
+    expect(creditsPerSecond(120, 50)).toBe(creditsPerSecond(120, 30));
+    expect(creditsPerSecond(120, 21)).toBeGreaterThan(creditsPerSecond(120, 1));
   });
 
   it('alternates 3s lull and 9s burst rhythm', () => {
@@ -46,17 +50,26 @@ describe('WaveDirector credit rate, rhythm, and scaling caps', () => {
     expect(enemyDamageMultiplier(3600)).toBe(3);
   });
 
+  it('scales time and player level on separate axes, with level-ups driving difficulty faster', () => {
+    expect(timePressureMinutes(600)).toBeCloseTo(6.5, 6);
+    expect(levelPressureMinutes(6)).toBeCloseTo(1.75, 6);
+    expect(levelPressureMinutes(40)).toBe(LEVEL_PRESSURE_CAP);
+    expect(enemyHpMultiplier(0, 6)).toBeCloseTo(Math.pow(1.3, 1.75), 6);
+    expect(enemyHpMultiplier(0, 10)).toBeGreaterThan(enemyHpMultiplier(0, 6) * 1.3);
+    // At the same real-time minute, a leveled player faces tougher enemies than before.
+    expect(enemyHpMultiplier(120, 7)).toBeCloseTo(Math.pow(1.3, 1.3 + 2.1), 6);
+  });
+
   it('compounds HP, damage, speed, and spawn income exponentially per pressure-minute', () => {
-    // HP: +30%/min compounding — matches the old quadratic early, then diverges hard.
-    expect(enemyHpMultiplier(600)).toBeCloseTo(Math.pow(1.3, 10), 6);
-    expect(enemyHpMultiplier(600)).toBeGreaterThan(8.4); // old quadratic value at 10 min
-    expect(enemyHpMultiplier(1200)).toBeGreaterThan(100); // old quadratic value was 24.8 at 20 min
+    // Time axis: 65% of old clock speed, so 10 real minutes = 6.5 pressure-minutes.
+    expect(enemyHpMultiplier(600)).toBeCloseTo(Math.pow(1.3, 6.5), 6);
+    expect(enemyHpMultiplier(1200)).toBeCloseTo(Math.pow(1.3, 13), 6);
     expect(enemyHpMultiplier(36000 * 24)).toBe(HP_MULT_CAP); // overflow guard stays finite
     // Damage and speed compound too, until their raised caps.
-    expect(enemyDamageMultiplier(600)).toBeCloseTo(Math.pow(1.1, 10), 6);
+    expect(enemyDamageMultiplier(600)).toBeCloseTo(Math.pow(1.1, 6.5), 6);
     expect(enemySpeedMultiplier(600)).toBeGreaterThan(enemySpeedMultiplier(300));
     // Spawn income compounds on top of its linear base.
-    expect(creditsPerSecond(600)).toBeGreaterThan(50);
+    expect(creditsPerSecond(600)).toBeCloseTo((1.5 + 6.5 * 1.3) * Math.pow(1.15, 6.5), 6);
     expect(creditsPerSecond(600) / creditsPerSecond(300)).toBeGreaterThan(2.5);
   });
 

@@ -3,6 +3,7 @@ import type { CharacterConfig, EliteModifierId, Enemy, PlayerState } from '../da
 import { ELITE_MODIFIERS, SUMMON_SPAWN_PAD, getEnemyArchetype, getEnemyAttack, orbitAngle, summonSpawnOffset } from '../data/enemies';
 import { getWeaponConfig } from '../data/weapons';
 import { isAirborne } from '../data/procScaling';
+import { HANG_TIME_DURATION } from '../data/mutations';
 import { ISO_SCALE_X, ISO_SCALE_Y } from './IsoMath';
 import { getWeaponPresentation, type WeaponDrawContext, type WeaponHandOut } from './weaponPresentations';
 
@@ -1658,7 +1659,12 @@ export function drawEnemyStatus(
     }
     const cy = headY - headR - 15;
     g.circle(headX, cy, 7).stroke({ width: 1.5, color: 0x818cf8, alpha: 0.65 });
-    const hand = -Math.PI * 0.5 + (1 - enemy.hangTimeTimer / 0.75) * Math.PI * 2;
+    // Sweep exactly one revolution over this suspension's rank-scaled duration
+    // (stored at trigger time), falling back to the base duration for any
+    // enemy suspended before that field existed.
+    const hangDuration = enemy.hangTimeDuration > 0 ? enemy.hangTimeDuration : HANG_TIME_DURATION;
+    const hangProgress = Math.max(0, Math.min(1, 1 - enemy.hangTimeTimer / hangDuration));
+    const hand = -Math.PI * 0.5 + hangProgress * Math.PI * 2;
     g.moveTo(headX, cy).lineTo(headX + Math.cos(hand) * 5, cy + Math.sin(hand) * 5)
       .stroke({ width: 1.6, color: 0xe0e7ff, alpha: 0.92, cap: 'round' });
   } else if (enemy.state === 'alive' && enemy.hangTimeArmed && enemy.z > 8) {

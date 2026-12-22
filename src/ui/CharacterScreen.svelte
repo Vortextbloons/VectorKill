@@ -482,7 +482,7 @@
               </div>
               {#if unlockedSkills.length === 0}
                 <div class="border border-dashed border-white/12 bg-black/25 px-4 py-4 text-xs text-zinc-400">
-                  No skills unlocked yet. Open the skill tree when you have skill points. You gain 1 skill point every 2 levels.
+                  No skills unlocked yet. Open the skill tree when you have skill points. You gain 1 skill point every 2 levels; level-up points cap at two full branches.
                 </div>
               {:else}
                 <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">

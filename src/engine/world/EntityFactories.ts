@@ -35,12 +35,15 @@ export const POOL_DELAYED_SLASHES = 40;
 export const MAX_PROJ_HIT_IDS = 32;
 export const PROJ_TRAIL_LENGTH = 8;
 
+export const XP_DIFFICULTY_MULT = 1.35;
+
 /**
- * Slightly steeper XP curve so weapon Mutations on level-up feel rarer
- * and build-defining, while Chests & Skill Points supply steady pacing.
+ * Steeper XP curve so weapon Mutations and skill points arrive slower, while
+ * Chests & other sources supply steady pacing.
  */
 export function xpToNextLevel(level: number): number {
-  return Math.floor(18 + (level - 1) * 12 + Math.pow(level - 1, 1.6) * 6);
+  const base = 18 + (level - 1) * 12 + Math.pow(level - 1, 1.6) * 6;
+  return Math.floor(base * XP_DIFFICULTY_MULT);
 }
 
 /** Level cadence: even levels (2, 4, 6...) grant a mutation; odd levels (3, 5, 7...) grant a skill point. */
@@ -115,6 +118,7 @@ export function createEnemySlot(index: number): Enemy {
     markedTimer: 0,
     markedJumps: 0,
     hangTimeTimer: 0,
+    hangTimeDuration: 0,
     hangTimeArmed: false,
     hangTimeSlamming: false,
     ink: 0, airHits: 0, launched: false, webCd: 0, wireCd: 0,
@@ -218,6 +222,7 @@ export function createProjectileSlot(index: number): Projectile {
     orbitSpeed: 7,
     orbitRadialSpeed: 160,
     swingIndex: 0,
+    attackId: 0,
     vacuumMode: false,
     impactPopMode: false,
     emberMode: false,

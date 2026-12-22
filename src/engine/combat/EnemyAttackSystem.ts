@@ -136,6 +136,7 @@ export class EnemyAttackSystem {
             refl.coreColor = 0x38bdf8;
             refl.alpha = 1;
             refl.isEcho = true;
+            refl.attackId = world.player.attackCounter;
             refl.trailX[0] = ep.x;
             refl.trailY[0] = ep.y;
             refl.trailCount = 1;

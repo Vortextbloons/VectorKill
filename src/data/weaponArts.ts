@@ -13,7 +13,7 @@ const ice = 0x67e8f9,
   violet = 0xc084fc;
 type FieldKind = 'anchor' | 'well' | 'clone';
 function field() {
-  return { kind: 'anchor' as FieldKind, x: 0, y: 0, u: 0, v: 0, life: 0, power: 0, charge: 0, id: 0 };
+  return { kind: 'anchor' as FieldKind, x: 0, y: 0, u: 0, v: 0, life: 0, maxLife: 0, power: 0, charge: 0, id: 0 };
 }
 type Field = ReturnType<typeof field>;
 function near(x: number, y: number, a: number, b: number, c: number, d: number, r: number) {
@@ -59,6 +59,9 @@ function pulse(w: World, x: number, y: number, c: number, r = 38) {
 
 export class WeaponArts {
   readonly fields = Array.from({ length: 128 }, field);
+  // Spirit Loom cap: attack ids that already anchored an arrow (fixed ring; a fresh WeaponArts is made per run).
+  private readonly loomClaimedAttacks = new Int32Array(32).fill(-1);
+  private loomClaimedCursor = 0;
   private dashed = false;
   private still = 0;
   private lastX = Number.NaN;
@@ -84,6 +87,7 @@ export class WeaponArts {
     f.kind = kind;
     f.x = f.u = x;
     f.y = f.v = y;
+    f.maxLife = life;
     f.life = life;
     f.power = power;
     f.charge = f.id = 0;
@@ -417,12 +421,24 @@ export class WeaponArts {
     if (well) q.pierceLeft = 0;
     return !!well;
   }
+  /** Claims an attack id for Spirit Loom; false when this attack already anchored an arrow (recent-id ring). */
+  private claimLoomAttack(attackId: number): boolean {
+    for (let i = 0; i < this.loomClaimedAttacks.length; i++) {
+      if (this.loomClaimedAttacks[i] === attackId) return false;
+    }
+    this.loomClaimedAttacks[this.loomClaimedCursor] = attackId;
+    this.loomClaimedCursor = (this.loomClaimedCursor + 1) % this.loomClaimedAttacks.length;
+    return true;
+  }
   expire(w: World, q: Projectile) {
     if (q.body) {
       q.body.deathTimer = 0.22;
       q.body = null;
     }
     if (q.kind === 'arrow' && !q.isChargedShot && !q.homing && !q.boomerangMode && w.getMutationStacks('spirit_loom')) {
+      // One stuck arrow per attack, not per arrow: sibling arrows from the same volley expire plain.
+      // This bounds live anchors at high fire rate / projectile count, keeping the pair-wise web scan cheap.
+      if (!this.claimLoomAttack(q.attackId)) return;
       const loomStacks = w.getMutationStacks('spirit_loom');
       const x = Math.max(-w.map.halfWidth, Math.min(w.map.halfWidth, q.x)),
         y = Math.max(-w.map.halfHeight, Math.min(w.map.halfHeight, q.y));

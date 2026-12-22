@@ -117,8 +117,8 @@
 
     <!-- Footer -->
     <div class="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#0a0f18]/90 px-3 py-2.5 text-[10px] font-semibold tracking-[0.22em] text-zinc-400 uppercase [padding-bottom:max(0.625rem,env(safe-area-inset-bottom))] sm:px-6">
-      <span class="hidden sm:inline">+1 skill point every 2 levels, at levels 2, 4, 6, and so on. Spending your last point closes the tree.</span>
-      <span class="sm:hidden">+1 skill point every 2 levels</span>
+      <span class="hidden sm:inline">+1 skill point every 2 levels, at levels 3, 5, 7, and so on. Level-up points cap at two full branches; bonus skill points can go beyond. Spending your last point closes the tree.</span>
+      <span class="sm:hidden">+1 skill point every 2 levels (2-branch level-up cap)</span>
       <span class="flex items-center gap-2">
         {#if mustSpendSkillPoints}
           <Lock size={11} class="text-amber-300" />

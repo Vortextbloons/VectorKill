@@ -1045,8 +1045,10 @@ describe('Signature weapon mutations', () => {
   it('electrifies the connected component and leaves distant anchors alone', () => {
     const { world: w, combat: c } = setup('spirit_loom', true);
     const q = c.weapons.fireWeaponProjectile(w, 0, 0, 26, 0, 0)!;
+    let attack = 0;
     for (const x of [0, 200, 400, 850]) {
       q.x = x;
+      q.attackId = ++attack; // each placement is its own attack under the one-anchor-per-attack cap
       w.arts.expire(w, q);
     }
     q.isChargedShot = true;
@@ -1059,6 +1061,22 @@ describe('Signature weapon mutations', () => {
     c.updateAutoFire(w, 0.01);
     expect(e.slowTimer).toBeGreaterThan(0);
     expect(e.hp).toBeLessThan(1000);
+  });
+  it('Spirit Loom anchors at most one arrow per attack, not per arrow', () => {
+    const { world: w, combat: c } = setup('spirit_loom', true);
+    const anchors = () => w.arts.fields.filter((f) => f.kind === 'anchor' && f.life > 0).length;
+    const a = c.weapons.fireWeaponProjectile(w, 0, 0, 26, 0, 0)!;
+    const b = c.weapons.fireWeaponProjectile(w, 0, 0, 26, 0, 0.2)!;
+    a.attackId = b.attackId = 7; // sibling arrows from one volley share an attack id
+    a.x = 0;
+    w.arts.expire(w, a);
+    b.x = 100;
+    w.arts.expire(w, b);
+    expect(anchors()).toBe(1);
+    b.attackId = 8; // next attack anchors again
+    b.x = 200;
+    w.arts.expire(w, b);
+    expect(anchors()).toBe(2);
   });
   it('carries a kill into a pillar and passes crit to the splinters', () => {
     const { world: w, combat: c } = setup('skewer_volley', true);
@@ -1084,6 +1102,16 @@ describe('Signature weapon mutations', () => {
     const other = c.weapons.fireWeaponProjectile(w, -60, 60, 26, 0, 0)!;
     c.updateProjectiles(w, 0.02);
     expect(other.vy).toBeLessThan(0);
+  });
+  it('stores the stacked gravity well total duration the renderer growth is based on', () => {
+    const { world: w, combat: c } = setup('gravity_well', true);
+    w.addMutation('gravity_well'); // rank 2 -> 2.3s wells, beyond the old hard-coded 2s
+    const e = spawnTestEnemy(w, 80, 50);
+    const q = c.weapons.fireWeaponProjectile(w, 0, 0, 26, 0, 0)!;
+    w.arts.impact(w, q, e, c.weapons);
+    const well = w.arts.fields.find((f) => f.kind === 'well' && f.life > 0);
+    expect(well?.maxLife).toBeCloseTo(2.3, 4);
+    expect(well?.life).toBeCloseTo(2.3, 4);
   });
   it('gravity well pull and juggler launches respect displacement resist', () => {
     const { world: w, combat: c } = setup('gravity_well', true);

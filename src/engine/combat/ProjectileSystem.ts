@@ -1,6 +1,13 @@
 import type { DamageRequest, Enemy, Projectile, StormCoil } from '../../data/types';
 import { childProcCoeff } from '../../data/procScaling';
-import { RICOCHET_FLETCHING_DAMAGE_KEEP } from '../../data/mutations';
+import {
+  BOOMERANG_PAUSE_PER_STACK,
+  BOOMERANG_RETURN_DAMAGE_MULT,
+  BOOMERANG_RETURN_SPEED_BASE,
+  BOOMERANG_RETURN_SPEED_CAP,
+  BOOMERANG_RETURN_SPEED_PER_STACK,
+  RICOCHET_FLETCHING_DAMAGE_KEEP,
+} from '../../data/mutations';
 import { damageBrazier, damagePillar } from '../PhysicsSystem';
 import { StaticObstacleIndex } from '../physics/StaticObstacleIndex';
 import { MAX_PROJ_HIT_IDS, PROJ_TRAIL_LENGTH, type World } from '../world/World';
@@ -136,10 +143,13 @@ export class ProjectileSystem {
         }
       } else if (proj.boomerangMode) {
         const boomStacks = Math.max(1, world.getMutationStacks('boomerang_arc'));
-        const retFactor = 1.25 + (boomStacks - 1) * 0.06;
+        const retFactor = Math.min(
+          BOOMERANG_RETURN_SPEED_CAP,
+          BOOMERANG_RETURN_SPEED_BASE + (boomStacks - 1) * BOOMERANG_RETURN_SPEED_PER_STACK,
+        );
         if (proj.boomerangState === 0 && proj.life <= proj.maxLife * 0.5) {
           proj.boomerangState = 1;
-          proj.boomerangPauseTimer = Math.max(0.06, 0.16 - (boomStacks - 1) * 0.02);
+          proj.boomerangPauseTimer = Math.max(0.06, 0.16 - (boomStacks - 1) * BOOMERANG_PAUSE_PER_STACK);
           proj.vx = 0;
           proj.vy = 0;
           proj.life = Math.max(proj.life, 0.9);
@@ -150,6 +160,8 @@ export class ProjectileSystem {
           proj.angle += dt * 14;
           if (proj.boomerangPauseTimer <= 0) {
             proj.boomerangState = 2;
+            // Return hits deal reduced damage (crit bonus still applies via UpgradeMechanics).
+            proj.damage *= BOOMERANG_RETURN_DAMAGE_MULT;
             proj.hitCount = 0;
             proj.pierceLeft = Math.max(proj.pierceLeft, 4);
             proj.color = 0xfb923c;
@@ -404,7 +416,7 @@ export class ProjectileSystem {
           if (proj.pierceLeft <= 0) {
             if (proj.boomerangMode && proj.boomerangState === 0) {
               proj.boomerangState = 1;
-              proj.boomerangPauseTimer = Math.max(0.06, 0.14 - (Math.max(1, world.getMutationStacks('boomerang_arc')) - 1) * 0.02);
+              proj.boomerangPauseTimer = Math.max(0.06, 0.14 - (Math.max(1, world.getMutationStacks('boomerang_arc')) - 1) * BOOMERANG_PAUSE_PER_STACK);
               proj.vx = 0;
               proj.vy = 0;
               proj.life = Math.max(proj.life, 0.9);

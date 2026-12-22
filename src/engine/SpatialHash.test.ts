@@ -62,6 +62,7 @@ function makeEnemy(id: number, x: number, y: number, radius = 15, state: Enemy['
     markedTimer: 0,
     markedJumps: 0,
     hangTimeTimer: 0,
+    hangTimeDuration: 0,
     hangTimeArmed: false,
     hangTimeSlamming: false,
     ink: 0, airHits: 0, launched: false, webCd: 0, wireCd: 0,
