@@ -5,7 +5,17 @@ import { ISO_SCALE_X as X, ISO_SCALE_Y as Y, type ViewBounds } from './IsoMath';
 import { circleVisible, segmentVisible } from './ViewCull';
 import type { VfxBatch } from './VfxBatch';
 
-function strand(g: Graphics, x: number, y: number, u: number, v: number, c: number, a: number, width = 1.5, halo = true) {
+function strand(
+  g: Graphics,
+  x: number,
+  y: number,
+  u: number,
+  v: number,
+  c: number,
+  a: number,
+  width = 1.5,
+  halo = true,
+) {
   if (halo) {
     g.moveTo(x, y)
       .lineTo(u, v)
@@ -251,28 +261,23 @@ export class WeaponArtsRenderer {
         // Growth tracks elapsed time since spawn (maxLife - life), not a fixed
         // 2s life: stacked wells live longer than 2s and must never go negative.
         const grow = Math.max(0, Math.min(1, (f.maxLife - f.life) * 5, a));
-        this.drawWell(
-          g,
-          b,
-          x,
-          y,
-          grow,
-          a,
-          wellBaseCos,
-          wellBaseSin,
-          wellStride,
-          wellDiscSeg,
-          wellRingSeg,
-        );
+        this.drawWell(g, b, x, y, grow, a, wellBaseCos, wellBaseSin, wellStride, wellDiscSeg, wellRingSeg);
       }
     }
   }
 
   /** Optional halo/mid/white-core glow strand as thick-line quads, atomic against batch capacity. */
   private strandBatched(
-    g: Graphics, b: VfxBatch,
-    x: number, y: number, u: number, v: number,
-    c: number, a: number, width = 1.5, halo = true,
+    g: Graphics,
+    b: VfxBatch,
+    x: number,
+    y: number,
+    u: number,
+    v: number,
+    c: number,
+    a: number,
+    width = 1.5,
+    halo = true,
   ): void {
     // 2/3 quads = 8/12 verts, 12/18 indices; pre-check so a near-full batch
     // takes the intact Graphics strand instead of a partially drawn glow.
@@ -287,8 +292,17 @@ export class WeaponArtsRenderer {
   }
 
   private drawWell(
-    g: Graphics, b: VfxBatch, x: number, y: number, grow: number, a: number,
-    baseCos: number, baseSin: number, stride: number, discSeg: number, ringSeg: number,
+    g: Graphics,
+    b: VfxBatch,
+    x: number,
+    y: number,
+    grow: number,
+    a: number,
+    baseCos: number,
+    baseSin: number,
+    stride: number,
+    discSeg: number,
+    ringSeg: number,
   ): void {
     // Zero growth collapses every spiral point and the center ellipse onto
     // the well origin: the Graphics original drew nothing visible there.

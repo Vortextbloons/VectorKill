@@ -1,4 +1,4 @@
-﻿import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ENEMY_ARCHETYPES } from '../../data/enemies';
 import { PhysicsSystem } from '../PhysicsSystem';
 import { WaveDirector } from '../WaveDirector';
@@ -35,15 +35,15 @@ describe('Specialist enemy counterplay', () => {
     const waves = new WaveDirector();
     world.elapsedSeconds = 135;
     waves.credits = 12.5;
-    const random = vi.spyOn(Math, 'random').mockReturnValue(0.99999);
+    const random = vi.spyOn(world.rng.wave, 'next').mockReturnValue(0.99999);
     try {
       waves.update(world, 0);
     } finally {
       random.mockRestore();
     }
     const living = world.enemies.slice(0, world.activeEnemyCount);
-    expect(living.filter(e => e.archetypeId === 'monk')).toHaveLength(1);
-    expect(living.filter(e => e.archetypeId === 'drummer')).toHaveLength(1);
+    expect(living.filter((e) => e.archetypeId === 'monk')).toHaveLength(1);
+    expect(living.filter((e) => e.archetypeId === 'drummer')).toHaveLength(1);
     expect(waves.credits).toBe(0);
   });
 

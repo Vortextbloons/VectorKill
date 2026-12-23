@@ -27,13 +27,17 @@ function latestSummary() {
   return best && best.p;
 }
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const esc = (s) =>
+  String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = (v) => (v === null || v === undefined || !Number.isFinite(v) ? '—' : v.toFixed(1) + ' ms');
-const pct = (b, c) => (b > 0 && Number.isFinite(b) && Number.isFinite(c) ? (((c - b) / b) * 100).toFixed(1) + '%' : '—');
+const pct = (b, c) =>
+  b > 0 && Number.isFinite(b) && Number.isFinite(c) ? (((c - b) / b) * 100).toFixed(1) + '%' : '—';
 
 const summaryPath = resolve(process.argv[2] || latestSummary() || '');
 if (!summaryPath || !existsSync(summaryPath)) {
-  console.error('chart: no summary.json found. Run the benchmark first, or pass a path:\n  node scripts/bench/chart.mjs <results-dir>/summary.json');
+  console.error(
+    'chart: no summary.json found. Run the benchmark first, or pass a path:\n  node scripts/bench/chart.mjs <results-dir>/summary.json',
+  );
   process.exit(1);
 }
 const S = JSON.parse(readFileSync(summaryPath, 'utf8'));
@@ -47,11 +51,15 @@ const val = (variant, scene) => {
 
 // One consistent scale for every bar in the chart (never per-scene normalized).
 let max = 0;
-for (const scene of scenes) for (const variant of ['baseline', 'current']) {
-  const v = val(variant, scene);
-  if (Number.isFinite(v)) max = Math.max(max, v);
+for (const scene of scenes)
+  for (const variant of ['baseline', 'current']) {
+    const v = val(variant, scene);
+    if (Number.isFinite(v)) max = Math.max(max, v);
+  }
+if (!(max > 0)) {
+  console.error('chart: no jsPerSimSecondMs data in ' + summaryPath);
+  process.exit(1);
 }
-if (!(max > 0)) { console.error('chart: no jsPerSimSecondMs data in ' + summaryPath); process.exit(1); }
 const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => ({ f, label: fmt(max * f) }));
 const widthPct = (v) => (Number.isFinite(v) ? Math.max(0.4, (v / max) * 100) : 0);
 
@@ -73,28 +81,52 @@ const SCENE_LABELS = {
   'gravity-well-saturated': 'Gravity wells · 128 saturated',
   'high-status': 'High status · 160',
 };
-const sceneLabel = (s) => SCENE_LABELS[s] || String(s).replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
+const sceneLabel = (s) =>
+  SCENE_LABELS[s] ||
+  String(s)
+    .replace(/-/g, ' ')
+    .replace(/^./, (c) => c.toUpperCase());
 
 function barRow(scene, variant, label, cls) {
   const v = val(variant, scene);
   const w = widthPct(v);
-  return '<div class="row"><span class="row-label">' + esc(label) + '</span>' +
-    '<span class="track"><span class="bar ' + cls + '" style="width:' + w.toFixed(2) + '%"></span></span>' +
-    '<span class="value">' + (Number.isFinite(v) ? esc(fmt(v)) + ' /sim-s' : 'no data') + '</span></div>';
+  return (
+    '<div class="row"><span class="row-label">' +
+    esc(label) +
+    '</span>' +
+    '<span class="track"><span class="bar ' +
+    cls +
+    '" style="width:' +
+    w.toFixed(2) +
+    '%"></span></span>' +
+    '<span class="value">' +
+    (Number.isFinite(v) ? esc(fmt(v)) + ' /sim-s' : 'no data') +
+    '</span></div>'
+  );
 }
 
-const groups = scenes.map((scene) => {
-  const b = val('baseline', scene), c = val('current', scene);
-  const d = Number.isFinite(b) && Number.isFinite(c) ? pct(b, c) : '—';
-  return '<section class="group"><h2>' + esc(sceneLabel(scene)) + ' <span class="delta">Δ current vs baseline: ' + esc(d) + '</span></h2>' +
-    barRow(scene, 'baseline', 'Baseline', 'before') +
-    barRow(scene, 'current', 'Current', 'after') +
-    '</section>';
-}).join('\n');
+const groups = scenes
+  .map((scene) => {
+    const b = val('baseline', scene),
+      c = val('current', scene);
+    const d = Number.isFinite(b) && Number.isFinite(c) ? pct(b, c) : '—';
+    return (
+      '<section class="group"><h2>' +
+      esc(sceneLabel(scene)) +
+      ' <span class="delta">Δ current vs baseline: ' +
+      esc(d) +
+      '</span></h2>' +
+      barRow(scene, 'baseline', 'Baseline', 'before') +
+      barRow(scene, 'current', 'Current', 'after') +
+      '</section>'
+    );
+  })
+  .join('\n');
 
-const tickRow = ticks.map((t) => '<span style="left:' + (t.f * 100) + '%">' + esc(t.label) + '</span>').join('');
+const tickRow = ticks.map((t) => '<span style="left:' + t.f * 100 + '%">' + esc(t.label) + '</span>').join('');
 
-const html = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n' +
+const html =
+  '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n' +
   '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
   '<title>VectorKill bench — JS per sim-second (ms)</title>\n<style>\n' +
   ':root { color-scheme: light dark; }\n' +
@@ -120,10 +152,19 @@ const html = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\
   '@media (max-width: 560px) { .row, .axisrow { grid-template-columns: 1fr auto; } .row { grid-template-areas: "label value" "track track"; } .row-label { grid-area: label; } .value { grid-area: value; } .track { grid-area: track; } .axiscell { grid-column: 1 / -1; } }\n' +
   '</style>\n</head>\n<body>\n' +
   '<h1>VectorKill benchmark — JS per simulated second (ms/sim-s)</h1>\n' +
-  '<p class="meta">Baseline <code>' + esc((S.baseline && S.baseline.sha) || '?') + '</code> · generated ' + esc(S.generatedAt || '?') + ' · lower is faster · one shared scale, max ' + esc(fmt(max)) + ' /sim-s</p>\n' +
+  '<p class="meta">Baseline <code>' +
+  esc((S.baseline && S.baseline.sha) || '?') +
+  '</code> · generated ' +
+  esc(S.generatedAt || '?') +
+  ' · lower is faster · one shared scale, max ' +
+  esc(fmt(max)) +
+  ' /sim-s</p>\n' +
   '<p class="legend"><span><span class="swatch before"></span>Baseline (before)</span><span><span class="swatch after"></span>Current (after)</span></p>\n' +
-  groups + '\n' +
-  '<div class="axisrow" aria-hidden="true"><span></span><span class="axiscell axis">' + tickRow + '</span><span></span></div>\n' +
+  groups +
+  '\n' +
+  '<div class="axisrow" aria-hidden="true"><span></span><span class="axiscell axis">' +
+  tickRow +
+  '</span><span></span></div>\n' +
   '</body>\n</html>\n';
 
 writeFileSync(outPath, html);

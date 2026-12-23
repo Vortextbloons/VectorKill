@@ -1,5 +1,5 @@
 import { applyBurnStack } from '../../engine/combat/StatusEffectSystem';
-import { damagePillar } from '../../engine/PhysicsSystem';
+import { damagePillar } from '../../engine/physics/WorldObstacles';
 import type { AbilityBehavior } from './types';
 
 const VAULT_DURATION = 0.82;
@@ -95,7 +95,9 @@ export const afterburnerVaultBehavior: AbilityBehavior = {
           e.x = p.x;
           e.y = p.y;
           e.z = Math.max(0, p.z - 26);
-          e.vx = 0; e.vy = 0; e.vz = 0;
+          e.vx = 0;
+          e.vy = 0;
+          e.vz = 0;
           break;
         }
       }
@@ -113,7 +115,14 @@ export const afterburnerVaultBehavior: AbilityBehavior = {
       p.vaultBombTimer = (p.vaultBombTimer ?? 0) - 0.04;
       if (p.vaultBombTimer <= 0) {
         p.vaultBombTimer = 0.22;
-        w.spawnAirburstBomb(x, y, p.z, 92, stats.damage * (1.2 + rainStacks * 0.24), Math.max(0.45, p.dashTimer + 0.35));
+        w.spawnAirburstBomb(
+          x,
+          y,
+          p.z,
+          92,
+          stats.damage * (1.2 + rainStacks * 0.24),
+          Math.max(0.45, p.dashTimer + 0.35),
+        );
       }
     }
   },
@@ -193,7 +202,16 @@ export const afterburnerVaultBehavior: AbilityBehavior = {
       p.weaponCooldownTimer = 0;
       const dirX = Math.cos(p.facingAngle);
       const dirY = Math.sin(p.facingAngle);
-      dealRadialBurst(x + dirX * 95, y + dirY * 95, 130, stats.damage * (1.8 + pistonDropStacks * 0.45), 0xfef08a, -1, 680, 170);
+      dealRadialBurst(
+        x + dirX * 95,
+        y + dirY * 95,
+        130,
+        stats.damage * (1.8 + pistonDropStacks * 0.45),
+        0xfef08a,
+        -1,
+        680,
+        170,
+      );
       w.spawnSlashLine(x, y, 22, p.facingAngle, 165, 0xfef08a, 0.22);
     }
 

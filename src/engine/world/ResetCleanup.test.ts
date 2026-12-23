@@ -26,18 +26,17 @@ describe('new-run reset hygiene', () => {
     expect(reused.orbitRadialSpeed).toBe(160);
   });
 
-  it('restarts the cosmetic particle stream from the same seed after a reset', () => {
+  it('restarts the cosmetic particle stream from the same explicit seed after a reset', () => {
     const a = new World();
     const b = new World();
-    a.reset('kensei');
-    b.reset('kensei');
+    a.reset('kensei', undefined, 4242);
+    b.reset('kensei', undefined, 4242);
     // Advance only one world's cosmetic RNG through a burst.
     b.spawnParticleBurst(0, 0, 10, 8, 0xffffff, 10, 90, 2, 4, 0.2, 0.4, 320, 'spark', true);
-    b.reset('kensei');
+    b.reset('kensei', undefined, 4242);
     a.spawnParticleBurst(0, 0, 10, 3, 0xffffff, 10, 30, 1, 2, 0.2, 0.4, 320, 'spark', true);
     b.spawnParticleBurst(0, 0, 10, 3, 0xffffff, 10, 30, 1, 2, 0.2, 0.4, 320, 'spark', true);
-    const pick = (w: World) =>
-      w.particles.slice(0, 3).map((p) => [p.vx, p.vy, p.vz, p.size, p.life]);
+    const pick = (w: World) => w.particles.slice(0, 3).map((p) => [p.vx, p.vy, p.vz, p.size, p.life]);
     expect(pick(b)).toEqual(pick(a));
   });
 

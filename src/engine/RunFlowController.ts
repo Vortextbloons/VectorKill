@@ -133,7 +133,7 @@ export class RunFlowController {
 
   private openChestModal(rarity: ItemRarity): boolean {
     const w = this.host.world;
-    const choices = rollItemChoices(w.activeItems, rarity, CHEST_ITEM_COUNT);
+    const choices = rollItemChoices(w.activeItems, rarity, CHEST_ITEM_COUNT, w.rng.loot.next);
     if (choices.length === 0) {
       w.healPlayer(30);
       w.acquireDamageNumber(w.player.x, w.player.y, 56, 30, false, false, true);
@@ -153,16 +153,29 @@ export class RunFlowController {
 
   private openMutationModal(): boolean {
     const w = this.host.world;
-    const preferredMode = getNextMutationRollMode(
-      w.activeMutations.length,
-      w.progression.lastMutationWasNew,
-    );
+    const preferredMode = getNextMutationRollMode(w.activeMutations.length, w.progression.lastMutationWasNew);
     let mode: 'new' | 'upgrade' = preferredMode;
     const loadoutIds = getLoadoutOptionIds(w.character.id, w.loadout);
-    let choices = rollMutationChoices(w.activeMutations, w.weapon.id, 3, Math.random, w.character.id, mode, loadoutIds);
+    let choices = rollMutationChoices(
+      w.activeMutations,
+      w.weapon.id,
+      3,
+      w.rng.loot.next,
+      w.character.id,
+      mode,
+      loadoutIds,
+    );
     if (choices.length === 0) {
       mode = preferredMode === 'new' ? 'upgrade' : 'new';
-      choices = rollMutationChoices(w.activeMutations, w.weapon.id, 3, Math.random, w.character.id, mode, loadoutIds);
+      choices = rollMutationChoices(
+        w.activeMutations,
+        w.weapon.id,
+        3,
+        w.rng.loot.next,
+        w.character.id,
+        mode,
+        loadoutIds,
+      );
     }
     if (choices.length === 0) {
       return this.openChestModal('rare');

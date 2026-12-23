@@ -4,12 +4,7 @@ import type { World } from '../engine/world/World';
 import { isCombatPhase } from '../engine/RunPhases';
 import { ISO_SCALE_X, ISO_SCALE_Y, worldToScreenInto } from './IsoMath';
 import { MUTATION_SIGILS, type MutationSigilShape } from '../data/mutationVisuals';
-import {
-  SYNERGY_COLOR_A,
-  SYNERGY_COLOR_B,
-  VISUAL_SYNERGIES,
-  type SynergyGlyph,
-} from '../data/visualSynergies';
+import { SYNERGY_COLOR_A, SYNERGY_COLOR_B, VISUAL_SYNERGIES, type SynergyGlyph } from '../data/visualSynergies';
 
 const TAU = Math.PI * 2;
 
@@ -47,13 +42,7 @@ export class MutationAuraRenderer {
     this.drawStateRings(g, world, timeSec, ground.sx, ground.sy);
   }
 
-  private drawConstellation(
-    g: PixiGraphics,
-    world: World,
-    timeSec: number,
-    cx: number,
-    cy: number,
-  ): void {
+  private drawConstellation(g: PixiGraphics, world: World, timeSec: number, cx: number, cy: number): void {
     const p = world.player;
     const mutations = world.activeMutations;
     const count = mutations.length;
@@ -91,23 +80,16 @@ export class MutationAuraRenderer {
       g.circle(x, y, scale * 1.9).fill({ color: sigil.color, alpha: 0.1 * depthFade });
       // Trailing mote along the orbit path.
       const trailAng = ang - 0.24;
-      g.circle(
-        cx + Math.cos(trailAng) * rx,
-        cy + Math.sin(trailAng) * ry,
-        1.3,
-      ).fill({ color: sigil.color, alpha: 0.35 * depthFade });
+      g.circle(cx + Math.cos(trailAng) * rx, cy + Math.sin(trailAng) * ry, 1.3).fill({
+        color: sigil.color,
+        alpha: 0.35 * depthFade,
+      });
 
       drawSigil(g, sigil.shape, x, y, scale, sigil.color, alpha, timeSec * 0.85 + i * 1.13);
     }
   }
 
-  private drawResonances(
-    g: PixiGraphics,
-    world: World,
-    timeSec: number,
-    cx: number,
-    cy: number,
-  ): void {
+  private drawResonances(g: PixiGraphics, world: World, timeSec: number, cx: number, cy: number): void {
     const mask = world.synergyMask;
     if (mask === 0) return;
 
@@ -123,13 +105,7 @@ export class MutationAuraRenderer {
     }
   }
 
-  private drawStateRings(
-    g: PixiGraphics,
-    world: World,
-    timeSec: number,
-    cx: number,
-    cy: number,
-  ): void {
+  private drawStateRings(g: PixiGraphics, world: World, timeSec: number, cx: number, cy: number): void {
     const p = world.player;
 
     // Phase Pulse: thin charge sweep around the feet counting down to the next pulse.
@@ -318,7 +294,18 @@ function drawSynergyGlyph(
     case 'tempest': {
       for (let arm = 0; arm < 3; arm++) {
         const base = timeSec * 2.4 + (arm * TAU) / 3 + seed;
-        drawIsoArc(g, cx, cy, rx * (0.55 + arm * 0.13), ry * (0.55 + arm * 0.13), base, base + 2.1, 1.8, arm % 2 === 0 ? colA : colB, alpha);
+        drawIsoArc(
+          g,
+          cx,
+          cy,
+          rx * (0.55 + arm * 0.13),
+          ry * (0.55 + arm * 0.13),
+          base,
+          base + 2.1,
+          1.8,
+          arm % 2 === 0 ? colA : colB,
+          alpha,
+        );
       }
       break;
     }
@@ -354,7 +341,8 @@ function drawSynergyGlyph(
           .lineTo(cx + c * rx * 0.9, cy + s * ry * 0.9)
           .stroke({ width: 2.0, color: k % 2 === 0 ? colA : colB, alpha, cap: 'round' });
       }
-      g.moveTo(cx, cy).lineTo(cx + Math.cos(timeSec * 1.4 + seed) * rx * 0.34, cy + Math.sin(timeSec * 1.4 + seed) * ry * 0.34)
+      g.moveTo(cx, cy)
+        .lineTo(cx + Math.cos(timeSec * 1.4 + seed) * rx * 0.34, cy + Math.sin(timeSec * 1.4 + seed) * ry * 0.34)
         .stroke({ width: 1.6, color: colB, alpha, cap: 'round' });
       drawIsoArc(g, cx, cy, rx * 0.36, ry * 0.36, 0, TAU, 1.3, colA, alpha * 0.85);
       break;
@@ -375,9 +363,13 @@ function drawSynergyGlyph(
         const y0 = cy + Math.sin(a0) * ry * 0.76;
         const x1 = cx + Math.cos(a1) * rx * 0.76;
         const y1 = cy + Math.sin(a1) * ry * 0.76;
-        g.moveTo(x0, y0).lineTo(x1, y1).stroke({ width: 1.5, color: k % 2 === 0 ? colA : colB, alpha, join: 'round' });
+        g.moveTo(x0, y0)
+          .lineTo(x1, y1)
+          .stroke({ width: 1.5, color: k % 2 === 0 ? colA : colB, alpha, join: 'round' });
         if (k % 2 === 0) {
-          g.moveTo(x0, y0).lineTo(cx, cy).stroke({ width: 1.0, color: colB, alpha: alpha * 0.55 });
+          g.moveTo(x0, y0)
+            .lineTo(cx, cy)
+            .stroke({ width: 1.0, color: colB, alpha: alpha * 0.55 });
         }
       }
       break;
@@ -392,8 +384,10 @@ function drawSynergyGlyph(
           .lineTo(cx + c * rx * 0.92, cy + s * ry * 0.92)
           .stroke({ width: 1.9, color: colA, alpha, cap: 'round' });
       }
-      g.moveTo(cx - rx * 0.28, cy).lineTo(cx + rx * 0.28, cy)
-        .moveTo(cx, cy - ry * 0.48).lineTo(cx, cy + ry * 0.48)
+      g.moveTo(cx - rx * 0.28, cy)
+        .lineTo(cx + rx * 0.28, cy)
+        .moveTo(cx, cy - ry * 0.48)
+        .lineTo(cx, cy + ry * 0.48)
         .stroke({ width: 1.5, color: colB, alpha: alpha * 0.85, cap: 'round' });
       drawIsoArc(g, cx, cy, rx * 0.4, ry * 0.4, 0, TAU, 1.4, colB, alpha * 0.85);
       break;
@@ -407,7 +401,12 @@ function drawSynergyGlyph(
         const inner = k % 2 === 0 ? 0.5 : 0.64;
         g.moveTo(cx + c * rx * inner, cy + s * ry * inner)
           .lineTo(cx + c * rx * 0.9, cy + s * ry * 0.9)
-          .stroke({ width: k % 2 === 0 ? 1.9 : 1.2, color: k % 2 === 0 ? colA : colB, alpha: alpha * (k % 2 === 0 ? 1 : 0.78), cap: 'round' });
+          .stroke({
+            width: k % 2 === 0 ? 1.9 : 1.2,
+            color: k % 2 === 0 ? colA : colB,
+            alpha: alpha * (k % 2 === 0 ? 1 : 0.78),
+            cap: 'round',
+          });
       }
       break;
     }
@@ -557,7 +556,8 @@ function drawSigil(
         .lineTo(x - cs * r * 0.7 + sn * r * 0.72, y - sn * r * 0.7 - cs * r * 0.72)
         .closePath()
         .fill({ color, alpha });
-      g.moveTo(x - cs * r * 0.95, y - sn * r * 0.95).lineTo(x + cs * r * 0.2, y + sn * r * 0.2)
+      g.moveTo(x - cs * r * 0.95, y - sn * r * 0.95)
+        .lineTo(x + cs * r * 0.2, y + sn * r * 0.2)
         .stroke({ width: 1.5, color: 0xffffff, alpha: alpha * 0.7, cap: 'round' });
       break;
     case 'bow':
@@ -587,13 +587,21 @@ function drawSigil(
       g.ellipse(x, y, r * 0.58, r * 0.32).stroke({ width: 1.2, color: 0xffffff, alpha: alpha * 0.7 });
       break;
     case 'echo':
-      g.moveTo(x - r, y - r * 0.45).lineTo(x - r * 0.25, y).lineTo(x - r, y + r * 0.45)
-        .moveTo(x + r * 0.15, y - r * 0.45).lineTo(x + r * 0.9, y).lineTo(x + r * 0.15, y + r * 0.45)
+      g.moveTo(x - r, y - r * 0.45)
+        .lineTo(x - r * 0.25, y)
+        .lineTo(x - r, y + r * 0.45)
+        .moveTo(x + r * 0.15, y - r * 0.45)
+        .lineTo(x + r * 0.9, y)
+        .lineTo(x + r * 0.15, y + r * 0.45)
         .stroke({ width: 1.8, color, alpha, cap: 'round', join: 'round' });
       break;
     case 'mark':
-      g.moveTo(x, y - r).lineTo(x + r * 0.76, y).lineTo(x, y + r).lineTo(x - r * 0.76, y)
-        .closePath().stroke({ width: 1.8, color, alpha, join: 'round' });
+      g.moveTo(x, y - r)
+        .lineTo(x + r * 0.76, y)
+        .lineTo(x, y + r)
+        .lineTo(x - r * 0.76, y)
+        .closePath()
+        .stroke({ width: 1.8, color, alpha, join: 'round' });
       break;
     case 'droplet':
       g.moveTo(x, y - r * 1.05)
@@ -623,12 +631,19 @@ function drawSigil(
         .stroke({ width: 1.8, color, alpha, join: 'round' });
       break;
     case 'launch':
-      g.moveTo(x - r * 0.8, y + r * 0.15).lineTo(x, y - r * 0.85).lineTo(x + r * 0.8, y + r * 0.15)
-        .moveTo(x - r * 0.55, y + r * 0.8).lineTo(x, y + r * 0.15).lineTo(x + r * 0.55, y + r * 0.8)
+      g.moveTo(x - r * 0.8, y + r * 0.15)
+        .lineTo(x, y - r * 0.85)
+        .lineTo(x + r * 0.8, y + r * 0.15)
+        .moveTo(x - r * 0.55, y + r * 0.8)
+        .lineTo(x, y + r * 0.15)
+        .lineTo(x + r * 0.55, y + r * 0.8)
         .stroke({ width: 1.8, color, alpha, cap: 'round', join: 'round' });
       break;
     case 'ricochet':
-      g.moveTo(x - r, y + r * 0.65).lineTo(x - r * 0.2, y - r * 0.55).lineTo(x + r * 0.3, y + r * 0.3).lineTo(x + r, y - r * 0.65)
+      g.moveTo(x - r, y + r * 0.65)
+        .lineTo(x - r * 0.2, y - r * 0.55)
+        .lineTo(x + r * 0.3, y + r * 0.3)
+        .lineTo(x + r, y - r * 0.65)
         .stroke({ width: 1.9, color, alpha, cap: 'round', join: 'round' });
       break;
     case 'eye':
@@ -649,13 +664,16 @@ function drawSigil(
       break;
     case 'clock':
       g.circle(x, y, r * 0.95).stroke({ width: 1.6, color, alpha });
-      g.moveTo(x, y).lineTo(x + Math.cos(spin) * r * 0.62, y + Math.sin(spin) * r * 0.62)
+      g.moveTo(x, y)
+        .lineTo(x + Math.cos(spin) * r * 0.62, y + Math.sin(spin) * r * 0.62)
         .stroke({ width: 1.5, color: 0xffffff, alpha: alpha * 0.85, cap: 'round' });
       break;
     case 'orbit':
       g.ellipse(x, y, r * 1.1, r * 0.52).stroke({ width: 1.5, color, alpha });
-      g.circle(x + Math.cos(spin * 1.6) * r * 1.1, y + Math.sin(spin * 1.6) * r * 0.52, r * 0.28)
-        .fill({ color: 0xffffff, alpha: alpha * 0.95 });
+      g.circle(x + Math.cos(spin * 1.6) * r * 1.1, y + Math.sin(spin * 1.6) * r * 0.52, r * 0.28).fill({
+        color: 0xffffff,
+        alpha: alpha * 0.95,
+      });
       break;
     case 'boomerang':
       g.moveTo(x - r * 0.7, y - r * 0.75)
@@ -665,13 +683,20 @@ function drawSigil(
         .fill({ color, alpha });
       break;
     case 'spike':
-      g.moveTo(x, y - r * 1.15).lineTo(x + r * 0.36, y).lineTo(x, y + r * 1.15).lineTo(x - r * 0.36, y)
-        .closePath().fill({ color, alpha });
+      g.moveTo(x, y - r * 1.15)
+        .lineTo(x + r * 0.36, y)
+        .lineTo(x, y + r * 1.15)
+        .lineTo(x - r * 0.36, y)
+        .closePath()
+        .fill({ color, alpha });
       break;
     case 'wind':
-      g.moveTo(x - r, y - r * 0.45).lineTo(x + r * 0.65, y - r * 0.45)
-        .moveTo(x - r * 0.7, y).lineTo(x + r, y)
-        .moveTo(x - r, y + r * 0.45).lineTo(x + r * 0.45, y + r * 0.45)
+      g.moveTo(x - r, y - r * 0.45)
+        .lineTo(x + r * 0.65, y - r * 0.45)
+        .moveTo(x - r * 0.7, y)
+        .lineTo(x + r, y)
+        .moveTo(x - r, y + r * 0.45)
+        .lineTo(x + r * 0.45, y + r * 0.45)
         .stroke({ width: 1.6, color, alpha, cap: 'round' });
       break;
     case 'tempest':
@@ -707,8 +732,11 @@ function drawSigil(
       break;
     case 'anchor':
       g.circle(x, y - r * 0.72, r * 0.3).stroke({ width: 1.4, color, alpha });
-      g.moveTo(x, y - r * 0.42).lineTo(x, y + r * 0.85)
-        .moveTo(x - r * 0.7, y + r * 0.45).lineTo(x, y + r * 0.9).lineTo(x + r * 0.7, y + r * 0.45)
+      g.moveTo(x, y - r * 0.42)
+        .lineTo(x, y + r * 0.85)
+        .moveTo(x - r * 0.7, y + r * 0.45)
+        .lineTo(x, y + r * 0.9)
+        .lineTo(x + r * 0.7, y + r * 0.45)
         .stroke({ width: 1.8, color, alpha, cap: 'round', join: 'round' });
       break;
     case 'leaf':

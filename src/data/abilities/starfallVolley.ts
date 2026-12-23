@@ -145,8 +145,8 @@ export const starfallVolleyBehavior: AbilityBehavior = {
     for (let i = 0; i < count; i++) {
       const sa = world.acquireSkyArrow();
       if (!sa) break;
-      const a = Math.random() * Math.PI * 2;
-      const d = Math.sqrt(Math.random()) * r * 0.85;
+      const a = world.rng.combat.next() * Math.PI * 2;
+      const d = Math.sqrt(world.rng.combat.next()) * r * 0.85;
       sa.x = x + Math.cos(a) * d;
       sa.y = y + Math.sin(a) * d;
       sa.z = 480;

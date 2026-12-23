@@ -1,17 +1,6 @@
-import {
-  METRONOME_ASPD_BONUS,
-  PHOENIX_AURA_ASPD,
-  getItemDefinition,
-  type ItemDefinition,
-} from '../../data/items';
-import {
-  getMutationDefinition,
-  type MutationDefinition,
-} from '../../data/mutations';
-import {
-  applyPassiveAndClampInto,
-  resolvePermanentWeaponStatsInto,
-} from '../../data/statResolution';
+import { getItemDefinition, type ItemDefinition } from '../../data/items';
+import { getMutationDefinition, type MutationDefinition } from '../../data/mutations';
+import { applyPassiveAndClampInto, resolvePermanentWeaponStatsInto } from '../../data/statResolution';
 import { getPassiveBehavior, type PassiveContext, type PassiveStatBonuses } from '../../data/passives';
 import { getSkillNode } from '../../data/skillTrees';
 import type {
@@ -47,6 +36,8 @@ export class StatResolver {
   // Cached active hook buckets (rebuilt only on permanentDirty)
   private readonly itemHookBuckets = {
     move: new HookBucket<ItemDefinition>('onMove'),
+    dashContact: new HookBucket<ItemDefinition>('onDashContact'),
+    enemyStatusTick: new HookBucket<ItemDefinition>('onEnemyStatusTick'),
     fire: new HookBucket<ItemDefinition>('onFire'),
     hit: new HookBucket<ItemDefinition>('onHit'),
     enemyLaunch: new HookBucket<ItemDefinition>('onEnemyLaunch'),
@@ -56,7 +47,16 @@ export class StatResolver {
     targetDamageMult: new HookBucket<ItemDefinition>('getTargetDamageMult'),
     incomingDamageMult: new HookBucket<ItemDefinition>('getIncomingDamageMult'),
     enemyAirborne: new HookBucket<ItemDefinition>('onEnemyAirborne'),
+    landingAoe: new HookBucket<ItemDefinition>('onLandingAoe'),
+    wallSlamBonus: new HookBucket<ItemDefinition>('wallSlamBonus'),
+    wallSlamImpact: new HookBucket<ItemDefinition>('onWallSlamImpact'),
+    bountyClaim: new HookBucket<ItemDefinition>('onBountyClaim'),
     playerDamaged: new HookBucket<ItemDefinition>('onPlayerDamaged'),
+    shieldBroken: new HookBucket<ItemDefinition>('onShieldBroken'),
+    shieldRechargeDelay: new HookBucket<ItemDefinition>('modifyShieldRechargeDelay'),
+    dynamicStats: new HookBucket<ItemDefinition>('modifyDynamicStats'),
+    xpGain: new HookBucket<ItemDefinition>('modifyXpGain'),
+    bloodOverchargeCap: new HookBucket<ItemDefinition>('modifyBloodOverchargeCap'),
   };
   private readonly mutationHookBuckets = {
     fire: new HookBucket<MutationDefinition>('onFire'),
@@ -72,31 +72,108 @@ export class StatResolver {
   private readonly itemHookBucketList = Object.values(this.itemHookBuckets);
   private readonly mutationHookBucketList = Object.values(this.mutationHookBuckets);
 
-  get itemOnMoveHooks(): ActiveHookEntry<ItemDefinition>[] { return this.itemHookBuckets.move.hooks; }
-  get itemOnFireHooks(): ActiveHookEntry<ItemDefinition>[] { return this.itemHookBuckets.fire.hooks; }
-  get itemOnHitHooks(): ActiveHookEntry<ItemDefinition>[] { return this.itemHookBuckets.hit.hooks; }
-  get itemOnEnemyLaunchHooks(): ActiveHookEntry<ItemDefinition>[] { return this.itemHookBuckets.enemyLaunch.hooks; }
-  get itemOnKillHooks(): ActiveHookEntry<ItemDefinition>[] { return this.itemHookBuckets.kill.hooks; }
-  get itemOnAbilityCastHooks(): ActiveHookEntry<ItemDefinition>[] { return this.itemHookBuckets.abilityCast.hooks; }
-  get itemOnFatalDamageHooks(): ActiveHookEntry<ItemDefinition>[] { return this.itemHookBuckets.fatalDamage.hooks; }
-  get itemGetTargetDamageMultHooks(): ActiveHookEntry<ItemDefinition>[] { return this.itemHookBuckets.targetDamageMult.hooks; }
-  get itemGetIncomingDamageMultHooks(): ActiveHookEntry<ItemDefinition>[] { return this.itemHookBuckets.incomingDamageMult.hooks; }
-  get itemOnEnemyAirborneHooks(): ActiveHookEntry<ItemDefinition>[] { return this.itemHookBuckets.enemyAirborne.hooks; }
-  get itemOnPlayerDamagedHooks(): ActiveHookEntry<ItemDefinition>[] { return this.itemHookBuckets.playerDamaged.hooks; }
+  get itemOnMoveHooks(): ActiveHookEntry<ItemDefinition>[] {
+    return this.itemHookBuckets.move.hooks;
+  }
+  get itemOnDashContactHooks(): ActiveHookEntry<ItemDefinition>[] {
+    return this.itemHookBuckets.dashContact.hooks;
+  }
+  get itemOnEnemyStatusTickHooks(): ActiveHookEntry<ItemDefinition>[] {
+    return this.itemHookBuckets.enemyStatusTick.hooks;
+  }
+  get itemOnFireHooks(): ActiveHookEntry<ItemDefinition>[] {
+    return this.itemHookBuckets.fire.hooks;
+  }
+  get itemOnHitHooks(): ActiveHookEntry<ItemDefinition>[] {
+    return this.itemHookBuckets.hit.hooks;
+  }
+  get itemOnEnemyLaunchHooks(): ActiveHookEntry<ItemDefinition>[] {
+    return this.itemHookBuckets.enemyLaunch.hooks;
+  }
+  get itemOnKillHooks(): ActiveHookEntry<ItemDefinition>[] {
+    return this.itemHookBuckets.kill.hooks;
+  }
+  get itemOnAbilityCastHooks(): ActiveHookEntry<ItemDefinition>[] {
+    return this.itemHookBuckets.abilityCast.hooks;
+  }
+  get itemOnFatalDamageHooks(): ActiveHookEntry<ItemDefinition>[] {
+    return this.itemHookBuckets.fatalDamage.hooks;
+  }
+  get itemGetTargetDamageMultHooks(): ActiveHookEntry<ItemDefinition>[] {
+    return this.itemHookBuckets.targetDamageMult.hooks;
+  }
+  get itemGetIncomingDamageMultHooks(): ActiveHookEntry<ItemDefinition>[] {
+    return this.itemHookBuckets.incomingDamageMult.hooks;
+  }
+  get itemOnEnemyAirborneHooks(): ActiveHookEntry<ItemDefinition>[] {
+    return this.itemHookBuckets.enemyAirborne.hooks;
+  }
+  get itemOnLandingAoeHooks(): ActiveHookEntry<ItemDefinition>[] {
+    return this.itemHookBuckets.landingAoe.hooks;
+  }
+  get itemWallSlamBonusHooks(): ActiveHookEntry<ItemDefinition>[] {
+    return this.itemHookBuckets.wallSlamBonus.hooks;
+  }
+  get itemOnWallSlamImpactHooks(): ActiveHookEntry<ItemDefinition>[] {
+    return this.itemHookBuckets.wallSlamImpact.hooks;
+  }
+  get itemOnBountyClaimHooks(): ActiveHookEntry<ItemDefinition>[] {
+    return this.itemHookBuckets.bountyClaim.hooks;
+  }
+  get itemOnPlayerDamagedHooks(): ActiveHookEntry<ItemDefinition>[] {
+    return this.itemHookBuckets.playerDamaged.hooks;
+  }
+  get itemOnShieldBrokenHooks(): ActiveHookEntry<ItemDefinition>[] {
+    return this.itemHookBuckets.shieldBroken.hooks;
+  }
+  get itemModifyShieldRechargeDelayHooks(): ActiveHookEntry<ItemDefinition>[] {
+    return this.itemHookBuckets.shieldRechargeDelay.hooks;
+  }
+  get itemModifyDynamicStatsHooks(): ActiveHookEntry<ItemDefinition>[] {
+    return this.itemHookBuckets.dynamicStats.hooks;
+  }
+  get itemModifyXpGainHooks(): ActiveHookEntry<ItemDefinition>[] {
+    return this.itemHookBuckets.xpGain.hooks;
+  }
+  get itemModifyBloodOverchargeCapHooks(): ActiveHookEntry<ItemDefinition>[] {
+    return this.itemHookBuckets.bloodOverchargeCap.hooks;
+  }
 
-  get mutationOnFireHooks(): ActiveHookEntry<MutationDefinition>[] { return this.mutationHookBuckets.fire.hooks; }
-  get mutationOnUpdateHooks(): ActiveHookEntry<MutationDefinition>[] { return this.mutationHookBuckets.update.hooks; }
-  get mutationOnHitHooks(): ActiveHookEntry<MutationDefinition>[] { return this.mutationHookBuckets.hit.hooks; }
-  get mutationOnKillHooks(): ActiveHookEntry<MutationDefinition>[] { return this.mutationHookBuckets.kill.hooks; }
-  get mutationOnExpireHooks(): ActiveHookEntry<MutationDefinition>[] { return this.mutationHookBuckets.expire.hooks; }
-  get mutationGetDamageMultHooks(): ActiveHookEntry<MutationDefinition>[] { return this.mutationHookBuckets.damageMult.hooks; }
-  get mutationOnAbilityCastHooks(): ActiveHookEntry<MutationDefinition>[] { return this.mutationHookBuckets.abilityCast.hooks; }
-  get mutationOnPlayerHurtHooks(): ActiveHookEntry<MutationDefinition>[] { return this.mutationHookBuckets.playerHurt.hooks; }
-  get mutationOnTickHooks(): ActiveHookEntry<MutationDefinition>[] { return this.mutationHookBuckets.tick.hooks; }
+  get mutationOnFireHooks(): ActiveHookEntry<MutationDefinition>[] {
+    return this.mutationHookBuckets.fire.hooks;
+  }
+  get mutationOnUpdateHooks(): ActiveHookEntry<MutationDefinition>[] {
+    return this.mutationHookBuckets.update.hooks;
+  }
+  get mutationOnHitHooks(): ActiveHookEntry<MutationDefinition>[] {
+    return this.mutationHookBuckets.hit.hooks;
+  }
+  get mutationOnKillHooks(): ActiveHookEntry<MutationDefinition>[] {
+    return this.mutationHookBuckets.kill.hooks;
+  }
+  get mutationOnExpireHooks(): ActiveHookEntry<MutationDefinition>[] {
+    return this.mutationHookBuckets.expire.hooks;
+  }
+  get mutationGetDamageMultHooks(): ActiveHookEntry<MutationDefinition>[] {
+    return this.mutationHookBuckets.damageMult.hooks;
+  }
+  get mutationOnAbilityCastHooks(): ActiveHookEntry<MutationDefinition>[] {
+    return this.mutationHookBuckets.abilityCast.hooks;
+  }
+  get mutationOnPlayerHurtHooks(): ActiveHookEntry<MutationDefinition>[] {
+    return this.mutationHookBuckets.playerHurt.hooks;
+  }
+  get mutationOnTickHooks(): ActiveHookEntry<MutationDefinition>[] {
+    return this.mutationHookBuckets.tick.hooks;
+  }
 
   abilityKnockbackSign = 1;
   abilityAccentColor: number | null = null;
   hasReviveItem = false;
+  /** Player presentation aura bits aggregated from item presentation metadata. */
+  playerVisualFlags = 0;
+  showWildfireAura = false;
+  showAirborneVulnerability = false;
   /** Bitmask of active visual resonances (see data/visualSynergies.ts), rebuilt with permanent stats. */
   synergyMask = 0;
 
@@ -111,9 +188,6 @@ export class StatResolver {
     params: null!,
     markStatsDirty: noop,
   };
-  // Permanent item stack counts used by dynamic-tier recompute (avoids per-tick item scans).
-  private phoenixEmberStacks = 0;
-  private tempoMetronomeStacks = 0;
 
   constructor(baseWeaponStats: WeaponStats, char: CharacterConfig) {
     this.permanentStats = { ...baseWeaponStats };
@@ -153,8 +227,9 @@ export class StatResolver {
     this.permanentStats = { ...baseWeaponStats };
     this.finalStats = { ...baseWeaponStats };
     this.synergyMask = 0;
-    this.phoenixEmberStacks = 0;
-    this.tempoMetronomeStacks = 0;
+    this.playerVisualFlags = 0;
+    this.showWildfireAura = false;
+    this.showAirborneVulnerability = false;
   }
 
   resolvePermanent(
@@ -164,13 +239,7 @@ export class StatResolver {
     activeMutations: readonly ActiveUpgrade[],
     activeItems: readonly ActiveUpgrade[],
   ): void {
-    resolvePermanentWeaponStatsInto(
-      this.permanentStats,
-      weapon.stats,
-      activeMutations,
-      activeItems,
-      player.skillRanks,
-    );
+    resolvePermanentWeaponStatsInto(this.permanentStats, weapon.stats, activeMutations, activeItems, player.skillRanks);
 
     // Reset & resolve passive params via SkillNode.modifyPassive
     const base = char.passive;
@@ -226,18 +295,23 @@ export class StatResolver {
     // Rebuild cached item hook buckets and aggregate passive item fields
     rebuildHookBuckets(this.itemHookBucketList, activeItems, getItemDefinition);
     this.hasReviveItem = false;
-    this.phoenixEmberStacks = 0;
-    this.tempoMetronomeStacks = 0;
-    let totalShieldMax = (char.passive.baseShield ?? 0) + (getPassiveBehavior(char.passive.id).shieldBonus?.(player) ?? 0) + player.temporaryShield;
+    this.playerVisualFlags = 0;
+    this.showWildfireAura = false;
+    this.showAirborneVulnerability = false;
+    let totalShieldMax =
+      (char.passive.baseShield ?? 0) +
+      (getPassiveBehavior(char.passive.id).shieldBonus?.(player) ?? 0) +
+      player.temporaryShield;
 
     for (let i = 0; i < activeItems.length; i++) {
       const up = activeItems[i]!;
-      if (up.id === 'phoenix_ember') this.phoenixEmberStacks = up.stacks;
-      else if (up.id === 'tempo_metronome') this.tempoMetronomeStacks = up.stacks;
       const def = getItemDefinition(up.id);
       if (!def) continue;
       if (def.hasRevive) this.hasReviveItem = true;
       if (def.shieldPerStack) totalShieldMax += def.shieldPerStack * up.stacks;
+      if (def.playerVisualFlag) this.playerVisualFlags |= def.playerVisualFlag;
+      if (def.showEnemyWildfireAura) this.showWildfireAura = true;
+      if (def.showAirborneVulnerability) this.showAirborneVulnerability = true;
     }
     // Storm Aegis: the Wind Barrier can hold up to 50% of Max HP (overheal overflow fills it).
     if (this.skillMechanics.stormAegis) {
@@ -263,12 +337,7 @@ export class StatResolver {
       if (def.abilityAccentColor !== undefined) this.abilityAccentColor = def.abilityAccentColor;
     }
 
-    this.synergyMask = computeSynergyMask(
-      activeMutations,
-      activeItems,
-      player.skillRanks,
-      char.id,
-    );
+    this.synergyMask = computeSynergyMask(activeMutations, activeItems, player.skillRanks, char.id);
     this.permanentDirty = false;
   }
 
@@ -326,14 +395,11 @@ export class StatResolver {
       this.finalStats.area *= 1 + Math.min(1.0, 3 * speedBonus * rankScale);
     }
 
-    // Phoenix Ember active aura: +20% attack speed per stack while revive is ready
-    if (this.hasReviveItem && player.phoenixKillsLeft <= 0 && this.phoenixEmberStacks > 0) {
-      this.finalStats.cooldown = Math.max(0.04, this.finalStats.cooldown / (1 + PHOENIX_AURA_ASPD * this.phoenixEmberStacks));
-    }
-
-    // Tempo Metronome: +12% attack speed per stack for 2.5s after casting SPACE or E
-    if (player.metronomeTimer > 0 && this.tempoMetronomeStacks > 0) {
-      this.finalStats.cooldown = Math.max(0.04, this.finalStats.cooldown / (1 + METRONOME_ASPD_BONUS * this.tempoMetronomeStacks));
+    // Dynamic item stat hooks (Phoenix Ember ready aura, Tempo Metronome cast haste).
+    const dynamicHooks = this.itemHookBuckets.dynamicStats.hooks;
+    for (let i = 0; i < dynamicHooks.length; i++) {
+      const entry = dynamicHooks[i]!;
+      entry.def.modifyDynamicStats?.(this.finalStats, entry.stacks, player);
     }
 
     // Stored Kinetic: +20% attack speed for every unused Gale Step charge banked.

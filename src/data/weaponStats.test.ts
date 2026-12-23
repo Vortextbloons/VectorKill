@@ -50,8 +50,7 @@ describe('crit tiers', () => {
 
   it('keeps expected damage linear in total crit chance at any tier height', () => {
     const base = getWeaponConfig('kinetic_slash').stats;
-    const at = (critChance: number) =>
-      deriveCombatSummary({ ...base, critChance, critMultiplier: 2 });
+    const at = (critChance: number) => deriveCombatSummary({ ...base, critChance, critMultiplier: 2 });
     // Expected tier equals total chance, so average crit multiplier is 1 + chance.
     expect(at(0).avgCritMult).toBeCloseTo(1, 5);
     expect(at(1).avgCritMult).toBeCloseTo(2, 5);

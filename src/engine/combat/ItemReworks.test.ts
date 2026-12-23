@@ -167,9 +167,7 @@ describe('Rare & Legendary Item Reworks', () => {
     world.player.dashDirY = 0;
     world.player.dashSpeed = 100;
     physics.updatePlayer(world, { x: 1, y: 0, magnitude: 1 }, 0.016, {
-      onWildfireDashRefresh: (x, y, excludeId) => {
-        combat.statuses.refreshNearbyBurns(world, x, y, 175, BURN_DURATION, excludeId);
-      },
+      onDashContact: (enemy) => combat.hooks.runOnDashContact(world, enemy),
     });
     expect(b.burnTimer).toBe(BURN_DURATION);
   });
@@ -326,13 +324,7 @@ describe('Rare & Legendary Item Reworks', () => {
     combat.statuses.applySlow(src, 3, 0.35);
     world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
 
-    combat.statuses.tickEnemyStatuses(
-      world,
-      src,
-      0.016,
-      () => {},
-      (e, rad, dmg) => combat.damage.triggerCatalystFracture(world, e, rad, dmg),
-    );
+    combat.statuses.tickEnemyStatuses(world, src, 0.016, () => {});
 
     expect(src.catalystCooldown).toBeCloseTo(1.0, 2);
     expect(neighbor.hp).toBeLessThan(1000);
@@ -356,13 +348,7 @@ describe('Rare & Legendary Item Reworks', () => {
     src.weakenPower = 2;
     world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
 
-    combat.statuses.tickEnemyStatuses(
-      world,
-      src,
-      0.016,
-      () => {},
-      (e, rad, dmg) => combat.damage.triggerCatalystFracture(world, e, rad, dmg),
-    );
+    combat.statuses.tickEnemyStatuses(world, src, 0.016, () => {});
 
     expect(src.catalystCooldown).toBeGreaterThan(0);
     expect(neighbor.fractureMarks).toBeGreaterThanOrEqual(4);
@@ -384,13 +370,7 @@ describe('Rare & Legendary Item Reworks', () => {
     combat.statuses.applySlow(src, 3, 0.35);
     world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
 
-    combat.statuses.tickEnemyStatuses(
-      world,
-      src,
-      0.016,
-      () => {},
-      (e, rad, dmg) => combat.damage.triggerCatalystFracture(world, e, rad, dmg),
-    );
+    combat.statuses.tickEnemyStatuses(world, src, 0.016, () => {});
 
     expect(neighbor.hp).toBeLessThan(1000); // fracture damage still applies
     expect(neighbor.burnTimer).toBe(0);
@@ -512,8 +492,8 @@ describe('Rare & Legendary Item Reworks', () => {
           isWallSlam,
         });
       },
-      onRicochetShockwave: (x, y, excludeId) => {
-        combat.damage.triggerRicochetShockwave(world, x, y, excludeId);
+      onWallSlamImpact: (x, y, excludeId, proc, tier) => {
+        combat.hooks.runOnWallSlamImpact(world, x, y, excludeId, proc ?? 1, tier ?? 0);
       },
     });
     expect(wallVictim.hp).toBeLessThan(1000);
@@ -545,9 +525,7 @@ describe('Rare & Legendary Item Reworks', () => {
     expect(world.player.abilities[0].charges).toBe(world.player.abilities[0].maxCharges);
     expect(world.player.abilities[0].cooldownLeft).toBe(0);
     expect(world.activeGemCount).toBeGreaterThanOrEqual(2);
-    const maxGemValue = Math.max(
-      ...world.xpGems.slice(0, world.activeGemCount).map((g) => g.value),
-    );
+    const maxGemValue = Math.max(...world.xpGems.slice(0, world.activeGemCount).map((g) => g.value));
     expect(maxGemValue).toBeGreaterThanOrEqual(20);
   });
 });

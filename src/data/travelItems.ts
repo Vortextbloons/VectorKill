@@ -33,6 +33,8 @@ export class TravelItems {
   biwaBlastPending = false;
   biwaBlastRadius = 0;
   biwaBlastDamage = 0;
+  gourd = 0;
+  lantern = 0;
   sash = 0;
   debt = 0;
   private readonly biwaReq = createDamageRequest('explosion', {
@@ -45,6 +47,13 @@ export class TravelItems {
     w.events.push('travel_item', x, y, 18, 0, 0, pitch, color);
     w.spawnRingParticle(x, y, 4, 8, radius, color, 0.38, true);
     w.spawnParticleBurst(x, y, 20, 10, color, 45, 160, 1.5, 4, 0.2, 0.52, 110, 'spark', true);
+  }
+
+  /** Stats derived from temporary travel-item states (e.g. Wind-Chime magnet surge). */
+  stats(w: World): void {
+    if (this.chime > 0) {
+      w.player.magnetRadius += 60 + 20 * Math.max(0, w.getItemStacks('wind_chime') - 1);
+    }
   }
 
   chestGoal(w: World) {
@@ -217,6 +226,8 @@ export class TravelItems {
     this.sash = w.getItemStacks('billiard_sash');
     if (this.inside(p.x, p.y)) w.healPlayer((2 + 2 * w.getItemStacks('sanctuary_bell')) * Math.min(dt, this.dome));
     this.dome -= dt;
+    this.gourd = w.getItemStacks('travelers_gourd');
+    this.lantern = w.getItemStacks('wayfarers_lantern');
     this.crane = w.getItemStacks('origami_crane');
     if (this.crane) {
       const bx = w.map.halfWidth - 12,

@@ -40,18 +40,8 @@ export function batSlagOrbs(host: MaulBattingHost, w: WeaponWorld, angle: number
     w.spawnParticleBurst(f.x, f.y, 24, 12, gold, 90, 280, 2, 5, 0.14, 0.32, 130, 'ember', true);
     w.events.pushOnce('maul_perfect', f.x, f.y);
     for (let s = 0; s < shardCount; s++) {
-      const spread = shardCount === 1 ? 0 : ((s / (shardCount - 1)) - 0.5) * 0.42;
-      host.place(
-        'shrapnel',
-        f.x,
-        f.y,
-        0.95,
-        26,
-        base * (0.75 + 0.25 * smelter),
-        angle + spread,
-        null,
-        3,
-      );
+      const spread = shardCount === 1 ? 0 : (s / (shardCount - 1) - 0.5) * 0.42;
+      host.place('shrapnel', f.x, f.y, 0.95, 26, base * (0.75 + 0.25 * smelter), angle + spread, null, 3);
     }
   }
 }

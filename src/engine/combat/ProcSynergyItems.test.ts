@@ -106,7 +106,7 @@ describe('Proc synergy items', () => {
     world.addItem('chimera_spool');
     world.addItem('crimson_needle');
     const enemy = spawnEnemy(world, 60, 0);
-    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    const random = vi.spyOn(world.rng.combat, 'next').mockReturnValue(0);
 
     combat.hooks.notifyItemProc(world, enemy, 'chain_spark', 1, 0);
     const bleedAfterBridge = enemy.bleedStacks;

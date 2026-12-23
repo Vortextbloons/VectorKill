@@ -3,16 +3,23 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "packageManager": "pnpm@11.11.0",
   "engines": {
-    "node": ">=20.18.0"
+    "node": ">=22.13.0"
   },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",
-    "test": "vitest run --exclude src/engine/stressProfile.test.ts",
+    "lint": "oxlint src scripts",
+    "format": "prettier --write \"src/**/*.{ts,svelte,css}\" \"scripts/**/*.mjs\" \"*.{json,js,mjs,ts,md}\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"scripts/**/*.mjs\" \"*.{json,js,mjs,ts}\"",
+    "check:arch": "node scripts/check-architecture.mjs",
+    "check:bundle": "node scripts/check-bundle-size.mjs",
+    "test": "vitest run --exclude src/engine/stressProfile.test.ts --exclude src/engine/longRun.test.ts",
     "test:perf": "vitest run src/engine/stressProfile.test.ts",
+    "test:long": "vitest run src/engine/longRun.test.ts --disableConsoleIntercept",
     "test:all": "vitest run",
     "test:watch": "vitest",
     "docs:combine": "node scripts/combine-docs.mjs"
@@ -27,6 +34,8 @@
     "@sveltejs/ts-content-mapper": "^0.2.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.0",
     "@tailwindcss/vite": "^4.3.0",
+    "oxlint": "^1.99.0",
+    "prettier": "^3.10.3",
     "svelte-check": "^4.3.0",
     "tailwindcss": "^4.3.0",
     "typescript": "^7.1.0",

@@ -1,9 +1,6 @@
 import type { DamageNumber, GroundDecal, Particle, Telegraph } from '../../data/types';
 import type { EntityPools, ParticlePriority } from './EntityPools';
-import {
-  DAMAGE_NUMBER_AGGREGATION_THRESHOLD,
-  isDamageNumberMergeable,
-} from './DamageNumberRules';
+import { DAMAGE_NUMBER_AGGREGATION_THRESHOLD, isDamageNumberMergeable } from './DamageNumberRules';
 
 const MERGE_CACHE_SIZE = 256;
 const MERGE_CACHE_MASK = MERGE_CACHE_SIZE - 1;
@@ -18,6 +15,7 @@ export class EffectSpawner {
   // burst sampling draw from here, never Math.random, so particle counts and
   // quality-budget rejections cannot shift shared gameplay rolls (crits, procs).
   private cosmeticState = 0x2545f491;
+  private externalCosmetic: (() => number) | null = null;
   // Direct-mapped enemyId -> live ordinary number for short-window merging; entries are
   // validated against current slot state so pool release/swap/reset can never merge stale slots.
   private readonly mergeKeys = new Int32Array(MERGE_CACHE_SIZE);
@@ -31,7 +29,13 @@ export class EffectSpawner {
     this.mergeSlots.fill(null);
   }
 
+  /** Binds the cosmetic stream to the world's seeded stream (null = standalone deterministic stream). */
+  bindCosmeticRng(rng: (() => number) | null): void {
+    this.externalCosmetic = rng;
+  }
+
   private nextCosmetic(): number {
+    if (this.externalCosmetic) return this.externalCosmetic();
     let t = (this.cosmeticState = (this.cosmeticState + 0x6d2b79f5) | 0);
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
@@ -230,15 +234,7 @@ export class EffectSpawner {
     p.tz = undefined;
   }
 
-  spawnSlashLine(
-    x: number,
-    y: number,
-    z: number,
-    angle: number,
-    length: number,
-    color: number,
-    life = 0.16,
-  ): void {
+  spawnSlashLine(x: number, y: number, z: number, angle: number, length: number, color: number, life = 0.16): void {
     const p = this.pools.acquireParticle('important');
     if (!p) return;
     p.x = x;

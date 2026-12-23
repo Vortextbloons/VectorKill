@@ -3,7 +3,12 @@ import { getZoneAt } from '../../data/maps';
 import { getAbilityBehavior } from '../../data/abilities';
 import { getPassiveBehavior, type PassiveContext } from '../../data/passives';
 import { isForgeWeapon, isPrismWeapon } from '../../data/weaponBehavior';
-import { CHILL_MOVE_MULT, NULL_FIELD_COOLDOWN_MULT, NULL_FIELD_MOVE_MULT, isInsideNullField } from '../combat/StatusEffectSystem';
+import {
+  CHILL_MOVE_MULT,
+  NULL_FIELD_COOLDOWN_MULT,
+  NULL_FIELD_MOVE_MULT,
+  isInsideNullField,
+} from '../combat/StatusEffectSystem';
 import type { MoveVector } from '../InputManager';
 import type { World } from '../world/World';
 import { GRAVITY_Z, type PhysicsCallbacks } from './types';
@@ -14,12 +19,7 @@ const passiveCtx: PassiveContext = {
   markStatsDirty: () => {},
 };
 
-export function updatePlayer(
-  world: World,
-  move: MoveVector,
-  dt: number,
-  callbacks?: PhysicsCallbacks,
-): void {
+export function updatePlayer(world: World, move: MoveVector, dt: number, callbacks?: PhysicsCallbacks): void {
   const p = world.player;
   const c = world.character;
   const passive = c.passive;
@@ -75,7 +75,10 @@ export function updatePlayer(
       !(isForgeWeapon(world.weaponBehavior) && world.weaponBehavior.isBastionActive())
         ? 0.25
         : 1;
-    p.shieldHp = Math.min(p.shieldMax, p.shieldHp + p.shieldMax * (passiveBehavior.rechargeRate?.(p) ?? 0.45) * gambitSlow * dt);
+    p.shieldHp = Math.min(
+      p.shieldMax,
+      p.shieldHp + p.shieldMax * (passiveBehavior.rechargeRate?.(p) ?? 0.45) * gambitSlow * dt,
+    );
     if (p.shieldHp === p.shieldMax) {
       world.spawnRingParticle(p.x, p.y, 20, 54, 18, 0x5eead4, 0.32, true);
       world.events.push('shield_ready', p.x, p.y, 20, 0, 0, p.shieldMax, 0x5eead4);
@@ -132,8 +135,8 @@ export function updatePlayer(
     const rt = p.abilities[s]!;
     if (rt.flashTimer > 0) rt.flashTimer = Math.max(0, rt.flashTimer - dt);
     if (rt.charges < rt.maxCharges) {
-      rt.cooldownLeft -= dt * cdRate * (s === 0 && world.travel.inside(p.x, p.y) ? 2 : 1) *
-        (inNullField ? NULL_FIELD_COOLDOWN_MULT : 1);
+      rt.cooldownLeft -=
+        dt * cdRate * (s === 0 && world.travel.inside(p.x, p.y) ? 2 : 1) * (inNullField ? NULL_FIELD_COOLDOWN_MULT : 1);
       if (rt.cooldownLeft <= 0) {
         rt.charges++;
         rt.cooldownLeft = rt.charges < rt.maxCharges ? rt.cooldownMax : 0;
@@ -146,16 +149,16 @@ export function updatePlayer(
   }
 
   const buffChanged =
-    (prevWrath > 0) !== (p.wrathBuffTimer > 0) ||
-    (prevSlip > 0) !== (p.slipstreamTimer > 0) ||
-    (prevRiposte > 0) !== (p.riposteBuffTimer > 0) ||
-    (prevSkirmisher > 0) !== (p.skirmisherBuffTimer > 0) ||
-    (prevAdrenaline > 0) !== (p.adrenalineTimer > 0) ||
-    (prevCrimson > 0) !== (p.crimsonPriceTimer > 0) ||
-    (prevMetronome > 0) !== (p.metronomeTimer > 0) ||
+    prevWrath > 0 !== p.wrathBuffTimer > 0 ||
+    prevSlip > 0 !== p.slipstreamTimer > 0 ||
+    prevRiposte > 0 !== p.riposteBuffTimer > 0 ||
+    prevSkirmisher > 0 !== p.skirmisherBuffTimer > 0 ||
+    prevAdrenaline > 0 !== p.adrenalineTimer > 0 ||
+    prevCrimson > 0 !== p.crimsonPriceTimer > 0 ||
+    prevMetronome > 0 !== p.metronomeTimer > 0 ||
     p.hp !== prevHp ||
     p.abilities[0].charges !== prevDashCharges ||
-    (prevOverdrive > 0) !== (p.passiveOverdriveTimer > 0);
+    prevOverdrive > 0 !== p.passiveOverdriveTimer > 0;
   if (Math.abs(p.momentum - prevMomentum) > 0.0001 || buffChanged) {
     world.recomputeStats();
   }
@@ -212,7 +215,15 @@ export function updatePlayer(
       for (let i = 0; i < cnt; i++) {
         const e = world.queryScratch[i]!;
         if (e.state !== 'alive' || e.spawnDelay > 0) continue;
-        callbacks?.onEnemyDamage?.(e, Math.round(world.computedWeaponStats.damage * 1.0), e.x - p.x, e.y - p.y, 'ability', false, 0.35);
+        callbacks?.onEnemyDamage?.(
+          e,
+          Math.round(world.computedWeaponStats.damage * 1.0),
+          e.x - p.x,
+          e.y - p.y,
+          'ability',
+          false,
+          0.35,
+        );
       }
     }
   }
@@ -221,7 +232,7 @@ export function updatePlayer(
   if (p.chargeTimer > 0) {
     p.chargeTimer = Math.max(0, p.chargeTimer - dt);
     if (world.skillMechanics.dawnMoveCharge) {
-      const crawl = move.magnitude > 0.05 ? p.moveSpeed * 0.50 : 0;
+      const crawl = move.magnitude > 0.05 ? p.moveSpeed * 0.5 : 0;
       p.vx = move.x * crawl;
       p.vy = move.y * crawl;
       p.x += p.vx * dt;
@@ -272,15 +283,13 @@ export function updatePlayer(
       p.dashKind = '';
       p.dashSlot = -1;
     }
-    // Wildfire Talisman: dashing past a burning enemy refreshes all nearby burn timers
-    const wfStacks = world.getItemStacks('ashen_talisman');
-    if (wfStacks > 0) {
+    // Item-owned dash-contact hooks (e.g. Wildfire Talisman refreshing burning enemies passed through).
+    if (world.statResolver.itemOnDashContactHooks.length > 0 && callbacks?.onDashContact) {
       const dashCnt = world.spatialHash.queryRadius(p.x, p.y, p.radius + 54, world.queryScratch);
       for (let di = 0; di < dashCnt; di++) {
         const e = world.queryScratch[di]!;
         if (e.state !== 'alive' || e.burnTimer <= 0 || e.burnRefreshCooldown > 0) continue;
-        e.burnRefreshCooldown = 0.35;
-        callbacks?.onWildfireDashRefresh?.(e.x, e.y, e.id);
+        callbacks.onDashContact(e);
       }
     }
   } else {
@@ -312,7 +321,7 @@ export function updatePlayer(
 
     if (speed > 20) {
       const prevStep = Math.floor(p.stridePhase / Math.PI);
-      p.stridePhase += (speed * 0.042) * dt;
+      p.stridePhase += speed * 0.042 * dt;
       const nextStep = Math.floor(p.stridePhase / Math.PI);
       if (nextStep !== prevStep) {
         world.spawnParticleBurst(
@@ -416,7 +425,7 @@ export function updatePlayer(
   }
 
   // Ambient trail sparks while boosted by a Windstream
-  if (p.slipstreamTimer > 0 && p.speedRatio > 0.25 && Math.random() < dt * 20) {
+  if (p.slipstreamTimer > 0 && p.speedRatio > 0.25 && world.rng.combat.next() < dt * 20) {
     world.spawnParticleBurst(p.x, p.y, 14, 1, 0x7dd3fc, 20, 60, 1.8, 3.2, 0.14, 0.26, 20, 'spark', true);
   }
 

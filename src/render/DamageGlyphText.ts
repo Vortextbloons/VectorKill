@@ -15,12 +15,7 @@ const ASCII_BANG = 33;
  * (digits first, then the crit exclamation suffix). Returns the glyph count.
  * Allocation-free so the render loop can format every pooled number per frame.
  */
-export function writeDamageGlyphs(
-  value: number,
-  isCrit: boolean,
-  critTier: number,
-  out: Int32Array,
-): number {
+export function writeDamageGlyphs(value: number, isCrit: boolean, critTier: number, out: Int32Array): number {
   const maxOut = Math.min(out.length, MAX_DAMAGE_TEXT_GLYPHS);
   let count = 0;
   let v = Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;

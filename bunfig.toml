@@ -1,4 +1,0 @@
-# Bun is a first-class package manager + script runner for VectorKill.
-# `bun install` produces bun.lock; `bun run dev|build|check|test` mirror the pnpm scripts.
-[install]
-registry = "https://registry.npmjs.org/"

@@ -55,8 +55,7 @@ export function sanitizeSettings(raw: unknown): GameSettings {
   const frameRate = source.frameRate === 30 ? 30 : source.frameRate === 60 ? 60 : DEFAULT_SETTINGS.frameRate;
   return {
     quality,
-    damageNumbers:
-      typeof source.damageNumbers === 'boolean' ? source.damageNumbers : DEFAULT_SETTINGS.damageNumbers,
+    damageNumbers: typeof source.damageNumbers === 'boolean' ? source.damageNumbers : DEFAULT_SETTINGS.damageNumbers,
     screenShake,
     frameRate,
     masterVolume,

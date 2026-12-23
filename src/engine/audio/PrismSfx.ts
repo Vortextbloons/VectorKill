@@ -1,8 +1,9 @@
+import { audioRandom } from './audioRng';
 import type { AudioCore } from './AudioCore';
 
 // Subtle pitch variation so rapid 7.7/s prism-lock gunfire sounds crisp and alive, never fatiguing.
 function jitter(span = 0.045): number {
-  return 1 + (Math.random() - 0.5) * 2 * span;
+  return 1 + (audioRandom() - 0.5) * 2 * span;
 }
 
 /** Primer shard: crisp glassy crystalline tick, slight pitch lift in final quarter of clip. */

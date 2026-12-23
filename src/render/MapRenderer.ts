@@ -30,14 +30,30 @@ function boundsIntersect(b: ScreenBounds, minSx: number, maxSx: number, minSy: n
 
 /** True when the asymmetric box around (sx, sy) overlaps the view rect. */
 function pointBoxIntersects(
-  sx: number, sy: number,
-  padLeft: number, padRight: number, padTop: number, padBottom: number,
-  minSx: number, maxSx: number, minSy: number, maxSy: number,
+  sx: number,
+  sy: number,
+  padLeft: number,
+  padRight: number,
+  padTop: number,
+  padBottom: number,
+  minSx: number,
+  maxSx: number,
+  minSy: number,
+  maxSy: number,
 ): boolean {
   return sx + padRight >= minSx && sx - padLeft <= maxSx && sy + padBottom >= minSy && sy - padTop <= maxSy;
 }
 
 export class MapRenderer {
+  private visualRngState = 0x2545f491;
+
+  private nextVisualRandom(): number {
+    this.visualRngState = (this.visualRngState + 0x6d2b79f5) | 0;
+    let t = this.visualRngState;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
   private readonly chunks: FloorChunk[] = [];
   private readonly animatedFloorG = new Graphics();
   private readonly shrinePadG = new Graphics();
@@ -139,11 +155,11 @@ export class MapRenderer {
     this.ambientG.blendMode = 'add';
     this.vfxLayer.addChild(this.ambientG);
     for (let i = 0; i < AMBIENT_MOTE_COUNT; i++) {
-      this.moteX[i] = (Math.random() - 0.5) * 1400;
-      this.moteY[i] = (Math.random() - 0.5) * 860;
-      this.moteSpeed[i] = 16 + Math.random() * 26;
-      this.moteSize[i] = 1.6 + Math.random() * 2.4;
-      this.motePhase[i] = Math.random() * Math.PI * 2;
+      this.moteX[i] = (this.nextVisualRandom() - 0.5) * 1400;
+      this.moteY[i] = (this.nextVisualRandom() - 0.5) * 860;
+      this.moteSpeed[i] = 16 + this.nextVisualRandom() * 26;
+      this.moteSize[i] = 1.6 + this.nextVisualRandom() * 2.4;
+      this.motePhase[i] = this.nextVisualRandom() * Math.PI * 2;
     }
 
     // Keep shadowLayer reference unused-free (shadows for shrines/braziers rendered in Renderer)
@@ -167,16 +183,7 @@ export class MapRenderer {
 
     // Two-tone thick floating island cliff lip
     slabG
-      .poly([
-        left.sx,
-        left.sy,
-        bottom.sx,
-        bottom.sy,
-        bottom.sx,
-        bottom.sy + slabDepth,
-        left.sx,
-        left.sy + slabDepth,
-      ])
+      .poly([left.sx, left.sy, bottom.sx, bottom.sy, bottom.sx, bottom.sy + slabDepth, left.sx, left.sy + slabDepth])
       .fill({ color: 0x0f131d });
     slabG
       .poly([
@@ -219,8 +226,7 @@ export class MapRenderer {
         for (let x = minX; x < maxX; x += step) {
           for (let y = minY; y < maxY; y += step) {
             const zone = getZoneAt(map, x + step * 0.5, y + step * 0.5);
-            const checker =
-              ((Math.floor((x + hw) / step) + Math.floor((y + hh) / step)) & 1) === 0;
+            const checker = ((Math.floor((x + hw) / step) + Math.floor((y + hh) / step)) & 1) === 0;
             const p0 = worldToScreen(x, y, 0);
             const p1 = worldToScreen(x + step, y, 0);
             const p2 = worldToScreen(x + step, y + step, 0);
@@ -237,22 +243,26 @@ export class MapRenderer {
           const z = getZoneAt(map, Math.min(hw - 10, x + 2), (minY + maxY) * 0.5);
           const a = worldToScreen(x, minY, 0);
           const b = worldToScreen(x, maxY, 0);
-          g.moveTo(a.sx, a.sy).lineTo(b.sx, b.sy).stroke({
-            width: major ? 2 : 1,
-            color: major ? z.gridAccent : z.gridLine,
-            alpha: major ? 0.9 : 0.6,
-          });
+          g.moveTo(a.sx, a.sy)
+            .lineTo(b.sx, b.sy)
+            .stroke({
+              width: major ? 2 : 1,
+              color: major ? z.gridAccent : z.gridLine,
+              alpha: major ? 0.9 : 0.6,
+            });
         }
         for (let y = minY; y <= maxY; y += step) {
           const major = y === 0 || Math.abs(y) === 1120 || Math.abs(y) === 1680 || Math.abs(y) === hh;
           const z = getZoneAt(map, (minX + maxX) * 0.5, Math.min(hh - 10, y + 2));
           const a = worldToScreen(minX, y, 0);
           const b = worldToScreen(maxX, y, 0);
-          g.moveTo(a.sx, a.sy).lineTo(b.sx, b.sy).stroke({
-            width: major ? 2 : 1,
-            color: major ? z.gridAccent : z.gridLine,
-            alpha: major ? 0.9 : 0.6,
-          });
+          g.moveTo(a.sx, a.sy)
+            .lineTo(b.sx, b.sy)
+            .stroke({
+              width: major ? 2 : 1,
+              color: major ? z.gridAccent : z.gridLine,
+              alpha: major ? 0.9 : 0.6,
+            });
         }
 
         // Compute projected screen bounding box for fast frustum culling
@@ -313,18 +323,24 @@ export class MapRenderer {
       const ch = map.magmaChannels[i]!;
       const a = worldToScreen(ch.x1, ch.y1, 0);
       const b = worldToScreen(ch.x2, ch.y2, 0);
-      decoG.moveTo(a.sx, a.sy).lineTo(b.sx, b.sy).stroke({
-        width: ch.width * 1.4,
-        color: 0x0e090a,
-        alpha: 0.95,
-        cap: 'round',
-      });
-      decoG.moveTo(a.sx, a.sy).lineTo(b.sx, b.sy).stroke({
-        width: ch.width * 0.72,
-        color: 0xdc2626,
-        alpha: 0.8,
-        cap: 'round',
-      });
+      decoG
+        .moveTo(a.sx, a.sy)
+        .lineTo(b.sx, b.sy)
+        .stroke({
+          width: ch.width * 1.4,
+          color: 0x0e090a,
+          alpha: 0.95,
+          cap: 'round',
+        });
+      decoG
+        .moveTo(a.sx, a.sy)
+        .lineTo(b.sx, b.sy)
+        .stroke({
+          width: ch.width * 0.72,
+          color: 0xdc2626,
+          alpha: 0.8,
+          cap: 'round',
+        });
     }
 
     // Jade Garden reflecting koi pools + stone rims + lily pads
@@ -353,7 +369,7 @@ export class MapRenderer {
       // Decorative lily pads
       for (let l = 0; l < 3; l++) {
         const lx = wp.x + (l - 1) * wp.halfW * 0.48;
-        const ly = wp.y + ((l % 2 === 0 ? -1 : 1) * wp.halfH * 0.28);
+        const ly = wp.y + (l % 2 === 0 ? -1 : 1) * wp.halfH * 0.28;
         const lp = worldToScreen(lx, ly, 0);
         decoG.ellipse(lp.sx, lp.sy, 14, 7).fill({ color: 0x15803d, alpha: 0.88 });
         if (l === 1) {
@@ -380,10 +396,7 @@ export class MapRenderer {
     ];
     for (let i = 0; i < stormRays.length; i++) {
       const rp = worldToScreen(stormRays[i]![0], stormRays[i]![1], 0);
-      decoG
-        .moveTo(stormC.sx, stormC.sy)
-        .lineTo(rp.sx, rp.sy)
-        .stroke({ width: 2.5, color: 0x38bdf8, alpha: 0.36 });
+      decoG.moveTo(stormC.sx, stormC.sy).lineTo(rp.sx, rp.sy).stroke({ width: 2.5, color: 0x38bdf8, alpha: 0.36 });
     }
 
     // Gilded Ossuary ritual gold rings & temple colonnade inlay
@@ -535,29 +548,21 @@ export class MapRenderer {
     g.ellipse(pB.sx, pB.sy, 16, 8).fill({ color: 0x05060a, alpha: 0.45 });
 
     // Twin gate pillars
-    g.moveTo(pA.sx, pA.sy)
-      .lineTo(tA.sx, tA.sy)
-      .stroke({ width: 14, color: gate.color, cap: 'butt' });
+    g.moveTo(pA.sx, pA.sy).lineTo(tA.sx, tA.sy).stroke({ width: 14, color: gate.color, cap: 'butt' });
     g.moveTo(pA.sx - 2, pA.sy)
       .lineTo(tA.sx - 2, tA.sy)
       .stroke({ width: 3, color: gate.accentColor, alpha: 0.5 });
 
-    g.moveTo(pB.sx, pB.sy)
-      .lineTo(tB.sx, tB.sy)
-      .stroke({ width: 14, color: gate.color, cap: 'butt' });
+    g.moveTo(pB.sx, pB.sy).lineTo(tB.sx, tB.sy).stroke({ width: 14, color: gate.color, cap: 'butt' });
     g.moveTo(pB.sx - 2, pB.sy)
       .lineTo(tB.sx - 2, tB.sy)
       .stroke({ width: 3, color: gate.accentColor, alpha: 0.5 });
 
     // Lower crossbeam (nuki)
-    g.moveTo(mA.sx, mA.sy)
-      .lineTo(mB.sx, mB.sy)
-      .stroke({ width: 10, color: gate.color, cap: 'round' });
+    g.moveTo(mA.sx, mA.sy).lineTo(mB.sx, mB.sy).stroke({ width: 10, color: gate.color, cap: 'round' });
 
     // Upper sweeping crossbeam (kasagi) with glowing crest trim
-    g.moveTo(eA.sx, eA.sy)
-      .lineTo(eB.sx, eB.sy)
-      .stroke({ width: 16, color: 0x0d1018, cap: 'round' });
+    g.moveTo(eA.sx, eA.sy).lineTo(eB.sx, eB.sy).stroke({ width: 16, color: 0x0d1018, cap: 'round' });
     g.moveTo(eA.sx, eA.sy - 2)
       .lineTo(eB.sx, eB.sy - 2)
       .stroke({ width: 10, color: gate.color, cap: 'round' });
@@ -593,8 +598,7 @@ export class MapRenderer {
 
     for (let i = 0; i < this.chunks.length; i++) {
       const ch = this.chunks[i]!;
-      ch.g.visible =
-        ch.maxSx >= minSx && ch.minSx <= maxSx && ch.maxSy >= minSy && ch.minSy <= maxSy;
+      ch.g.visible = ch.maxSx >= minSx && ch.minSx <= maxSx && ch.maxSy >= minSy && ch.minSy <= maxSy;
     }
 
     // Torii gates are static geometry; cull whole gates outside the view
@@ -619,7 +623,12 @@ export class MapRenderer {
   }
 
   private renderAnimatedFloorFeatures(
-    world: World, timeSec: number, minSx: number, maxSx: number, minSy: number, maxSy: number,
+    world: World,
+    timeSec: number,
+    minSx: number,
+    maxSx: number,
+    minSy: number,
+    maxSy: number,
   ): void {
     const g = this.animatedFloorG;
     g.clear();
@@ -665,7 +674,12 @@ export class MapRenderer {
   }
 
   private renderWindstreamsAndShrinePads(
-    world: World, timeSec: number, minSx: number, maxSx: number, minSy: number, maxSy: number,
+    world: World,
+    timeSec: number,
+    minSx: number,
+    maxSx: number,
+    minSy: number,
+    maxSy: number,
   ): void {
     const g = this.shrinePadG;
     g.clear();
@@ -676,7 +690,8 @@ export class MapRenderer {
       const rx = ws.radius * ISO_SCALE_X * Math.SQRT2;
       const ry = ws.radius * ISO_SCALE_Y * Math.SQRT2;
       worldToScreenInto(ws.x, ws.y, 0, this.projA);
-      if (!pointBoxIntersects(this.projA.sx, this.projA.sy, rx + 4, rx + 4, ry + 4, ry + 4, minSx, maxSx, minSy, maxSy)) continue;
+      if (!pointBoxIntersects(this.projA.sx, this.projA.sy, rx + 4, rx + 4, ry + 4, ry + 4, minSx, maxSx, minSy, maxSy))
+        continue;
       const ready = ws.cooldownLeft <= 0;
       const pulse = ready ? 0.65 + Math.sin(timeSec * 5 + i) * 0.3 : 0.18;
 
@@ -702,7 +717,8 @@ export class MapRenderer {
       const rx = s.radius * ISO_SCALE_X * Math.SQRT2;
       const ry = s.radius * ISO_SCALE_Y * Math.SQRT2;
       worldToScreenInto(s.x, s.y, 0, this.projA);
-      if (!pointBoxIntersects(this.projA.sx, this.projA.sy, rx + 4, rx + 4, ry + 4, ry + 4, minSx, maxSx, minSy, maxSy)) continue;
+      if (!pointBoxIntersects(this.projA.sx, this.projA.sy, rx + 4, rx + 4, ry + 4, ry + 4, minSx, maxSx, minSy, maxSy))
+        continue;
       const ready = s.cooldownLeft <= 0;
       const pulse = 0.6 + Math.sin(s.pulseTimer) * 0.3;
 
@@ -724,7 +740,12 @@ export class MapRenderer {
   }
 
   private renderShrineAltars(
-    world: World, timeSec: number, minSx: number, maxSx: number, minSy: number, maxSy: number,
+    world: World,
+    timeSec: number,
+    minSx: number,
+    maxSx: number,
+    minSy: number,
+    maxSy: number,
   ): void {
     for (let i = 0; i < world.shrines.length; i++) {
       const s = world.shrines[i]!;
@@ -747,8 +768,7 @@ export class MapRenderer {
 
       // Dais fills are cached in the static layer; redraw only its top stroke
       // (ready alpha is the cooldown cue) above the cached fill.
-      g.poly([-24, 0, 0, 12, 24, 0, 0, -12])
-        .stroke({ width: 1.5, color: s.color, alpha: ready ? 0.8 : 0.25 });
+      g.poly([-24, 0, 0, 12, 24, 0, 0, -12]).stroke({ width: 1.5, color: s.color, alpha: ready ? 0.8 : 0.25 });
 
       // Floating rotating shrine diamond crystal
       const bob = Math.sin(timeSec * 3.1 + i) * 7;
@@ -767,7 +787,12 @@ export class MapRenderer {
   }
 
   private renderBraziers(
-    world: World, timeSec: number, minSx: number, maxSx: number, minSy: number, maxSy: number,
+    world: World,
+    timeSec: number,
+    minSx: number,
+    maxSx: number,
+    minSy: number,
+    maxSy: number,
   ): void {
     for (let i = 0; i < world.braziers.length; i++) {
       const b = world.braziers[i]!;
@@ -819,14 +844,10 @@ export class MapRenderer {
         11 * scale + wobble,
         -18,
       ]).fill({ color: b.ignited ? 0xfef08a : 0xf97316, alpha: 0.94 });
-      g.poly([
-        -5 * scale + wobble,
-        -18,
-        0 + wobble,
-        -32 * scale + flick * 0.6,
-        5 * scale + wobble,
-        -18,
-      ]).fill({ color: 0xfefce8, alpha: 0.9 });
+      g.poly([-5 * scale + wobble, -18, 0 + wobble, -32 * scale + flick * 0.6, 5 * scale + wobble, -18]).fill({
+        color: 0xfefce8,
+        alpha: 0.9,
+      });
     }
   }
 

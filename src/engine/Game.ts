@@ -1,4 +1,3 @@
-import { BURN_DURATION, WILDFIRE_REFRESH_BASE_RADIUS, WILDFIRE_REFRESH_STACK_RADIUS } from '../data/items';
 import { loadLoadoutSelection, saveLoadoutSelection } from '../data/loadouts';
 import type { CharacterLoadoutSelection, DamageSource, Enemy, HudChoice, HudSnapshot, RunPhase } from '../data/types';
 import { AudioManager } from './AudioManager';
@@ -103,17 +102,24 @@ export class Game {
   };
   // Reusable DoT-tick request (status ticks fire per enemy per tick — no allocation).
   private readonly bleedReq = createDamageRequest('statusTick', {
-    source: 'dot', target: null!, baseDamage: 0, dirX: 0, dirY: 0,
+    source: 'dot',
+    target: null!,
+    baseDamage: 0,
+    dirX: 0,
+    dirY: 0,
   });
   private readonly handleTickBleed = (enemy: Enemy, dmg: number): void => {
-    this.combat.damage.applyDamage(this.world, applyDamagePolicyInto(this.bleedReq, 'statusTick', {
-      source: 'dot',
-      target: enemy,
-      baseDamage: dmg,
-      dirX: -enemy.facingX,
-      dirY: -enemy.facingY,
-      inheritedCritTier: enemy.lastCritTier || undefined,
-    }));
+    this.combat.damage.applyDamage(
+      this.world,
+      applyDamagePolicyInto(this.bleedReq, 'statusTick', {
+        source: 'dot',
+        target: enemy,
+        baseDamage: dmg,
+        dirX: -enemy.facingX,
+        dirY: -enemy.facingY,
+        inheritedCritTier: enemy.lastCritTier || undefined,
+      }),
+    );
   };
   private readonly physicsCallbacks: PhysicsCallbacks;
   private readonly rafTick = (now: number): void => {
@@ -172,17 +178,29 @@ export class Game {
       onChargeStep: (dt, progress, isRelease) => {
         this.combat.handleChargeStep(this.world, dt, progress, isRelease);
       },
-      onEnemyDamage: (enemy, baseDamage, dirX, dirY, source: DamageSource, isWallSlam = false, procCoeff?: number, critTier?: number) => {
-        this.combat.damage.applyDamage(this.world, createDamageRequest('collision', {
-          source,
-          target: enemy,
-          baseDamage,
-          dirX,
-          dirY,
-          isWallSlam,
-          procCoeff: procCoeff ?? SOURCE_PROC_COEFF[source],
-          inheritedCritTier: critTier || undefined,
-        }));
+      onEnemyDamage: (
+        enemy,
+        baseDamage,
+        dirX,
+        dirY,
+        source: DamageSource,
+        isWallSlam = false,
+        procCoeff?: number,
+        critTier?: number,
+      ) => {
+        this.combat.damage.applyDamage(
+          this.world,
+          createDamageRequest('collision', {
+            source,
+            target: enemy,
+            baseDamage,
+            dirX,
+            dirY,
+            isWallSlam,
+            procCoeff: procCoeff ?? SOURCE_PROC_COEFF[source],
+            inheritedCritTier: critTier || undefined,
+          }),
+        );
       },
       onLandingAoe: (enemy) => {
         this.combat.handleLandingAoe(this.world, enemy);
@@ -191,40 +209,32 @@ export class Game {
         this.combat.handleSkyImpact(this.world, enemy, damage);
       },
       onTickStatuses: (enemy, dt) => {
-        this.combat.statuses.tickEnemyStatuses(
-          this.world,
-          enemy,
-          dt,
-          this.handleTickBleed,
-          (src, rad, dmg) => {
-            this.combat.damage.triggerCatalystFracture(this.world, src, rad, dmg);
-            this.combat.hooks.notifyItemProc(this.world, src, 'catalyst_core', src.lastProcCoeff, src.lastCritTier);
-          },
-        );
+        this.combat.statuses.tickEnemyStatuses(this.world, enemy, dt, this.handleTickBleed);
       },
-      onWildfireDashRefresh: (x, y, excludeId) => {
-        const wfStacks = this.world.getItemStacks('ashen_talisman');
-        const rad = WILDFIRE_REFRESH_BASE_RADIUS + Math.max(0, wfStacks - 1) * WILDFIRE_REFRESH_STACK_RADIUS;
-        this.combat.statuses.refreshNearbyBurns(this.world, x, y, rad, BURN_DURATION, excludeId);
+      onDashContact: (enemy) => {
+        this.combat.hooks.runOnDashContact(this.world, enemy);
       },
-      onRicochetShockwave: (x, y, excludeId, procCoeff?: number, critTier = 0) => {
-        this.combat.damage.triggerRicochetShockwave(this.world, x, y, excludeId, procCoeff, critTier);
+      onWallSlamImpact: (x, y, excludeId, procCoeff?: number, critTier = 0) => {
+        this.combat.hooks.runOnWallSlamImpact(this.world, x, y, excludeId, procCoeff ?? 1, critTier);
       },
       onBrittleShatter: (x, y, procCoeff?: number, critTier = 0) => {
         this.combat.damage.triggerBrittleShatter(this.world, x, y, procCoeff, critTier);
       },
       onPrismLensDamage: (enemy, damage, dirX, dirY, kbXY, kbZ) => {
-        this.combat.damage.applyDamage(this.world, createDamageRequest('secondaryEffect', {
-          source: 'ability',
-          target: enemy,
-          baseDamage: damage,
-          dirX,
-          dirY,
-          knockbackXY: kbXY,
-          knockbackZ: kbZ,
-          procCoeff: 0.55,
-          color: 0x38bdf8,
-        }));
+        this.combat.damage.applyDamage(
+          this.world,
+          createDamageRequest('secondaryEffect', {
+            source: 'ability',
+            target: enemy,
+            baseDamage: damage,
+            dirX,
+            dirY,
+            knockbackXY: kbXY,
+            knockbackZ: kbZ,
+            procCoeff: 0.55,
+            color: 0x38bdf8,
+          }),
+        );
       },
     };
     this.input = new InputManager({
@@ -386,8 +396,7 @@ export class Game {
       this.renderElapsedDt = frameDt;
     }
     const hitStopNow = isCombatPhase(phase) ? this.world.hitStopTimer : 0;
-    const hitStopImpact =
-      isCombatPhase(phase) && hitStopNow > this.lastHitStopTimer + HIT_STOP_IMPACT_EPSILON;
+    const hitStopImpact = isCombatPhase(phase) && hitStopNow > this.lastHitStopTimer + HIT_STOP_IMPACT_EPSILON;
     this.lastHitStopTimer = hitStopNow;
     const renderer = this.renderer;
     if (!renderer) {
@@ -517,11 +526,11 @@ export class Game {
 
   // ---- UI Intents ----
 
-  startGame(characterId = 'kensei', loadout?: Partial<CharacterLoadoutSelection>): void {
+  startGame(characterId = 'kensei', loadout?: Partial<CharacterLoadoutSelection>, seed?: number): void {
     this.audio.unlock();
     const resolved = loadout ? { ...loadLoadoutSelection(characterId), ...loadout } : loadLoadoutSelection(characterId);
     saveLoadoutSelection(characterId, resolved);
-    this.world.reset(characterId, resolved);
+    this.world.reset(characterId, resolved, seed);
     this.recentRewards = [];
     this.rewardsUntil = 0;
     this.combat.reset();
@@ -534,8 +543,9 @@ export class Game {
     this.renderer?.resetCamera(this.world);
   }
 
-  restart(): void {
-    this.startGame(this.world.character.id, this.world.loadout);
+  restart(seed?: number): void {
+    // Ordinary restart is a fresh run; pass a seed explicitly to replay a deterministic run.
+    this.startGame(this.world.character.id, this.world.loadout, seed);
   }
 
   returnToTitle(): void {
@@ -585,7 +595,8 @@ export class Game {
     this.audio.unlock();
     const characterId = this.world.character.id;
     const session = new BenchmarkSession(choice, characterId);
-    this.world.reset(characterId);
+    // Benchmarks use a fixed seed so repeated runs compare identical input streams.
+    this.world.reset(characterId, undefined, 0x51ed270b);
     this.combat.reset();
     this.waves.reset();
     this.recentRewards = [];
@@ -817,13 +828,7 @@ export class Game {
   }
 
   buildSnapshot(): HudSnapshot {
-    return buildHudSnapshot(
-      this.world,
-      this.waves,
-      this.audio.isMuted(),
-      this.recentRewards,
-      this.rewardsUntil,
-    );
+    return buildHudSnapshot(this.world, this.waves, this.audio.isMuted(), this.recentRewards, this.rewardsUntil);
   }
 
   pushSnapshot(): void {

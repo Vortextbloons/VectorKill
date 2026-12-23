@@ -58,9 +58,7 @@ function idleScheduler(): IdleScheduler {
 }
 
 function nowMs(): number {
-  return typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now()
-    : Date.now();
+  return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
 }
 
 /**
@@ -92,8 +90,8 @@ export class EnemyAtlas {
     const archetypes = ENEMY_LIST.filter((arch) => !arch.boss);
     // Keep the original single-sheet texel density: resolution derived from
     // the un-deduped row count, capped so per-archetype sheets stay 1:1.
-    const bankRows = Math.ceil(archetypes.length * 5 / 2);
-    this.resolution = Math.min(1.5, Math.floor(4096 / (HEIGHT * bankRows) * 4) / 4);
+    const bankRows = Math.ceil((archetypes.length * 5) / 2);
+    this.resolution = Math.min(1.5, Math.floor((4096 / (HEIGHT * bankRows)) * 4) / 4);
 
     // Warm in spawn order so the next archetype to appear is ready first.
     const ordered = archetypes
@@ -129,7 +127,7 @@ export class EnemyAtlas {
   get(id: string, stride: number, left: boolean, flash: boolean): Texture | undefined {
     const bank = this.ensureBank(id);
     if (!bank) return undefined;
-    const frame = Math.round(stride * ATLAS_FRAMES / (Math.PI * 2)) % ATLAS_FRAMES;
+    const frame = Math.round((stride * ATLAS_FRAMES) / (Math.PI * 2)) % ATLAS_FRAMES;
     return bank.poses[frame + (left ? ATLAS_FRAMES : 0) + (flash ? ATLAS_FRAMES * 2 : 0)];
   }
 
@@ -224,7 +222,7 @@ export class EnemyAtlas {
     enemy.facingX = variant % 2 ? -1 : 1;
     enemy.vx = enemy.facingX * arch.speed;
     const g = new Graphics();
-    enemy.stridePhase = frame * Math.PI * 2 / ATLAS_FRAMES;
+    enemy.stridePhase = (frame * Math.PI * 2) / ATLAS_FRAMES;
     enemy.deathTimer = enemy.deathMaxTime * (1 - frame / (ATLAS_FRAMES - 1));
     if (variant === LAUNCH_VARIANT) enemy.hitFlashTimer = frame === 0 ? 1 : 0;
     drawEnemyStickman(g, enemy, enemy.stridePhase / 2);

@@ -1,19 +1,10 @@
-import {
-  BURN_DURATION,
-  CATALYST_BASE_DMG_MULT,
-  CATALYST_BASE_RADIUS,
-  CATALYST_COOLDOWN,
-  CATALYST_MIN_CONDITIONS,
-  CATALYST_STACK_DMG_MULT,
-  CATALYST_STACK_RADIUS,
-  WILDFIRE_SPREAD_BONUS_RANGE,
-  WILDFIRE_SPREAD_STACK_RANGE,
-} from '../../data/items';
+import { BURN_DURATION } from '../../data/items';
 import type { Enemy } from '../../data/types';
 import { RUIN_BRAND_MAX_JUMPS } from '../../data/mutations';
 import { isAirborne } from '../../data/procScaling';
 import { countStatusConditions, enemyHasStatus } from '../../data/statusEffects';
 import type { World } from '../world/World';
+import type { CombatHooks } from './CombatHooks';
 
 /** Burn gains +8% damage per stack (bleed's per-stack bonus comes from its source and is higher). */
 export const BURN_STACK_BONUS = 0.08;
@@ -22,7 +13,7 @@ const TICK_INTERVAL = 0.5;
 
 export const BASE_SLOW_STRENGTH = 0.3;
 export const TETHER_PIN_MAX_STACKS = 5;
-export const TETHER_PIN_SLOW_PER_STACK = 0.10;
+export const TETHER_PIN_SLOW_PER_STACK = 0.1;
 export const TETHER_PIN_STORE_RATIO = 0.25;
 /** War Drummer / Warbanner rally buff: movement, damage and attack tempo. */
 export const RALLY_SPEED_MULT = 1.42;
@@ -58,7 +49,10 @@ export function isInsideNullField(world: World, x: number, y: number): boolean {
  * point is suppressed; callers reuse a scratch object to stay allocation-free.
  */
 export function getNullFieldRemaining(
-  world: World, x: number, y: number, out: { remaining: number; duration: number },
+  world: World,
+  x: number,
+  y: number,
+  out: { remaining: number; duration: number },
 ): boolean {
   let found = false;
   let bestRemaining = 0;
@@ -151,6 +145,12 @@ export function spreadStatusEffects(from: Enemy, to: Enemy, statuses: StatusEffe
 }
 
 export class StatusEffectSystem {
+  private hooks: CombatHooks | null = null;
+
+  bindHooks(hooks: CombatHooks): void {
+    this.hooks = hooks;
+  }
+
   /** Adds one bleed stack with its own independent duration; stacks are unbounded (ring buffer refreshes the soonest-expiring stack when full). */
   applyBleed(enemy: Enemy, dps: number, duration: number, stackBonus = 0.35): void {
     const arr = enemy.bleedDurations;
@@ -215,7 +215,22 @@ export class StatusEffectSystem {
     best.markedJumps = nextJump;
     world.spawnLightningBolt(source.x, source.y, source.z + 24, best.x, best.y, best.z + 24, 0xf43f5e, 0.2);
     world.spawnRingParticle(best.x, best.y, best.z + 18, 34, 12, 0xf43f5e, 0.24, true);
-    world.spawnParticleBurst(best.x, best.y, best.z + 24, 6, 0xfb7185, 55, 160, 1.8, 3.6, 0.12, 0.26, 60, 'spark', true);
+    world.spawnParticleBurst(
+      best.x,
+      best.y,
+      best.z + 24,
+      6,
+      0xfb7185,
+      55,
+      160,
+      1.8,
+      3.6,
+      0.12,
+      0.26,
+      60,
+      'spark',
+      true,
+    );
     world.events.push('mark_bounce', best.x, best.y, best.z + 24, nx, ny, nextJump, 0xf43f5e);
     return true;
   }
@@ -229,14 +244,7 @@ export class StatusEffectSystem {
   }
 
   /** Refreshes burn timers on all living burning enemies within `radius` (Wildfire dash/launch flare). */
-  refreshNearbyBurns(
-    world: World,
-    x: number,
-    y: number,
-    radius: number,
-    duration: number,
-    excludeId = -1,
-  ): number {
+  refreshNearbyBurns(world: World, x: number, y: number, radius: number, duration: number, excludeId = -1): number {
     let refreshed = 0;
     const cnt = world.spatialHash.queryRadius(x, y, radius, world.queryScratch);
     for (let i = 0; i < cnt; i++) {
@@ -250,7 +258,22 @@ export class StatusEffectSystem {
         other.burnTimer = Math.max(other.burnTimer, duration);
         refreshed++;
       }
-      world.spawnParticleBurst(other.x, other.y, other.z + 22, 3, 0xfbbf24, 30, 100, 1.8, 3.6, 0.14, 0.3, -55, 'ember', true);
+      world.spawnParticleBurst(
+        other.x,
+        other.y,
+        other.z + 22,
+        3,
+        0xfbbf24,
+        30,
+        100,
+        1.8,
+        3.6,
+        0.14,
+        0.3,
+        -55,
+        'ember',
+        true,
+      );
     }
     world.spawnRingParticle(x, y, 10, 16, radius, 0xf97316, 0.32, true);
     world.spawnRingParticle(x, y, 14, 10, radius * 0.62, 0xfef08a, 0.22, true);
@@ -263,13 +286,7 @@ export class StatusEffectSystem {
     return countStatusConditions(enemy);
   }
 
-  tickEnemyStatuses(
-    world: World,
-    enemy: Enemy,
-    dt: number,
-    onBleedTick: (enemy: Enemy, dmg: number) => void,
-    onCatalystFracture?: (enemy: Enemy, radius: number, damage: number) => void,
-  ): void {
+  tickEnemyStatuses(world: World, enemy: Enemy, dt: number, onBleedTick: (enemy: Enemy, dmg: number) => void): void {
     if (enemy.markedTimer > 0) {
       enemy.markedTimer = Math.max(0, enemy.markedTimer - dt);
       if (enemy.markedTimer <= 0) enemy.markedJumps = 0;
@@ -337,26 +354,6 @@ export class StatusEffectSystem {
         enemy.burnTickTimer = 0;
         enemy.burnDps = 0;
         enemy.burnStacks = 0;
-      } else if (enemy.burnSpreadCooldown <= 0) {
-        const wfStacks = world.getItemStacks('ashen_talisman');
-        if (wfStacks > 0) {
-          enemy.burnSpreadCooldown = 0.25;
-          const touchPad = WILDFIRE_SPREAD_BONUS_RANGE + (wfStacks - 1) * WILDFIRE_SPREAD_STACK_RANGE;
-          const queryR = enemy.radius + 36 + touchPad;
-          const cnt = world.spatialHash.queryRadius(enemy.x, enemy.y, queryR, world.queryScratch);
-          for (let j = 0; j < cnt; j++) {
-            const other = world.queryScratch[j]!;
-            if (other.id === enemy.id || other.state !== 'alive' || other.spawnDelay > 0 || other.burnTimer > 0) continue;
-            const dx = other.x - enemy.x;
-            const dy = other.y - enemy.y;
-            const touchR = enemy.radius + other.radius + touchPad;
-            if (dx * dx + dy * dy > touchR * touchR) continue;
-            applyBurnStack(other, Math.max(4, enemy.burnDps * 0.85), BURN_DURATION);
-            world.spawnLightningBolt(enemy.x, enemy.y, enemy.z + 20, other.x, other.y, other.z + 20, 0xf97316, 0.14);
-            world.spawnParticleBurst(other.x, other.y, other.z + 22, 4, 0xfb923c, 35, 110, 1.8, 3.8, 0.14, 0.3, -45, 'ember', true);
-            world.events.pushOnce('wildfire_spread', other.x, other.y, other.z + 20);
-          }
-        }
       }
     }
 
@@ -403,25 +400,7 @@ export class StatusEffectSystem {
       }
     }
 
-    // Catalyst Core: enemies suffering 2+ conditions (Bleed, Burn, Slow, Airborne) Fracture!
-    // Rank 3+: 3-condition enemies mega-fracture at double size; cooldown shrinks with stacks.
-    if (enemy.state === 'alive' && enemy.catalystCooldown <= 0 && onCatalystFracture) {
-      const catStacks = world.getItemStacks('catalyst_core');
-      const conditions = this.countConditions(enemy);
-      if (catStacks > 0 && conditions >= CATALYST_MIN_CONDITIONS) {
-        enemy.catalystCooldown = Math.max(0.5, CATALYST_COOLDOWN - (catStacks - 1) * 0.1);
-        const mega = catStacks >= 3 && conditions >= 3;
-        const rad = (CATALYST_BASE_RADIUS + (catStacks - 1) * CATALYST_STACK_RADIUS) * (mega ? 2 : 1);
-        const dmg = Math.max(
-          28,
-          Math.round(
-            world.computedWeaponStats.damage *
-              (CATALYST_BASE_DMG_MULT + (catStacks - 1) * CATALYST_STACK_DMG_MULT) *
-              (mega ? 1.6 : 1),
-          ),
-        );
-        onCatalystFracture(enemy, rad, dmg);
-      }
-    }
+    // Item-owned status reactions (Wildfire spread, Catalyst Core fracture, etc.).
+    if (enemy.state === 'alive' && this.hooks) this.hooks.runOnEnemyStatusTick(world, enemy);
   }
 }

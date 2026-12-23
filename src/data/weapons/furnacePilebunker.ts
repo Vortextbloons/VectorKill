@@ -1,6 +1,6 @@
 import { createDamageRequest } from '../../engine/combat/DamagePolicies';
 import { applyBurnStack } from '../../engine/combat/StatusEffectSystem';
-import { damagePillar } from '../../engine/PhysicsSystem';
+import { damagePillar } from '../../engine/physics/WorldObstacles';
 import type { DamageRequest } from '../types';
 import type { WeaponWorld } from '../../engine/world/WorldPorts';
 import type { WeaponBehavior, WeaponCombatPort, WeaponFireContext } from '../weaponBehavior';
@@ -33,6 +33,7 @@ const recoilReq: DamageRequest = createDamageRequest('secondaryEffect', {
 export class FurnacePilebunkerBehavior implements WeaponBehavior {
   readonly previewSound = 'pilebunker_fire' as const;
   readonly requiresTargetInRange = false;
+  readonly launchesEnemyCollisions = true;
 
   onFire(ctx: WeaponFireContext): void {
     const { world, angle } = ctx;
@@ -49,7 +50,7 @@ export class FurnacePilebunkerBehavior implements WeaponBehavior {
 
     const dirX = Math.cos(angle);
     const dirY = Math.sin(angle);
-    const reach = (stats.range * (1 + overboreRank * 0.12)) * (isBunkerBreaker ? 1.55 : 1);
+    const reach = stats.range * (1 + overboreRank * 0.12) * (isBunkerBreaker ? 1.55 : 1);
     const halfCone = 0.34 * (isBunkerBreaker ? 1.2 : 1);
     const dmg = stats.damage * (1 + overboreRank * 0.16) * (isBunkerBreaker ? 1.85 : 1);
     const kbXY = stats.knockbackXY * (isBunkerBreaker ? 1.35 : 1);
@@ -71,7 +72,18 @@ export class FurnacePilebunkerBehavior implements WeaponBehavior {
       if (recoilRank > 0) {
         const rx = p.x - dirX * 92;
         const ry = p.y - dirY * 92;
-        world.spawnAltWire('scorch', p.x, p.y, rx, ry, 1.8, Math.max(10, stats.damage * 0.45 * recoilRank), 0xff7a18, 28, 0.28);
+        world.spawnAltWire(
+          'scorch',
+          p.x,
+          p.y,
+          rx,
+          ry,
+          1.8,
+          Math.max(10, stats.damage * 0.45 * recoilRank),
+          0xff7a18,
+          28,
+          0.28,
+        );
       }
 
       // Over-Stroke: if backward recoil slams Raigo into a wall or pillar, vent a 200% counter-punch!
@@ -117,9 +129,14 @@ export class FurnacePilebunkerBehavior implements WeaponBehavior {
       }
     }
 
-    const count = world.spatialHash.queryRadius(p.x + dirX * reach * 0.55, p.y + dirY * reach * 0.55, reach * 0.72, world.queryScratch);
+    const count = world.spatialHash.queryRadius(
+      p.x + dirX * reach * 0.55,
+      p.y + dirY * reach * 0.55,
+      reach * 0.72,
+      world.queryScratch,
+    );
     let hitAny = false;
-    let closestRivet: typeof world.queryScratch[number] | null = null;
+    let closestRivet: (typeof world.queryScratch)[number] | null = null;
     let closestDist = Number.POSITIVE_INFINITY;
     for (let i = 0; i < count; i++) {
       const e = world.queryScratch[i]!;
@@ -229,10 +246,27 @@ export class FurnacePilebunkerBehavior implements WeaponBehavior {
       }
     }
 
-    world.spawnSlashLine(p.x + dirX * 16, p.y + dirY * 16, 24, angle, reach, isBunkerBreaker ? 0xffffff : 0xfef08a, 0.16);
+    world.spawnSlashLine(
+      p.x + dirX * 16,
+      p.y + dirY * 16,
+      24,
+      angle,
+      reach,
+      isBunkerBreaker ? 0xffffff : 0xfef08a,
+      0.16,
+    );
     world.spawnSlashLine(p.x + dirX * 16, p.y + dirY * 16, 24, angle + 0.18, reach * 0.85, 0xf97316, 0.15);
     world.spawnSlashLine(p.x + dirX * 16, p.y + dirY * 16, 24, angle - 0.18, reach * 0.85, 0xf97316, 0.15);
-    world.spawnRingParticle(p.x + dirX * 36, p.y + dirY * 36, 24, 10, 56, isBunkerBreaker ? 0xfef08a : 0xff7a18, 0.2, true);
+    world.spawnRingParticle(
+      p.x + dirX * 36,
+      p.y + dirY * 36,
+      24,
+      10,
+      56,
+      isBunkerBreaker ? 0xfef08a : 0xff7a18,
+      0.2,
+      true,
+    );
     world.spawnParticleBurst(
       p.x + dirX * 26,
       p.y + dirY * 26,

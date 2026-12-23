@@ -3,12 +3,7 @@ import { MUTATIONS, type MutationDefinition } from '../data/mutations';
 import { getSkillTreeForCharacter } from '../data/skillTrees';
 import type { EnemyArchetype } from '../data/types';
 import type { Game } from './Game';
-import {
-  QUALITY_PRESET_LABELS,
-  QUALITY_TIER,
-  settingsStore,
-  type QualityPreset,
-} from './SettingsStore';
+import { QUALITY_PRESET_LABELS, QUALITY_TIER, settingsStore, type QualityPreset } from './SettingsStore';
 
 export type BenchmarkPresetChoice = 'current' | QualityPreset;
 export type BenchmarkGrade = 'S' | 'A' | 'B' | 'C' | 'D';
@@ -23,7 +18,8 @@ const BENCHMARK_ENEMY_TARGET = 280;
 const BENCHMARK_ENEMY_FLOOR = 255;
 const BENCHMARK_ENEMY_CAP = 320;
 const BENCHMARK_BUILD_LEVEL = 25;
-const BENCHMARK_SCENE_MINUTES = 3; // enemy scaling clock (3 min) for a late-game crowd
+const BENCHMARK_SCENE_MINUTES = 3;
+let benchmarkIdSequence = 0; // enemy scaling clock (3 min) for a late-game crowd
 
 const BENCHMARK_ITEMS: readonly (readonly [string, number])[] = [
   ['chain_spark', 2],
@@ -143,8 +139,7 @@ export function computeBenchmarkMetrics(
   for (let i = 0; i < worstCount && i < sortedFrames.length; i++) {
     worstSum += sortedFrames[sortedFrames.length - 1 - i]!;
   }
-  const worstMean =
-    sortedFrames.length > 0 ? worstSum / Math.min(worstCount, sortedFrames.length) : 0;
+  const worstMean = sortedFrames.length > 0 ? worstSum / Math.min(worstCount, sortedFrames.length) : 0;
   return {
     frames,
     avgFps: avgFrameMs > 0 ? 1000 / avgFrameMs : 0,
@@ -274,9 +269,7 @@ export function saveBenchmarkResult(result: BenchmarkResult): BenchmarkResult[] 
 
 function pickBenchmarkMutations(weaponId: string, characterId: string): MutationDefinition[] {
   const eligible = MUTATIONS.filter(
-    (def) =>
-      (!def.weaponId || def.weaponId === weaponId) &&
-      (!def.characterId || def.characterId === characterId),
+    (def) => (!def.weaponId || def.weaponId === weaponId) && (!def.characterId || def.characterId === characterId),
   ).sort((a, b) => {
     const aKit = a.weaponId || a.characterId ? 1 : 0;
     const bKit = b.weaponId || b.characterId ? 1 : 0;
@@ -375,8 +368,7 @@ export class BenchmarkSession {
   constructor(choice: BenchmarkPresetChoice, characterId: string) {
     this.requestedPreset = choice;
     this.preset = choice === 'current' ? settingsStore.get().quality : choice;
-    this.presetLabel =
-      this.preset === 'auto' ? 'Auto (adaptive)' : QUALITY_PRESET_LABELS[this.preset];
+    this.presetLabel = this.preset === 'auto' ? 'Auto (adaptive)' : QUALITY_PRESET_LABELS[this.preset];
     this.characterId = characterId;
     this.totalMs = this.warmupMs + this.durationMs;
   }
@@ -492,12 +484,13 @@ export class BenchmarkSession {
     const room = Math.min(18, BENCHMARK_ENEMY_CAP - w.activeEnemyCount);
     const padX = w.map.halfWidth - 48;
     const padY = w.map.halfHeight - 48;
+    const rng = w.rng.wave;
     for (let i = 0; i < room; i++) {
-      const ang = Math.random() * Math.PI * 2;
-      const dist = 220 + Math.random() * 130;
+      const ang = rng.next() * Math.PI * 2;
+      const dist = 220 + rng.next() * 130;
       const x = Math.max(-padX, Math.min(padX, p.x + Math.cos(ang) * dist));
       const y = Math.max(-padY, Math.min(padY, p.y + Math.sin(ang) * dist));
-      const pick = benchmarkEnemyPick(Math.floor(Math.random() * 100), nonBoss);
+      const pick = benchmarkEnemyPick(Math.floor(rng.next() * 100), nonBoss);
       game.waves.spawnEnemy(w, pick, x, y, 'none', 0);
     }
   }

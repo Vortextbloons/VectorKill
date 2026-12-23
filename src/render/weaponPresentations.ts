@@ -206,7 +206,8 @@ const spiritBowPresentation: WeaponPresentation = {
       .stroke({ width: 1.8, color: 0x6ee7b7, alpha: ctx.blinkAlpha * 0.92, cap: 'round' });
   },
   drawWeapon(g, ctx) {
-    const { char, player, aimAngle, pull, rHandX, rHandY, lHandX, lHandY, isCharging, chargeP, timeSec, blinkAlpha } = ctx;
+    const { char, player, aimAngle, pull, rHandX, rHandY, lHandX, lHandY, isCharging, chargeP, timeSec, blinkAlpha } =
+      ctx;
     const accent = player.wrathBuffTimer > 0 ? 0xf97316 : ctx.weaponTint || char.accentColor;
     const nx = Math.cos(aimAngle);
     const ny = Math.sin(aimAngle);
@@ -273,7 +274,8 @@ const thrusterMaulPresentation: WeaponPresentation = {
   outlineWidth: 9.6,
   bodyWidth: 6,
   computeHands(ctx, out) {
-    const slam = !!ctx.player.skillRanks.r_wpn_key && ctx.player.attackCounter > 0 && ctx.player.attackCounter % 4 === 0;
+    const slam =
+      !!ctx.player.skillRanks.r_wpn_key && ctx.player.attackCounter > 0 && ctx.player.attackCounter % 4 === 0;
     const carry = -Math.PI / 2 - ctx.fDir * (0.73 + ctx.lift * 0.12);
     const sweep = Math.min(1, Math.max(0, (ctx.sweepProg - 0.1) / 0.45));
     const width = WEAPONS.thruster_maul.projectile.arcWidth;
@@ -282,8 +284,11 @@ const thrusterMaulPresentation: WeaponPresentation = {
     const weight = Math.min(1, ctx.sweepProg * 7, ctx.attackT * 3.3);
     const maulAngle =
       ctx.player.dashTimer > 0
-        ? Math.atan2((ctx.player.dashDirX + ctx.player.dashDirY) * ISO_SCALE_Y,
-            (ctx.player.dashDirX - ctx.player.dashDirY) * ISO_SCALE_X) - Math.PI / 2
+        ? Math.atan2(
+            (ctx.player.dashDirX + ctx.player.dashDirY) * ISO_SCALE_Y,
+            (ctx.player.dashDirX - ctx.player.dashDirY) * ISO_SCALE_X,
+          ) -
+          Math.PI / 2
         : carry + Math.atan2(Math.sin(target - carry), Math.cos(target - carry)) * weight;
     out.rHandX = ctx.neckX + ctx.fDir * 10 + Math.cos(maulAngle) * 8 * weight;
     out.rHandY = ctx.neckY + 6 + Math.sin(maulAngle) * 9 * weight;
@@ -297,8 +302,12 @@ const thrusterMaulPresentation: WeaponPresentation = {
     for (let i = 0; i < 3; i++) {
       const x = ctx.neckX - ctx.fDir * (8 + i * 4);
       const y = ctx.neckY - 11 + i * 4;
-      g.moveTo(x, y).lineTo(x + ctx.fDir * 3, ctx.neckY + 10).stroke({ width: 5, color: 0x101925 });
-      g.moveTo(x, y).lineTo(x + ctx.fDir * 2, ctx.neckY + 6).stroke({ width: 2.6, color: 0x7d8b9d });
+      g.moveTo(x, y)
+        .lineTo(x + ctx.fDir * 3, ctx.neckY + 10)
+        .stroke({ width: 5, color: 0x101925 });
+      g.moveTo(x, y)
+        .lineTo(x + ctx.fDir * 2, ctx.neckY + 6)
+        .stroke({ width: 2.6, color: 0x7d8b9d });
       g.circle(x, y, 2.3).fill(heat > 0.75 ? 0xffefad : 0xff7516);
       if (heat > 0.45 || ctx.player.dashTimer > 0) {
         const length = (5 + 4 * Math.sin(ctx.timeSec * 26 + i)) * (heat + (ctx.player.dashTimer > 0 ? 2 : 0));
@@ -322,20 +331,33 @@ const thrusterMaulPresentation: WeaponPresentation = {
       .closePath()
       .fill(ctx.bodyCol)
       .stroke({ width: 2, color: ctx.outCol });
-    g.moveTo(vx - 7, ctx.headY - 1).lineTo(vx + 7, ctx.headY - 1).stroke({ color: ctx.outCol, width: 7 });
-    g.moveTo(vx - 7, ctx.headY - 1).lineTo(vx + 7, ctx.headY - 1).stroke({ color: glow, width: 3.2 });
-    g.moveTo(vx, ctx.headY - 1).lineTo(vx + ctx.fDir * 6, ctx.headY - 1).stroke({ color: 0xfff7c5, width: 1.6 });
-    g.moveTo(ctx.neckX, ctx.neckY + 3).lineTo(ctx.hipX, ctx.hipY - 4).stroke({ width: 10, color: ctx.outCol });
+    g.moveTo(vx - 7, ctx.headY - 1)
+      .lineTo(vx + 7, ctx.headY - 1)
+      .stroke({ color: ctx.outCol, width: 7 });
+    g.moveTo(vx - 7, ctx.headY - 1)
+      .lineTo(vx + 7, ctx.headY - 1)
+      .stroke({ color: glow, width: 3.2 });
+    g.moveTo(vx, ctx.headY - 1)
+      .lineTo(vx + ctx.fDir * 6, ctx.headY - 1)
+      .stroke({ color: 0xfff7c5, width: 1.6 });
+    g.moveTo(ctx.neckX, ctx.neckY + 3)
+      .lineTo(ctx.hipX, ctx.hipY - 4)
+      .stroke({ width: 10, color: ctx.outCol });
     for (let j = 0; j < 3; j++) {
       const x = ctx.neckX + ((ctx.hipX - ctx.neckX) * j) / 4;
       const y = ctx.neckY + 4 + j * 3.6;
-      g.moveTo(x - 3, y).lineTo(x + 3, y).stroke({ width: 2, color: glow });
+      g.moveTo(x - 3, y)
+        .lineTo(x + 3, y)
+        .stroke({ width: 2, color: glow });
     }
   },
   drawWeapon(g, ctx) {
     const heat = ctx.player.passiveOverdriveTimer > 0 ? 1 : ctx.player.momentum;
     const glow = heat >= 1 ? 0xfff6ce : heat > 0.75 ? 0xffbe36 : 0xff7a18;
-    const thrust = ctx.player.dashTimer > 0 ? Math.min(1, 0.22 + ctx.player.dashSpeed / 540) : Math.max(0, 1 - Math.abs(ctx.attackT - 0.68) * 4);
+    const thrust =
+      ctx.player.dashTimer > 0
+        ? Math.min(1, 0.22 + ctx.player.dashSpeed / 540)
+        : Math.max(0, 1 - Math.abs(ctx.attackT - 0.68) * 4);
     drawMaul(
       g,
       ctx.rHandX,
@@ -387,8 +409,11 @@ const prismLockPresentation: WeaponPresentation = {
     const rot = ctx.timeSec * 1.45 + (ctx.player.prismShiftFlash ?? 0) * 14;
     const rx = ctx.player.prismTriadActive ? 22 : 17;
     const ry = ctx.player.prismTriadActive ? 10 : 8;
-    g.ellipse(cx, cy, rx, ry)
-      .stroke({ width: 1.4, color: ctx.player.prismTriadActive ? 0xd946ef : 0x38bdf8, alpha: ctx.blinkAlpha * 0.55 });
+    g.ellipse(cx, cy, rx, ry).stroke({
+      width: 1.4,
+      color: ctx.player.prismTriadActive ? 0xd946ef : 0x38bdf8,
+      alpha: ctx.blinkAlpha * 0.55,
+    });
     for (let k = 0; k < 3; k++) {
       const a = rot + (k / 3) * Math.PI * 2;
       const sx = cx + Math.cos(a) * rx;
@@ -446,8 +471,10 @@ const prismLockPresentation: WeaponPresentation = {
     g.moveTo(rHandX + nx * 2 + px * sideSign * 5.2, rHandY + ny * 2 + py * sideSign * 5.2)
       .lineTo(rHandX + nx * 11 + px * sideSign * 5.2, rHandY + ny * 11 + py * sideSign * 5.2)
       .stroke({ width: 3.2, color: 0x1e1b4b, alpha: blinkAlpha, cap: 'round' });
-    g.circle(rHandX + nx * 11.5 + px * sideSign * 5.2, rHandY + ny * 11.5 + py * sideSign * 5.2, 1.3)
-      .fill({ color: 0x22d3ee, alpha: blinkAlpha });
+    g.circle(rHandX + nx * 11.5 + px * sideSign * 5.2, rHandY + ny * 11.5 + py * sideSign * 5.2, 1.3).fill({
+      color: 0x22d3ee,
+      alpha: blinkAlpha,
+    });
     // Twin-rail hard-light barrel & muzzle brake
     g.moveTo(barrelStartX + px * 1.6, barrelStartY + py * 1.6)
       .lineTo(muzzleX + px * 1.1, muzzleY + py * 1.1)
@@ -480,13 +507,13 @@ const prismLockPresentation: WeaponPresentation = {
     }
     // Core glow + muzzle flash
     const lowClip = !player.prismReloading && (player.prismAmmoRatio ?? 1) <= 0.25;
-    g.circle(chX, chY, 3.2 + (lowClip ? 1.2 * Math.sin(timeSec * 22) : 0))
-      .fill({ color: lowClip ? 0xfef08a : 0xffffff, alpha: blinkAlpha * 0.92 });
+    g.circle(chX, chY, 3.2 + (lowClip ? 1.2 * Math.sin(timeSec * 22) : 0)).fill({
+      color: lowClip ? 0xfef08a : 0xffffff,
+      alpha: blinkAlpha * 0.92,
+    });
     if (attackT > 0.2) {
-      g.circle(muzzleX + nx * 3, muzzleY + ny * 3, 5.5 * attackT)
-        .fill({ color: fCol, alpha: attackT * 0.72 });
-      g.circle(muzzleX + nx * 3, muzzleY + ny * 3, 2.5 * attackT)
-        .fill({ color: 0xffffff, alpha: attackT });
+      g.circle(muzzleX + nx * 3, muzzleY + ny * 3, 5.5 * attackT).fill({ color: fCol, alpha: attackT * 0.72 });
+      g.circle(muzzleX + nx * 3, muzzleY + ny * 3, 2.5 * attackT).fill({ color: 0xffffff, alpha: attackT });
     }
   },
   drawDroppedWeapon(g, ctx) {
@@ -516,13 +543,15 @@ const galeShurikenPresentation: WeaponPresentation = {
     const sy0 = ctx.neckY + 4;
     const sx1 = ctx.hipX + ctx.fDir * 6;
     const sy1 = ctx.hipY - 2;
-    g.moveTo(sx0, sy0).lineTo(sx1, sy1)
+    g.moveTo(sx0, sy0)
+      .lineTo(sx1, sy1)
       .stroke({ width: 3.4, color: 0x0f172a, alpha: ctx.blinkAlpha * 0.9, cap: 'round' });
     for (let k = 0; k < 3; k++) {
       const u = 0.25 + k * 0.25;
       const kx = sx0 + (sx1 - sx0) * u;
       const ky = sy0 + (sy1 - sy0) * u;
-      g.moveTo(kx - 2, ky - 5).lineTo(kx + 2, ky + 5)
+      g.moveTo(kx - 2, ky - 5)
+        .lineTo(kx + 2, ky + 5)
         .stroke({ width: 2, color: 0x06b6d4, alpha: ctx.blinkAlpha * 0.95, cap: 'round' });
     }
   },
@@ -578,18 +607,22 @@ const spiritRepeaterPresentation: WeaponPresentation = {
     const tipX = rHandX + nx * 24;
     const tipY = rHandY + ny * 24;
     // Crossbow stock & rail
-    g.moveTo(rHandX - nx * 8, rHandY - ny * 8).lineTo(tipX, tipY)
+    g.moveTo(rHandX - nx * 8, rHandY - ny * 8)
+      .lineTo(tipX, tipY)
       .stroke({ width: 5.5, color: 0x064e3b, alpha: blinkAlpha, cap: 'round' })
-      .moveTo(rHandX - nx * 4, rHandY - ny * 4).lineTo(tipX, tipY)
+      .moveTo(rHandX - nx * 4, rHandY - ny * 4)
+      .lineTo(tipX, tipY)
       .stroke({ width: 2.2, color: 0xecfdf5, alpha: blinkAlpha, cap: 'round' });
     // Horizontal spirit limbs (bow arms perpendicular to rail)
     const lx1 = rHandX + nx * 16 + px * 14;
     const ly1 = rHandY + ny * 16 + py * 14;
     const lx2 = rHandX + nx * 16 - px * 14;
     const ly2 = rHandY + ny * 16 - py * 14;
-    g.moveTo(lx1, ly1).quadraticCurveTo(tipX, tipY, lx2, ly2)
+    g.moveTo(lx1, ly1)
+      .quadraticCurveTo(tipX, tipY, lx2, ly2)
       .stroke({ width: 4.2, color: 0x064e3b, alpha: blinkAlpha, cap: 'round' })
-      .moveTo(lx1, ly1).quadraticCurveTo(tipX, tipY, lx2, ly2)
+      .moveTo(lx1, ly1)
+      .quadraticCurveTo(tipX, tipY, lx2, ly2)
       .stroke({ width: 2.1, color: col, alpha: blinkAlpha, cap: 'round' });
     // Glowing 3-bolt rail magazine pips
     for (let k = 0; k < 3; k++) {
@@ -635,21 +668,26 @@ const furnacePilebunkerPresentation: WeaponPresentation = {
     const spikeY = barrelY + ny * spikeLen;
 
     // Heavy armored hydraulic sleeve
-    g.moveTo(backX, backY).lineTo(barrelX, barrelY)
+    g.moveTo(backX, backY)
+      .lineTo(barrelX, barrelY)
       .stroke({ width: 12, color: 0x111827, alpha: blinkAlpha, cap: 'round' })
-      .moveTo(backX, backY).lineTo(barrelX, barrelY)
+      .moveTo(backX, backY)
+      .lineTo(barrelX, barrelY)
       .stroke({ width: 8, color: 0x475569, alpha: blinkAlpha, cap: 'round' });
     // Glowing orange furnace vent stripes
     for (let k = 0; k < 2; k++) {
       const vx = rHandX + nx * (2 + k * 7);
       const vy = rHandY + ny * (2 + k * 7);
-      g.moveTo(vx - px * 4.5, vy - py * 4.5).lineTo(vx + px * 4.5, vy + py * 4.5)
+      g.moveTo(vx - px * 4.5, vy - py * 4.5)
+        .lineTo(vx + px * 4.5, vy + py * 4.5)
         .stroke({ width: 2.3, color: 0xff7a18, alpha: blinkAlpha });
     }
     // Telescoping heated piston spike
-    g.moveTo(barrelX, barrelY).lineTo(spikeX, spikeY)
+    g.moveTo(barrelX, barrelY)
+      .lineTo(spikeX, spikeY)
       .stroke({ width: 5.2, color: 0x111827, alpha: blinkAlpha, cap: 'round' })
-      .moveTo(barrelX, barrelY).lineTo(spikeX, spikeY)
+      .moveTo(barrelX, barrelY)
+      .lineTo(spikeX, spikeY)
       .stroke({ width: 2.8, color: pull > 4 ? 0xfef08a : 0xff7a18, alpha: blinkAlpha, cap: 'round' });
     // Muzzle blast ring on punch
     if (pull > 5) {

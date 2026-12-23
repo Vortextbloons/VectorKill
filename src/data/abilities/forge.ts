@@ -1,6 +1,6 @@
 import { getEnemyArchetype } from '../enemies';
 import type { DamageRequest } from '../types';
-import { damagePillar } from '../../engine/PhysicsSystem';
+import { damagePillar } from '../../engine/physics/WorldObstacles';
 import { createDamageRequest } from '../../engine/combat/DamagePolicies';
 import { isForgeWeapon } from '../weaponBehavior';
 import type { AbilityBehavior } from './types';

@@ -1,5 +1,6 @@
 import { isPrismWeapon, type WeaponCombatPort } from '../../data/weaponBehavior';
-import { handleSpiritRepeaterHit, triggerPrismConduitProc, tryPrismCageBounce, updateGaleShurikenCurve } from './LoadoutMechanics';
+import { handleSpiritRepeaterHit } from './mechanics/spiritRepeater';
+import { triggerPrismConduitProc } from './mechanics/prismConduits';
 import type { DamageRequest, Enemy, Projectile, StormCoil } from '../../data/types';
 import { childProcCoeff } from '../../data/procScaling';
 import {
@@ -23,7 +24,11 @@ export class ProjectileSystem {
   // Reusable hit request (fully re-initialized per enemy before use; primary hits
   // are the hottest damage path, so this must not allocate per impact).
   private readonly hitReq: DamageRequest = createDamageRequest('projectile', {
-    source: 'projectile', target: null!, baseDamage: 0, dirX: 0, dirY: 0,
+    source: 'projectile',
+    target: null!,
+    baseDamage: 0,
+    dirX: 0,
+    dirY: 0,
   });
   private readonly hitScratch: Enemy[] = new Array<Enemy>(128);
   private readonly skyScratch: Enemy[] = new Array<Enemy>(128);
@@ -31,7 +36,17 @@ export class ProjectileSystem {
   // original array order below; the index only skips untouchable obstacles.
   // Validated once per updateProjectiles call, plus after obstacle hits.
   private readonly obstacleIndex = new StaticObstacleIndex();
-  private onCoilArc: ((world: World, coil: StormCoil, fromX: number, fromY: number, fromZ: number, procCoeff?: number, critTier?: number) => void) | null = null;
+  private onCoilArc:
+    | ((
+        world: World,
+        coil: StormCoil,
+        fromX: number,
+        fromY: number,
+        fromZ: number,
+        procCoeff?: number,
+        critTier?: number,
+      ) => void)
+    | null = null;
   private onDawnLanceExpire: ((world: World) => void) | null = null;
   private activeWorld: World | null = null;
   private readonly prismPort: WeaponCombatPort;
@@ -43,18 +58,52 @@ export class ProjectileSystem {
   ) {
     this.prismPort = {
       fireProjectile: (x, y, z, angle, swingIndex, isEcho, isAbility, override, ray) =>
-        this.weapons.fireWeaponProjectile(this.activeWorld!, x, y, z, angle, swingIndex, isEcho, isAbility, override, ray),
+        this.weapons.fireWeaponProjectile(
+          this.activeWorld!,
+          x,
+          y,
+          z,
+          angle,
+          swingIndex,
+          isEcho,
+          isAbility,
+          override,
+          ray,
+        ),
       spawnVolleyArrow: (angleOffset, damageMult) =>
         this.weapons.spawnVolleyArrow(this.activeWorld!, angleOffset, damageMult),
       applyDamage: (req, proj, out) => this.damage.applyDamage(this.activeWorld!, req, proj ?? null, out),
       dealRadialBurst: (x, y, radius, damage, color, excludeId, kbXY, kbZ, skipRing, procCoeff) =>
-        this.damage.dealRadialBurst(this.activeWorld!, x, y, radius, damage, color, excludeId ?? -1, kbXY, kbZ, skipRing, 'radial_burst', procCoeff),
+        this.damage.dealRadialBurst(
+          this.activeWorld!,
+          x,
+          y,
+          radius,
+          damage,
+          color,
+          excludeId ?? -1,
+          kbXY,
+          kbZ,
+          skipRing,
+          'radial_burst',
+          procCoeff,
+        ),
       clearSwing: (projId) => this.damage.clearSwing(projId),
       commitAttack: () => 0,
     };
   }
 
-  bindCoilArcHandler(handler: (world: World, coil: StormCoil, fromX: number, fromY: number, fromZ: number, procCoeff?: number, critTier?: number) => void): void {
+  bindCoilArcHandler(
+    handler: (
+      world: World,
+      coil: StormCoil,
+      fromX: number,
+      fromY: number,
+      fromZ: number,
+      procCoeff?: number,
+      critTier?: number,
+    ) => void,
+  ): void {
     this.onCoilArc = handler;
   }
 
@@ -84,7 +133,8 @@ export class ProjectileSystem {
     let i = 0;
     while (i < world.activeProjectileCount) {
       const proj = world.projectiles[i]!;
-      const oldX = proj.x, oldY = proj.y;
+      const oldX = proj.x,
+        oldY = proj.y;
       proj.life -= dt;
 
       if (proj.isSquall) {
@@ -118,22 +168,26 @@ export class ProjectileSystem {
           e.vy += ((pdy / pd) * 520 + proj.vy * 1.65) * res * Math.min(1, dt * 8);
           e.lastHitByPlayer = true;
           if (doTick) {
-            const res = this.damage.applyDamage(world, applyDamagePolicyInto(this.hitReq, 'ability', {
-              source: 'ability',
-              target: e,
-              baseDamage: proj.damage,
-              dirX: proj.vx,
-              dirY: proj.vy,
-              canCrit: true,
-              critChance: proj.critChance,
-              critMultiplier: proj.critMultiplier,
-              knockbackXY: 95,
-              knockbackZ: 70,
-              color: proj.color,
-              coreColor: proj.coreColor,
-              emitHitVfx: true,
-              emitHitEvent: false,
-            }), proj);
+            const res = this.damage.applyDamage(
+              world,
+              applyDamagePolicyInto(this.hitReq, 'ability', {
+                source: 'ability',
+                target: e,
+                baseDamage: proj.damage,
+                dirX: proj.vx,
+                dirY: proj.vy,
+                canCrit: true,
+                critChance: proj.critChance,
+                critMultiplier: proj.critMultiplier,
+                knockbackXY: 95,
+                knockbackZ: 70,
+                color: proj.color,
+                coreColor: proj.coreColor,
+                emitHitVfx: true,
+                emitHitEvent: false,
+              }),
+              proj,
+            );
             if (res.killed) {
               const prevKills = proj.squallKills;
               proj.squallKills++;
@@ -224,14 +278,15 @@ export class ProjectileSystem {
           proj.vy = Math.sin(proj.angle) * proj.speed;
         }
       }
-      if (proj.isShuriken) {
-        updateGaleShurikenCurve(world, proj, dt);
-      }
-      if (world.hasSkill('pc_ab2_key')) {
-        tryPrismCageBounce(world, proj);
-      }
+      world.weaponBehavior.onProjectileUpdate?.(world, proj, dt);
       // Sweet-Spot Needle (ro_pas_2a): Lance shots between 45%-65% heat curve toward Fracture-Marked enemies!
-      if (world.player.thermalActive && proj.prismFacet === 2 && (world.player.thermalHeat ?? 0) >= 45 && (world.player.thermalHeat ?? 0) <= 65 && world.getSkillRank('ro_pas_2a') > 0) {
+      if (
+        world.player.thermalActive &&
+        proj.prismFacet === 2 &&
+        (world.player.thermalHeat ?? 0) >= 45 &&
+        (world.player.thermalHeat ?? 0) <= 65 &&
+        world.getSkillRank('ro_pas_2a') > 0
+      ) {
         const target = world.spatialHash.queryNearest(proj.x, proj.y, 420);
         if (target && (target.fractureMarks ?? 0) > 0) {
           const desired = Math.atan2(target.y - proj.y, target.x - proj.x);
@@ -252,7 +307,11 @@ export class ProjectileSystem {
         this.activeWorld = world;
         prism.onProjectileStep(world, proj, oldX, oldY, this.prismPort);
       }
-      if (prism?.onProjectileWall && proj.bounces > 0 && (Math.abs(proj.x) > world.map.halfWidth - 16 || Math.abs(proj.y) > world.map.halfHeight - 16)) {
+      if (
+        prism?.onProjectileWall &&
+        proj.bounces > 0 &&
+        (Math.abs(proj.x) > world.map.halfWidth - 16 || Math.abs(proj.y) > world.map.halfHeight - 16)
+      ) {
         this.activeWorld = world;
         prism.onProjectileWall(world, proj, this.prismPort);
       }
@@ -360,158 +419,163 @@ export class ProjectileSystem {
         }
       }
 
-      const hits = world.spatialHash.queryRadius(
-        proj.x,
-        proj.y,
-        proj.radius * proj.collisionScale,
-        this.hitScratch,
-      );
+      const hits = world.spatialHash.queryRadius(proj.x, proj.y, proj.radius * proj.collisionScale, this.hitScratch);
       let expired = false;
 
       if (!proj.isSquall) {
         for (let h = 0; h < hits && proj.life > 0; h++) {
-        const enemy = this.hitScratch[h]!;
-        if (enemy.state !== 'alive' || enemy.spawnDelay > 0) continue;
-        if (this.hasHitId(proj, enemy.id)) continue;
+          const enemy = this.hitScratch[h]!;
+          if (enemy.state !== 'alive' || enemy.spawnDelay > 0) continue;
+          if (this.hasHitId(proj, enemy.id)) continue;
 
-        this.recordHitId(proj, enemy.id);
-        const rawDx = enemy.x - proj.x;
-        const rawDy = enemy.y - proj.y;
-        const len = Math.hypot(rawDx, rawDy);
-        const dirX = len > 0.001 ? rawDx / len : Math.cos(proj.angle);
-        const dirY = len > 0.001 ? rawDy / len : Math.sin(proj.angle);
+          this.recordHitId(proj, enemy.id);
+          const rawDx = enemy.x - proj.x;
+          const rawDy = enemy.y - proj.y;
+          const len = Math.hypot(rawDx, rawDy);
+          const dirX = len > 0.001 ? rawDx / len : Math.cos(proj.angle);
+          const dirY = len > 0.001 ? rawDy / len : Math.sin(proj.angle);
 
-        const hitResult = this.damage.applyDamage(
-          world,
-          applyDamagePolicyInto(this.hitReq, 'projectile', {
-            source: 'projectile',
-            target: enemy,
-            baseDamage: proj.damage,
-            dirX,
-            dirY,
-            critChance: proj.critChance,
-            critMultiplier: proj.critMultiplier,
-            procCoeff: proj.procCoeff,
-            knockbackXY: proj.knockbackXY,
-            knockbackZ: proj.knockbackZ,
-            color: proj.color,
-            coreColor: proj.coreColor,
-            triggerPassiveHit: true,
-            emitHitVfx: true,
-            emitHitEvent: true,
-          }),
-          proj,
-        );
-
-        if (isPrismWeapon(world.weaponBehavior)) {
-          this.activeWorld = world;
-          const prevMarks = enemy.fractureMarks ?? 0;
-          world.weaponBehavior.onProjectileHit?.(
+          const hitResult = this.damage.applyDamage(
             world,
+            applyDamagePolicyInto(this.hitReq, 'projectile', {
+              source: 'projectile',
+              target: enemy,
+              baseDamage: proj.damage,
+              dirX,
+              dirY,
+              critChance: proj.critChance,
+              critMultiplier: proj.critMultiplier,
+              procCoeff: proj.procCoeff,
+              knockbackXY: proj.knockbackXY,
+              knockbackZ: proj.knockbackZ,
+              color: proj.color,
+              coreColor: proj.coreColor,
+              triggerPassiveHit: true,
+              emitHitVfx: true,
+              emitHitEvent: true,
+            }),
             proj,
-            enemy,
-            dirX,
-            dirY,
-            hitResult.isCrit,
-            hitResult.finalDamage,
-            this.prismPort,
           );
-          if ((enemy.fractureMarks ?? 0) > prevMarks) {
-            triggerPrismConduitProc(world, enemy.x, enemy.y, enemy.z, 0x22d3ee, world.computedWeaponStats.damage * 1.15, this.damage, this.weapons);
-          }
-          if (hitResult.killed) {
-            world.weaponBehavior.onProjectileKill?.(world, enemy, this.prismPort);
-          }
-        }
 
-        if (proj.isRepeaterBolt && !proj.isEcho && enemy.state === 'alive') {
-          handleSpiritRepeaterHit(world, enemy, this.damage, this.weapons, dirX, dirY);
-        }
-
-        // Crosswind Pin (gs_wpn_2b): shurikens hitting after curving >55 degrees shove sideways!
-        if (proj.isShuriken && proj.shurikenLaunchAngle !== undefined && enemy.state === 'alive') {
-          const cwRank = world.getSkillRank('gs_wpn_2b');
-          if (cwRank > 0) {
-            let delta = proj.angle - proj.shurikenLaunchAngle;
-            while (delta > Math.PI) delta -= Math.PI * 2;
-            while (delta < -Math.PI) delta += Math.PI * 2;
-            if (Math.abs(delta) > 0.96) {
-              const perpX = -Math.sin(proj.shurikenLaunchAngle) * Math.sign(delta);
-              const perpY = Math.cos(proj.shurikenLaunchAngle) * Math.sign(delta);
-              enemy.vx += perpX * (320 + cwRank * 110) * (1 - enemy.displacementResist);
-              enemy.vy += perpY * (320 + cwRank * 110) * (1 - enemy.displacementResist);
-              world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 20, Math.atan2(perpY, perpX), 48, 0x67e8f9, 0.16);
+          if (world.weaponBehavior.onProjectileHit) {
+            this.activeWorld = world;
+            const prevMarks = enemy.fractureMarks ?? 0;
+            world.weaponBehavior.onProjectileHit(
+              world,
+              proj,
+              enemy,
+              dirX,
+              dirY,
+              hitResult.isCrit,
+              hitResult.finalDamage,
+              this.prismPort,
+            );
+            if (isPrismWeapon(world.weaponBehavior) && (enemy.fractureMarks ?? 0) > prevMarks) {
+              triggerPrismConduitProc(
+                world,
+                enemy.x,
+                enemy.y,
+                enemy.z,
+                0x22d3ee,
+                world.computedWeaponStats.damage * 1.15,
+                this.damage,
+                this.weapons,
+              );
             }
           }
-        }
-
-        // Sweet-Spot Needle (ro_pas_2a): piercing in 45%-65% heat briefly pauses heat buildup!
-        if (world.player.thermalActive && proj.prismFacet === 2 && (world.player.thermalHeat ?? 0) >= 45 && (world.player.thermalHeat ?? 0) <= 65 && world.getSkillRank('ro_pas_2a') > 0) {
-          world.player.thermalHeatPauseTimer = Math.max(world.player.thermalHeatPauseTimer ?? 0, 0.18);
-        }
-
-        if (proj.isDawnLance && world.player.dawnLancePending) {
-          world.player.dawnLanceLastX = enemy.x;
-          world.player.dawnLanceLastY = enemy.y;
-        }
-
-        // Tether Pin: Piercing Dawn lances detonate any Pinned target they strike.
-        if (proj.isChargedShot && world.skillMechanics.tetherPin && enemy.pinStacks > 0) {
-          this.damage.detonateTetherPin(world, enemy);
-        }
-
-        if (world.arts.impact(world, proj, enemy, this.weapons)) {
-          expired = true;
-          break;
-        }
-        if (proj.isChargedShot && proj.chargeBlastRadius > 0) {
-          // Cinder Cadence: Solar Nova's push detonation instantly burns burning targets.
-          if (world.skillMechanics.cinderCadence) {
-            if (enemy.burnTimer > 0 && enemy.state === 'alive') {
-              this.triggerCinderProc(world, enemy, dirX, dirY);
-            }
-            this.triggerSolarNovaCinder(world, enemy.x, enemy.y, proj.chargeBlastRadius, enemy.id);
+          if (hitResult.killed && world.weaponBehavior.onProjectileKill) {
+            this.activeWorld = world;
+            world.weaponBehavior.onProjectileKill(world, enemy, this.prismPort);
           }
-          const novaR = proj.chargeBlastRadius;
-          world.spawnDecal(enemy.x, enemy.y, novaR * 0.62, 0x1a1608, 'scorch', 5.5, 0.42);
-          world.spawnRingParticle(enemy.x, enemy.y, 12, 16, novaR * 1.08, 0xfef08a, 0.32, true);
-          world.spawnRingParticle(enemy.x, enemy.y, 16, 10, novaR * 0.72, 0x34d399, 0.24, true);
-          for (let r = 0; r < 6; r++) {
-            world.spawnSlashLine(enemy.x, enemy.y, 20, (r / 6) * Math.PI * 2 + proj.angle, novaR * 0.72, r % 2 === 0 ? 0xfef08a : 0x6ee7b7, 0.22);
-          }
-          world.events.pushOnce('solar_nova', enemy.x, enemy.y, 22);
-          this.damage.dealRadialBurst(
-            world,
-            enemy.x,
-            enemy.y,
-            novaR,
-            Math.round(proj.damage * 0.5),
-            0x6ee7b7,
-            enemy.id,
-            190,
-            110,
-            true,
-            'ability',
-          );
-        }
 
-        // Hit history is a fixed-size pool; stop ricocheting once full instead of forgetting targets.
-        if (proj.ricochetLeft > 0 && proj.hitCount < MAX_PROJ_HIT_IDS) {
-          const bounced = this.tryRicochet(world, proj, enemy.x, enemy.y);
-          if (bounced) {
-            proj.ricochetLeft--;
-            proj.pierceLeft--;
-            // Ricochet Fletching: every bounce keeps only part of the arrow's damage.
-            proj.damage *= RICOCHET_FLETCHING_DAMAGE_KEEP;
+          if (proj.isRepeaterBolt && !proj.isEcho && enemy.state === 'alive') {
+            handleSpiritRepeaterHit(world, enemy, this.damage, this.weapons, dirX, dirY);
+          }
+
+          // Sweet-Spot Needle (ro_pas_2a): piercing in 45%-65% heat briefly pauses heat buildup!
+          if (
+            world.player.thermalActive &&
+            proj.prismFacet === 2 &&
+            (world.player.thermalHeat ?? 0) >= 45 &&
+            (world.player.thermalHeat ?? 0) <= 65 &&
+            world.getSkillRank('ro_pas_2a') > 0
+          ) {
+            world.player.thermalHeatPauseTimer = Math.max(world.player.thermalHeatPauseTimer ?? 0, 0.18);
+          }
+
+          if (proj.isDawnLance && world.player.dawnLancePending) {
+            world.player.dawnLanceLastX = enemy.x;
+            world.player.dawnLanceLastY = enemy.y;
+          }
+
+          // Tether Pin: Piercing Dawn lances detonate any Pinned target they strike.
+          if (proj.isChargedShot && world.skillMechanics.tetherPin && enemy.pinStacks > 0) {
+            this.damage.detonateTetherPin(world, enemy);
+          }
+
+          if (world.arts.impact(world, proj, enemy, this.weapons)) {
+            expired = true;
             break;
           }
-        }
+          if (proj.isChargedShot && proj.chargeBlastRadius > 0) {
+            // Cinder Cadence: Solar Nova's push detonation instantly burns burning targets.
+            if (world.skillMechanics.cinderCadence) {
+              if (enemy.burnTimer > 0 && enemy.state === 'alive') {
+                this.triggerCinderProc(world, enemy, dirX, dirY);
+              }
+              this.triggerSolarNovaCinder(world, enemy.x, enemy.y, proj.chargeBlastRadius, enemy.id);
+            }
+            const novaR = proj.chargeBlastRadius;
+            world.spawnDecal(enemy.x, enemy.y, novaR * 0.62, 0x1a1608, 'scorch', 5.5, 0.42);
+            world.spawnRingParticle(enemy.x, enemy.y, 12, 16, novaR * 1.08, 0xfef08a, 0.32, true);
+            world.spawnRingParticle(enemy.x, enemy.y, 16, 10, novaR * 0.72, 0x34d399, 0.24, true);
+            for (let r = 0; r < 6; r++) {
+              world.spawnSlashLine(
+                enemy.x,
+                enemy.y,
+                20,
+                (r / 6) * Math.PI * 2 + proj.angle,
+                novaR * 0.72,
+                r % 2 === 0 ? 0xfef08a : 0x6ee7b7,
+                0.22,
+              );
+            }
+            world.events.pushOnce('solar_nova', enemy.x, enemy.y, 22);
+            this.damage.dealRadialBurst(
+              world,
+              enemy.x,
+              enemy.y,
+              novaR,
+              Math.round(proj.damage * 0.5),
+              0x6ee7b7,
+              enemy.id,
+              190,
+              110,
+              true,
+              'ability',
+            );
+          }
+
+          // Hit history is a fixed-size pool; stop ricocheting once full instead of forgetting targets.
+          if (proj.ricochetLeft > 0 && proj.hitCount < MAX_PROJ_HIT_IDS) {
+            const bounced = this.tryRicochet(world, proj, enemy.x, enemy.y);
+            if (bounced) {
+              proj.ricochetLeft--;
+              proj.pierceLeft--;
+              // Ricochet Fletching: every bounce keeps only part of the arrow's damage.
+              proj.damage *= RICOCHET_FLETCHING_DAMAGE_KEEP;
+              break;
+            }
+          }
 
           proj.pierceLeft--;
           if (proj.pierceLeft <= 0) {
             if (proj.boomerangMode && proj.boomerangState === 0) {
               proj.boomerangState = 1;
-              proj.boomerangPauseTimer = Math.max(0.06, 0.14 - (Math.max(1, world.getMutationStacks('boomerang_arc')) - 1) * BOOMERANG_PAUSE_PER_STACK);
+              proj.boomerangPauseTimer = Math.max(
+                0.06,
+                0.14 - (Math.max(1, world.getMutationStacks('boomerang_arc')) - 1) * BOOMERANG_PAUSE_PER_STACK,
+              );
               proj.vx = 0;
               proj.vy = 0;
               proj.life = Math.max(proj.life, 0.9);
@@ -525,12 +589,7 @@ export class ProjectileSystem {
         }
       }
 
-      if (
-        expired ||
-        proj.life <= 0 ||
-        Math.abs(proj.x) > boundX ||
-        Math.abs(proj.y) > boundY
-      ) {
+      if (expired || proj.life <= 0 || Math.abs(proj.x) > boundX || Math.abs(proj.y) > boundY) {
         if (proj.isDawnLance && world.player.dawnLancePending) {
           this.onDawnLanceExpire?.(world);
         }
@@ -564,7 +623,17 @@ export class ProjectileSystem {
     let spawned = 0;
     let shaved = 0;
     for (let i = 0; i < unused; i++) {
-      if (spawned < cap && this.weapons.spawnHomingSpiritShard(world, proj.x, proj.y, proj.z, shardDamage, childProcCoeff(proj.procCoeff, 0.5))) {
+      if (
+        spawned < cap &&
+        this.weapons.spawnHomingSpiritShard(
+          world,
+          proj.x,
+          proj.y,
+          proj.z,
+          shardDamage,
+          childProcCoeff(proj.procCoeff, 0.5),
+        )
+      ) {
         spawned++;
       } else {
         const rt = world.player.abilities[1];
@@ -586,43 +655,25 @@ export class ProjectileSystem {
   private triggerCinderProc(world: World, enemy: Enemy, dirX: number, dirY: number): void {
     if (!world.skillMechanics.cinderCadence || enemy.burnTimer <= 0 || enemy.state !== 'alive') return;
     const dmg = Math.max(2, Math.round(getAggregateBurnDps(enemy)));
-    this.damage.applyDamage(world, createDamageRequest('statusTick', {
-      source: 'dot',
-      target: enemy,
-      baseDamage: dmg,
-      dirX,
-      dirY,
-      color: 0xf97316,
-    }));
+    this.damage.applyDamage(
+      world,
+      createDamageRequest('statusTick', {
+        source: 'dot',
+        target: enemy,
+        baseDamage: dmg,
+        dirX,
+        dirY,
+        color: 0xf97316,
+      }),
+    );
     world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 12, 14, 64, 0xf97316, 0.26, true);
     world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 12, 5, 40, 0xfef08a, 0.2, true);
-    world.spawnParticleBurst(
-      enemy.x,
-      enemy.y,
-      enemy.z + 22,
-      9,
-      0xffb347,
-      80,
-      250,
-      2,
-      5,
-      0.16,
-      0.4,
-      -70,
-      'ember',
-      true,
-    );
+    world.spawnParticleBurst(enemy.x, enemy.y, enemy.z + 22, 9, 0xffb347, 80, 250, 2, 5, 0.16, 0.4, -70, 'ember', true);
     world.events.pushOnce('cinder_proc', enemy.x, enemy.y, enemy.z + 22);
   }
 
   /** Solar Nova push: every burning enemy caught in the blast takes an instant second of burn. */
-  private triggerSolarNovaCinder(
-    world: World,
-    x: number,
-    y: number,
-    radius: number,
-    excludeId: number,
-  ): void {
+  private triggerSolarNovaCinder(world: World, x: number, y: number, radius: number, excludeId: number): void {
     const cnt = world.spatialHash.queryRadius(x, y, radius, this.skyScratch);
     for (let i = 0; i < cnt; i++) {
       const e = this.skyScratch[i]!;
@@ -746,7 +797,8 @@ export class ProjectileSystem {
           for (let h = 0; h < hitCnt; h++) {
             const e = this.skyScratch[h]!;
             if (e.state !== 'alive') continue;
-            if (sa.slowDuration > 0) applySlowEffect(e, sa.slowDuration, world.skillMechanics.brittleFrost ? 0.35 : undefined);
+            if (sa.slowDuration > 0)
+              applySlowEffect(e, sa.slowDuration, world.skillMechanics.brittleFrost ? 0.35 : undefined);
             if (sa.burnDuration > 0) {
               applyBurnStack(e, sa.damage * 0.35, sa.burnDuration);
             }

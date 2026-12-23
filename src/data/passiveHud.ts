@@ -113,11 +113,7 @@ export function getPassiveStateLabel(
   return spec.states.holding;
 }
 
-export function getPassiveValueLabel(
-  overdrive: boolean,
-  overdriveSeconds: number,
-  momentum: number,
-): string {
+export function getPassiveValueLabel(overdrive: boolean, overdriveSeconds: number, momentum: number): string {
   if (overdrive && overdriveSeconds > 0) return `${overdriveSeconds.toFixed(1)}s`;
   return `${getPassivePercent(momentum)}%`;
 }

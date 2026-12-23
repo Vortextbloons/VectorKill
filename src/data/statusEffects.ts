@@ -12,16 +12,7 @@ import type { Enemy } from './types';
 export type StatusTag = 'ailment' | 'dot' | 'slow' | 'mark' | 'control';
 
 export type StatusId =
-  | 'burn'
-  | 'bleed'
-  | 'slow'
-  | 'pin'
-  | 'fracture'
-  | 'refract'
-  | 'weaken'
-  | 'marked'
-  | 'airborne'
-  | 'stun';
+  'burn' | 'bleed' | 'slow' | 'pin' | 'fracture' | 'refract' | 'weaken' | 'marked' | 'airborne' | 'stun';
 
 export interface StatusDef {
   id: StatusId;
@@ -38,10 +29,7 @@ const presence =
     isActive(enemy) ? 1 : 0;
 
 const extendTimer =
-  (
-    get: (enemy: Enemy) => number,
-    set: (enemy: Enemy, seconds: number) => void,
-  ) =>
+  (get: (enemy: Enemy) => number, set: (enemy: Enemy, seconds: number) => void) =>
   (enemy: Enemy, seconds: number): void => {
     if (get(enemy) > 0) set(enemy, get(enemy) + seconds);
   };

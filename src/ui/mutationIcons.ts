@@ -159,11 +159,7 @@ export const MUTATION_ICONS: Record<string, MutationIconPaths> = {
     'M16 26L21 21L26 26L31 20M8 14L12 18M40 14L36 18',
   ],
   // ---- Kensei / Kinetic Slash ----
-  sky_juggler: [
-    'M3 39L24 3L45 39L24 26Z',
-    'M16 32L24 14L32 32Z',
-    'M24 34V27 M20 30L24 26L28 30 M10 42H18 M30 42H38',
-  ],
+  sky_juggler: ['M3 39L24 3L45 39L24 26Z', 'M16 32L24 14L32 32Z', 'M24 34V27 M20 30L24 26L28 30 M10 42H18 M30 42H38'],
   pinball_edge: [
     'M4 6H44L12 35L36 28L42 43L4 42L31 13Z',
     'M19 24a5 5 0 1 0 10 0a5 5 0 1 0 -10 0',
@@ -174,11 +170,7 @@ export const MUTATION_ICONS: Record<string, MutationIconPaths> = {
     'M17 24a7 7 0 1 0 14 0a7 7 0 1 0 -14 0',
     'M24 37V43 M16 39V44 M32 39V44 M18 16L22 20',
   ],
-  spirit_loom: [
-    'M3 6L45 15L24 45Z',
-    'M15 14L35 18L24 36Z',
-    'M24 8V40 M10 10L38 20 M38 12L16 32 M24 24h.1',
-  ],
+  spirit_loom: ['M3 6L45 15L24 45Z', 'M15 14L35 18L24 36Z', 'M24 8V40 M10 10L38 20 M38 12L16 32 M24 24h.1'],
   skewer_volley: [
     'M2 38L27 12L44 4L36 21L10 46Z',
     'M10 38L28 16L34 10L14 42Z',
@@ -426,11 +418,7 @@ export const MUTATION_ICONS: Record<string, MutationIconPaths> = {
     'M34 12 L44 7 M34 36 L44 41 M4 24 H12',
   ],
   // Backstep Fan
-  fan_frost: [
-    'M8 38 L24 8 L40 38 L24 28 Z',
-    'M15 32 L24 16 L33 32 L24 26 Z',
-    'M16 14 L8 10 M32 14 L40 10 M24 4 V9',
-  ],
+  fan_frost: ['M8 38 L24 8 L40 38 L24 28 Z', 'M15 32 L24 16 L33 32 L24 26 Z', 'M16 14 L8 10 M32 14 L40 10 M24 4 V9'],
   wire_anchor: [
     'M24 4 L32 18 L44 24 L32 30 L24 44 L16 30 L4 24 L16 18 Z',
     'M24 13 L29 24 L24 35 L19 24 Z',

@@ -177,7 +177,7 @@
   });
 </script>
 
-<div class="pointer-events-auto vk-safe-frame vk-scroll vk-fade-in absolute inset-0 overflow-y-auto select-none lg:overflow-hidden">
+<div class="pointer-events-auto vk-safe-frame vk-scroll vk-fade-in absolute inset-0 touch-pan-y overflow-y-auto select-none lg:overflow-hidden">
   <!-- Studio scrim keeping center-left open to glimpse the live dojo -->
   <div
     class="pointer-events-none absolute inset-0"
@@ -252,7 +252,7 @@
       class="grid grid-cols-1 gap-4 lg:my-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[284px_minmax(300px,0.45fr)_1.9fr] lg:gap-5"
     >
       <!-- Column 1: Roster — horizontal snap rail on phones, vertical list on desktop -->
-      <div class="vk-scroll flex snap-x gap-3 overflow-x-auto pb-1 lg:order-none lg:snap-none lg:flex-col lg:gap-3.5 lg:overflow-x-visible lg:overflow-y-auto lg:pr-1 lg:pb-0">
+      <div class="vk-scroll flex snap-x gap-3 overflow-x-auto overflow-y-clip pb-1 lg:order-none lg:snap-none lg:flex-col lg:gap-3.5 lg:overflow-x-visible lg:overflow-y-auto lg:pr-1 lg:pb-0">
         {#each CHARACTERS as char (char.id)}
           {@const active = char.id === selectedId}
           {@const cw = getWeaponConfig(char.weaponId)}
@@ -300,7 +300,7 @@
       </div>
 
       <!-- Column 2: Hero Spotlight -->
-      <div class="vk-scroll relative order-3 flex min-h-0 flex-col items-center justify-between overflow-x-hidden border border-white/10 bg-[#0a0d14]/45 p-4 backdrop-blur-[2px] sm:p-7 lg:order-none lg:overflow-y-auto lg:p-4 lg:[@media(min-height:800px)]:p-7">
+      <div class="vk-scroll relative order-3 flex flex-col items-center justify-between overflow-x-clip border border-white/10 bg-[#0a0d14]/45 p-4 backdrop-blur-[2px] sm:p-7 lg:order-none lg:min-h-0 lg:overflow-y-auto lg:p-4 lg:[@media(min-height:800px)]:p-7">
         <div
           class="pointer-events-none absolute inset-x-0 top-[26%] mx-auto h-72 w-72 rounded-full blur-3xl opacity-20"
           style:background-color={selected.accentHex}
@@ -375,7 +375,7 @@
       </div>
 
       <!-- Column 3: Detailed Dossier Panel -->
-      <div class="vk-chamfer vk-grid-surface @container order-2 flex min-h-0 flex-col border border-white/12 bg-[#0b0f17]/95 lg:order-none">
+      <div class="vk-chamfer vk-grid-surface @container order-2 flex flex-col border border-white/12 bg-[#0b0f17]/95 lg:order-none lg:min-h-0">
         <!-- Tab Bar -->
         <div class="grid grid-cols-4 border-b border-white/12">
           <button
@@ -428,7 +428,7 @@
         </div>
 
         <!-- Tab Body -->
-        <div class="vk-scroll min-h-[340px] min-w-0 flex-1 overflow-x-hidden lg:min-h-0 lg:overflow-y-auto {activeTab === 'tree' ? 'p-3 sm:p-4' : 'p-4 sm:p-5'}">
+        <div class="vk-scroll min-h-[340px] min-w-0 overflow-x-clip overflow-y-visible lg:min-h-0 lg:flex-1 lg:overflow-y-auto {activeTab === 'tree' ? 'p-3 sm:p-4' : 'p-4 sm:p-5'}">
           {#if activeTab === 'loadout'}
             <!-- Active Loadout Summary Bar -->
             <div class="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3.5">

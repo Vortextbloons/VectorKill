@@ -3,19 +3,28 @@ import { BLOOD_OVERCHARGE_DMG_PER_STACK, BLOOD_OVERCHARGE_SIZE_PER_STACK } from 
 import type { AbilityProjectileOptions } from '../../data/abilities';
 import type { MutationHookContext } from '../../data/mutations';
 import type { Projectile } from '../../data/types';
-import type { WeaponFireContext, WeaponUpdateContext } from '../../data/weaponBehavior';
+import type {
+  WeaponCombatPort,
+  WeaponFireContext,
+  WeaponShadowEchoContext,
+  WeaponUpdateContext,
+} from '../../data/weaponBehavior';
 import { MAX_PROJ_HIT_IDS, type World } from '../world/World';
 import type { CombatHooks } from './CombatHooks';
-import { recordShadowEchoAction } from './LoadoutMechanics';
+import { recordShadowEchoAction } from './mechanics/shadowEcho';
 
 export class WeaponSystem {
   private echoCoefficient = 0.5;
   private activeWorld: World | null = null;
   private readonly updateCtx: WeaponUpdateContext;
   private readonly fireCtx: WeaponFireContext;
+  private readonly shadowCtx: WeaponShadowEchoContext;
 
-  constructor(private readonly hooks: CombatHooks, private readonly damage: DamageSystem) {
-    const port = {
+  constructor(
+    private readonly hooks: CombatHooks,
+    private readonly damage: DamageSystem,
+  ) {
+    const port: WeaponCombatPort = {
       fireProjectile: (
         x: number,
         y: number,
@@ -29,8 +38,11 @@ export class WeaponSystem {
       ) => this.fireWeaponProjectile(this.activeWorld!, x, y, z, angle, swingIndex, isEcho, isAbility, override, ray),
       spawnVolleyArrow: (angleOffset: number, damageMult: number) =>
         this.spawnVolleyArrow(this.activeWorld!, angleOffset, damageMult),
-      applyDamage: (req: Parameters<DamageSystem['applyDamage']>[1], proj?: Projectile | null, out?: Parameters<DamageSystem['applyDamage']>[3]) =>
-        this.damage.applyDamage(this.activeWorld ?? (this.updateCtx.world as World), req, proj ?? null, out),
+      applyDamage: (
+        req: Parameters<DamageSystem['applyDamage']>[1],
+        proj?: Projectile | null,
+        out?: Parameters<DamageSystem['applyDamage']>[3],
+      ) => this.damage.applyDamage(this.activeWorld ?? (this.updateCtx.world as World), req, proj ?? null, out),
       dealRadialBurst: (
         x: number,
         y: number,
@@ -42,12 +54,97 @@ export class WeaponSystem {
         kbZ?: number,
         skipRing?: boolean,
         procCoeff?: number,
-      ) => this.damage.dealRadialBurst(this.activeWorld ?? (this.updateCtx.world as World), x, y, radius, damage, color, excludeId, kbXY, kbZ, skipRing, 'radial_burst', procCoeff),
+      ) =>
+        this.damage.dealRadialBurst(
+          this.activeWorld ?? (this.updateCtx.world as World),
+          x,
+          y,
+          radius,
+          damage,
+          color,
+          excludeId,
+          kbXY,
+          kbZ,
+          skipRing,
+          'radial_burst',
+          procCoeff,
+        ),
       clearSwing: (projId: number) => this.damage.clearSwing(projId),
       commitAttack: (angle: number) => this.commitAttack(this.activeWorld!, angle),
     };
     this.updateCtx = { ...port, world: null!, dt: 0 };
     this.fireCtx = { ...port, world: null!, angle: 0, bloodStacks: 0, bloodDmgMult: 1, bloodSizeMult: 1 };
+    this.shadowCtx = {
+      ...port,
+      world: null!,
+      x: 0,
+      y: 0,
+      z: 24,
+      angle: 0,
+      damage: 0,
+      areaMult: 1,
+      critChance: 0,
+      critMultiplier: 1,
+      procCoeff: 0.45,
+      color: 0xa5b4fc,
+      coreColor: 0xe0e7ff,
+    };
+  }
+
+  /**
+   * Fires a Shadow Echo ghost's weapon action. Weapon-specific ghosts override
+   * through `WeaponBehavior.onShadowEcho`; the generic fallback is a single
+   * 65%/echo arrow-like shot.
+   */
+  runShadowEcho(
+    world: World,
+    x: number,
+    y: number,
+    angle: number,
+    damage: number,
+    areaMult: number,
+    syncCrit: boolean,
+  ): void {
+    const prevWorld = this.activeWorld;
+    this.activeWorld = world;
+    try {
+      const stats = world.computedWeaponStats;
+      const ctx = this.shadowCtx;
+      ctx.world = world;
+      ctx.x = x;
+      ctx.y = y;
+      ctx.z = 24;
+      ctx.angle = angle;
+      ctx.damage = damage;
+      ctx.areaMult = areaMult;
+      ctx.critChance = syncCrit ? 1 : stats.critChance;
+      ctx.critMultiplier = stats.critMultiplier;
+      ctx.procCoeff = 0.45;
+      ctx.color = 0xa5b4fc;
+      ctx.coreColor = world.weaponBehavior.onShadowEcho ? 0xe0e7ff : 0xffffff;
+      if (world.weaponBehavior.onShadowEcho) {
+        world.weaponBehavior.onShadowEcho(ctx);
+        return;
+      }
+      const proj = this.fireWeaponProjectile(world, x, y, 24, angle, 0, true, false, {
+        damage,
+        area: stats.area * 1.05 * areaMult,
+        radius: world.weapon.projectile.radius * stats.area * areaMult,
+        speed: stats.projectileSpeed,
+        life: stats.duration,
+        knockbackXY: stats.knockbackXY * 0.8,
+        knockbackZ: stats.knockbackZ * 0.8,
+        pierce: Math.max(2, stats.pierce),
+        critChance: ctx.critChance,
+        critMultiplier: stats.critMultiplier,
+        procCoeff: 0.45,
+        color: 0xa5b4fc,
+        coreColor: 0xffffff,
+      });
+      if (proj) proj.alpha = 0.85;
+    } finally {
+      this.activeWorld = prevWorld;
+    }
   }
 
   /** Spends stored Blood Tether overcharge stacks and emits release VFX/SFX once per committed attack. */
@@ -139,7 +236,16 @@ export class WeaponSystem {
     }
   }
 
-  spawnPrismShard(world: World, x: number, y: number, z: number, excludeId: number, damage: number, procCoeff = 1, color = 0xe879f9): void {
+  spawnPrismShard(
+    world: World,
+    x: number,
+    y: number,
+    z: number,
+    excludeId: number,
+    damage: number,
+    procCoeff = 1,
+    color = 0xe879f9,
+  ): void {
     const count = world.spatialHash.queryRadius(x, y, 280, world.queryScratch);
     let target = null;
     let bestDSq = Number.POSITIVE_INFINITY;

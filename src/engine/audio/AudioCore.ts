@@ -1,3 +1,4 @@
+import { audioRandom } from './audioRng';
 const MAX_CONCURRENT_VOICES = 28;
 export const PENTATONIC_RATIOS = [1, 1.125, 1.25, 1.5, 1.667, 2, 2.25, 2.5];
 
@@ -51,7 +52,8 @@ export class AudioCore {
 
   unlock(): void {
     if (typeof window === 'undefined') return;
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
 
     if (!this.ctx) {
@@ -75,7 +77,7 @@ export class AudioCore {
       this.noiseBuffer = this.ctx.createBuffer(1, len, sampleRate);
       const data = this.noiseBuffer.getChannelData(0);
       for (let i = 0; i < len; i++) {
-        data[i] = Math.random() * 2 - 1;
+        data[i] = audioRandom() * 2 - 1;
       }
     }
 
@@ -96,9 +98,12 @@ export class AudioCore {
 
   trackVoice(durationSec: number): void {
     this.activeVoices++;
-    setTimeout(() => {
-      this.activeVoices = Math.max(0, this.activeVoices - 1);
-    }, Math.ceil(durationSec * 1000) + 20);
+    setTimeout(
+      () => {
+        this.activeVoices = Math.max(0, this.activeVoices - 1);
+      },
+      Math.ceil(durationSec * 1000) + 20,
+    );
   }
 
   noiseSweep(
@@ -132,7 +137,14 @@ export class AudioCore {
     this.trackVoice(delay + duration);
   }
 
-  tone(startHz: number, endHz: number, delay: number, duration: number, volume: number, wave: OscillatorType = 'sine'): void {
+  tone(
+    startHz: number,
+    endHz: number,
+    delay: number,
+    duration: number,
+    volume: number,
+    wave: OscillatorType = 'sine',
+  ): void {
     if (this.activeVoices >= MAX_CONCURRENT_VOICES) return;
     const ctx = this.ctx!;
     const t = ctx.currentTime + delay;

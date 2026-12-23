@@ -114,8 +114,8 @@ describe('CombatSystem correctness & architectural regressions', () => {
     expect(world.player.staticCharge).toBe(0);
     expect(enemy.hp).toBe(415); // 500 - 85 (one Static Anklet shock at 85% weapon damage)
     const events: string[] = [];
-    world.events.drain(ev => events.push(ev.type));
-    expect(events.filter(type => type.startsWith('static_'))).toEqual(['static_ready', 'static_release']);
+    world.events.drain((ev) => events.push(ev.type));
+    expect(events.filter((type) => type.startsWith('static_'))).toEqual(['static_ready', 'static_release']);
   });
 
   it('stacks bleed and fire across a crowd without repeating their initial cues', () => {
@@ -135,7 +135,7 @@ describe('CombatSystem correctness & architectural regressions', () => {
         expect(enemy.burnStacks).toBe(i);
         expect(enemy.burnTimer).toBe(4);
       }
-      world.events.drain(ev => events.push(ev.type));
+      world.events.drain((ev) => events.push(ev.type));
     }
     expect(events.sort()).toEqual(['bleed_apply', 'ignite']);
   });
@@ -378,7 +378,10 @@ describe('CombatSystem correctness & architectural regressions', () => {
     world.player.invulnTimer = 0;
     combat.hurtPlayer(world, 15, 1, 0);
     world.events.drain((ev) => hits.push([ev.type, ev.magnitude]));
-    expect(hits.slice(1)).toEqual([['shield_break', 10], ['player_hurt', 5]]);
+    expect(hits.slice(1)).toEqual([
+      ['shield_break', 10],
+      ['player_hurt', 5],
+    ]);
     expect(world.player.hp).toBe(startHp - 5);
 
     world.addItem('hunters_compass');
@@ -688,8 +691,7 @@ describe('CombatSystem correctness & architectural regressions', () => {
     const world = game.world;
     world.reset('kensei');
     game.transitionTo('PLAYING', null);
-    const advance = (dt: number) =>
-      (game as unknown as { frame(step: number): void }).frame(dt);
+    const advance = (dt: number) => (game as unknown as { frame(step: number): void }).frame(dt);
 
     // Two spendable points: investing the first keeps the tree open.
     world.player.skillPoints = 2;
@@ -897,7 +899,7 @@ describe('CombatSystem correctness & architectural regressions', () => {
     expect(hit(5, false).finalDamage).toBe(10);
 
     // Fractional remainder rolls for the next tier: 150% is tier 2 below the roll, tier 1 above it.
-    const random = vi.spyOn(Math, 'random').mockReturnValue(0.4);
+    const random = vi.spyOn(world.rng.combat, 'next').mockReturnValue(0.4);
     try {
       const upgraded = hit(1.5);
       expect(upgraded.critTier).toBe(2);

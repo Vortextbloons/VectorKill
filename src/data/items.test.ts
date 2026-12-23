@@ -79,7 +79,7 @@ describe('Item rarity system & chest thresholds', () => {
     expect(rareCommons).toBeGreaterThan(270);
   });
 
-  it('keeps Hunter\'s Compass a Common 15%/rank stat stick and Rift Pendulum a Rare 6s-to-3.5s stall pull', () => {
+  it("keeps Hunter's Compass a Common 15%/rank stat stick and Rift Pendulum a Rare 6s-to-3.5s stall pull", () => {
     const compass = ITEM_MAP.hunters_compass!;
     expect(compass.rarity).toBe('common');
     expect(compass.description).toContain('15%');
@@ -95,8 +95,15 @@ describe('Item rarity system & chest thresholds', () => {
 
   it('keeps scaling items eligible and retires upgrades once their effect stops growing', () => {
     const caps: Record<string, number> = {
-      gamblers_dice: 6, resonance_chime: 4, smugglers_coin: 6, alchemists_crucible: 3,
-      cloud_step_sandals: 7, red_ink_ledger: 5, wayfarers_lantern: 6, origami_crane: 8, zero_g_biwa: 5,
+      gamblers_dice: 6,
+      resonance_chime: 4,
+      smugglers_coin: 6,
+      alchemists_crucible: 3,
+      cloud_step_sandals: 7,
+      red_ink_ledger: 5,
+      wayfarers_lantern: 6,
+      origami_crane: 8,
+      zero_g_biwa: 5,
     };
     for (const def of ITEMS) {
       const cap = caps[def.id];

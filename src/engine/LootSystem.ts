@@ -1,10 +1,4 @@
-import {
-  BLOOD_OVERCHARGE_MAX_STACKS,
-  GEM_COLORS,
-  GILDED_XP_BONUS,
-  getChestOpenDuration,
-  rollChestRarity,
-} from '../data/items';
+import { BLOOD_OVERCHARGE_MAX_STACKS, GEM_COLORS, getChestOpenDuration, rollChestRarity } from '../data/items';
 import { getPassiveBehavior } from '../data/passives';
 import { hasRemainingSkillTreeCapacity } from '../data/skillTrees';
 import { grantsMutation, grantsSkillPoint, xpToNextLevel, type World } from './world/World';
@@ -19,37 +13,32 @@ const CHEST_PICKUP_RADIUS = 44;
 // Every level-up mends this fraction of the player's max HP.
 export const LEVEL_UP_HEAL_FRACTION = 0.2;
 
-export function spawnXpGem(
-  world: World,
-  x: number,
-  y: number,
-  value: number,
-  merged = false,
-): void {
+export function spawnXpGem(world: World, x: number, y: number, value: number, merged = false): void {
   const gem = world.acquireGem();
   if (!gem) return;
 
-  const angle = Math.random() * Math.PI * 2;
-  const speed = 55 + Math.random() * 85;
+  const rng = world.rng.loot;
+  const angle = rng.next() * Math.PI * 2;
+  const speed = 55 + rng.next() * 85;
   gem.x = x;
   gem.y = y;
   gem.z = 12;
   gem.vx = Math.cos(angle) * speed;
   gem.vy = Math.sin(angle) * speed;
-  gem.vz = 120 + Math.random() * 90;
+  gem.vz = 120 + rng.next() * 90;
   gem.value = value;
   gem.merged = merged;
   gem.tier = value >= 20 ? 3 : value >= 8 ? 2 : value >= 4 ? 1 : 0;
-  gem.bobPhase = Math.random() * Math.PI * 2;
+  gem.bobPhase = rng.next() * Math.PI * 2;
 }
 
-export function spawnChest(
-  world: World,
-  x: number,
-  y: number,
-  source: 'kill_threshold' | 'elite' | 'shrine',
-): void {
-  const rarity = world.relics.rarity(world, rollChestRarity(source, world.elapsedSeconds / 60), x, y);
+export function spawnChest(world: World, x: number, y: number, source: 'kill_threshold' | 'elite' | 'shrine'): void {
+  const rarity = world.relics.rarity(
+    world,
+    rollChestRarity(source, world.elapsedSeconds / 60, world.rng.loot.next),
+    x,
+    y,
+  );
   const boundX = world.map.halfWidth - 90;
   const boundY = world.map.halfHeight - 90;
   const cx = Math.max(-boundX, Math.min(boundX, x));
@@ -69,8 +58,9 @@ export function spawnChest(
  */
 export function checkKillThresholdChest(world: World): void {
   while (world.kills >= world.nextChestKills) {
-    const angle = Math.random() * Math.PI * 2;
-    const dist = 160 + Math.random() * 110;
+    const rng = world.rng.loot;
+    const angle = rng.next() * Math.PI * 2;
+    const dist = 160 + rng.next() * 110;
     const tx = world.player.x + Math.cos(angle) * dist;
     const ty = world.player.y + Math.sin(angle) * dist;
     spawnChest(world, tx, ty, 'kill_threshold');
@@ -186,12 +176,7 @@ export class LootSystem {
 
       const dx = p.x - c.x;
       const dy = p.y - c.y;
-      if (
-        dx * dx + dy * dy <= chestPickRSq &&
-        c.z < 46 &&
-        p.hp > 0 &&
-        !world.getOpeningChest()
-      ) {
+      if (dx * dx + dy * dy <= chestPickRSq && c.z < 46 && p.hp > 0 && !world.getOpeningChest()) {
         // Touching a chest starts its opening cinematic instead of instantly revealing loot.
         const col = c.rarity === 'legendary' ? 0xfbbf24 : c.rarity === 'rare' ? 0x38bdf8 : 0x94a3b8;
         c.state = 'opening';
@@ -202,7 +187,16 @@ export class LootSystem {
         c.vx = 0;
         c.vy = 0;
         c.vz = 0;
-        world.events.push('chest_rattle', c.x, c.y, 24, 0, 0, c.rarity === 'legendary' ? 3 : c.rarity === 'rare' ? 2 : 1, col);
+        world.events.push(
+          'chest_rattle',
+          c.x,
+          c.y,
+          24,
+          0,
+          0,
+          c.rarity === 'legendary' ? 3 : c.rarity === 'rare' ? 2 : 1,
+          col,
+        );
         world.spawnRingParticle(c.x, c.y, 10, 10, 54, col, 0.3, true);
       }
       ci++;
@@ -231,7 +225,8 @@ export class LootSystem {
       const dy = p.y - g.y;
       const distSq = dx * dx + dy * dy;
 
-      const cranePickup = world.travel.crane > 0 && Math.hypot(g.x-world.travel.craneX,g.y-world.travel.craneY) <= 140;
+      const cranePickup =
+        world.travel.crane > 0 && Math.hypot(g.x - world.travel.craneX, g.y - world.travel.craneY) <= 140;
       if (distSq <= magRSq || world.travel.vacuum > 0) {
         g.magnetized = true;
       }
@@ -254,8 +249,12 @@ export class LootSystem {
 
       if (distSq <= pickRSq || cranePickup) {
         world.travel.collect(world);
-        const gildedStacks = world.getItemStacks('gilded_magnet');
-        const baseXp = gildedStacks > 0 ? Math.round(g.value * (1 + gildedStacks * GILDED_XP_BONUS)) : g.value;
+        let baseXp = g.value;
+        const xpGainHooks = world.statResolver.itemModifyXpGainHooks;
+        for (let hi = 0; hi < xpGainHooks.length; hi++) {
+          const entry = xpGainHooks[hi]!;
+          baseXp = entry.def.modifyXpGain?.(baseXp, entry.stacks) ?? baseXp;
+        }
         const xpGain = world.relics.collect(world, baseXp, g.merged, g.magnetized);
         p.xp += xpGain;
         const color = GEM_COLORS[g.tier]!;
@@ -296,9 +295,7 @@ export class LootSystem {
             world.events.push('vitality', p.x, p.y, 40, 0, 0, gainedMaxHp, accent);
           }
           // Level-up mend: 20% of max HP, shown as a floating heal number.
-          const healed = world.healPlayer(
-            Math.max(1, Math.round(p.maxHp * LEVEL_UP_HEAL_FRACTION)),
-          );
+          const healed = world.healPlayer(Math.max(1, Math.round(p.maxHp * LEVEL_UP_HEAL_FRACTION)));
           if (healed > 0) {
             world.acquireDamageNumber(p.x, p.y, 56, healed, false, false, true);
           }
@@ -315,7 +312,7 @@ export class LootSystem {
     }
 
     // 3) Blood Orbs (Blood Tether: heal 5 HP on pickup, or overcharge next attack at full HP up to 3 stacks)
-    const orbMagRSq = (magR * 0.72) * (magR * 0.72);
+    const orbMagRSq = magR * 0.72 * (magR * 0.72);
     const orbPickRSq = BLOOD_ORB_PICKUP_RADIUS * BLOOD_ORB_PICKUP_RADIUS;
     let oi = 0;
     while (oi < world.activeBloodOrbCount) {
@@ -369,8 +366,12 @@ export class LootSystem {
             world.acquireDamageNumber(p.x, p.y, 54, healed, false, false, true);
           }
         } else {
-          const vampStacks = Math.max(1, world.getItemStacks('vampiric_knot'));
-          const bloodCap = Math.min(6, BLOOD_OVERCHARGE_MAX_STACKS + Math.floor((vampStacks - 1) / 2));
+          let bloodCap = BLOOD_OVERCHARGE_MAX_STACKS;
+          const capHooks = world.statResolver.itemModifyBloodOverchargeCapHooks;
+          for (let hi = 0; hi < capHooks.length; hi++) {
+            const entry = capHooks[hi]!;
+            bloodCap = entry.def.modifyBloodOverchargeCap?.(bloodCap, entry.stacks) ?? bloodCap;
+          }
           p.bloodOverchargeStacks = Math.min(bloodCap, p.bloodOverchargeStacks + 1);
           world.spawnRingParticle(p.x, p.y, 20, 10, 48 + p.bloodOverchargeStacks * 8, 0xf43f5e, 0.28, true);
           world.spawnLightningBolt(orb.x, orb.y, orb.z + 10, p.x, p.y, 24, 0xfb7185, 0.14);

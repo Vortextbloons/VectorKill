@@ -67,13 +67,16 @@ describe('combat interaction gap fixes', () => {
     world.addItem('hunters_compass');
     const enemy = spawnEnemy(world, 60, 0);
     enemy.slowTimer = 2;
-    const res = combat.damage.applyDamage(world, createDamageRequest('ability', {
-      source: 'ability',
-      target: enemy,
-      baseDamage: 100,
-      dirX: 1,
-      dirY: 0,
-    }));
+    const res = combat.damage.applyDamage(
+      world,
+      createDamageRequest('ability', {
+        source: 'ability',
+        target: enemy,
+        baseDamage: 100,
+        dirX: 1,
+        dirY: 0,
+      }),
+    );
     expect(res.finalDamage).toBe(115);
   });
 
@@ -115,21 +118,25 @@ describe('combat interaction gap fixes', () => {
     proj.startX = 70;
     proj.startY = 0;
     proj.damage = 100;
-    combat.damage.applyDamage(world, createDamageRequest('projectile', {
-      source: 'projectile',
-      target: enemy,
-      baseDamage: 100,
-      dirX: 1,
-      dirY: 0,
-      critChance: 1,
-      critMultiplier: 2,
-      applySourceModifiers: true,
-      applyTargetModifiers: true,
-      triggerOnHitHooks: false,
-      triggerOnKillHooks: true,
-      triggerPassiveHit: true,
-      showDamageNumber: false,
-    }), proj);
+    combat.damage.applyDamage(
+      world,
+      createDamageRequest('projectile', {
+        source: 'projectile',
+        target: enemy,
+        baseDamage: 100,
+        dirX: 1,
+        dirY: 0,
+        critChance: 1,
+        critMultiplier: 2,
+        applySourceModifiers: true,
+        applyTargetModifiers: true,
+        triggerOnHitHooks: false,
+        triggerOnKillHooks: true,
+        triggerPassiveHit: true,
+        showDamageNumber: false,
+      }),
+      proj,
+    );
     expect(enemy.pinStacks).toBe(1);
     expect(bystander.hp).toBeLessThan(1000);
   });
@@ -152,11 +159,7 @@ describe('combat interaction gap fixes', () => {
     const { world } = fresh('kyoka');
     const passive = getPassiveBehavior('prism_chamber');
     world.player.prismAmmoRatio = 1;
-    passive.onUpdate?.(
-      { player: world.player, params: world.passiveParams, markStatsDirty: () => {} },
-      0,
-      0.016,
-    );
+    passive.onUpdate?.({ player: world.player, params: world.passiveParams, markStatsDirty: () => {} }, 0, 0.016);
     expect(world.player.momentum).toBe(0);
 
     world.player.prismSurgeTimer = 1;

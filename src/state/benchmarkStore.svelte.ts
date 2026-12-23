@@ -1,8 +1,4 @@
-import {
-  loadBenchmarkHistory,
-  type BenchmarkLiveState,
-  type BenchmarkResult,
-} from '../engine/Benchmark';
+import { loadBenchmarkHistory, type BenchmarkLiveState, type BenchmarkResult } from '../engine/Benchmark';
 
 /** Reactive benchmark state for the overlay + settings results panel. */
 export const benchmarkState = $state<{

@@ -181,7 +181,16 @@ describe('Kyoka — Prism-Lock Alchemist', () => {
     const dummyPort = {
       fireProjectile: () => null,
       spawnVolleyArrow: () => {},
-      applyDamage: () => ({ applied: false, finalDamage: 0, isCrit: false, critTier: 0, killed: false, knockbackXY: 0, knockbackZ: 0, procCoeff: 0 }),
+      applyDamage: () => ({
+        applied: false,
+        finalDamage: 0,
+        isCrit: false,
+        critTier: 0,
+        killed: false,
+        knockbackXY: 0,
+        knockbackZ: 0,
+        procCoeff: 0,
+      }),
       dealRadialBurst: () => {},
       clearSwing: () => {},
       commitAttack: () => 0,
@@ -197,7 +206,7 @@ describe('Kyoka — Prism-Lock Alchemist', () => {
     // 2) Enemy pass-through applies Refracted & slow
     const enemy = spawnTarget(world, lens.x + 15, lens.y);
     prism.onEnemyPassThrough?.(world, enemy, lens.x - 15, lens.y, dummyPort);
-    expect((enemy.refractTimer ?? 0)).toBeGreaterThan(3);
+    expect(enemy.refractTimer ?? 0).toBeGreaterThan(3);
     expect(enemy.slowTimer).toBeGreaterThan(3);
 
     // 3) Player pass-through triggers slipstream speed burst
@@ -270,16 +279,40 @@ describe('Kyoka — Prism-Lock Alchemist', () => {
     ePrimed.fractureTimer = 5;
 
     const cleanRes = combat.damage.applyDamage(world, {
-      source: 'projectile', target: eClean, baseDamage: 100, dirX: 1, dirY: 0,
-      fromPlayer: true, canCrit: false, critChance: 0, critMultiplier: 2, procCoeff: 0.5,
-      applySourceModifiers: true, applyTargetModifiers: true, triggerOnHitHooks: false,
-      triggerOnKillHooks: false, triggerPassiveHit: false, showDamageNumber: false,
+      source: 'projectile',
+      target: eClean,
+      baseDamage: 100,
+      dirX: 1,
+      dirY: 0,
+      fromPlayer: true,
+      canCrit: false,
+      critChance: 0,
+      critMultiplier: 2,
+      procCoeff: 0.5,
+      applySourceModifiers: true,
+      applyTargetModifiers: true,
+      triggerOnHitHooks: false,
+      triggerOnKillHooks: false,
+      triggerPassiveHit: false,
+      showDamageNumber: false,
     });
     const primedRes = combat.damage.applyDamage(world, {
-      source: 'projectile', target: ePrimed, baseDamage: 100, dirX: 1, dirY: 0,
-      fromPlayer: true, canCrit: false, critChance: 0, critMultiplier: 2, procCoeff: 0.5,
-      applySourceModifiers: true, applyTargetModifiers: true, triggerOnHitHooks: false,
-      triggerOnKillHooks: false, triggerPassiveHit: false, showDamageNumber: false,
+      source: 'projectile',
+      target: ePrimed,
+      baseDamage: 100,
+      dirX: 1,
+      dirY: 0,
+      fromPlayer: true,
+      canCrit: false,
+      critChance: 0,
+      critMultiplier: 2,
+      procCoeff: 0.5,
+      applySourceModifiers: true,
+      applyTargetModifiers: true,
+      triggerOnHitHooks: false,
+      triggerOnKillHooks: false,
+      triggerPassiveHit: false,
+      showDamageNumber: false,
     });
     // 10 stacks * 5% = +50% bonus damage!
     expect(cleanRes.finalDamage).toBe(100);

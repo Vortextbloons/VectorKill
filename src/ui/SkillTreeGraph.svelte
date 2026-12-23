@@ -415,7 +415,7 @@
   <!-- Interactive Skill Graph Canvas (sideways pan on narrow screens keeps nodes tappable) -->
   <div
     bind:this={graphScrollEl}
-    class="vk-scroll relative flex touch-pan-x items-start justify-start overflow-x-auto overflow-y-hidden @min-[720px]:items-center @min-[720px]:justify-center {compact
+    class="vk-scroll relative flex [touch-action:pan-x_pan-y] items-start justify-start overflow-x-auto overflow-y-hidden @min-[720px]:items-center @min-[720px]:justify-center {compact
       ? 'border-b border-white/10'
       : 'min-h-[240px] border-b border-white/10 @min-[720px]:min-h-[460px] @min-[720px]:border-r @min-[720px]:border-b-0'}"
     style:background="radial-gradient(ellipse at 50% 10%, {accentHex}18 0%, transparent 45%), radial-gradient(ellipse at 18% 65%, rgba(56,189,248,0.08) 0%, transparent 45%), radial-gradient(ellipse at 82% 65%, rgba(244,63,94,0.08) 0%, transparent 45%), #06090f"

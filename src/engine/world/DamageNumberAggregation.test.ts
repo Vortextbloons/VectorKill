@@ -155,13 +155,17 @@ describe('same-enemy ordinary damage aggregation', () => {
       world.acquireDamageNumber(0, 0, 0, 1);
     }
     const before = world.activeDamageNumberCount;
-    const hit = () => combat.damage.applyDamage(world, createDamageRequest('statusTick', {
-      source: 'dot',
-      target: enemy,
-      baseDamage: 9,
-      dirX: 1,
-      dirY: 0,
-    }));
+    const hit = () =>
+      combat.damage.applyDamage(
+        world,
+        createDamageRequest('statusTick', {
+          source: 'dot',
+          target: enemy,
+          baseDamage: 9,
+          dirX: 1,
+          dirY: 0,
+        }),
+      );
 
     hit();
     expect(world.activeDamageNumberCount).toBe(before + 1);

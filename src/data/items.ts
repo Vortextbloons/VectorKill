@@ -1,6 +1,6 @@
 import { pickWeighted } from './weightedRoll';
-import { canProc, childProcCoeff, critProcScale, isAirborne } from './procScaling';
-import { enemyHasTag, extendAilments } from './statusEffects';
+import { SOURCE_PROC_COEFF, canProc, childProcCoeff, critProcScale, isAirborne, procCritTier } from './procScaling';
+import { countStatusConditions, enemyHasTag, extendAilments } from './statusEffects';
 import {
   MORTAR_BASE_DMG,
   MORTAR_STACK_DMG,
@@ -9,6 +9,7 @@ import {
   SPRING_DMG_MULT,
 } from './ordnanceItems';
 import { NO_HIT_OVERRIDE, normalizeUpgradeRegistry } from './upgradeDefinitions';
+import type { World } from '../engine/world/World';
 import type {
   ActiveUpgrade,
   ChestSource,
@@ -16,6 +17,7 @@ import type {
   Enemy,
   HudChoice,
   ItemRarity,
+  PlayerState,
   Projectile,
   WeaponKind,
   WeaponStats,
@@ -237,11 +239,21 @@ export interface ItemHookContext {
   triggerChainLightning: (x: number, y: number, z: number, excludeId: number, damage: number, bounces: number, itemProcId?: string) => void;
   applyBleed: (enemy: Enemy, dps: number, duration: number, stackBonus: number) => void;
   applyBurn: (enemy: Enemy, dps: number, duration: number) => void;
+  /** Applies a burn stack without emitting the generic ignite event/reaction (burn spread VFX is item-owned). */
+  applyBurnRaw: (enemy: Enemy, dps: number, duration: number) => void;
   refreshNearbyBurns: (x: number, y: number, radius: number, duration: number, excludeId?: number) => void;
   triggerShatterExplosion: (x: number, y: number, radius: number, damage: number, excludeId: number, sound: 'shrapnel' | 'ember_burst') => void;
   triggerStaticShock: (x: number, y: number, radius: number, damage: number) => void;
   triggerGravityPull: (x: number, y: number, radius: number, strength: number, projectileStall?: number) => void;
-  plantStormCoil: (x: number, y: number, duration: number, maxActive: number, blastRadius: number, damage: number) => void;
+  plantStormCoil: (
+    x: number,
+    y: number,
+    duration: number,
+    maxActive: number,
+    blastRadius: number,
+    damage: number,
+    sourceItemId?: string,
+  ) => void;
   spawnBloodOrb: (x: number, y: number, z: number, healAmount: number) => void;
   spawnTimeGhost: (slot: 0 | 1, delay: number, powerMult: number, slowRadius: number, slowDuration: number, slowStrength: number) => void;
   unfoldMirror: (duration: number, damageMult: number, reflectMult: number) => void;
@@ -272,6 +284,18 @@ export interface ItemHookContext {
   ) => void;
   /** Fires a one-shot thunderclap burst centered on a target (Storm Coil bridge proc). */
   triggerThunderclap: (x: number, y: number, radius: number, damage: number) => void;
+  /** Generic radial burst action (used by defensive item lifecycles such as shield shatter). */
+  dealRadialBurst: (
+    x: number,
+    y: number,
+    radius: number,
+    damage: number,
+    color: number,
+    excludeId: number,
+    kbXY: number,
+    kbZ: number,
+    skipRing?: boolean,
+  ) => void;
   /** Fires a delayed/on-hit ordnance item's proc directly on a target (Chimera Spool bridge). */
   triggerOrdnanceProc: (
     itemId: 'paper_dart' | 'spring_trap_nail' | 'sky_mortar_seal',
@@ -280,8 +304,29 @@ export interface ItemHookContext {
     procCoeff: number,
     critTier: number,
   ) => void;
+  /** Catalyst-style fracture trigger owned by the item's enemy-status hook. */
+  triggerCatalystFracture: (enemy: Enemy, radius: number, damage: number) => void;
+  /** Applies a stun + wall-slam damage burst with item-computed tuning. */
+  triggerWallSlamShockwave: (
+    x: number,
+    y: number,
+    excludeId: number,
+    radius: number,
+    damage: number,
+    stunDuration: number,
+    procCoeff: number,
+    parentCritTier: number,
+  ) => void;
   /** True while the triggering hit is one of Split-Reed Whistle's echoes. */
   isMicroEcho: boolean;
+}
+
+/** Data-driven cross-item proc bridge (Chimera Spool-style items declare this instead of engine branches). */
+export interface ItemProcBridgeDefinition {
+  baseChance: number;
+  stackChance: number;
+  childFactor: number;
+  icd: number;
 }
 
 export interface ItemDefinition {
@@ -297,25 +342,65 @@ export interface ItemDefinition {
   hasRevive?: boolean;
   /** Chimera Spool bridge family: a discrete proc this item can trigger on an enemy. */
   procKind?: 'lightning' | 'bleed' | 'burn' | 'shatter' | 'thunderclap';
+  /** Declares this item as a proc-bridge listener for other owned items' procs. */
+  procBridge?: ItemProcBridgeDefinition;
   /** Fires this item's triggered effect directly on a target when bridged by Chimera Spool. */
   fireProc?: (enemy: Enemy, ctx: ItemHookContext) => void;
   modifyStatsFlat?: (stats: WeaponStats, stacks: number) => void;
   modifyStatsMult?: (stats: WeaponStats, stacks: number) => void;
+  /** Applied on every dynamic stat recompute (conditional/temporary item effects). */
+  modifyDynamicStats?: (stats: WeaponStats, stacks: number, player: PlayerState) => void;
   getTargetDamageMult?: (enemy: Enemy, stacks: number) => number;
   /** Multiplier applied to incoming damage on a target (e.g. airborne bonus). */
   getIncomingDamageMult?: (enemy: Enemy, stacks: number) => number;
   shieldPerStack?: number;
   onMove?: (dt: number, moveMagnitude: number, ctx: ItemHookContext) => void;
+  /** Fired for burning enemies contacted during a player dash. */
+  onDashContact?: (enemy: Enemy, ctx: ItemHookContext) => void;
+  /** Fired once per alive enemy status tick (burn spread, catalyst fracture, etc.). */
+  onEnemyStatusTick?: (world: World, enemy: Enemy, ctx: ItemHookContext) => void;
   onFire?: (proj: Projectile, ctx: ItemHookContext) => void;
   onHit?: (proj: Projectile, enemy: Enemy, ctx: ItemHookContext) => { overrideKnockbackXY?: number; overrideKnockbackZ?: number };
   onEnemyLaunch?: (enemy: Enemy, baseDamage: number, ctx: ItemHookContext) => number;
   /** Fires when a hit launches an enemy or a dash strike connects (e.g. Wildfire refresh). */
   onEnemyAirborne?: (enemy: Enemy, ctx: ItemHookContext) => void;
+  /** Returns the domino launch velocity for a landing AoE, or 0 when it cannot domino. */
+  onLandingAoe?: (source: Enemy, landingCoeff: number, ctx: ItemHookContext) => number;
+  /** Extra wall-slam damage contributed per owned stack. */
+  wallSlamBonus?: (weaponDamage: number, stacks: number) => number;
+  /** Fires when an enemy is slammed into a wall, pillar, or another enemy. */
+  onWallSlamImpact?: (
+    world: World,
+    x: number,
+    y: number,
+    excludeId: number,
+    procCoeff: number,
+    parentCritTier: number,
+    ctx: ItemHookContext,
+  ) => void;
+  /** Fires when the player kills an enemy carrying this item's mark; returns dropped XP (0 = none). */
+  onBountyClaim?: (world: World, enemy: Enemy, ctx: ItemHookContext) => number;
   /** Fires whenever the player takes a hit (health or barrier). */
   onPlayerDamaged?: (ctx: ItemHookContext) => void;
   onKill?: (proj: Projectile | null, enemy: Enemy, ctx: ItemHookContext) => void;
   onAbilityCast?: (slot: 0 | 1, ctx: ItemHookContext) => void;
   onFatalDamage?: (ctx: ItemHookContext) => boolean;
+  /** Adjusts the shield recharge delay after taking a hit (Jade Ward shortens it with stacks). */
+  modifyShieldRechargeDelay?: (stacks: number, baseDelay: number) => number;
+  /** Fires when the player's active shield breaks absorbing a hit. */
+  onShieldBroken?: (world: World, stacks: number, dealRadialBurst: ItemHookContext['dealRadialBurst']) => void;
+  /** Cue fired when this item's conditional target damage multiplier applies. */
+  onBonusDamage?: (world: World, enemy: Enemy, stacks: number, bonus: number) => void;
+  /** Multiplies gem XP before relic collection bonuses. */
+  modifyXpGain?: (xp: number, stacks: number) => number;
+  /** Adjusts the full-HP blood overcharge stack cap. */
+  modifyBloodOverchargeCap?: (baseCap: number, stacks: number) => number;
+  /** Player presentation aura flag bit (see PlayerRig visualFlags). */
+  playerVisualFlag?: number;
+  /** Presentation hint: render enemy wildfire/burn aura. */
+  showEnemyWildfireAura?: boolean;
+  /** Presentation hint: render enemy airborne-vulnerability marker. */
+  showAirborneVulnerability?: boolean;
 }
 
 export const ITEM_REGISTRY = normalizeUpgradeRegistry<ItemDefinition>()({
@@ -655,6 +740,7 @@ export const ITEM_REGISTRY = normalizeUpgradeRegistry<ItemDefinition>()({
     modifyStatsFlat: (stats, stacks) => {
       stats.critChance += VAMP_CRIT * stacks;
     },
+    modifyBloodOverchargeCap: (baseCap, stacks) => Math.min(6, baseCap + Math.floor((stacks - 1) / 2)),
     onHit: (_proj, enemy, ctx) => {
       if (!ctx.isCrit) return NO_HIT_OVERRIDE;
       const heal = VAMP_BASE_HEAL + (ctx.stacks - 1) * VAMP_STACK_HEAL;
@@ -687,8 +773,13 @@ export const ITEM_REGISTRY = normalizeUpgradeRegistry<ItemDefinition>()({
       stats.knockbackZ += SEISMIC_BASE_Z + (stacks - 1) * SEISMIC_STACK_Z;
       stats.knockbackXY += SEISMIC_FLAT_XY;
     },
+    showAirborneVulnerability: true,
     getIncomingDamageMult: (enemy, stacks) =>
       isAirborne(enemy) ? 1 + SEISMIC_AIRBORNE_DMG_BONUS + (stacks - 1) * SEISMIC_AIRBORNE_STACK_BONUS : 1,
+    onLandingAoe: (source, landingCoeff) => {
+      if (!canProc(landingCoeff) || source.seismicChainDepth >= 2 || source.lastLaunchVz <= 95) return 0;
+      return Math.max(105, source.lastLaunchVz * SEISMIC_DOMINO_HEIGHT_RATIO);
+    },
     onFire: (proj) => {
       proj.impactPopMode = true;
       if (!proj.tags.includes('launch')) proj.tags.push('launch');
@@ -760,6 +851,11 @@ export const ITEM_REGISTRY = normalizeUpgradeRegistry<ItemDefinition>()({
     modifyStatsFlat: (stats, stacks) => {
       stats.maxHpBonus += stacks * PHOENIX_HP_BONUS;
     },
+    modifyDynamicStats: (stats, stacks, player) => {
+      if (player.phoenixKillsLeft <= 0) {
+        stats.cooldown = Math.max(0.04, stats.cooldown / (1 + PHOENIX_AURA_ASPD * stacks));
+      }
+    },
     onHit: (_proj, enemy, ctx) => {
       if (!ctx.isPhoenixReady()) return NO_HIT_OVERRIDE;
       const burnDps = Math.max(4, ctx.damageDealt * PHOENIX_BURN_CONVERT * (1 + (ctx.stacks - 1) * 0.25));
@@ -794,6 +890,25 @@ export const ITEM_REGISTRY = normalizeUpgradeRegistry<ItemDefinition>()({
       const dmg = Math.max(28, Math.round(ctx.weaponDamage * (CATALYST_BASE_DMG_MULT + (ctx.stacks - 1) * CATALYST_STACK_DMG_MULT)));
       ctx.triggerShatterExplosion(enemy.x, enemy.y, rad, dmg, -1, 'shrapnel');
     },
+    onEnemyStatusTick: (_world, enemy, ctx) => {
+      if (enemy.state !== 'alive' || enemy.catalystCooldown > 0) return;
+      const conditions = countStatusConditions(enemy);
+      if (conditions < CATALYST_MIN_CONDITIONS) return;
+      const stacks = ctx.stacks;
+      enemy.catalystCooldown = Math.max(0.5, CATALYST_COOLDOWN - (stacks - 1) * 0.1);
+      const mega = stacks >= 3 && conditions >= 3;
+      const rad = (CATALYST_BASE_RADIUS + (stacks - 1) * CATALYST_STACK_RADIUS) * (mega ? 2 : 1);
+      const dmg = Math.max(
+        28,
+        Math.round(
+          ctx.weaponDamage *
+            (CATALYST_BASE_DMG_MULT + (stacks - 1) * CATALYST_STACK_DMG_MULT) *
+            (mega ? 1.6 : 1),
+        ),
+      );
+      ctx.triggerCatalystFracture(enemy, rad, dmg);
+      ctx.notifyItemProc(enemy, 'catalyst_core');
+    },
   },
 
   // ---- NEW SUBTLE COMBO ITEMS (5) ----
@@ -804,6 +919,15 @@ export const ITEM_REGISTRY = normalizeUpgradeRegistry<ItemDefinition>()({
     tags: ['item', 'defense'],
     accentColor: '#94a3b8',
     shieldPerStack: WARD_HP,
+    playerVisualFlag: 1,
+    modifyShieldRechargeDelay: (stacks, baseDelay) => Math.max(2, baseDelay - (stacks - 1) * 0.3),
+    onShieldBroken: (world, stacks, dealRadialBurst) => {
+      const p = world.player;
+      const burstDmg = Math.max(10, Math.round(world.computedWeaponStats.damage * (0.3 + stacks * 0.1)));
+      world.spawnParticleBurst(p.x, p.y, 24, 14, 0x34d399, 95, 270, 2.5, 5.5, 0.18, 0.4, 240, 'shard', true);
+      world.events.pushOnce('jade_ward_shatter', p.x, p.y, 24);
+      dealRadialBurst(p.x, p.y, 90, burstDmg, 0x5eead4, -1, 200, 80, true);
+    },
   },
   hunters_compass: {
     name: "Hunter's Compass",
@@ -811,6 +935,11 @@ export const ITEM_REGISTRY = normalizeUpgradeRegistry<ItemDefinition>()({
     rarity: 'common',
     tags: ['item', 'crit'],
     accentColor: '#94a3b8',
+    onBonusDamage: (world, enemy) => {
+      world.events.pushOnce('hunters_compass', enemy.x, enemy.y, enemy.z);
+      world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 24, 0.78, 22, 0x34d399, 0.14);
+      world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 24, -0.78, 22, 0x34d399, 0.14);
+    },
     getTargetDamageMult: (enemy, stacks) => {
       if (enemyHasTag(enemy, 'ailment')) {
         return 1 + COMPASS_BONUS * stacks;
@@ -832,6 +961,47 @@ export const ITEM_REGISTRY = normalizeUpgradeRegistry<ItemDefinition>()({
     tags: ['item', 'ember'],
     accentColor: '#38bdf8',
     procKind: 'burn',
+    showEnemyWildfireAura: true,
+    onDashContact: (enemy, ctx) => {
+      if (enemy.burnTimer <= 0 || enemy.burnRefreshCooldown > 0) return;
+      enemy.burnRefreshCooldown = 0.35;
+      const rad = WILDFIRE_REFRESH_BASE_RADIUS + (ctx.stacks - 1) * WILDFIRE_REFRESH_STACK_RADIUS;
+      ctx.refreshNearbyBurns(enemy.x, enemy.y, rad, BURN_DURATION, enemy.id);
+    },
+    onEnemyStatusTick: (world, enemy, ctx) => {
+      if (enemy.state !== 'alive' || enemy.burnTimer <= 0 || enemy.burnSpreadCooldown > 0) return;
+      enemy.burnSpreadCooldown = 0.25;
+      const touchPad = WILDFIRE_SPREAD_BONUS_RANGE + (ctx.stacks - 1) * WILDFIRE_SPREAD_STACK_RANGE;
+      const queryR = enemy.radius + 36 + touchPad;
+      const cnt = world.spatialHash.queryRadius(enemy.x, enemy.y, queryR, world.queryScratch);
+      for (let j = 0; j < cnt; j++) {
+        const other = world.queryScratch[j]!;
+        if (other.id === enemy.id || other.state !== 'alive' || other.spawnDelay > 0 || other.burnTimer > 0) continue;
+        const dx = other.x - enemy.x;
+        const dy = other.y - enemy.y;
+        const touchR = enemy.radius + other.radius + touchPad;
+        if (dx * dx + dy * dy > touchR * touchR) continue;
+        ctx.applyBurnRaw(other, Math.max(4, enemy.burnDps * 0.85), BURN_DURATION);
+        world.spawnLightningBolt(enemy.x, enemy.y, enemy.z + 20, other.x, other.y, other.z + 20, 0xf97316, 0.14);
+        world.spawnParticleBurst(
+          other.x,
+          other.y,
+          other.z + 22,
+          4,
+          0xfb923c,
+          35,
+          110,
+          1.8,
+          3.8,
+          0.14,
+          0.3,
+          -45,
+          'ember',
+          true,
+        );
+        world.events.pushOnce('wildfire_spread', other.x, other.y, other.z + 20);
+      }
+    },
     onHit: (proj, enemy, ctx) => {
       const dps = Math.max(6, proj.damage * (WILDFIRE_BASE_DPS + (ctx.stacks - 1) * WILDFIRE_STACK_DPS) * ctx.procCoeff);
       const burnStacks = critProcScale(ctx.procCritTier);
@@ -869,7 +1039,15 @@ export const ITEM_REGISTRY = normalizeUpgradeRegistry<ItemDefinition>()({
     onAbilityCast: (_slot, ctx) => {
       const dmg = Math.max(26, Math.round(ctx.weaponDamage * (STORM_COIL_BASE_DMG + (ctx.stacks - 1) * STORM_COIL_STACK_DMG)));
       const rad = STORM_COIL_BASE_RADIUS + (ctx.stacks - 1) * STORM_COIL_STACK_RADIUS;
-      ctx.plantStormCoil(ctx.playerX, ctx.playerY, STORM_COIL_DURATION, STORM_COIL_MAX_ACTIVE, rad, dmg);
+      ctx.plantStormCoil(
+        ctx.playerX,
+        ctx.playerY,
+        STORM_COIL_DURATION,
+        STORM_COIL_MAX_ACTIVE,
+        rad,
+        dmg,
+        'storm_coil',
+      );
     },
     fireProc: (enemy, ctx) => {
       const dmg = Math.max(26, Math.round(ctx.weaponDamage * (STORM_COIL_BASE_DMG + (ctx.stacks - 1) * STORM_COIL_STACK_DMG)));
@@ -920,6 +1098,11 @@ export const ITEM_REGISTRY = normalizeUpgradeRegistry<ItemDefinition>()({
     modifyStatsMult: (stats, stacks) => {
       stats.abilityCooldownMult *= Math.pow(METRONOME_CD_MULT, stacks);
     },
+    modifyDynamicStats: (stats, stacks, player) => {
+      if (player.metronomeTimer > 0) {
+        stats.cooldown = Math.max(0.04, stats.cooldown / (1 + METRONOME_ASPD_BONUS * stacks));
+      }
+    },
     onAbilityCast: (_slot, ctx) => {
       ctx.triggerMetronome(Math.min(4, METRONOME_DURATION + (ctx.stacks - 1) * 0.25));
     },
@@ -954,6 +1137,7 @@ export const ITEM_REGISTRY = normalizeUpgradeRegistry<ItemDefinition>()({
       // Overflow past the magnet cap converts to move speed (XP bonus itself is uncapped).
       stats.moveSpeedMult *= 1 + Math.min(0.45, Math.max(0, stacks - 12) * 0.03);
     },
+    modifyXpGain: (xp, stacks) => Math.round(xp * (1 + stacks * GILDED_XP_BONUS)),
   },
   ricochet_spurs: {
     name: 'Ricochet Spurs',
@@ -961,6 +1145,37 @@ export const ITEM_REGISTRY = normalizeUpgradeRegistry<ItemDefinition>()({
     rarity: 'rare',
     tags: ['item', 'launch'],
     accentColor: '#38bdf8',
+    wallSlamBonus: (weaponDamage, stacks) => stacks * Math.max(RICOCHET_SLAM_BONUS, weaponDamage * 0.6),
+    onWallSlamImpact: (world, x, y, excludeId, parentProcCoeff, parentCritTier, ctx) => {
+      const stacks = ctx.stacks;
+      const rad = RICOCHET_SHOCK_RADIUS + (stacks - 1) * RICOCHET_SHOCK_STACK_RADIUS;
+      // A crit slam-launch supercharges the shockwave, tier by tier (raw tier in,
+      // single full-passive boost applied here; children inherit the raw tier).
+      const tierScale = critProcScale(procCritTier(parentCritTier, ctx.isFullPassive));
+      const dmg = Math.max(
+        18,
+        Math.round(
+          ctx.weaponDamage *
+            (RICOCHET_SHOCK_DMG_MULT + (stacks - 1) * RICOCHET_SHOCK_STACK_DMG) *
+            (1 + 0.3 * (tierScale - 1)),
+        ),
+      );
+      const shockCoeff = childProcCoeff(parentProcCoeff, SOURCE_PROC_COEFF.wall_slam);
+      world.spawnRingParticle(x, y, 12, 12, rad, 0x38bdf8, 0.3, true);
+      world.spawnRingParticle(x, y, 16, 8, rad * 0.56, 0xfef08a, 0.2, true);
+      world.spawnParticleBurst(x, y, 20, 12, 0xfef08a, 90, 240, 2, 4.5, 0.14, 0.3, 140, 'spark', true);
+      world.events.pushOnce('ricochet_shockwave', x, y, 16);
+      ctx.triggerWallSlamShockwave(
+        x,
+        y,
+        excludeId,
+        rad,
+        dmg,
+        RICOCHET_STUN_DURATION,
+        shockCoeff,
+        parentCritTier,
+      );
+    },
   },
   bounty_seal: {
     name: 'Bounty Seal',
@@ -968,6 +1183,25 @@ export const ITEM_REGISTRY = normalizeUpgradeRegistry<ItemDefinition>()({
     rarity: 'rare',
     tags: ['item', 'ability', 'crit'],
     accentColor: '#38bdf8',
+    onBountyClaim: (world, enemy, ctx) => {
+      enemy.bountyTimer = 0;
+      const ab0 = world.player.abilities[0];
+      ab0.charges = ab0.maxCharges;
+      ab0.cooldownLeft = 0;
+      ab0.flashTimer = 0.35;
+      const ab1 = world.player.abilities[1];
+      if (ab1.charges < ab1.maxCharges) {
+        ab1.cooldownLeft = Math.max(0.05, ab1.cooldownLeft * 0.75);
+        ab1.flashTimer = 0.25;
+      }
+      const mergedXp = Math.max(24, Math.round(enemy.xpValue * (3 + ctx.stacks)));
+      world.spawnLightningBolt(enemy.x, enemy.y, enemy.z + 24, world.player.x, world.player.y, 26, 0xfbbf24, 0.26);
+      world.spawnRingParticle(world.player.x, world.player.y, 18, 10, 56, 0xfef08a, 0.28, true);
+      world.spawnRingParticle(enemy.x, enemy.y, 16, 12, 92, 0xfbbf24, 0.36, true);
+      world.spawnParticleBurst(enemy.x, enemy.y, 24, 14, 0xfef08a, 80, 250, 2.5, 5, 0.18, 0.38, 120, 'spark', true);
+      world.events.push('bounty_claim', enemy.x, enemy.y, 24, 0, 0, 1, 0xfbbf24);
+      return mergedXp;
+    },
     onMove: (dt, _moveMag, ctx) => {
       const interval = Math.max(BOUNTY_MIN_INTERVAL, BOUNTY_BASE_INTERVAL - (ctx.stacks - 1) * BOUNTY_STACK_INTERVAL_CUT);
       if (ctx.tickBountyTimer(dt, interval)) {
@@ -1008,6 +1242,12 @@ export const ITEM_REGISTRY = normalizeUpgradeRegistry<ItemDefinition>()({
     rarity: 'legendary',
     tags: ['item', 'lightning', 'bleed', 'ember'],
     accentColor: '#fbbf24',
+    procBridge: {
+      baseChance: CHIMERA_PROC_BASE_CHANCE,
+      stackChance: CHIMERA_PROC_STACK_CHANCE,
+      childFactor: CHIMERA_PROC_CHILD_FACTOR,
+      icd: CHIMERA_PROC_ICD,
+    },
   },
 
   // ---- ORDNANCE & DEPLOYABLES (8) ----

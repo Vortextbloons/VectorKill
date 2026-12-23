@@ -174,6 +174,8 @@ export interface StormCoil {
   damage: number;
   bobPhase: number;
   spawnOrder: number;
+  /** Content item id that planted this coil (used for proc-bridge attribution). */
+  sourceItemId: string;
 }
 
 export interface BloodOrb {

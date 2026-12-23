@@ -1,0 +1,57 @@
+# Pull-request validation. Runs architecture boundaries/cycles, lint, format,
+# typecheck, gameplay tests, production build, size budget, and informational
+# hardware-sensitive performance profile.
+name: PR Validation
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Architecture boundaries and cycles
+        run: pnpm check:arch
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Format check
+        run: pnpm format:check
+
+      - name: Typecheck
+        run: pnpm check
+
+      - name: Gameplay tests
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+      - name: Bundle size budget
+        run: pnpm check:bundle
+
+      # Hardware-sensitive timing is informational on shared CI runners so a
+      # slow/noisy host cannot block PRs; correctness is covered by pnpm test.
+      - name: Performance profile (informational)
+        run: pnpm test:perf
+        continue-on-error: true

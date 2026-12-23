@@ -93,10 +93,7 @@ export class VfxBatch {
 
   /** Whole-primitive fit test so multi-pass callers can fall back atomically instead of drawing a partial glow. */
   canFit(verts: number, indices: number): boolean {
-    return (
-      this.vertCount + verts <= this.positions.length / 2 &&
-      this.idxCount + indices <= this.indices.length
-    );
+    return this.vertCount + verts <= this.positions.length / 2 && this.idxCount + indices <= this.indices.length;
   }
 
   private vert(x: number, y: number, r: number, g: number, b: number, a: number): void {
@@ -128,9 +125,16 @@ export class VfxBatch {
 
   /** Convex quad from four perimeter corners (open or closed winding both render). */
   pushQuad(
-    x0: number, y0: number, x1: number, y1: number,
-    x2: number, y2: number, x3: number, y3: number,
-    color: number, alpha: number,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    x3: number,
+    y3: number,
+    color: number,
+    alpha: number,
   ): boolean {
     if (!this.canFit(4, 6)) return false;
     const r = ((color >> 16) & 255) / 255;
@@ -146,10 +150,7 @@ export class VfxBatch {
   }
 
   /** Thick line as a quad; ends extend by half width like a round-cap stroke. */
-  pushThickLine(
-    x0: number, y0: number, x1: number, y1: number,
-    width: number, color: number, alpha: number,
-  ): boolean {
+  pushThickLine(x0: number, y0: number, x1: number, y1: number, width: number, color: number, alpha: number): boolean {
     let dx = x1 - x0;
     let dy = y1 - y0;
     const len = Math.hypot(dx, dy);
@@ -176,8 +177,12 @@ export class VfxBatch {
    * their half width along the end direction to approximate round caps.
    */
   pushStrip(
-    pts: Float32Array, ptOffset: number, count: number,
-    halfWidths: Float32Array, alphas: Float32Array, color: number,
+    pts: Float32Array,
+    ptOffset: number,
+    count: number,
+    halfWidths: Float32Array,
+    alphas: Float32Array,
+    color: number,
   ): boolean {
     if (count < 2 || !this.canFit(count * 2, (count - 1) * 6)) return false;
     const r = ((color >> 16) & 255) / 255;
@@ -233,10 +238,7 @@ export class VfxBatch {
   }
 
   /** Filled ellipse as a triangle fan (center + perimeter). */
-  pushEllipseDisc(
-    cx: number, cy: number, rx: number, ry: number,
-    color: number, alpha: number, seg = 20,
-  ): boolean {
+  pushEllipseDisc(cx: number, cy: number, rx: number, ry: number, color: number, alpha: number, seg = 20): boolean {
     if (!this.canFit(seg + 1, seg * 3)) return false;
     const r = ((color >> 16) & 255) / 255;
     const g = ((color >> 8) & 255) / 255;
@@ -255,8 +257,14 @@ export class VfxBatch {
 
   /** Ellipse outline as an annulus ribbon of the given screen-space width. */
   pushEllipseRing(
-    cx: number, cy: number, rx: number, ry: number, width: number,
-    color: number, alpha: number, seg = 24,
+    cx: number,
+    cy: number,
+    rx: number,
+    ry: number,
+    width: number,
+    color: number,
+    alpha: number,
+    seg = 24,
   ): boolean {
     if (!this.canFit(seg * 2, seg * 6)) return false;
     const r = ((color >> 16) & 255) / 255;
@@ -288,10 +296,7 @@ export class VfxBatch {
   pushRect(cx: number, cy: number, w: number, h: number, color: number, alpha: number): boolean {
     const hw = w * 0.5;
     const hh = h * 0.5;
-    return this.pushQuad(
-      cx - hw, cy - hh, cx + hw, cy - hh, cx + hw, cy + hh, cx - hw, cy + hh,
-      color, alpha,
-    );
+    return this.pushQuad(cx - hw, cy - hh, cx + hw, cy - hh, cx + hw, cy + hh, cx - hw, cy + hh, color, alpha);
   }
 
   /**
@@ -300,8 +305,15 @@ export class VfxBatch {
    * thickness tapered by sin^2 so both tips close to razor points.
    */
   pushCrescent(
-    wx: number, wy: number, wz: number, angle: number, arcWidth: number,
-    outerR: number, thickness: number, color: number, alpha: number,
+    wx: number,
+    wy: number,
+    wz: number,
+    angle: number,
+    arcWidth: number,
+    outerR: number,
+    thickness: number,
+    color: number,
+    alpha: number,
   ): boolean {
     if (!this.canFit(CRESCENT_VERTS, CRESCENT_INDICES)) return false;
     const r = ((color >> 16) & 255) / 255;

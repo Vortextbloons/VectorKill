@@ -23,7 +23,7 @@ export class SpiritRepeaterBehavior implements WeaponBehavior {
     const heavyRank = world.getSkillRank('sr_wpn_1');
     const speed = stats.projectileSpeed * (1 + heavyRank * 0.1);
     const dmg = stats.damage * (1 + heavyRank * 0.15) * (isEcho ? 0.65 : 1);
-    const jitter = (boltIdx % 3 - 1) * 0.025;
+    const jitter = ((boltIdx % 3) - 1) * 0.025;
 
     const bolt = port.fireProjectile(p.x, p.y, 24, angle + jitter, boltIdx, isEcho, false, {
       damage: dmg,

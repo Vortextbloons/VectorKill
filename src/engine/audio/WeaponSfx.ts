@@ -1,5 +1,6 @@
-import type { AudioCore } from "./AudioCore";
-import { playHeavySlam } from "./CombatSfx";
+import { audioRandom } from './audioRng';
+import type { AudioCore } from './AudioCore';
+import { playHeavySlam } from './CombatSfx';
 
 export function playGaleBurst(core: AudioCore): void {
   if (!core.canPlay('gale_burst', 65)) return;
@@ -177,7 +178,7 @@ export function playFrostShatter(core: AudioCore): void {
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(notes[i]! * (0.94 + Math.random() * 0.12), t + i * 0.014);
+    osc.frequency.setValueAtTime(notes[i]! * (0.94 + audioRandom() * 0.12), t + i * 0.014);
     g.gain.setValueAtTime(0.075, t + i * 0.014);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.15 + i * 0.02);
     osc.connect(g);
@@ -255,7 +256,7 @@ export function playTetherDetonate(core: AudioCore): void {
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.type = i === 0 ? 'triangle' : 'sine';
-    osc.frequency.setValueAtTime(notes[i]! * (0.94 + Math.random() * 0.12), t + i * 0.018);
+    osc.frequency.setValueAtTime(notes[i]! * (0.94 + audioRandom() * 0.12), t + i * 0.018);
     osc.frequency.exponentialRampToValueAtTime(notes[i]! * 0.72, t + 0.2 + i * 0.03);
     g.gain.setValueAtTime(0.001, t + i * 0.018);
     g.gain.linearRampToValueAtTime(0.09, t + i * 0.018 + 0.008);

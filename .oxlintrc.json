@@ -1,0 +1,13 @@
+{
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "eslint/no-unused-vars": "off",
+    "unicorn/no-array-fill-with-reference-type": "off",
+    "unicorn/no-new-array": "off",
+    "unicorn/no-useless-spread": "off",
+    "unicorn/prefer-string-starts-ends-with": "off"
+  },
+  "ignorePatterns": ["dist/**", "node_modules/**", "scripts/bench/results/**"]
+}

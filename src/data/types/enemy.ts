@@ -81,7 +81,8 @@ export interface EnemyAppearanceProfile {
   widthScale: number;
   strokeWidth: number;
   headRadius: number;
-  headAccessory: 'none' | 'horns_side' | 'horns_up' | 'hood_orb' | 'visor' | 'halo' | 'crown' | 'ram_horns' | 'null_ring';
+  headAccessory:
+    'none' | 'horns_side' | 'horns_up' | 'hood_orb' | 'visor' | 'halo' | 'crown' | 'ram_horns' | 'null_ring';
   shoulderBar?: boolean;
   showHpBarWhenDamaged?: boolean;
 }

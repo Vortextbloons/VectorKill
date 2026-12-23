@@ -46,22 +46,31 @@ function collectEventTypes(world: World): SimEventType[] {
 }
 
 /** Lethal hit with 100 excess damage (300 vs 200 HP), kill hooks on, no source/target modifiers. */
-function killWithOverkill(combat: CombatSystem, world: World, target: ReturnType<typeof spawnEnemy>, proj: Projectile | null = null): void {
-  combat.damage.applyDamage(world, {
-    source: 'projectile',
-    target,
-    baseDamage: 300,
-    dirX: 1,
-    dirY: 0,
-    fromPlayer: true,
-    canCrit: false,
-    applySourceModifiers: false,
-    applyTargetModifiers: false,
-    triggerOnHitHooks: false,
-    triggerOnKillHooks: true,
-    triggerPassiveHit: false,
-    showDamageNumber: false,
-  }, proj);
+function killWithOverkill(
+  combat: CombatSystem,
+  world: World,
+  target: ReturnType<typeof spawnEnemy>,
+  proj: Projectile | null = null,
+): void {
+  combat.damage.applyDamage(
+    world,
+    {
+      source: 'projectile',
+      target,
+      baseDamage: 300,
+      dirX: 1,
+      dirY: 0,
+      fromPlayer: true,
+      canCrit: false,
+      applySourceModifiers: false,
+      applyTargetModifiers: false,
+      triggerOnHitHooks: false,
+      triggerOnKillHooks: true,
+      triggerPassiveHit: false,
+      showDamageNumber: false,
+    },
+    proj,
+  );
 }
 
 describe('Universal hit effects', () => {
@@ -76,11 +85,26 @@ describe('Universal hit effects', () => {
       world.player.attackCounter = count;
       return combat.weapons.fireWeaponProjectile(world, 0, 0, 26, 0, 0, echo, ability)!;
     };
-    const hit = (proj: ReturnType<typeof fire>) => combat.damage.applyDamage(world, {
-      source: 'projectile', target: enemy, baseDamage: 30, dirX: 1, dirY: 0, fromPlayer: true,
-      canCrit: false, applySourceModifiers: true, applyTargetModifiers: true,
-      triggerOnHitHooks: true, triggerOnKillHooks: true, triggerPassiveHit: false, showDamageNumber: false,
-    }, proj);
+    const hit = (proj: ReturnType<typeof fire>) =>
+      combat.damage.applyDamage(
+        world,
+        {
+          source: 'projectile',
+          target: enemy,
+          baseDamage: 30,
+          dirX: 1,
+          dirY: 0,
+          fromPlayer: true,
+          canCrit: false,
+          applySourceModifiers: true,
+          applyTargetModifiers: true,
+          triggerOnHitHooks: true,
+          triggerOnKillHooks: true,
+          triggerPassiveHit: false,
+          showDamageNumber: false,
+        },
+        proj,
+      );
     return { world, combat, enemy, fire, hit };
   }
 
@@ -140,11 +164,26 @@ describe('Universal hit effects', () => {
       target.markedTimer = marked ? 5 : 0;
       const proj = fire(1);
       proj.critChance = 1;
-      return combat.damage.applyDamage(world, {
-        source: 'projectile', target, baseDamage: 100, dirX: 1, dirY: 0, fromPlayer: true,
-        canCrit: true, critChance: 1, applySourceModifiers: true, applyTargetModifiers: true,
-        triggerOnHitHooks: true, triggerOnKillHooks: true, triggerPassiveHit: false, showDamageNumber: false,
-      }, proj);
+      return combat.damage.applyDamage(
+        world,
+        {
+          source: 'projectile',
+          target,
+          baseDamage: 100,
+          dirX: 1,
+          dirY: 0,
+          fromPlayer: true,
+          canCrit: true,
+          critChance: 1,
+          applySourceModifiers: true,
+          applyTargetModifiers: true,
+          triggerOnHitHooks: true,
+          triggerOnKillHooks: true,
+          triggerPassiveHit: false,
+          showDamageNumber: false,
+        },
+        proj,
+      );
     };
     const other = spawnEnemy(world, 300, 0);
     expect(crit(enemy, true).finalDamage).toBe(crit(other, false).finalDamage);
@@ -448,40 +487,48 @@ describe('Mutation reworks & new kit mutations', () => {
 
     const proj = combat.weapons.fireWeaponProjectile(world, 0, 0, 26, 0, 0)!;
     // First hit marks e1
-    combat.damage.applyDamage(world, {
-      source: 'projectile',
-      target: e1,
-      baseDamage: 50,
-      dirX: 1,
-      dirY: 0,
-      fromPlayer: true,
-      canCrit: false,
-      applySourceModifiers: true,
-      applyTargetModifiers: true,
-      triggerOnHitHooks: true,
-      triggerOnKillHooks: false,
-      triggerPassiveHit: false,
-      showDamageNumber: false,
-    }, proj);
+    combat.damage.applyDamage(
+      world,
+      {
+        source: 'projectile',
+        target: e1,
+        baseDamage: 50,
+        dirX: 1,
+        dirY: 0,
+        fromPlayer: true,
+        canCrit: false,
+        applySourceModifiers: true,
+        applyTargetModifiers: true,
+        triggerOnHitHooks: true,
+        triggerOnKillHooks: false,
+        triggerPassiveHit: false,
+        showDamageNumber: false,
+      },
+      proj,
+    );
     expect(e1.markedTimer).toBeGreaterThan(0);
     expect(e2.markedTimer).toBe(0);
 
     // Second hit on marked e1 bounces mark behind to e2 with markedJumps = 1
-    combat.damage.applyDamage(world, {
-      source: 'projectile',
-      target: e1,
-      baseDamage: 50,
-      dirX: 1,
-      dirY: 0,
-      fromPlayer: true,
-      canCrit: false,
-      applySourceModifiers: true,
-      applyTargetModifiers: true,
-      triggerOnHitHooks: true,
-      triggerOnKillHooks: false,
-      triggerPassiveHit: false,
-      showDamageNumber: false,
-    }, proj);
+    combat.damage.applyDamage(
+      world,
+      {
+        source: 'projectile',
+        target: e1,
+        baseDamage: 50,
+        dirX: 1,
+        dirY: 0,
+        fromPlayer: true,
+        canCrit: false,
+        applySourceModifiers: true,
+        applyTargetModifiers: true,
+        triggerOnHitHooks: true,
+        triggerOnKillHooks: false,
+        triggerPassiveHit: false,
+        showDamageNumber: false,
+      },
+      proj,
+    );
     expect(e1.markedTimer).toBe(0);
     expect(e2.markedTimer).toBeGreaterThan(0);
     expect(e2.markedJumps).toBe(1);
@@ -535,23 +582,27 @@ describe('Mutation reworks & new kit mutations', () => {
 
     // Return hit: 60 damage at crit x2.0 + 0.2 return bonus = 132
     const e = spawnEnemy(world, 120, 0, 10000);
-    const res = combat.damage.applyDamage(world, {
-      source: 'projectile',
-      target: e,
-      baseDamage: proj.damage,
-      dirX: -1,
-      dirY: 0,
-      fromPlayer: true,
-      canCrit: true,
-      critChance: 1,
-      critMultiplier: 2.0,
-      applySourceModifiers: false,
-      applyTargetModifiers: true,
-      triggerOnHitHooks: false,
-      triggerOnKillHooks: false,
-      triggerPassiveHit: false,
-      showDamageNumber: false,
-    }, proj);
+    const res = combat.damage.applyDamage(
+      world,
+      {
+        source: 'projectile',
+        target: e,
+        baseDamage: proj.damage,
+        dirX: -1,
+        dirY: 0,
+        fromPlayer: true,
+        canCrit: true,
+        critChance: 1,
+        critMultiplier: 2.0,
+        applySourceModifiers: false,
+        applyTargetModifiers: true,
+        triggerOnHitHooks: false,
+        triggerOnKillHooks: false,
+        triggerPassiveHit: false,
+        showDamageNumber: false,
+      },
+      proj,
+    );
     expect(res.finalDamage).toBe(132);
   });
 
@@ -790,23 +841,27 @@ describe('Mutation reworks & new kit mutations', () => {
     const proj = combat.weapons.fireWeaponProjectile(world, 0, 0, 26, 0, 0)!;
 
     const hit = (critChance: number) =>
-      combat.damage.applyDamage(world, {
-        source: 'projectile',
-        target: victim,
-        baseDamage: 50,
-        dirX: 1,
-        dirY: 0,
-        fromPlayer: true,
-        canCrit: critChance > 0,
-        critChance,
-        critMultiplier: 2.0,
-        applySourceModifiers: false,
-        applyTargetModifiers: false,
-        triggerOnHitHooks: true,
-        triggerOnKillHooks: false,
-        triggerPassiveHit: false,
-        showDamageNumber: false,
-      }, proj);
+      combat.damage.applyDamage(
+        world,
+        {
+          source: 'projectile',
+          target: victim,
+          baseDamage: 50,
+          dirX: 1,
+          dirY: 0,
+          fromPlayer: true,
+          canCrit: critChance > 0,
+          critChance,
+          critMultiplier: 2.0,
+          applySourceModifiers: false,
+          applyTargetModifiers: false,
+          triggerOnHitHooks: true,
+          triggerOnKillHooks: false,
+          triggerPassiveHit: false,
+          showDamageNumber: false,
+        },
+        proj,
+      );
 
     hit(0);
     expect(neighbor.hp).toBe(10000);
@@ -878,22 +933,52 @@ describe('Mutation reworks & new kit mutations', () => {
 
   it('Raigo pool is trimmed to behavior-changing weapon and kit mutations', () => {
     const cut = [
-      'fault_line', 'double_tap', 'demolition_crew', 'afterburner', 'molten_rain',
-      'white_heat', 'shatterproof', 'iron_harvest', 'blast_plating', 'orbital_hammer',
-      'rocket_propelled', 'recoil_engine',
-      'meteor_driver', 'bell_ringer', 'flashpoint', 'boiler_rupture',
-      'reactive_armor', 'scrap_collector', 'pressure_vessel', 'graviton_anvil',
-      'pressure_cooker', 'redline_vent', 'longburn_ram', 'jetwash', 'anvil_drop', 'overclocked_anvil',
+      'fault_line',
+      'double_tap',
+      'demolition_crew',
+      'afterburner',
+      'molten_rain',
+      'white_heat',
+      'shatterproof',
+      'iron_harvest',
+      'blast_plating',
+      'orbital_hammer',
+      'rocket_propelled',
+      'recoil_engine',
+      'meteor_driver',
+      'bell_ringer',
+      'flashpoint',
+      'boiler_rupture',
+      'reactive_armor',
+      'scrap_collector',
+      'pressure_vessel',
+      'graviton_anvil',
+      'pressure_cooker',
+      'redline_vent',
+      'longburn_ram',
+      'jetwash',
+      'anvil_drop',
+      'overclocked_anvil',
     ];
     for (const id of cut) expect(MUTATION_MAP[id], id).toBeUndefined();
     const keepers = [
-      'wrecking_ball', 'thermite_core', 'reverse_thrust', 'hangfire',
-      'ricochet_maul', 'hammer_throw', 'slag_geyser', 'parry_furnace',
+      'wrecking_ball',
+      'thermite_core',
+      'reverse_thrust',
+      'hangfire',
+      'ricochet_maul',
+      'hammer_throw',
+      'slag_geyser',
+      'parry_furnace',
     ];
     for (const id of keepers) expect(MUTATION_MAP[id]!.weaponId, id).toBe('thruster_maul');
     const kit = [
-      'vent_jump', 'overpressure_gambit', 'rocket_harpoon', 'tether_tow',
-      'furnace_conveyor', 'smelting_pit',
+      'vent_jump',
+      'overpressure_gambit',
+      'rocket_harpoon',
+      'tether_tow',
+      'furnace_conveyor',
+      'smelting_pit',
     ];
     for (const id of kit) expect(MUTATION_MAP[id]!.characterId, id).toBe('raigo');
   });
@@ -1038,9 +1123,19 @@ describe('Mutation reworks & new kit mutations', () => {
     w1.player.shieldHp = 0;
     w1.player.momentum = 0;
     c1.damage.applyDamage(w1, {
-      source: 'projectile', target: foe, baseDamage: 10, dirX: 1, dirY: 0, fromPlayer: true,
-      canCrit: false, applySourceModifiers: true, applyTargetModifiers: true,
-      triggerOnHitHooks: true, triggerOnKillHooks: false, triggerPassiveHit: false, showDamageNumber: false,
+      source: 'projectile',
+      target: foe,
+      baseDamage: 10,
+      dirX: 1,
+      dirY: 0,
+      fromPlayer: true,
+      canCrit: false,
+      applySourceModifiers: true,
+      applyTargetModifiers: true,
+      triggerOnHitHooks: true,
+      triggerOnKillHooks: false,
+      triggerPassiveHit: false,
+      showDamageNumber: false,
     });
     expect(w1.player.shieldHp).toBeCloseTo(2, 3);
     expect(w1.player.momentum).toBeCloseTo(0.02, 5);

@@ -429,7 +429,7 @@ export class OrdnanceItems {
     const bombStacks = world.getItemStacks('wax_seal_bomb');
     if (bombStacks > 0 && !this.inBombPop && !this.inSecondaryFuse) {
       const chance = Math.min(1, WAX_BOMB_CHANCE + (bombStacks - 1) * WAX_BOMB_STACK_CHANCE);
-      if (Math.random() < chance) {
+      if (world.rng.combat.next() < chance) {
         this.stickBomb(world, enemy, wDmg * WAX_BOMB_DMG_MULT, childProcCoeff(procCoeff, 0.5), critTier);
         hooks.notifyItemProc(world, enemy, 'wax_seal_bomb', procCoeff, critTier);
       }
@@ -439,7 +439,7 @@ export class OrdnanceItems {
     const dartStacks = world.getItemStacks('paper_dart');
     if (dartStacks > 0) {
       const chance = Math.min(1, PAPER_DART_CHANCE + (dartStacks - 1) * PAPER_DART_STACK_CHANCE);
-      if (Math.random() < chance) {
+      if (world.rng.combat.next() < chance) {
         const dmg = wDmg * (PAPER_DART_DMG_MULT + (dartStacks - 1) * PAPER_DART_STACK_DMG);
         this.firePaperDart(world, enemy, dmg, childProcCoeff(procCoeff, 0.5), critTier);
         hooks.notifyItemProc(world, enemy, 'paper_dart', procCoeff, critTier);
@@ -450,7 +450,7 @@ export class OrdnanceItems {
     const springStacks = world.getItemStacks('spring_trap_nail');
     if (springStacks > 0 && enemy.state === 'alive') {
       const chance = Math.min(1, SPRING_CHANCE + (springStacks - 1) * SPRING_STACK_CHANCE);
-      if (Math.random() < chance) {
+      if (world.rng.combat.next() < chance) {
         this.snapSpring(world, damage, enemy, dirX, dirY, wDmg * SPRING_DMG_MULT, childProcCoeff(procCoeff, 0.45), critTier);
         hooks.notifyItemProc(world, enemy, 'spring_trap_nail', procCoeff, critTier);
       }
@@ -460,11 +460,37 @@ export class OrdnanceItems {
     const mortarStacks = world.getItemStacks('sky_mortar_seal');
     if (mortarStacks > 0) {
       const chance = Math.min(1, MORTAR_CHANCE + (mortarStacks - 1) * MORTAR_STACK_CHANCE);
-      if (Math.random() < chance) {
+      if (world.rng.combat.next() < chance) {
         const dmg = wDmg * (MORTAR_BASE_DMG + (mortarStacks - 1) * MORTAR_STACK_DMG);
         this.callMortar(world, enemy.x, enemy.y, dmg, childProcCoeff(procCoeff, 0.6), critTier);
         hooks.notifyItemProc(world, enemy, 'sky_mortar_seal', procCoeff, critTier);
       }
+    }
+  }
+
+  /** Content-owned direct proc dispatch used by the Chimera Spool bridge. */
+  triggerProc(
+    itemId: string,
+    world: World,
+    damageSystem: DamageSystem,
+    enemy: Enemy,
+    damage: number,
+    procCoeff: number,
+    critTier: number,
+  ): void {
+    switch (itemId) {
+      case 'paper_dart':
+        this.firePaperDart(world, enemy, damage, procCoeff, critTier);
+        break;
+      case 'spring_trap_nail': {
+        const dx = enemy.x - world.player.x;
+        const dy = enemy.y - world.player.y;
+        this.snapSpring(world, damageSystem, enemy, dx, dy, damage, procCoeff, critTier);
+        break;
+      }
+      case 'sky_mortar_seal':
+        this.callMortar(world, enemy.x, enemy.y, damage, procCoeff, critTier);
+        break;
     }
   }
 
@@ -479,8 +505,8 @@ export class OrdnanceItems {
     if (!slot) return;
     slot.active = true;
     slot.enemyId = enemy.id;
-    slot.offsetX = (Math.random() - 0.5) * 14;
-    slot.offsetY = (Math.random() - 0.5) * 10;
+    slot.offsetX = (world.rng.combat.next() - 0.5) * 14;
+    slot.offsetY = (world.rng.combat.next() - 0.5) * 10;
     slot.x = enemy.x + slot.offsetX;
     slot.y = enemy.y + slot.offsetY;
     slot.z = enemy.z + 24;
@@ -509,8 +535,8 @@ export class OrdnanceItems {
     const target = this.findNearestEnemy(world, source.x, source.y, PAPER_DART_RANGE, source.id) ??
       this.findNearestEnemy(world, source.x, source.y, PAPER_DART_RANGE, -1);
     const ang = target
-      ? Math.atan2(target.y - source.y, target.x - source.x) + (Math.random() - 0.5) * 0.7
-      : Math.random() * Math.PI * 2;
+      ? Math.atan2(target.y - source.y, target.x - source.x) + (world.rng.combat.next() - 0.5) * 0.7
+      : world.rng.combat.next() * Math.PI * 2;
     slot.active = true;
     slot.x = source.x;
     slot.y = source.y;

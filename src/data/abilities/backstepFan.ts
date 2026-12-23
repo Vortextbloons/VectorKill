@@ -1,5 +1,5 @@
 import { createDamageRequest } from '../../engine/combat/DamagePolicies';
-import { snapWireAnchor } from '../../engine/combat/LoadoutMechanics';
+import { snapWireAnchor } from '../../engine/combat/mechanics/altWorldEntities';
 import { applySlowEffect } from '../../engine/combat/StatusEffectSystem';
 import type { DamageRequest } from '../types';
 import type { AbilityBehavior } from './types';
@@ -107,7 +107,7 @@ export const backstepFanBehavior: AbilityBehavior = {
     const peelRange = 160;
     const peelCount = world.spatialHash.queryRadius(p.x + dirX * 70, p.y + dirY * 70, peelRange, world.queryScratch);
     let hitCount = 0;
-    let strongest: typeof world.queryScratch[number] | null = null;
+    let strongest: (typeof world.queryScratch)[number] | null = null;
     for (let i = 0; i < peelCount; i++) {
       const e = world.queryScratch[i]!;
       if (e.state !== 'alive' || e.spawnDelay > 0) continue;
@@ -160,8 +160,10 @@ export const backstepFanBehavior: AbilityBehavior = {
       const endY = startY - dirY * 165;
       world.spawnAltWire(
         'briar',
-        startX, startY,
-        endX, endY,
+        startX,
+        startY,
+        endX,
+        endY,
         2.5 + briarRank * 0.75,
         Math.max(8, Math.round(stats.damage * (0.45 * briarRank))),
         0x34d399,
@@ -192,7 +194,22 @@ export const backstepFanBehavior: AbilityBehavior = {
   onDashTick(ctx, x, y) {
     const { world } = ctx;
     const frost = world.getMutationStacks('fan_frost') > 0;
-    world.spawnParticleBurst(x, y, world.player.z + 10, 2, frost ? 0x67e8f9 : 0x6ee7b7, 25, 80, 1.6, 3.2, 0.12, 0.24, 50, 'spark', true);
+    world.spawnParticleBurst(
+      x,
+      y,
+      world.player.z + 10,
+      2,
+      frost ? 0x67e8f9 : 0x6ee7b7,
+      25,
+      80,
+      1.6,
+      3.2,
+      0.12,
+      0.24,
+      50,
+      'spark',
+      true,
+    );
   },
   onDashEnd(ctx, x, y) {
     ctx.world.spawnRingParticle(x, y, 8, 8, 42, 0x34d399, 0.22, true);

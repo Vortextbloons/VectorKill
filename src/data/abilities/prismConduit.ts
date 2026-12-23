@@ -7,7 +7,10 @@ export const prismConduitBehavior: AbilityBehavior = {
     const p = world.player;
     const dist = 115;
     const tx = Math.max(-world.map.halfWidth + 45, Math.min(world.map.halfWidth - 45, p.x + Math.cos(aimAngle) * dist));
-    const ty = Math.max(-world.map.halfHeight + 45, Math.min(world.map.halfHeight - 45, p.y + Math.sin(aimAngle) * dist));
+    const ty = Math.max(
+      -world.map.halfHeight + 45,
+      Math.min(world.map.halfHeight - 45, p.y + Math.sin(aimAngle) * dist),
+    );
 
     const maxActive = world.hasSkill('pc_ab2_key') ? 3 : 2;
     const echoRank = world.getSkillRank('pc_ab2_3');
@@ -19,9 +22,18 @@ export const prismConduitBehavior: AbilityBehavior = {
       ? world.weaponBehavior.getFacet()
       : (p.prismFacet ?? 0);
 
-    const conduit = (world as unknown as {
-      plantPrismConduit?: (x: number, y: number, radius: number, duration: number, maxActive: number, facet: 0 | 1 | 2) => void;
-    }).plantPrismConduit;
+    const conduit = (
+      world as unknown as {
+        plantPrismConduit?: (
+          x: number,
+          y: number,
+          radius: number,
+          duration: number,
+          maxActive: number,
+          facet: 0 | 1 | 2,
+        ) => void;
+      }
+    ).plantPrismConduit;
     conduit?.call(world, tx, ty, radius, duration, maxActive, facet);
 
     world.spawnRingParticle(tx, ty, 12, 16, radius * 0.65, 0x22d3ee, 0.36, true);

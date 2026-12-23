@@ -192,7 +192,7 @@ describe('Raigo Skill Tree Reworks', () => {
 
     const attacker = enemy(40, 0);
     combat.hurtPlayer(w, 10, 1, 0);
-    expect(p.momentum).toBeCloseTo(10 * (1 + 2 * 0.10) / 100, 5);
+    expect(p.momentum).toBeCloseTo((10 * (1 + 2 * 0.1)) / 100, 5);
     expect(attacker.vx).toBeGreaterThan(0);
     expect(attacker.hp).toBeLessThan(1000);
   });

@@ -56,12 +56,13 @@ export class RelicItems {
     // Weighted reservoir sampling avoids building a second inventory.
     let total = 0;
     let choice = '';
+    const rng = w.rng.loot;
     for (const item of w.activeItems) {
       const def = ITEM_MAP[item.id];
       if (!def || item.id === 'alchemists_crucible' || (!def.infinite && item.stacks >= def.maxStacks)) continue;
       const weight = def.rarity === 'legendary' ? 4 : def.rarity === 'rare' ? 2 : 1;
       total += weight;
-      if (Math.random() * total < weight) choice = item.id;
+      if (rng.next() * total < weight) choice = item.id;
     }
     // A first-chest Crucible waits for an eligible item instead of copying itself.
     this.deferredCopy = !choice;
@@ -88,7 +89,7 @@ export class RelicItems {
 
   rarity(w: World, base: ItemRarity, x: number, y: number): ItemRarity {
     const n = w.getItemStacks('smugglers_coin');
-    if (!n || base === 'legendary' || Math.random() >= Math.min(0.7, 0.1 + 0.1 * n)) return base;
+    if (!n || base === 'legendary' || w.rng.loot.next() >= Math.min(0.7, 0.1 + 0.1 * n)) return base;
     this.cue(w, gold, 1175, 105, x, y);
     return base === 'rare' ? 'legendary' : 'rare';
   }
@@ -237,7 +238,7 @@ export class RelicItems {
     if (!n || ++this.attacks < 8) return;
     this.attacks = 0;
     const min = Math.min(6, n);
-    const roll = this.roll = min + Math.floor(Math.random() * (7 - min));
+    const roll = this.roll = min + Math.floor(w.rng.combat.next() * (7 - min));
     const color = roll < 3 ? 0x94a3b8 : roll < 5 ? gold : roll === 5 ? 0xc084fc : 0xfb7185;
     this.cue(w, color, 300 + roll * 50, 38 + roll * 10);
     const p = w.player;
@@ -249,7 +250,7 @@ export class RelicItems {
     const e = w.arts.target(w, p.x, p.y, Math.max(450, w.computedWeaponStats.range));
     if (!e) return;
     const power = w.computedWeaponStats.damage;
-    const proc = Math.floor(Math.random() * 3);
+    const proc = Math.floor(w.rng.combat.next() * 3);
     if (proc === 0) {
       w.spawnLightningBolt(p.x, p.y, 25, e.x, e.y, e.z + 24, 0x67e8f9, 0.22);
       w.events.pushOnce('static_release', e.x, e.y);

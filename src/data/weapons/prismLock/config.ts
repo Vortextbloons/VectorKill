@@ -140,14 +140,7 @@ export function segmentCrossesLens(
 }
 
 /** Distance from point (px,py) to line segment (ax,ay)-(bx,by). */
-export function distToSegmentSq(
-  px: number,
-  py: number,
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
-): number {
+export function distToSegmentSq(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
   const abx = bx - ax;
   const aby = by - ay;
   const lenSq = abx * abx + aby * aby;

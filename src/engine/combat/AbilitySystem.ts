@@ -3,7 +3,7 @@ import type { TimeGhost } from '../../data/types';
 import type { World } from '../world/World';
 import { isCombatPhase } from '../RunPhases';
 import type { CombatHooks } from './CombatHooks';
-import { recordShadowEchoAction } from './LoadoutMechanics';
+import { recordShadowEchoAction } from './mechanics/shadowEcho';
 import type { DamageSystem } from './DamageSystem';
 import type { WeaponSystem } from './WeaponSystem';
 
@@ -31,10 +31,21 @@ export class AbilitySystem {
         this.weapons.fireWeaponProjectile(this.activeWorld!, x, y, z, angle, swingIndex, isEcho, isAbility, override),
       applyDamage: (req) => this.damage.applyDamage(this.activeWorld!, req),
       dealRadialBurst: (x, y, radius, dmg, color, excludeId, kbXY, kbZ, skipRing) =>
-        this.damage.dealRadialBurst(this.activeWorld!, x, y, radius, dmg, color, excludeId, kbXY, kbZ, skipRing, 'ability'),
+        this.damage.dealRadialBurst(
+          this.activeWorld!,
+          x,
+          y,
+          radius,
+          dmg,
+          color,
+          excludeId,
+          kbXY,
+          kbZ,
+          skipRing,
+          'ability',
+        ),
       getKnockbackSign: () => this.activeWorld!.statResolver.abilityKnockbackSign,
-      getAbilityAccentColor: (defaultColor) =>
-        this.activeWorld!.statResolver.abilityAccentColor ?? defaultColor,
+      getAbilityAccentColor: (defaultColor) => this.activeWorld!.statResolver.abilityAccentColor ?? defaultColor,
     };
   }
 
@@ -55,9 +66,7 @@ export class AbilitySystem {
 
     const stats = world.computedWeaponStats;
     const nearest = world.spatialHash.queryNearest(p.x, p.y, stats.range * 1.15);
-    const aimAngle = nearest
-      ? Math.atan2(nearest.y - p.y, nearest.x - p.x)
-      : p.facingAngle;
+    const aimAngle = nearest ? Math.atan2(nearest.y - p.y, nearest.x - p.x) : p.facingAngle;
 
     if (behavior.tryRecast) {
       const prevWorld = this.activeWorld;
@@ -108,14 +117,7 @@ export class AbilitySystem {
     return true;
   }
 
-  handleDashStep(
-    world: World,
-    x: number,
-    y: number,
-    dirX: number,
-    dirY: number,
-    isFinish: boolean,
-  ): void {
+  handleDashStep(world: World, x: number, y: number, dirX: number, dirY: number, isFinish: boolean): void {
     const p = world.player;
     if (!p.dashKind) return;
     const behavior = getAbilityBehavior(p.dashKind);
@@ -141,12 +143,7 @@ export class AbilitySystem {
     }
   }
 
-  handleChargeStep(
-    world: World,
-    dt: number,
-    progress: number,
-    isRelease: boolean,
-  ): void {
+  handleChargeStep(world: World, dt: number, progress: number, isRelease: boolean): void {
     const p = world.player;
     if (!p.chargeKind) return;
     const behavior = getAbilityBehavior(p.chargeKind);

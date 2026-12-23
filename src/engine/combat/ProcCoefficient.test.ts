@@ -111,7 +111,11 @@ describe('DamagePolicies carry coefficients', () => {
     scratch.procCoeff = 0.77;
     scratch.inheritedCritTier = 3;
     applyDamagePolicyInto(scratch, 'secondaryEffect', {
-      source: 'chain_lightning', target: e, baseDamage: 10, dirX: 1, dirY: 0,
+      source: 'chain_lightning',
+      target: e,
+      baseDamage: 10,
+      dirX: 1,
+      dirY: 0,
     });
     expect(scratch.procCoeff).toBe(0.5);
     expect(scratch.inheritedCritTier).toBeUndefined();
@@ -133,9 +137,13 @@ describe('proc cascades (integration)', () => {
     world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
 
     // Parent 0.3: shatter child = 0.18 (fires), grandchild = 0.108 (below floor, fizzles).
-    combat.damage.applyDamage(world, createDamageRequest('explosion', {
-      ...baseReq(a, 50), procCoeff: 0.3,
-    }));
+    combat.damage.applyDamage(
+      world,
+      createDamageRequest('explosion', {
+        ...baseReq(a, 50),
+        procCoeff: 0.3,
+      }),
+    );
     expect(b.state).toBe('dying');
     expect(c.state).toBe('dying');
     expect(d.hp).toBe(1000);
@@ -152,9 +160,13 @@ describe('proc cascades (integration)', () => {
     const b = spawnEnemy(world, 60, 0, 1000);
     world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
 
-    combat.damage.applyDamage(world, createDamageRequest('explosion', {
-      ...baseReq(a, 50), procCoeff: 0.1,
-    }));
+    combat.damage.applyDamage(
+      world,
+      createDamageRequest('explosion', {
+        ...baseReq(a, 50),
+        procCoeff: 0.1,
+      }),
+    );
     expect(a.state).toBe('dying');
     expect(b.hp).toBe(1000);
   });
@@ -171,9 +183,13 @@ describe('proc cascades (integration)', () => {
       const a = spawnEnemy(world, 0, 0, 10);
       const bystander = spawnEnemy(world, 60, 0, 1000);
       world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
-      combat.damage.applyDamage(world, createDamageRequest('explosion', {
-        ...baseReq(a, 50), procCoeff: coeff,
-      }));
+      combat.damage.applyDamage(
+        world,
+        createDamageRequest('explosion', {
+          ...baseReq(a, 50),
+          procCoeff: coeff,
+        }),
+      );
       return bystander.hp;
     };
     // 0.08 x1.5 (full passive) = 0.12 < floor: no shockwave. Primary-strength kill: shockwave fires.
@@ -192,9 +208,13 @@ describe('proc cascades (integration)', () => {
       const a = spawnEnemy(world, 0, 0, 10);
       const b = spawnEnemy(world, 60, 0, 1000);
       world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
-      combat.damage.applyDamage(world, createDamageRequest('explosion', {
-        ...baseReq(a, 50), procCoeff: coeff,
-      }));
+      combat.damage.applyDamage(
+        world,
+        createDamageRequest('explosion', {
+          ...baseReq(a, 50),
+          procCoeff: coeff,
+        }),
+      );
       return b.hp;
     };
     // 0.08 x1.5 = 0.12 < floor: no shatter. (Double-boosting gave 0.18 and wrongly fired.)
@@ -213,10 +233,19 @@ describe('proc cascades (integration)', () => {
     const enemy = spawnEnemy(world, 60, 0, 10);
     const proj = world.acquireProjectile()!;
     proj.damage = 50;
-    combat.damage.applyDamage(world, createDamageRequest('projectile', {
-      source: 'projectile', target: enemy, baseDamage: 50, dirX: 1, dirY: 0,
-      critChance: 1, critMultiplier: 2,
-    }), proj);
+    combat.damage.applyDamage(
+      world,
+      createDamageRequest('projectile', {
+        source: 'projectile',
+        target: enemy,
+        baseDamage: 50,
+        dirX: 1,
+        dirY: 0,
+        critChance: 1,
+        critMultiplier: 2,
+      }),
+      proj,
+    );
     expect(enemy.state).toBe('dying');
     expect(world.activeBloodOrbCount).toBe(1);
   });
@@ -248,15 +277,23 @@ describe('proc cascades (integration)', () => {
     world.phase = 'PLAYING';
     const e = spawnEnemy(world, 60, 0, 10000);
 
-    const plain = combat.damage.applyDamage(world, createDamageRequest('secondaryEffect', {
-      ...baseReq(e, 10), procCoeff: 0.35,
-    }));
+    const plain = combat.damage.applyDamage(
+      world,
+      createDamageRequest('secondaryEffect', {
+        ...baseReq(e, 10),
+        procCoeff: 0.35,
+      }),
+    );
     expect(plain.procCoeff).toBeCloseTo(0.35);
 
     world.player.momentum = 1;
-    const boosted = combat.damage.applyDamage(world, createDamageRequest('secondaryEffect', {
-      ...baseReq(e, 10), procCoeff: 0.35,
-    }));
+    const boosted = combat.damage.applyDamage(
+      world,
+      createDamageRequest('secondaryEffect', {
+        ...baseReq(e, 10),
+        procCoeff: 0.35,
+      }),
+    );
     expect(boosted.procCoeff).toBeCloseTo(0.525);
     expect(e.lastProcCoeff).toBeCloseTo(0.525);
   });
@@ -309,9 +346,17 @@ describe('proc cascades (integration)', () => {
     const grounded = spawnEnemy(world, 40, 0, 1000);
     const floater = spawnEnemy(world, 80, 0, 1000);
     floater.floatTime = 2.5; // Zero-G Biwa: z still 0 on the first frames
-    const hit = (target: Enemy) => combat.damage.applyDamage(world, createDamageRequest('statusTick', {
-      source: 'dot', target, baseDamage: 100, dirX: 1, dirY: 0,
-    }));
+    const hit = (target: Enemy) =>
+      combat.damage.applyDamage(
+        world,
+        createDamageRequest('statusTick', {
+          source: 'dot',
+          target,
+          baseDamage: 100,
+          dirX: 1,
+          dirY: 0,
+        }),
+      );
     expect(hit(grounded).finalDamage).toBe(100);
     expect(hit(floater).finalDamage).toBe(140);
   });
@@ -362,12 +407,18 @@ describe('physics/status glue', () => {
 
     physics.updateEnemies(world, 0.05, {
       onEnemyDamage: (enemy, baseDamage, dirX, dirY, source, isWallSlam, proc) => {
-        combat.damage.applyDamage(world, createDamageRequest('collision', {
-          source, target: enemy, baseDamage, dirX, dirY, isWallSlam, procCoeff: proc ?? 0.7,
-        }));
-      },
-      onRicochetShockwave: (x, y, excludeId, proc, tier) => {
-        combat.damage.triggerRicochetShockwave(world, x, y, excludeId, proc, tier);
+        combat.damage.applyDamage(
+          world,
+          createDamageRequest('collision', {
+            source,
+            target: enemy,
+            baseDamage,
+            dirX,
+            dirY,
+            isWallSlam,
+            procCoeff: proc ?? 0.7,
+          }),
+        );
       },
       onBrittleShatter: (x, y, proc, tier) => {
         combat.damage.triggerBrittleShatter(world, x, y, proc, tier);

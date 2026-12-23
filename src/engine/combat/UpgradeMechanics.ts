@@ -1,19 +1,18 @@
-import {
-  BURN_DURATION,
-  RICOCHET_SHOCK_DMG_MULT,
-  RICOCHET_SHOCK_RADIUS,
-  RICOCHET_SHOCK_STACK_DMG,
-  RICOCHET_SHOCK_STACK_RADIUS,
-  RICOCHET_STUN_DURATION,
-  SEISMIC_DOMINO_HEIGHT_RATIO,
-} from '../../data/items';
+import { SEISMIC_DOMINO_HEIGHT_RATIO } from '../../data/items';
 import { RUIN_BRAND_AMP_PER_JUMP, RUIN_MARK_CRIT_BONUS } from '../../data/mutations';
 import {
   PRISM_FRACTURE_CRIT_PER_STACK,
   PRISM_FRACTURE_DMG_PER_STACK,
   PRISM_FRACTURE_PROC_PER_STACK,
 } from '../../data/weapons/prismLock';
-import { SOURCE_PROC_COEFF, canProc, childProcCoeff, critProcScale, isAirborne, procCritTier } from '../../data/procScaling';
+import {
+  SOURCE_PROC_COEFF,
+  canProc,
+  childProcCoeff,
+  critProcScale,
+  isAirborne,
+  procCritTier,
+} from '../../data/procScaling';
 import { enemyHasStatus, enemyHasTag } from '../../data/statusEffects';
 import type { DamageRequest, Enemy, Projectile } from '../../data/types';
 import type { World } from '../world/World';
@@ -27,6 +26,7 @@ import {
   TETHER_PIN_STORE_RATIO,
   type StatusEffectSystem,
 } from './StatusEffectSystem';
+import type { CombatHooks } from './CombatHooks';
 import type { DamageSystem } from './DamageSystem';
 
 /**
@@ -63,12 +63,19 @@ export class UpgradeMechanics {
   private statusesRef: StatusEffectSystem | null = null;
   // Reusable request for AoE loops (fully re-initialized per enemy before use).
   private readonly aoeReq: DamageRequest = createDamageRequest('secondaryEffect', {
-    source: 'radial_burst', target: null!, baseDamage: 0, dirX: 0, dirY: 0,
+    source: 'radial_burst',
+    target: null!,
+    baseDamage: 0,
+    dirX: 0,
+    dirY: 0,
   });
   private readonly scratchPool: Enemy[][] = Array.from({ length: 8 }, () => new Array<Enemy>(128));
   private scratchDepth = 0;
 
-  constructor(private readonly damage: DamageSystem) {}
+  constructor(
+    private readonly damage: DamageSystem,
+    private readonly hooks: CombatHooks,
+  ) {}
 
   bindStatuses(statuses: StatusEffectSystem): void {
     this.statusesRef = statuses;
@@ -164,10 +171,25 @@ export class UpgradeMechanics {
 
     if (mech.skirmisherEye) {
       world.player.skirmisherBuffTimer = 2 + Math.max(0, mech.skirmisherEyeRank - 1) * 0.5;
-      world.player.momentum = Math.min(1, world.player.momentum + 0.20);
+      world.player.momentum = Math.min(1, world.player.momentum + 0.2);
       world.recomputeStats();
       world.spawnRingParticle(world.player.x, world.player.y, 12, 10, 56, 0x34d399, 0.24, true);
-      world.spawnParticleBurst(world.player.x, world.player.y, 18, 6, 0x6ee7b7, 70, 190, 1.6, 3.2, 0.12, 0.24, 30, 'spark', true);
+      world.spawnParticleBurst(
+        world.player.x,
+        world.player.y,
+        18,
+        6,
+        0x6ee7b7,
+        70,
+        190,
+        1.6,
+        3.2,
+        0.12,
+        0.24,
+        30,
+        'spark',
+        true,
+      );
       world.events.pushOnce('skirmisher_snap', world.player.x, world.player.y, 20);
     }
 
@@ -191,21 +213,33 @@ export class UpgradeMechanics {
       }
       if (shardTarget) {
         const shardColor = mech.eagleSovereign && ctx.isFullPassive ? 0xfef08a : 0x34d399;
-        world.spawnLightningBolt(enemy.x, enemy.y, enemy.z + 20, shardTarget.x, shardTarget.y, shardTarget.z + 20, shardColor, 0.18);
+        world.spawnLightningBolt(
+          enemy.x,
+          enemy.y,
+          enemy.z + 20,
+          shardTarget.x,
+          shardTarget.y,
+          shardTarget.z + 20,
+          shardColor,
+          0.18,
+        );
         world.spawnRingParticle(shardTarget.x, shardTarget.y, shardTarget.z + 18, 4, 32, shardColor, 0.2, true);
         world.events.pushOnce('prism_shard', shardTarget.x, shardTarget.y, shardTarget.z + 20);
-        this.damage.applyDamage(world, applyDamagePolicyInto(this.aoeReq, 'secondaryEffect', {
-          source: 'radial_burst',
-          target: shardTarget,
-          baseDamage: Math.max(8, Math.round(req.baseDamage * 0.75)),
-          dirX: shardTarget.x - enemy.x,
-          dirY: shardTarget.y - enemy.y,
-          color: shardColor,
-          procCoeff: childProcCoeff(ctx.procCoeff, 0.4),
-          inheritedCritTier: ctx.critTier || undefined,
-          emitHitVfx: true,
-          emitHitEvent: false,
-        }));
+        this.damage.applyDamage(
+          world,
+          applyDamagePolicyInto(this.aoeReq, 'secondaryEffect', {
+            source: 'radial_burst',
+            target: shardTarget,
+            baseDamage: Math.max(8, Math.round(req.baseDamage * 0.75)),
+            dirX: shardTarget.x - enemy.x,
+            dirY: shardTarget.y - enemy.y,
+            color: shardColor,
+            procCoeff: childProcCoeff(ctx.procCoeff, 0.4),
+            inheritedCritTier: ctx.critTier || undefined,
+            emitHitVfx: true,
+            emitHitEvent: false,
+          }),
+        );
       }
     }
 
@@ -325,7 +359,7 @@ export class UpgradeMechanics {
     // launch height (peak from vz under 720 gravity) and their Max HP.
     if (mech.skybreaker && enemy.vz > 30) {
       const peak = (enemy.vz * enemy.vz) / (2 * 720);
-      const pct = 0.10 + Math.min(0.10, peak * 0.0014);
+      const pct = 0.1 + Math.min(0.1, peak * 0.0014);
       const impact = Math.min(
         Math.round(enemy.maxHp * pct + world.computedWeaponStats.damage * 0.6),
         Math.round(world.computedWeaponStats.damage * 5),
@@ -440,18 +474,32 @@ export class UpgradeMechanics {
     world.addShake(5 + stacks * 0.8, 0, 1);
     world.run.addImpactStop();
     world.events.push('tether_detonate', enemy.x, enemy.y, enemy.z + 22, 0, 0, stacks, 0x5eead4);
-    this.damage.dealRadialBurst(world, enemy.x, enemy.y, radius, dmg, 0x5eead4, -1, 150, 95, true, 'ability', childProcCoeff(enemy.lastProcCoeff, 0.7), enemy.lastCritTier);
+    this.damage.dealRadialBurst(
+      world,
+      enemy.x,
+      enemy.y,
+      radius,
+      dmg,
+      0x5eead4,
+      -1,
+      150,
+      95,
+      true,
+      'ability',
+      childProcCoeff(enemy.lastProcCoeff, 0.7),
+      enemy.lastCritTier,
+    );
   }
 
   handleLandingAoe(world: World, source: Enemy): void {
     const r = source.launchAoeRadius;
     const dmg = Math.max(8, Math.round(source.launchAoeDamage));
-    const seismicStacks = world.getItemStacks('seismic_anvil');
     // Landing AoE is a child proc of the launch hit: parent x 0.5. The domino only
     // continues while that child coefficient can still cascade (depth still decays height).
     const landingCoeff = childProcCoeff(source.lastProcCoeff, SOURCE_PROC_COEFF.landing_aoe);
-    const canDomino = seismicStacks > 0 && canProc(landingCoeff) && source.seismicChainDepth < 2 && source.lastLaunchVz > 95;
-    const dominoZ = canDomino ? Math.max(105, source.lastLaunchVz * SEISMIC_DOMINO_HEIGHT_RATIO) : 80;
+    const hookDomino = this.hooks.runOnLandingAoe(world, source, landingCoeff);
+    const canDomino = hookDomino > 0;
+    const dominoZ = canDomino ? hookDomino : 80;
 
     world.spawnRingParticle(source.x, source.y, 6, 10, r * 1.1, 0xf97316, 0.34, true);
     if (canDomino) {
@@ -463,8 +511,38 @@ export class UpgradeMechanics {
       world.spawnDecal(source.x, source.y, r * 0.55, 0x1a120a, 'scorch', 7, 0.42);
       world.events.push('seismic_domino', source.x, source.y, 8, 0, 0, dominoZ, 0xfbbf24);
     }
-    world.spawnParticleBurst(source.x, source.y, 8, canDomino ? 16 : 10, 0xfb923c, 90, 270, 2.2, 5.4, 0.16, 0.36, 240, 'spark', true);
-    world.spawnParticleBurst(source.x, source.y, 6, canDomino ? 8 : 5, 0x292524, 45, 140, 6, 13, 0.26, 0.48, 25, 'dust', false);
+    world.spawnParticleBurst(
+      source.x,
+      source.y,
+      8,
+      canDomino ? 16 : 10,
+      0xfb923c,
+      90,
+      270,
+      2.2,
+      5.4,
+      0.16,
+      0.36,
+      240,
+      'spark',
+      true,
+    );
+    world.spawnParticleBurst(
+      source.x,
+      source.y,
+      6,
+      canDomino ? 8 : 5,
+      0x292524,
+      45,
+      140,
+      6,
+      13,
+      0.26,
+      0.48,
+      25,
+      'dust',
+      false,
+    );
     world.addShake(canDomino ? 7.2 : 4.6, 0, 1);
     world.events.push('landing_aoe', source.x, source.y, 6, 0, 0, dmg, 0xf97316);
 
@@ -480,18 +558,21 @@ export class UpgradeMechanics {
           other.launchAoeDamage = Math.max(other.launchAoeDamage, Math.round(dmg * SEISMIC_DOMINO_HEIGHT_RATIO));
           other.launchAoeRadius = Math.max(other.launchAoeRadius, Math.round(r * 0.85));
         }
-        this.damage.applyDamage(world, applyDamagePolicyInto(this.aoeReq, 'explosion', {
-          source: 'landing_aoe',
-          target: other,
-          baseDamage: dmg,
-          dirX: other.x - source.x,
-          dirY: other.y - source.y,
-          knockbackXY: 140,
-          knockbackZ: dominoZ,
-          color: 0xf97316,
-          procCoeff: landingCoeff,
-          inheritedCritTier: source.lastCritTier || undefined,
-        }));
+        this.damage.applyDamage(
+          world,
+          applyDamagePolicyInto(this.aoeReq, 'explosion', {
+            source: 'landing_aoe',
+            target: other,
+            baseDamage: dmg,
+            dirX: other.x - source.x,
+            dirY: other.y - source.y,
+            knockbackXY: 140,
+            knockbackZ: dominoZ,
+            color: 0xf97316,
+            procCoeff: landingCoeff,
+            inheritedCritTier: source.lastCritTier || undefined,
+          }),
+        );
       }
     } finally {
       this.releaseScratch();
@@ -506,11 +587,50 @@ export class UpgradeMechanics {
     const fractureCoeff = childProcCoeff(source.lastProcCoeff, SOURCE_PROC_COEFF.radial_burst);
 
     world.spawnRingParticle(source.x, source.y, source.z + 10, 12, radius * 1.12, 0xfbbf24, 0.38, true);
-    world.spawnRingParticle(source.x, source.y, source.z + 14, 8, radius * 0.65, hasBurn ? 0xf97316 : hasSlow ? 0x67e8f9 : 0xf43f5e, 0.26, true);
+    world.spawnRingParticle(
+      source.x,
+      source.y,
+      source.z + 14,
+      8,
+      radius * 0.65,
+      hasBurn ? 0xf97316 : hasSlow ? 0x67e8f9 : 0xf43f5e,
+      0.26,
+      true,
+    );
     world.spawnSlashLine(source.x, source.y, source.z + 24, 0.78, Math.max(46, radius * 0.56), 0xffffff, 0.22);
     world.spawnSlashLine(source.x, source.y, source.z + 24, -0.78, Math.max(46, radius * 0.56), 0xfbbf24, 0.22);
-    world.spawnParticleBurst(source.x, source.y, source.z + 22, 20, 0xfef08a, 110, 320, 2.4, 6, 0.18, 0.4, 180, 'shard', true);
-    world.spawnParticleBurst(source.x, source.y, source.z + 8, 6, 0x1e293b, 40, 130, 6, 12, 0.26, 0.48, 22, 'dust', false);
+    world.spawnParticleBurst(
+      source.x,
+      source.y,
+      source.z + 22,
+      20,
+      0xfef08a,
+      110,
+      320,
+      2.4,
+      6,
+      0.18,
+      0.4,
+      180,
+      'shard',
+      true,
+    );
+    world.spawnParticleBurst(
+      source.x,
+      source.y,
+      source.z + 8,
+      6,
+      0x1e293b,
+      40,
+      130,
+      6,
+      12,
+      0.26,
+      0.48,
+      22,
+      'dust',
+      false,
+    );
     world.run.addImpactStop();
     world.addShake(radius >= 160 ? 6.8 : 4.6, 0, 1);
     if (radius >= 160) world.addScreenFlash(0xfbbf24, 0.12);
@@ -528,18 +648,21 @@ export class UpgradeMechanics {
         if (canProc(fractureCoeff)) {
           spreadStatusEffects(source, other, this.statusesRef ?? null);
         }
-        this.damage.applyDamage(world, applyDamagePolicyInto(this.aoeReq, 'explosion', {
-          source: 'radial_burst',
-          target: other,
-          baseDamage: damage,
-          dirX: other.x - source.x,
-          dirY: other.y - source.y,
-          knockbackXY: 165,
-          knockbackZ: hasAir ? 210 : 75,
-          color: 0xfbbf24,
-          procCoeff: fractureCoeff,
-          inheritedCritTier: source.lastCritTier || undefined,
-        }));
+        this.damage.applyDamage(
+          world,
+          applyDamagePolicyInto(this.aoeReq, 'explosion', {
+            source: 'radial_burst',
+            target: other,
+            baseDamage: damage,
+            dirX: other.x - source.x,
+            dirY: other.y - source.y,
+            knockbackXY: 165,
+            knockbackZ: hasAir ? 210 : 75,
+            color: 0xfbbf24,
+            procCoeff: fractureCoeff,
+            inheritedCritTier: source.lastCritTier || undefined,
+          }),
+        );
       }
     } finally {
       this.releaseScratch();
@@ -558,19 +681,22 @@ export class UpgradeMechanics {
     world.spawnDecal(enemy.x, enemy.y, enemy.radius * 1.65, 0x1a0b12, 'rubble', 8, 0.46);
     world.addShake(6.5, 0, 1);
     world.events.push('skybreaker_slam', enemy.x, enemy.y, 8, 0, 0, dmg, 0xf43f5e);
-    this.damage.applyDamage(world, createDamageRequest('secondaryEffect', {
-      source: 'landing_aoe',
-      target: enemy,
-      baseDamage: dmg,
-      dirX: 0,
-      dirY: 1,
-      color: 0xf43f5e,
-      preferredDeathKind: 'launch',
-      emitHitVfx: false,
-      emitHitEvent: false,
-      procCoeff: childProcCoeff(enemy.lastProcCoeff, SOURCE_PROC_COEFF.landing_aoe),
-      inheritedCritTier: enemy.lastCritTier || undefined,
-    }));
+    this.damage.applyDamage(
+      world,
+      createDamageRequest('secondaryEffect', {
+        source: 'landing_aoe',
+        target: enemy,
+        baseDamage: dmg,
+        dirX: 0,
+        dirY: 1,
+        color: 0xf43f5e,
+        preferredDeathKind: 'launch',
+        emitHitVfx: false,
+        emitHitEvent: false,
+        procCoeff: childProcCoeff(enemy.lastProcCoeff, SOURCE_PROC_COEFF.landing_aoe),
+        inheritedCritTier: enemy.lastCritTier || undefined,
+      }),
+    );
   }
 
   /** Storm Aegis: spend the whole Wind Barrier on a 250%-of-barrier AoE pulse. */
@@ -619,42 +745,42 @@ export class UpgradeMechanics {
     return true;
   }
 
-  /** Ricochet Spurs: wall/pillar/enemy slam triggers a stun shockwave around the impact point. */
-  triggerRicochetShockwave(world: World, x: number, y: number, excludeId: number, parentProcCoeff?: number, parentCritTier = 0): void {
-    const stacks = world.getItemStacks('ricochet_spurs');
-    if (stacks <= 0) return;
-    const rad = RICOCHET_SHOCK_RADIUS + (stacks - 1) * RICOCHET_SHOCK_STACK_RADIUS;
-    // A crit slam-launch supercharges the shockwave, tier by tier (raw tier in,
-    // single full-passive boost applied here; children inherit the raw tier).
-    const tierScale = critProcScale(procCritTier(parentCritTier, world.player.momentum >= 0.99 || world.player.passiveOverdriveTimer > 0));
-    const dmg = Math.max(18, Math.round(world.computedWeaponStats.damage * (RICOCHET_SHOCK_DMG_MULT + (stacks - 1) * RICOCHET_SHOCK_STACK_DMG) * (1 + 0.3 * (tierScale - 1))));
-    const shockCoeff = childProcCoeff(parentProcCoeff, SOURCE_PROC_COEFF.wall_slam);
-    world.spawnRingParticle(x, y, 12, 12, rad, 0x38bdf8, 0.3, true);
-    world.spawnRingParticle(x, y, 16, 8, rad * 0.56, 0xfef08a, 0.2, true);
-    world.spawnParticleBurst(x, y, 20, 12, 0xfef08a, 90, 240, 2, 4.5, 0.14, 0.3, 140, 'spark', true);
-    world.events.pushOnce('ricochet_shockwave', x, y, 16);
-
+  /** Applies the item-computed stun + wall-slam damage burst around an impact point. */
+  applyWallSlamShockwave(
+    world: World,
+    x: number,
+    y: number,
+    excludeId: number,
+    rad: number,
+    dmg: number,
+    stunDuration: number,
+    shockCoeff: number,
+    parentCritTier: number,
+  ): void {
     const scratch = this.acquireScratch();
     try {
       const cnt = world.spatialHash.queryRadius(x, y, rad, scratch);
       for (let i = 0; i < cnt; i++) {
         const e = scratch[i]!;
         if (e.state !== 'alive' || e.spawnDelay > 0) continue;
-        e.stunTimer = Math.max(e.stunTimer, RICOCHET_STUN_DURATION);
+        e.stunTimer = Math.max(e.stunTimer, stunDuration);
         if (e.id === excludeId) continue;
-        this.damage.applyDamage(world, applyDamagePolicyInto(this.aoeReq, 'secondaryEffect', {
-          source: 'wall_slam',
-          target: e,
-          baseDamage: dmg,
-          dirX: e.x - x,
-          dirY: e.y - y,
-          knockbackXY: 140,
-          knockbackZ: 85,
-          color: 0x38bdf8,
-          isWallSlam: true,
-          procCoeff: shockCoeff,
-          inheritedCritTier: parentCritTier || undefined,
-        }));
+        this.damage.applyDamage(
+          world,
+          applyDamagePolicyInto(this.aoeReq, 'secondaryEffect', {
+            source: 'wall_slam',
+            target: e,
+            baseDamage: dmg,
+            dirX: e.x - x,
+            dirY: e.y - y,
+            knockbackXY: 140,
+            knockbackZ: 85,
+            color: 0x38bdf8,
+            isWallSlam: true,
+            procCoeff: shockCoeff,
+            inheritedCritTier: parentCritTier || undefined,
+          }),
+        );
       }
     } finally {
       this.releaseScratch();
@@ -667,7 +793,9 @@ export class UpgradeMechanics {
    * that also chills the survivors. The slammed enemy is inside the burst.
    */
   triggerBrittleShatter(world: World, x: number, y: number, parentProcCoeff?: number, parentCritTier = 0): void {
-    const tierScale = critProcScale(procCritTier(parentCritTier, world.player.momentum >= 0.99 || world.player.passiveOverdriveTimer > 0));
+    const tierScale = critProcScale(
+      procCritTier(parentCritTier, world.player.momentum >= 0.99 || world.player.passiveOverdriveTimer > 0),
+    );
     const rad = 92 * (1 + 0.12 * (tierScale - 1));
     const dmg = Math.max(12, Math.round(world.computedWeaponStats.damage * 0.55 * (1 + 0.3 * (tierScale - 1))));
     const shatterCoeff = childProcCoeff(parentProcCoeff, SOURCE_PROC_COEFF.radial_burst);
@@ -685,18 +813,21 @@ export class UpgradeMechanics {
         const e = scratch[i]!;
         if (e.state !== 'alive' || e.spawnDelay > 0) continue;
         applySlowEffect(e, 1.4, BASE_SLOW_STRENGTH);
-        this.damage.applyDamage(world, applyDamagePolicyInto(this.aoeReq, 'secondaryEffect', {
-          source: 'radial_burst',
-          target: e,
-          baseDamage: dmg,
-          dirX: e.x - x,
-          dirY: e.y - y,
-          knockbackXY: 130,
-          knockbackZ: 70,
-          color: 0x67e8f9,
-          procCoeff: shatterCoeff,
-          inheritedCritTier: parentCritTier || undefined,
-        }));
+        this.damage.applyDamage(
+          world,
+          applyDamagePolicyInto(this.aoeReq, 'secondaryEffect', {
+            source: 'radial_burst',
+            target: e,
+            baseDamage: dmg,
+            dirX: e.x - x,
+            dirY: e.y - y,
+            knockbackXY: 130,
+            knockbackZ: 70,
+            color: 0x67e8f9,
+            procCoeff: shatterCoeff,
+            inheritedCritTier: parentCritTier || undefined,
+          }),
+        );
       }
     } finally {
       this.releaseScratch();

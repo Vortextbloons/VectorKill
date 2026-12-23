@@ -45,34 +45,12 @@ export function damageBrazier(
   if (brazier.destroyed || brazier.ignited) return;
   brazier.hp -= amount;
   brazier.hitFlashTimer = 0.06;
-  world.spawnParticleBurst(
-    brazier.x,
-    brazier.y,
-    30,
-    5,
-    0xf97316,
-    70,
-    180,
-    2,
-    4.5,
-    0.16,
-    0.34,
-    260,
-    'spark',
-    true,
-  );
+  world.spawnParticleBurst(brazier.x, brazier.y, 30, 5, 0xf97316, 70, 180, 2, 4.5, 0.16, 0.34, 260, 'spark', true);
   if (brazier.hp <= 0) {
     brazier.hp = 0;
     brazier.ignited = true;
     brazier.igniteTimer = fuse;
-    world.spawnTelegraph(
-      brazier.x,
-      brazier.y,
-      brazier.blastRadius,
-      brazier.igniteTimer,
-      0xf97316,
-      'brazier_blast',
-    );
+    world.spawnTelegraph(brazier.x, brazier.y, brazier.blastRadius, brazier.igniteTimer, 0xf97316, 'brazier_blast');
     world.events.push('pillar_hit', brazier.x, brazier.y, 32, dirX, dirY, amount, 0xf97316);
   }
 }
@@ -121,53 +99,8 @@ export function damagePillar(
       const a = (k / 6) * Math.PI * 2 + 0.22;
       world.spawnSlashLine(pillar.x, pillar.y, 28, a, pillar.radius * 1.65, k % 2 === 0 ? 0xfef08a : 0x94a3b8, 0.22);
     }
-    world.spawnParticleBurst(
-      pillar.x,
-      pillar.y,
-      46,
-      26,
-      0x94a3b8,
-      150,
-      390,
-      4,
-      11,
-      0.36,
-      0.78,
-      620,
-      'shard',
-      false,
-    );
-    world.spawnParticleBurst(
-      pillar.x,
-      pillar.y,
-      24,
-      16,
-      0xf59e0b,
-      100,
-      290,
-      2.4,
-      5.5,
-      0.22,
-      0.48,
-      220,
-      'spark',
-      true,
-    );
-    world.spawnParticleBurst(
-      pillar.x,
-      pillar.y,
-      12,
-      14,
-      0x475569,
-      60,
-      210,
-      9,
-      20,
-      0.4,
-      0.78,
-      15,
-      'dust',
-      false,
-    );
+    world.spawnParticleBurst(pillar.x, pillar.y, 46, 26, 0x94a3b8, 150, 390, 4, 11, 0.36, 0.78, 620, 'shard', false);
+    world.spawnParticleBurst(pillar.x, pillar.y, 24, 16, 0xf59e0b, 100, 290, 2.4, 5.5, 0.22, 0.48, 220, 'spark', true);
+    world.spawnParticleBurst(pillar.x, pillar.y, 12, 14, 0x475569, 60, 210, 9, 20, 0.4, 0.78, 15, 'dust', false);
   }
 }

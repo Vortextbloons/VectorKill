@@ -124,7 +124,11 @@ export function createEnemySlot(index: number): Enemy {
     hangTimeDuration: 0,
     hangTimeArmed: false,
     hangTimeSlamming: false,
-    ink: 0, airHits: 0, launched: false, webCd: 0, wireCd: 0,
+    ink: 0,
+    airHits: 0,
+    launched: false,
+    webCd: 0,
+    wireCd: 0,
     slowTimer: 0,
     slowStrength: 0,
     weakenStacks: 0,
@@ -217,7 +221,10 @@ export function createProjectileSlot(index: number): Projectile {
     isEcho: false,
     isSplitChild: false,
     isAbility: false,
-    body: null, uppercut: false, bounces: -1, refreshed: false,
+    body: null,
+    uppercut: false,
+    bounces: -1,
+    refreshed: false,
     hasSplit: false,
     orbitActive: false,
     orbitAngle: 0,
@@ -432,6 +439,7 @@ export function createStormCoilSlot(): StormCoil {
     damage: 30,
     bobPhase: 0,
     spawnOrder: 0,
+    sourceItemId: '',
   };
 }
 

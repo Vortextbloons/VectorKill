@@ -8,12 +8,7 @@ export function worldToScreen(x: number, y: number, z: number): { sx: number; sy
   };
 }
 
-export function worldToScreenInto(
-  x: number,
-  y: number,
-  z: number,
-  out: { sx: number; sy: number },
-): void {
+export function worldToScreenInto(x: number, y: number, z: number, out: { sx: number; sy: number }): void {
   out.sx = (x - y) * ISO_SCALE_X;
   out.sy = (x + y) * ISO_SCALE_Y - z;
 }
@@ -54,7 +49,6 @@ export class ViewBounds {
   halfHeight = 0;
 
   contains(x: number, y: number, padding: number): boolean {
-    return Math.abs(x - this.x) <= this.halfWidth + padding &&
-      Math.abs(y - this.y) <= this.halfHeight + padding;
+    return Math.abs(x - this.x) <= this.halfWidth + padding && Math.abs(y - this.y) <= this.halfHeight + padding;
   }
 }

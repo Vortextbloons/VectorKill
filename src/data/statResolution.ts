@@ -123,11 +123,5 @@ export function resolveWeaponStats(
 ): WeaponStats {
   const out: WeaponStats = { ...base };
   resolvePermanentWeaponStatsInto(out, base, activeMutations, activeItems, skillRanks);
-  return applyPassiveAndClampInto(
-    out,
-    out,
-    passiveAttackRateBonus,
-    passiveMoveSpeedBonus,
-    passiveCritBonus,
-  );
+  return applyPassiveAndClampInto(out, out, passiveAttackRateBonus, passiveMoveSpeedBonus, passiveCritBonus);
 }

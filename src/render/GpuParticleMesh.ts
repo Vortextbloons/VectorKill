@@ -48,10 +48,11 @@ export class GpuParticleMesh {
 
   constructor(capacity: number, blendMode: 'add' | 'normal') {
     this.arrays = createGpuParticleArrays(capacity);
-    const mkInstanced = (data: Float32Array): Buffer => new Buffer({
-      data,
-      usage: BufferUsage.VERTEX | BufferUsage.COPY_DST,
-    });
+    const mkInstanced = (data: Float32Array): Buffer =>
+      new Buffer({
+        data,
+        usage: BufferUsage.VERTEX | BufferUsage.COPY_DST,
+      });
     this.buffers = [
       mkInstanced(this.arrays.pos0),
       mkInstanced(this.arrays.vel),
@@ -60,13 +61,19 @@ export class GpuParticleMesh {
       mkInstanced(this.arrays.misc2),
     ];
     const instancedAttr = (buffer: Buffer) => ({
-      buffer, format: 'float32x4' as const, stride: 16, offset: 0, instance: true,
+      buffer,
+      format: 'float32x4' as const,
+      stride: 16,
+      offset: 0,
+      instance: true,
     });
     this.geometry = new Geometry({
       attributes: {
         aCorner: {
           buffer: new Buffer({ data: QUAD_CORNERS, usage: BufferUsage.VERTEX }),
-          format: 'float32x2', stride: 8, offset: 0,
+          format: 'float32x2',
+          stride: 8,
+          offset: 0,
         },
         aPos0: instancedAttr(this.buffers[0]!),
         aVel: instancedAttr(this.buffers[1]!),

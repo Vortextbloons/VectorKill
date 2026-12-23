@@ -1,6 +1,13 @@
 import { outgoingDamage } from './StatusEffectSystem';
 import { ELITE_MODIFIERS, getEnemyArchetype } from '../../data/enemies';
-import type { DamageSource, EliteModifierConfig, Enemy, EnemyArchetype, EnemyDeathKind, Projectile } from '../../data/types';
+import type {
+  DamageSource,
+  EliteModifierConfig,
+  Enemy,
+  EnemyArchetype,
+  EnemyDeathKind,
+  Projectile,
+} from '../../data/types';
 import { checkKillThresholdChest, spawnChest, spawnXpGem } from '../LootSystem';
 import { spawnEnemyInWorld } from '../WaveDirector';
 import type { World } from '../world/World';
@@ -8,11 +15,7 @@ import type { CombatHooks } from './CombatHooks';
 
 const MAX_KILL_HOOK_DEPTH = 3;
 
-export function normalizeDirection(
-  rawX: number,
-  rawY: number,
-  out: { x: number; y: number },
-): void {
+export function normalizeDirection(rawX: number, rawY: number, out: { x: number; y: number }): void {
   const len = Math.hypot(rawX, rawY);
   if (len > 0.0001 && Number.isFinite(len)) {
     out.x = rawX / len;
@@ -67,16 +70,11 @@ export class DeathSystem {
     const dirY = this.dirScratch.y;
 
     const arch = getEnemyArchetype(enemy.archetypeId);
-    const kind: EnemyDeathKind =
-      deathKind ?? (enemy.isElite ? 'shatter' : arch.death.preferredKind);
+    const kind: EnemyDeathKind = deathKind ?? (enemy.isElite ? 'shatter' : arch.death.preferredKind);
 
     enemy.deathKind = kind;
     enemy.deathSplitAngle = Math.atan2(dirY, dirX);
-    enemy.deathMaxTime = enemy.isElite
-      ? 0.92
-      : kind === 'bisect'
-        ? 0.78
-        : arch.death.baseDuration;
+    enemy.deathMaxTime = enemy.isElite ? 0.92 : kind === 'bisect' ? 0.78 : arch.death.baseDuration;
     enemy.deathTimer = enemy.deathMaxTime;
     enemy.bounced = false;
     enemy.hitFlashTimer = enemy.isElite ? 0.14 : 0.08;
@@ -86,12 +84,13 @@ export class DeathSystem {
     enemy.hitRecoilDirY = dirY;
 
     const launchBoost = kind === 'bisect' ? 1.18 : kind === 'shatter' ? 0.65 : 1.05;
-    enemy.vz = Math.max(enemy.vz, (195 + Math.random() * 95) * launchBoost);
+    const combatRng = world.rng.combat;
+    enemy.vz = Math.max(enemy.vz, (195 + combatRng.next() * 95) * launchBoost);
     enemy.vx += dirX * (enemy.isElite ? 140 : 225) * launchBoost;
     enemy.vy += dirY * (enemy.isElite ? 140 : 225) * launchBoost;
     enemy.spinSpeed =
-      (Math.random() > 0.5 ? 1 : -1) *
-      (kind === 'bisect' ? 9 + Math.random() * 5 : kind === 'shatter' ? 3.5 : 11 + Math.random() * 6);
+      (combatRng.next() > 0.5 ? 1 : -1) *
+      (kind === 'bisect' ? 9 + combatRng.next() * 5 : kind === 'shatter' ? 3.5 : 11 + combatRng.next() * 6);
 
     world.kills++;
     world.relics.brew(world);
@@ -103,7 +102,22 @@ export class DeathSystem {
         world.recomputeStats();
         world.events.push('phoenix_ready', world.player.x, world.player.y, 28, 0, 0, 1, 0xfbbf24);
         world.spawnRingParticle(world.player.x, world.player.y, 16, 12, 86, 0xfbbf24, 0.36, true);
-        world.spawnParticleBurst(world.player.x, world.player.y, 24, 14, 0xf97316, 70, 210, 2, 5, 0.2, 0.45, -60, 'ember', true);
+        world.spawnParticleBurst(
+          world.player.x,
+          world.player.y,
+          24,
+          14,
+          0xf97316,
+          70,
+          210,
+          2,
+          5,
+          0.2,
+          0.45,
+          -60,
+          'ember',
+          true,
+        );
       }
     }
     if (fromPlayer && world.passiveParams.momentumOnKill > 0) {
@@ -135,26 +149,10 @@ export class DeathSystem {
         ab0.cooldownLeft = Math.max(0.05, ab0.cooldownLeft - ab0.params.chargeCdRefundPerKill);
       }
     }
-    // Bounty Seal: killing the marked enemy immediately resets SPACE cooldown and drops a merged XP gem!
+    // Item-owned marked-kill claim (e.g. Bounty Seal): hook grants cooldown reset, VFX, and merged XP.
     if (fromPlayer && enemy.bountyTimer > 0) {
-      enemy.bountyTimer = 0;
-      const ab0 = world.player.abilities[0];
-      ab0.charges = ab0.maxCharges;
-      ab0.cooldownLeft = 0;
-      ab0.flashTimer = 0.35;
-      const ab1 = world.player.abilities[1];
-      if (ab1.charges < ab1.maxCharges) {
-        ab1.cooldownLeft = Math.max(0.05, ab1.cooldownLeft * 0.75);
-        ab1.flashTimer = 0.25;
-      }
-      const bountyStacks = Math.max(1, world.getItemStacks('bounty_seal'));
-      const mergedXp = Math.max(24, Math.round(enemy.xpValue * (3 + bountyStacks)));
-      spawnXpGem(world, enemy.x, enemy.y, mergedXp, true);
-      world.spawnLightningBolt(enemy.x, enemy.y, enemy.z + 24, world.player.x, world.player.y, 26, 0xfbbf24, 0.26);
-      world.spawnRingParticle(world.player.x, world.player.y, 18, 10, 56, 0xfef08a, 0.28, true);
-      world.spawnRingParticle(enemy.x, enemy.y, 16, 12, 92, 0xfbbf24, 0.36, true);
-      world.spawnParticleBurst(enemy.x, enemy.y, 24, 14, 0xfef08a, 80, 250, 2.5, 5, 0.18, 0.38, 120, 'spark', true);
-      world.events.push('bounty_claim', enemy.x, enemy.y, 24, 0, 0, 1, 0xfbbf24);
+      const mergedXp = this.hooks.runOnBountyClaim(world, enemy);
+      if (mergedXp > 0) spawnXpGem(world, enemy.x, enemy.y, mergedXp, true);
     }
     checkKillThresholdChest(world);
 
@@ -181,9 +179,32 @@ export class DeathSystem {
         world.spawnRingParticle(enemy.x, enemy.y, 16, 40, 380, 0xfef08a, 0.88, true);
         for (let k = 0; k < 8; k++) {
           const a = (k / 8) * Math.PI * 2;
-          world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 32, a, 120 + (k % 2) * 36, k % 2 === 0 ? 0xffffff : accentColor, 0.34);
+          world.spawnSlashLine(
+            enemy.x,
+            enemy.y,
+            enemy.z + 32,
+            a,
+            120 + (k % 2) * 36,
+            k % 2 === 0 ? 0xffffff : accentColor,
+            0.34,
+          );
         }
-        world.spawnParticleBurst(enemy.x, enemy.y, 32, 38, accentColor, 150, 440, 3.5, 8.5, 0.32, 0.78, 280, 'spark', true);
+        world.spawnParticleBurst(
+          enemy.x,
+          enemy.y,
+          32,
+          38,
+          accentColor,
+          150,
+          440,
+          3.5,
+          8.5,
+          0.32,
+          0.78,
+          280,
+          'spark',
+          true,
+        );
         world.spawnParticleBurst(enemy.x, enemy.y, 28, 24, 0xfbbf24, 120, 360, 3, 7, 0.28, 0.68, 120, 'ember', true);
         world.spawnParticleBurst(enemy.x, enemy.y, 26, 20, 0x1e293b, 60, 210, 8, 18, 0.4, 0.85, 20, 'dust', false);
         world.addShake(22, dirX, dirY);
@@ -201,7 +222,22 @@ export class DeathSystem {
       world.spawnRingParticle(enemy.x, enemy.y, 10, 8, 66, 0xffffff, 0.24, true);
       if (secondCfg) {
         world.spawnRingParticle(enemy.x, enemy.y, 16, 12, 146, secondCfg.ringColor, 0.48, true);
-        world.spawnParticleBurst(enemy.x, enemy.y, 30, 18, secondCfg.ringColor, 115, 350, 3, 7.5, 0.24, 0.58, 300, 'spark', true);
+        world.spawnParticleBurst(
+          enemy.x,
+          enemy.y,
+          30,
+          18,
+          secondCfg.ringColor,
+          115,
+          350,
+          3,
+          7.5,
+          0.24,
+          0.58,
+          300,
+          'spark',
+          true,
+        );
       }
       world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 28, enemy.deathSplitAngle, 68, 0xffffff, 0.26);
       world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 28, enemy.deathSplitAngle + 1.57, 54, 0xfbbf24, 0.22);
@@ -220,8 +256,17 @@ export class DeathSystem {
         if (modId === 'none') continue;
         const cfg = ELITE_MODIFIERS[modId];
         if (cfg.explosionRadius > 0) {
-          const damage = Math.round(cfg.explosionDamage * outgoingDamage(enemy) / (arch.damage * cfg.damageMult));
-          world.spawnTelegraph(enemy.x, enemy.y, cfg.explosionRadius, 0.72, cfg.ringColor, 'elite_blast', damage, enemy.id);
+          const damage = Math.round((cfg.explosionDamage * outgoingDamage(enemy)) / (arch.damage * cfg.damageMult));
+          world.spawnTelegraph(
+            enemy.x,
+            enemy.y,
+            cfg.explosionRadius,
+            0.72,
+            cfg.ringColor,
+            'elite_blast',
+            damage,
+            enemy.id,
+          );
         }
         if (cfg.mitotic) {
           this.splitMitotic(world, enemy, arch, cfg, dirX, dirY);
@@ -236,16 +281,61 @@ export class DeathSystem {
         world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 18, 6, enemy.radius * 1.4, accentColor, 0.18, true);
         world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 22, enemy.deathSplitAngle + 0.18, 44, 0xffffff, 0.2);
         world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 22, enemy.deathSplitAngle - 0.12, 30, accentColor, 0.16);
-        world.spawnParticleBurst(enemy.x, enemy.y, enemy.z + 22, 11, accentColor, 100, 265, 2.2, 5, 0.16, 0.38, 280, 'spark', true);
+        world.spawnParticleBurst(
+          enemy.x,
+          enemy.y,
+          enemy.z + 22,
+          11,
+          accentColor,
+          100,
+          265,
+          2.2,
+          5,
+          0.16,
+          0.38,
+          280,
+          'spark',
+          true,
+        );
       } else if (kind === 'shatter') {
         world.spawnRingParticle(enemy.x, enemy.y, 10, 8, enemy.radius * 1.75, accentColor, 0.24, true);
         world.spawnRingParticle(enemy.x, enemy.y, 14, 4, enemy.radius * 1.0, 0xffffff, 0.16, true);
-        world.spawnParticleBurst(enemy.x, enemy.y, enemy.z + 24, 16, accentColor, 110, 310, 3, 7, 0.22, 0.52, 400, 'shard', true);
+        world.spawnParticleBurst(
+          enemy.x,
+          enemy.y,
+          enemy.z + 24,
+          16,
+          accentColor,
+          110,
+          310,
+          3,
+          7,
+          0.22,
+          0.52,
+          400,
+          'shard',
+          true,
+        );
         world.spawnParticleBurst(enemy.x, enemy.y, 8, 6, 0x1e293b, 45, 140, 6, 12, 0.26, 0.48, 25, 'dust', false);
       } else {
         world.spawnRingParticle(enemy.x, enemy.y, 8, 6, enemy.radius * 1.3, accentColor, 0.18, true);
       }
-      world.spawnParticleBurst(enemy.x, enemy.y, enemy.z + 20, 9, accentColor, 80, 235, 2.2, 5.2, 0.16, 0.4, 340, 'shard', true);
+      world.spawnParticleBurst(
+        enemy.x,
+        enemy.y,
+        enemy.z + 20,
+        9,
+        accentColor,
+        80,
+        235,
+        2.2,
+        5.2,
+        0.16,
+        0.4,
+        340,
+        'shard',
+        true,
+      );
       world.spawnParticleBurst(enemy.x, enemy.y, 8, 5, 0x111520, 40, 115, 6, 12, 0.26, 0.48, 20, 'dust', false);
     }
 
@@ -254,7 +344,17 @@ export class DeathSystem {
     if (fromPlayer && this.killDepth < MAX_KILL_HOOK_DEPTH) {
       this.killDepth++;
       try {
-        this.hooks.runOnKill(world, proj, enemy, source, critTier, damageDealt, this.killDepth, overkillDamage, procCoeff);
+        this.hooks.runOnKill(
+          world,
+          proj,
+          enemy,
+          source,
+          critTier,
+          damageDealt,
+          this.killDepth,
+          overkillDamage,
+          procCoeff,
+        );
       } finally {
         this.killDepth--;
       }

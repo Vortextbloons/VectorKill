@@ -70,9 +70,7 @@ describe('Enemy roster buffs', () => {
     brute.aiTimer = 0;
     tick(1);
     tick(54);
-    const aftershock = world.telegraphs.find(
-      (tg) => tg.active && tg.kind === 'enemy_hazard' && tg.radius === 174,
-    );
+    const aftershock = world.telegraphs.find((tg) => tg.active && tg.kind === 'enemy_hazard' && tg.radius === 174);
     expect(aftershock).toBeDefined();
     expect(aftershock!.damage).toBe(Math.round(brute.damage * 0.7));
   });

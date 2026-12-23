@@ -8,9 +8,7 @@ export const DAMAGE_NUMBER_AGGREGATION_WINDOW = 0.12;
 export const DAMAGE_NUMBER_AGGREGATION_THRESHOLD = Math.ceil(POOL_DAMAGE_NUMBERS * 0.5);
 
 /** Crit, wall-slam and heal numbers are always distinct feedback and never aggregate. */
-export function isOrdinaryDamageNumber(
-  d: Pick<DamageNumber, 'isCrit' | 'isWallSlam' | 'isHeal'>,
-): boolean {
+export function isOrdinaryDamageNumber(d: Pick<DamageNumber, 'isCrit' | 'isWallSlam' | 'isHeal'>): boolean {
   return !d.isCrit && !d.isWallSlam && !d.isHeal;
 }
 

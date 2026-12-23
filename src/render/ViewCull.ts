@@ -5,9 +5,7 @@ import type { ViewBounds } from './IsoMath';
  * costs a little CPU, while a false negative would erase crossing trails,
  * beams or links — so every test here errs toward drawing.
  */
-export function rectVisible(
-  view: ViewBounds, minX: number, minY: number, maxX: number, maxY: number,
-): boolean {
+export function rectVisible(view: ViewBounds, minX: number, minY: number, maxX: number, maxY: number): boolean {
   return (
     minX <= view.x + view.halfWidth &&
     maxX >= view.x - view.halfWidth &&
@@ -17,9 +15,7 @@ export function rectVisible(
 }
 
 /** Segment AABB expanded by `pad` (stroke half-width + cap/jitter slack). */
-export function segmentVisible(
-  view: ViewBounds, x0: number, y0: number, x1: number, y1: number, pad: number,
-): boolean {
+export function segmentVisible(view: ViewBounds, x0: number, y0: number, x1: number, y1: number, pad: number): boolean {
   return rectVisible(
     view,
     Math.min(x0, x1) - pad,

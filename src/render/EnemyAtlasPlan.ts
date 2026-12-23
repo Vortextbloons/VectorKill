@@ -37,7 +37,7 @@ export function isStaticWalkVariant(archetype: EnemyArchetype, variant: number):
 
 /** Earliest frame whose sine matches `frame` (stride geometry depends on sine only). */
 export function strideFrameRepresentative(frame: number): number {
-  const step = Math.PI * 2 / ATLAS_FRAMES;
+  const step = (Math.PI * 2) / ATLAS_FRAMES;
   const sine = Math.sin(frame * step);
   for (let earlier = 0; earlier < frame; earlier++) {
     if (Math.abs(Math.sin(earlier * step) - sine) < 1e-9) return earlier;

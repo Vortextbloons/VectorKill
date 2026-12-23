@@ -1,8 +1,9 @@
-import type { AudioCore } from "./AudioCore";
+import { audioRandom } from './audioRng';
+import type { AudioCore } from './AudioCore';
 
 export function playArrowShot(core: AudioCore, isEcho = false): void {
   if (!core.canPlay(isEcho ? 'arrow_echo' : 'arrow', 45)) return;
-  const pitch = 0.94 + Math.random() * 0.12;
+  const pitch = 0.94 + audioRandom() * 0.12;
   // Crisp bowstring snap + taut harmonic release + airy fletch whistle
   core.tone((isEcho ? 680 : 920) * pitch, 210 * pitch, 0, 0.095, isEcho ? 0.09 : 0.145, 'triangle');
   core.tone((isEcho ? 1360 : 1820) * pitch, 540 * pitch, 0.003, 0.06, isEcho ? 0.035 : 0.055, 'sine');
@@ -87,7 +88,7 @@ export function playSlash(core: AudioCore, isEcho = false): void {
 
 export function playHit(core: AudioCore): void {
   if (!core.canPlay('hit', 35)) return;
-  const jitter = 0.88 + Math.random() * 0.24;
+  const jitter = 0.88 + audioRandom() * 0.24;
   // Meaty low-mid knock + crisp transient snap
   core.tone(275 * jitter, 76 * jitter, 0, 0.068, 0.25, 'triangle');
   core.tone(135 * jitter, 52 * jitter, 0, 0.065, 0.15, 'sine');
@@ -105,12 +106,17 @@ export function playCritOrBreak(core: AudioCore, critTier = 1): void {
   // Low-mid impact punch gives crits physical weight beneath the ring
   core.tone(215 * (1 - Math.min(0.2, tierPop * 0.02)), 54, 0, 0.13, 0.24, 'triangle');
 
-  const freqs = [1180 * pitch, 1490 * pitch, ...(critTier >= 2 ? [1980 * pitch] : []), ...(critTier >= 3 ? [2360 * pitch] : [])];
+  const freqs = [
+    1180 * pitch,
+    1490 * pitch,
+    ...(critTier >= 2 ? [1980 * pitch] : []),
+    ...(critTier >= 3 ? [2360 * pitch] : []),
+  ];
   for (let i = 0; i < freqs.length; i++) {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = i === 0 ? 'square' : 'sine';
-    osc.frequency.setValueAtTime(freqs[i]! * (0.96 + Math.random() * 0.08), t);
+    osc.frequency.setValueAtTime(freqs[i]! * (0.96 + audioRandom() * 0.08), t);
     osc.frequency.exponentialRampToValueAtTime(freqs[i]! * 0.82, t + 0.17);
     gain.gain.setValueAtTime(i === 0 ? 0.075 : 0.115, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.185);
@@ -126,7 +132,7 @@ export function playCritOrBreak(core: AudioCore, critTier = 1): void {
 
 export function playDeathPop(core: AudioCore, isBisect = false): void {
   if (!core.canPlay('death', 38)) return;
-  const j = 0.9 + Math.random() * 0.2;
+  const j = 0.9 + audioRandom() * 0.2;
   // Punchy low pop + crisp harmonic crack + filtered burst
   core.tone(165 * j, 44 * j, 0, 0.125, 0.28, 'triangle');
   core.tone(420 * j, 120 * j, 0, 0.06, 0.1, 'sine');
@@ -172,7 +178,14 @@ export function playEliteDeath(core: AudioCore, isGreater = false): void {
   core.noiseSweep(7200, 1600, 0.18, 0.22, 'highpass', 0.8);
   const chord = isGreater ? [523.25, 783.99, 1046.5, 1567.98] : [440, 659.25, 880];
   for (let i = 0; i < chord.length; i++) {
-    core.tone(chord[i]!, chord[i]! * 0.96, 0.02 + i * 0.022, 0.42 + i * 0.06, 0.095 - i * 0.012, i % 2 === 0 ? 'triangle' : 'sine');
+    core.tone(
+      chord[i]!,
+      chord[i]! * 0.96,
+      0.02 + i * 0.022,
+      0.42 + i * 0.06,
+      0.095 - i * 0.012,
+      i % 2 === 0 ? 'triangle' : 'sine',
+    );
   }
 }
 
@@ -198,14 +211,14 @@ export function playPillarBreak(core: AudioCore): void {
 /** Crisp stony knock when a pillar takes a glancing hit. */
 export function playPillarHit(core: AudioCore): void {
   if (!core.canPlay('pillar_hit', 45)) return;
-  const j = 0.9 + Math.random() * 0.2;
+  const j = 0.9 + audioRandom() * 0.2;
   core.tone(360 * j, 120 * j, 0, 0.075, 0.18, 'triangle');
   core.noiseSweep(2400 * j, 620, 0.055, 0.14, 'bandpass', 2.2);
 }
 
 export function playEnemyShoot(core: AudioCore): void {
   if (!core.canPlay('enemy_shoot', 110)) return;
-  const j = 0.92 + Math.random() * 0.16;
+  const j = 0.92 + audioRandom() * 0.16;
   // Dark bolt plasma puff + crisp release hiss
   core.tone(420 * j, 118 * j, 0, 0.12, 0.095, 'sawtooth');
   core.tone(190 * j, 76 * j, 0, 0.09, 0.11, 'triangle');

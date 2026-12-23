@@ -7,15 +7,39 @@ import { StaticObstacleIndex } from './StaticObstacleIndex';
 
 function fakePillar(id: number, x: number, y: number, radius = 48): PillarState {
   return {
-    id, x, y, radius, height: 100, hp: 100, maxHp: 100, destroyed: false,
-    hitFlashTimer: 0, shakeTimer: 0, sideAColor: 0, sideBColor: 0, topColor: 0, accentColor: 0,
+    id,
+    x,
+    y,
+    radius,
+    height: 100,
+    hp: 100,
+    maxHp: 100,
+    destroyed: false,
+    hitFlashTimer: 0,
+    shakeTimer: 0,
+    sideAColor: 0,
+    sideBColor: 0,
+    topColor: 0,
+    accentColor: 0,
   };
 }
 
 function fakeBrazier(id: number, x: number, y: number, radius = 26): BrazierState {
   return {
-    id, x, y, radius, hp: 24, maxHp: 24, blastRadius: 235, blastDamage: 90,
-    respawnTime: 35, respawnLeft: 0, destroyed: false, hitFlashTimer: 0, ignited: false, igniteTimer: 0,
+    id,
+    x,
+    y,
+    radius,
+    hp: 24,
+    maxHp: 24,
+    blastRadius: 235,
+    blastDamage: 90,
+    respawnTime: 35,
+    respawnLeft: 0,
+    destroyed: false,
+    hitFlashTimer: 0,
+    ignited: false,
+    igniteTimer: 0,
   };
 }
 
@@ -128,8 +152,16 @@ describe('enemy obstacle broad phase (integration)', () => {
     isolateObstacles(world);
     const p0 = world.pillars[0]!;
     const p1 = world.pillars[1]!;
-    p0.destroyed = false; p0.x = 0; p0.y = 0; p0.radius = 48; p0.hp = 1000;
-    p1.destroyed = false; p1.x = 120; p1.y = 0; p1.radius = 48; p1.hp = 1000;
+    p0.destroyed = false;
+    p0.x = 0;
+    p0.y = 0;
+    p0.radius = 48;
+    p0.hp = 1000;
+    p1.destroyed = false;
+    p1.x = 120;
+    p1.y = 0;
+    p1.radius = 48;
+    p1.hp = 1000;
     const e = spawnEnemy(world, 30, 0);
     updateEnemies(world, 0.001, {});
     // Pillar 0 pushes e to x=63; that lands it inside pillar 1 (dist 57 < 63),
@@ -145,13 +177,23 @@ describe('enemy obstacle broad phase (integration)', () => {
     isolateObstacles(world);
     const p0 = world.pillars[0]!;
     const p1 = world.pillars[1]!;
-    p0.destroyed = false; p0.x = 0; p0.y = 0; p0.radius = 48; p0.hp = 1000;
-    p1.destroyed = false; p1.x = 120; p1.y = 0; p1.radius = 48; p1.hp = 1000;
+    p0.destroyed = false;
+    p0.x = 0;
+    p0.y = 0;
+    p0.radius = 48;
+    p0.hp = 1000;
+    p1.destroyed = false;
+    p1.x = 120;
+    p1.y = 0;
+    p1.radius = 48;
+    p1.hp = 1000;
     const e = spawnEnemy(world, 30, 0);
     e.vx = -500;
     e.lastHitByPlayer = true;
     updateEnemies(world, 0.001, {
-      onEnemyDamage: (target) => { target.state = 'dying'; },
+      onEnemyDamage: (target) => {
+        target.state = 'dying';
+      },
     });
     // Push-out from pillar 0 happened, second pillar never processed.
     expect(e.x).toBeGreaterThan(60);
@@ -164,7 +206,11 @@ describe('enemy obstacle broad phase (integration)', () => {
     const world = new World();
     isolateObstacles(world);
     const p0 = world.pillars[0]!;
-    p0.destroyed = false; p0.x = 0; p0.y = 0; p0.radius = 48; p0.hp = 1000;
+    p0.destroyed = false;
+    p0.x = 0;
+    p0.y = 0;
+    p0.radius = 48;
+    p0.hp = 1000;
     const e = spawnEnemy(world, 500, 0);
     updateEnemies(world, 0.001, {});
     expect(e.x).toBeCloseTo(500, 0);
@@ -178,8 +224,16 @@ describe('enemy obstacle broad phase (integration)', () => {
     isolateObstacles(world);
     const b0 = world.braziers[0]!;
     const b1 = world.braziers[1]!;
-    b0.destroyed = false; b0.x = 0; b0.y = 0; b0.radius = 26; b0.hp = 1000;
-    b1.destroyed = false; b1.x = 80; b1.y = 0; b1.radius = 26; b1.hp = 1000;
+    b0.destroyed = false;
+    b0.x = 0;
+    b0.y = 0;
+    b0.radius = 26;
+    b0.hp = 1000;
+    b1.destroyed = false;
+    b1.x = 80;
+    b1.y = 0;
+    b1.radius = 26;
+    b1.hp = 1000;
     const e = spawnEnemy(world, 20, 0);
     updateEnemies(world, 0.001, {});
     // Brazier 0 pushes e to x=41, brazier 1 (dist 39 < 41) pushes back to x=39.
@@ -196,13 +250,30 @@ describe('projectile obstacle broad phase (integration)', () => {
     const p0 = world.pillars[0]!;
     const p1 = world.pillars[1]!;
     const p2 = world.pillars[2]!;
-    p0.destroyed = false; p0.x = 0; p0.y = 0; p0.radius = 48; p0.hp = 1000; p0.maxHp = 1000;
-    p1.destroyed = false; p1.x = 117; p1.y = 0; p1.radius = 48; p1.hp = 1000; p1.maxHp = 1000;
-    p2.destroyed = true; p2.x = 55; p2.y = 0; p2.radius = 48; p2.hp = 1000;
+    p0.destroyed = false;
+    p0.x = 0;
+    p0.y = 0;
+    p0.radius = 48;
+    p0.hp = 1000;
+    p0.maxHp = 1000;
+    p1.destroyed = false;
+    p1.x = 117;
+    p1.y = 0;
+    p1.radius = 48;
+    p1.hp = 1000;
+    p1.maxHp = 1000;
+    p2.destroyed = true;
+    p2.x = 55;
+    p2.y = 0;
+    p2.radius = 48;
+    p2.hp = 1000;
 
     const proj = world.acquireProjectile()!;
-    proj.x = 55; proj.y = 0; proj.z = 24;
-    proj.vx = -100; proj.vy = 0;
+    proj.x = 55;
+    proj.y = 0;
+    proj.z = 24;
+    proj.vx = -100;
+    proj.vy = 0;
     proj.angle = Math.PI;
     proj.speed = 100;
     proj.radius = 20;
@@ -231,11 +302,20 @@ describe('projectile obstacle broad phase (integration)', () => {
     const combat = new CombatSystem();
     isolateObstacles(world);
     const b0 = world.braziers[0]!;
-    b0.destroyed = false; b0.ignited = false; b0.x = 0; b0.y = 0; b0.radius = 26; b0.hp = 1000; b0.maxHp = 1000;
+    b0.destroyed = false;
+    b0.ignited = false;
+    b0.x = 0;
+    b0.y = 0;
+    b0.radius = 26;
+    b0.hp = 1000;
+    b0.maxHp = 1000;
 
     const proj = world.acquireProjectile()!;
-    proj.x = 30; proj.y = 0; proj.z = 24;
-    proj.vx = 0; proj.vy = 0;
+    proj.x = 30;
+    proj.y = 0;
+    proj.z = 24;
+    proj.vx = 0;
+    proj.vy = 0;
     proj.speed = 0;
     proj.radius = 20;
     proj.damage = 100;

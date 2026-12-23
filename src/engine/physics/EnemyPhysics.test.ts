@@ -13,12 +13,7 @@ function createIsolatedWorld(): World {
   return world;
 }
 
-function spawnEnemy(
-  world: World,
-  archetype: keyof typeof ENEMY_ARCHETYPES,
-  x: number,
-  y: number,
-): Enemy {
+function spawnEnemy(world: World, archetype: keyof typeof ENEMY_ARCHETYPES, x: number, y: number): Enemy {
   const cfg = ENEMY_ARCHETYPES[archetype];
   const e = world.acquireEnemy()!;
   e.archetypeId = archetype;
@@ -209,7 +204,7 @@ describe('EnemyPhysics steering exactness', () => {
     expect(dying.vx).toBe(100 * Math.pow(0.25, dt));
     expect(dying.vy).toBe(-50 * Math.pow(0.25, dt));
     expect(dying.vz).toBe(-720 * dt);
-    expect(dying.z).toBe(100 + (-720 * dt) * dt);
+    expect(dying.z).toBe(100 + -720 * dt * dt);
     expect(float.vx).toBe(floatVx);
     expect(float.vy).toBe(floatVy);
     expect(float.z).toBe(105 * (1 - Math.exp(-2 * dt)));

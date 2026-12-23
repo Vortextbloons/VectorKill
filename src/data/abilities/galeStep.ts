@@ -54,9 +54,33 @@ export const galeStepBehavior: AbilityBehavior = {
     world.recomputeStats();
     ctx.clearDashHits();
     world.spawnRingParticle(p.x, p.y, 12, 14, 78, params.skyStepVault ? 0x06b6d4 : 0x38bdf8, 0.24, true);
-    world.spawnParticleBurst(p.x, p.y, 18, 8, params.skyStepVault ? 0x22d3ee : 0x7dd3fc, 80, 220, 2, 4.5, 0.14, 0.28, 60, 'spark', true);
+    world.spawnParticleBurst(
+      p.x,
+      p.y,
+      18,
+      8,
+      params.skyStepVault ? 0x22d3ee : 0x7dd3fc,
+      80,
+      220,
+      2,
+      4.5,
+      0.14,
+      0.28,
+      60,
+      'spark',
+      true,
+    );
     world.addShake(4.2, p.dashDirX, p.dashDirY);
-    world.events.push(params.skyStepVault ? 'sky_vault_launch' : 'dash', p.x, p.y, 20, p.dashDirX, p.dashDirY, 1, params.skyStepVault ? 0x06b6d4 : 0x38bdf8);
+    world.events.push(
+      params.skyStepVault ? 'sky_vault_launch' : 'dash',
+      p.x,
+      p.y,
+      20,
+      p.dashDirX,
+      p.dashDirY,
+      1,
+      params.skyStepVault ? 0x06b6d4 : 0x38bdf8,
+    );
   },
   onDashTick(ctx, x, y, dirX, dirY) {
     const { world, params, stats } = ctx;
@@ -72,29 +96,29 @@ export const galeStepBehavior: AbilityBehavior = {
     if (params.dashWakeEcho) {
       const echoCount = Math.max(1, params.dashWakeEchoCount);
       for (let echoIdx = 0; echoIdx < echoCount; echoIdx++) {
-      const wake = world.acquireDelayedSlash();
-      if (wake) {
-        wake.timer = 0.2 + echoIdx * 0.16;
-        wake.x = x;
-        wake.y = y;
-        wake.z = 22;
-        wake.angle = ang;
-        wake.kind = world.weapon.kind;
-        wake.damage = stats.damage * 0.75;
-        wake.area = stats.area * 0.85;
-        wake.radius = world.weapon.projectile.radius * wake.area;
-        wake.speed = stats.projectileSpeed * 0.85;
-        wake.life = stats.duration * 0.85;
-        wake.knockbackXY = stats.knockbackXY * 0.6;
-        wake.knockbackZ = stats.knockbackZ * 0.6;
-        wake.pierce = stats.pierce;
-        wake.critChance = stats.critChance;
-        wake.critMultiplier = stats.critMultiplier;
-        wake.swingIndex = 0;
-        wake.vacuumMode = false;
-        wake.impactPopMode = false;
-        wake.orbitActive = false;
-      }
+        const wake = world.acquireDelayedSlash();
+        if (wake) {
+          wake.timer = 0.2 + echoIdx * 0.16;
+          wake.x = x;
+          wake.y = y;
+          wake.z = 22;
+          wake.angle = ang;
+          wake.kind = world.weapon.kind;
+          wake.damage = stats.damage * 0.75;
+          wake.area = stats.area * 0.85;
+          wake.radius = world.weapon.projectile.radius * wake.area;
+          wake.speed = stats.projectileSpeed * 0.85;
+          wake.life = stats.duration * 0.85;
+          wake.knockbackXY = stats.knockbackXY * 0.6;
+          wake.knockbackZ = stats.knockbackZ * 0.6;
+          wake.pierce = stats.pierce;
+          wake.critChance = stats.critChance;
+          wake.critMultiplier = stats.critMultiplier;
+          wake.swingIndex = 0;
+          wake.vacuumMode = false;
+          wake.impactPopMode = false;
+          wake.orbitActive = false;
+        }
       }
     }
 
@@ -105,24 +129,26 @@ export const galeStepBehavior: AbilityBehavior = {
       if (e.state !== 'alive' || e.spawnDelay > 0) continue;
       if (ctx.hasDashHit(e.id)) continue;
       ctx.recordDashHit(e.id);
-      ctx.applyDamage(createDamageRequest('ability', {
-        source: 'ability',
-        target: e,
-        baseDamage: dmg,
-        dirX,
-        dirY,
-        canCrit: true,
-        critChance: stats.critChance,
-        critMultiplier: stats.critMultiplier,
-        knockbackXY: 165,
-        knockbackZ: 90,
-        color: 0x7dd3fc,
-        coreColor: 0xe0f2fe,
-        preferredDeathKind: 'bisect',
-        emitHitVfx: false,
-        emitHitEvent: false,
-        isDashStrike: true,
-      }));
+      ctx.applyDamage(
+        createDamageRequest('ability', {
+          source: 'ability',
+          target: e,
+          baseDamage: dmg,
+          dirX,
+          dirY,
+          canCrit: true,
+          critChance: stats.critChance,
+          critMultiplier: stats.critMultiplier,
+          knockbackXY: 165,
+          knockbackZ: 90,
+          color: 0x7dd3fc,
+          coreColor: 0xe0f2fe,
+          preferredDeathKind: 'bisect',
+          emitHitVfx: false,
+          emitHitEvent: false,
+          isDashStrike: true,
+        }),
+      );
       world.spawnSlashLine(e.x, e.y, e.z + 24, ang, 34, 0x7dd3fc, 0.16);
       // Stillwater Step: dashing through an enemy leaves it deeply slowed in your wake.
       if (params.dashStilling && e.state === 'alive') {
@@ -147,12 +173,36 @@ export const galeStepBehavior: AbilityBehavior = {
       const color = params.skyStepVault ? 0x06b6d4 : mech.cyclonePull ? 0xa855f7 : ctx.getAbilityAccentColor(0x22d3ee);
       const kbSign = mech.cyclonePull ? -1 : ctx.getKnockbackSign();
       const kbZ = params.skyStepVault ? 310 : 130;
-      world.spawnRingParticle(x, y, 16, mech.cyclonePull ? burstR : 12, mech.cyclonePull ? 12 : burstR, color, 0.3, true);
+      world.spawnRingParticle(
+        x,
+        y,
+        16,
+        mech.cyclonePull ? burstR : 12,
+        mech.cyclonePull ? 12 : burstR,
+        color,
+        0.3,
+        true,
+      );
       world.spawnRingParticle(x, y, 18, 8, burstR * 0.65, 0xe0f2fe, 0.22, true);
       for (let k = 0; k < 4; k++) {
         world.spawnSlashLine(x, y, 22, k * (Math.PI * 0.5) + 0.35, burstR * 0.55, color, 0.18);
       }
-      world.spawnParticleBurst(x, y, 18, params.skyStepVault ? 16 : 10, color, 90, 280, 2, 4.8, 0.14, 0.32, 120, 'spark', true);
+      world.spawnParticleBurst(
+        x,
+        y,
+        18,
+        params.skyStepVault ? 16 : 10,
+        color,
+        90,
+        280,
+        2,
+        4.8,
+        0.14,
+        0.32,
+        120,
+        'spark',
+        true,
+      );
       if (params.skyStepVault) {
         world.spawnDecal(x, y, burstR * 0.5, 0x083344, 'scorch', 6, 0.36);
         world.addShake(6.5, 0, 1);
@@ -160,7 +210,15 @@ export const galeStepBehavior: AbilityBehavior = {
       if (mech.cyclonePull) {
         for (let k = 0; k < 6; k++) {
           const a = (k / 6) * Math.PI * 2;
-          world.spawnSlashLine(x + Math.cos(a) * burstR * 0.72, y + Math.sin(a) * burstR * 0.72, 18, a + 1.1, 44, 0xc084fc, 0.24);
+          world.spawnSlashLine(
+            x + Math.cos(a) * burstR * 0.72,
+            y + Math.sin(a) * burstR * 0.72,
+            18,
+            a + 1.1,
+            44,
+            0xc084fc,
+            0.24,
+          );
         }
         world.events.pushOnce('cyclone_pull', x, y, 20);
       }

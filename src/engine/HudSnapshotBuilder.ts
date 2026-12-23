@@ -20,6 +20,8 @@ import type {
 import { getWeaponConfig } from '../data/weapons';
 import { isPrismWeapon } from '../data/weaponBehavior';
 import { deriveCombatSummary } from '../data/weaponStats';
+import { readBestScores } from './ScorePersistence';
+import { settingsStore } from './SettingsStore';
 import { getDifficultyLabel, getEnemyLevel, type WaveDirector } from './WaveDirector';
 import { getNullFieldRemaining } from './combat/StatusEffectSystem';
 import { xpToNextLevel } from './world/EntityFactories';
@@ -183,10 +185,7 @@ function buildSkillBranches(world: World): {
   return { branches, totalInvested, totalMax };
 }
 
-function buildAbilityHud(
-  world: World,
-  slot: 0 | 1,
-): HudAbilityState {
+function buildAbilityHud(world: World, slot: 0 | 1): HudAbilityState {
   const ab = world.character.abilities[slot];
   const rt = world.player.abilities[slot];
   return {
@@ -220,6 +219,7 @@ export function createInitialHudSnapshot(characterId = 'kensei'): HudSnapshot {
   const ab0 = char.abilities[0];
   const ab1 = char.abilities[1];
   const passiveHud = getPassiveHudSpec(char.passive.id);
+  const bestScores = readBestScores();
 
   return {
     phase: 'TITLE',
@@ -319,9 +319,9 @@ export function createInitialHudSnapshot(characterId = 'kensei'): HudSnapshot {
       hasPhoenix: false,
     },
     pendingChoices: [],
-    muted: false,
-    bestTimeSeconds: 0,
-    bestKills: 0,
+    muted: settingsStore.get().muted,
+    bestTimeSeconds: bestScores.time,
+    bestKills: bestScores.kills,
     wavePhase: 'burst',
     nextEliteSeconds: 0,
     enemyLevel: 1,
@@ -364,7 +364,8 @@ function buildProgression(w: World) {
       const def = getMutationDefinition(u.id);
       const cat = def?.category ?? (def?.weaponId ? 'weapon' : 'universal');
       const slotBadge =
-        def?.slotBadge ?? (cat === 'weapon' ? 'WEAPON' : cat === 'passive' ? 'PASSIVE' : cat === 'ability' ? 'ABILITY' : 'UNIVERSAL');
+        def?.slotBadge ??
+        (cat === 'weapon' ? 'WEAPON' : cat === 'passive' ? 'PASSIVE' : cat === 'ability' ? 'ABILITY' : 'UNIVERSAL');
       return {
         id: u.id,
         name: def?.name ?? u.id,
@@ -428,8 +429,11 @@ export function buildHudSnapshot(
   const progression = progressionSnapshot(w);
   const zone = getZoneAt(w.map, p.x, p.y);
   const tree = getSkillTreeForCharacter(w.character.id);
-  const { branches: skillBranches, totalInvested: totalSkillPointsInvested, totalMax: totalSkillPointsMax } =
-    progression.skills;
+  const {
+    branches: skillBranches,
+    totalInvested: totalSkillPointsInvested,
+    totalMax: totalSkillPointsMax,
+  } = progression.skills;
 
   const boss = waves.activeBoss;
   const bossArchetype = boss ? getEnemyArchetype(boss.archetypeId) : undefined;
@@ -486,8 +490,7 @@ export function buildHudSnapshot(
     recentRewards: w.elapsedSeconds < rewardsUntil ? recentRewards : NO_REWARDS,
     shieldHp: p.shieldHp,
     shieldMax: p.shieldMax,
-    shieldRecharging:
-      p.shieldMax > 0 && p.shieldHp < p.shieldMax && p.shieldDelayTimer <= 0,
+    shieldRecharging: p.shieldMax > 0 && p.shieldHp < p.shieldMax && p.shieldDelayTimer <= 0,
     shieldDelaySeconds: p.shieldDelayTimer,
     redlineHeat: p.redlineHeat,
     prismFacet: prism ? prism.getFacet() : undefined,
@@ -502,7 +505,7 @@ export function buildHudSnapshot(
     thermalOverheated: p.thermalActive ? Boolean(p.thermalOverheated) : undefined,
     thermalBand: p.thermalActive ? (p.thermalBand ?? 0) : undefined,
     thermalBandLockSeconds: p.thermalActive ? (p.thermalBandLockTimer ?? 0) : undefined,
-    thermalSupercharged: p.thermalActive ? ((p.thermalSuperchargeTimer ?? 0) > 0) : undefined,
+    thermalSupercharged: p.thermalActive ? (p.thermalSuperchargeTimer ?? 0) > 0 : undefined,
     loadout: { ...w.loadout },
     buffs: buildHudBuffs(w),
     elapsedSeconds: w.elapsedSeconds,

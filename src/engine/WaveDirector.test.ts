@@ -179,11 +179,22 @@ describe('Boss and elite encounters', () => {
     expect(caster.displacementResist).toBeCloseTo(0.3, 5); // fanweaver base resist
     const guard = waves.spawnEnemy(world, ENEMY_ARCHETYPES.brute, -300, 0, 'warded')!;
     expect(guard.displacementResist).toBeCloseTo(0.92, 5); // elite brute: 0.68 + 0.35, capped
-    const hit = (dirX: number) => combat.damage.applyDamage(world, {
-      source: 'ability', target: guard, baseDamage: 20, dirX, dirY: 0,
-      fromPlayer: true, canCrit: false, applyTargetModifiers: true, applySourceModifiers: false,
-      triggerOnHitHooks: false, triggerOnKillHooks: false, triggerPassiveHit: false, showDamageNumber: false,
-    }).finalDamage;
+    const hit = (dirX: number) =>
+      combat.damage.applyDamage(world, {
+        source: 'ability',
+        target: guard,
+        baseDamage: 20,
+        dirX,
+        dirY: 0,
+        fromPlayer: true,
+        canCrit: false,
+        applyTargetModifiers: true,
+        applySourceModifiers: false,
+        triggerOnHitHooks: false,
+        triggerOnKillHooks: false,
+        triggerPassiveHit: false,
+        showDamageNumber: false,
+      }).finalDamage;
     expect(hit(-1)).toBe(7);
     expect(hit(1)).toBe(20);
     guard.modifierTimer = 0.8;
@@ -243,6 +254,8 @@ describe('Boss and elite encounters', () => {
 
     expect(game.buildSnapshot().boss).toMatchObject({ name: 'Storm Regent', phase: 2, phaseName: 'Thunderhead' });
     const color = getEnemyArchetype(regent.archetypeId).appearance.accentColor;
-    expect(world.enemyProjectiles.filter((projectile) => projectile.active && projectile.color === color)).toHaveLength(12);
+    expect(world.enemyProjectiles.filter((projectile) => projectile.active && projectile.color === color)).toHaveLength(
+      12,
+    );
   });
 });

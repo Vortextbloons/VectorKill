@@ -48,9 +48,7 @@ export function createGpuParticleArrays(capacity: number): GpuParticleArrays {
 }
 
 /** Writes one particle's spawn constants (x/y/z are spawn state while GPU-flagged) + age at `index`. */
-export function packGpuParticle(
-  arrays: GpuParticleArrays, index: number, p: Particle, age: number,
-): void {
+export function packGpuParticle(arrays: GpuParticleArrays, index: number, p: Particle, age: number): void {
   const o = index * 4;
   arrays.pos0[o] = p.x;
   arrays.pos0[o + 1] = p.y;
@@ -387,4 +385,3 @@ fn main(input: FSInput) -> @location(0) vec4<f32> {
     }
     return vec4<f32>(rgb * shape, input.color.a * shape);
 }`;
-

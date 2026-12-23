@@ -26,18 +26,45 @@ function corpus(excluded: string[]): string {
 }
 
 const MUTATION_HOOKS = [
-  'modifyStatsFlat', 'modifyStatsMult', 'modifyPassive', 'modifyAbility', 'getDamageMult',
-  'onFire', 'onUpdate', 'onHit', 'onKill', 'onExpire', 'onAbilityCast', 'onPlayerHurt', 'onTick',
+  'modifyStatsFlat',
+  'modifyStatsMult',
+  'modifyPassive',
+  'modifyAbility',
+  'getDamageMult',
+  'onFire',
+  'onUpdate',
+  'onHit',
+  'onKill',
+  'onExpire',
+  'onAbilityCast',
+  'onPlayerHurt',
+  'onTick',
 ] as const;
 
 const ITEM_HOOKS = [
-  'modifyStatsFlat', 'modifyStatsMult', 'getTargetDamageMult', 'getIncomingDamageMult',
-  'onMove', 'onFire', 'onHit', 'onKill', 'onEnemyLaunch', 'onAbilityCast',
-  'onPlayerDamaged', 'onFatalDamage', 'onEnemyAirborne',
+  'modifyStatsFlat',
+  'modifyStatsMult',
+  'getTargetDamageMult',
+  'getIncomingDamageMult',
+  'onMove',
+  'onFire',
+  'onHit',
+  'onKill',
+  'onEnemyLaunch',
+  'onAbilityCast',
+  'onPlayerDamaged',
+  'onFatalDamage',
+  'onEnemyAirborne',
+  'onShieldBroken',
+  'modifyShieldRechargeDelay',
+  'onBonusDamage',
 ] as const;
 
 function hasAnyHook(def: object, hooks: readonly string[]): boolean {
-  return hooks.some((h) => typeof (def as Record<string, unknown>)[h] === 'function');
+  return (
+    hooks.some((h) => typeof (def as Record<string, unknown>)[h] === 'function') ||
+    typeof (def as Record<string, unknown>).procBridge === 'object'
+  );
 }
 
 describe('registry implementation coverage', () => {
@@ -64,7 +91,10 @@ describe('registry implementation coverage', () => {
     const fields = [...match![1]!.matchAll(/^\s+(\w+)[?:]/gm)].map((m) => m[1]!);
     expect(fields.length).toBeGreaterThan(40);
     const text = files
-      .filter((f) => !f.rel.endsWith('.test.ts') && !f.rel.startsWith('data/types/') && f.rel !== 'engine/world/PlayerState.ts')
+      .filter(
+        (f) =>
+          !f.rel.endsWith('.test.ts') && !f.rel.startsWith('data/types/') && f.rel !== 'engine/world/PlayerState.ts',
+      )
       .map((f) => f.text)
       .join('\n');
     for (const field of fields) {
@@ -82,7 +112,9 @@ describe('registry implementation coverage', () => {
       .map((f) => f.text)
       .join('\n');
     for (const t of types) {
-      expect(audioText.includes(`'${t}'`), t).toBe(true);
+      const quoted = audioText.includes(`'${t}'`) || audioText.includes(`"${t}"`);
+      const key = new RegExp(`(?:^|\\n)\\s*${t}\\s*:`).test(audioText);
+      expect(quoted || key, t).toBe(true);
     }
   });
 });

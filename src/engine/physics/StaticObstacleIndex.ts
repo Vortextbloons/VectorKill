@@ -116,19 +116,19 @@ function ensureGrid(grid: ObstacleGrid, list: readonly ObstacleLike[]): void {
  * negative extra radius, invalid obstacles) fall back to "every index in
  * order" — again exactly the linear scan's candidate set.
  */
-function queryGrid(
-  grid: ObstacleGrid,
-  x: number,
-  y: number,
-  extraRadius: number,
-  minIndexExclusive: number,
-): number {
+function queryGrid(grid: ObstacleGrid, x: number, y: number, extraRadius: number, minIndexExclusive: number): number {
   if (!grid.src) return 0;
   const n = grid.count;
   const out = grid.candidates;
   const start = minIndexExclusive + 1;
 
-  if (grid.degenerate || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(extraRadius) || extraRadius < 0) {
+  if (
+    grid.degenerate ||
+    !Number.isFinite(x) ||
+    !Number.isFinite(y) ||
+    !Number.isFinite(extraRadius) ||
+    extraRadius < 0
+  ) {
     let count = 0;
     for (let i = start > 0 ? start : 0; i < n; i++) {
       out[count++] = i;
@@ -197,21 +197,11 @@ export class StaticObstacleIndex {
     ensureGrid(this.brazierGrid, braziers);
   }
 
-  queryPillarsNear(
-    x: number,
-    y: number,
-    extraRadius: number,
-    minIndexExclusive = -1,
-  ): number {
+  queryPillarsNear(x: number, y: number, extraRadius: number, minIndexExclusive = -1): number {
     return queryGrid(this.pillarGrid, x, y, extraRadius, minIndexExclusive);
   }
 
-  queryBraziersNear(
-    x: number,
-    y: number,
-    extraRadius: number,
-    minIndexExclusive = -1,
-  ): number {
+  queryBraziersNear(x: number, y: number, extraRadius: number, minIndexExclusive = -1): number {
     return queryGrid(this.brazierGrid, x, y, extraRadius, minIndexExclusive);
   }
 }

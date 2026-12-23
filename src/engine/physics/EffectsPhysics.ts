@@ -16,8 +16,7 @@ export function updateParticlesAndEffects(world: World, dt: number): void {
     // decremented here with the sim dt, so pause/hitstop/slow-mo freeze & age
     // them identically. Flag off (default/headless) keeps legacy integration
     // below for every kind; ring/lightning/slashLine always take it.
-    if (world.gpuParticles &&
-      (p.kind === 'spark' || p.kind === 'dust' || p.kind === 'shard' || p.kind === 'ember')) {
+    if (world.gpuParticles && (p.kind === 'spark' || p.kind === 'dust' || p.kind === 'shard' || p.kind === 'ember')) {
       i++;
       continue;
     }

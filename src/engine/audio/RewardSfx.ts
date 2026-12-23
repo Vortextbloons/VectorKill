@@ -1,5 +1,5 @@
-import type { AudioCore } from "./AudioCore";
-import { PENTATONIC_RATIOS } from "./AudioCore";
+import type { AudioCore } from './AudioCore';
+import { PENTATONIC_RATIOS } from './AudioCore';
 
 export function playChestSpawn(core: AudioCore, tier = 1): void {
   if (!core.canPlay('chest_spawn', 120)) return;

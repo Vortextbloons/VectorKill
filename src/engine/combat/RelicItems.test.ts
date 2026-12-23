@@ -1,4 +1,4 @@
-﻿import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { World } from '../world/World';
 import { LootSystem, mergeExcessGems, spawnXpGem } from '../LootSystem';
 import { getSkillTreeForCharacter } from '../../data/skillTrees';
@@ -87,7 +87,7 @@ describe('Relic item interactions', () => {
     e.slowTimer = 1;
     e.z = 45;
     w.relics.update(w, 0.01);
-    expect(w.computedWeaponStats.damage).toBeCloseTo(damage * (1 + 7 * 0.02 / 3 * 0.5));
+    expect(w.computedWeaponStats.damage).toBeCloseTo(damage * (1 + ((7 * 0.02) / 3) * 0.5));
     expect(w.computedWeaponStats.cooldown).toBeCloseTo(cooldown / 1.07);
     e.x = 451;
     w.travel.chime = 1;
@@ -106,7 +106,7 @@ describe('Relic item interactions', () => {
     e.refractTimer = 2;
     w.relics.update(w, 0.01);
     // 2 ailments (fracture presence + refract presence): +1% cooldown rate and +0.67% move speed each.
-    expect(w.computedWeaponStats.damage).toBeCloseTo(damage * (1 + 2 * 0.02 / 3 * 0.5));
+    expect(w.computedWeaponStats.damage).toBeCloseTo(damage * (1 + ((2 * 0.02) / 3) * 0.5));
     expect(w.computedWeaponStats.cooldown).toBeCloseTo(cooldown / 1.02);
   });
 
@@ -114,7 +114,9 @@ describe('Relic item interactions', () => {
     const w = run('jade_ward');
     const base = w.computedWeaponStats.damage;
     w.addItem('ironclad_abacus');
-    expect(w.computedWeaponStats.damage).toBeCloseTo(base * (1 + Math.floor((w.player.maxHp + w.player.shieldMax) / 10) * 0.01));
+    expect(w.computedWeaponStats.damage).toBeCloseTo(
+      base * (1 + Math.floor((w.player.maxHp + w.player.shieldMax) / 10) * 0.01),
+    );
     const cd = w.player.abilities[1].cooldownMax;
     w.addItem('collectors_rack');
     w.addItem('collectors_rack');
@@ -168,12 +170,12 @@ describe('Relic item interactions', () => {
     expect(w.getItemStacks('alchemists_crucible')).toBe(1);
   });
 
-  it.each([1, 3, 5, 6])('uses the minimum roll at rank %i on attack eight', n => {
+  it.each([1, 3, 5, 6])('uses the minimum roll at rank %i on attack eight', (n) => {
     const w = run();
     for (let i = 0; i < n; i++) w.addItem('gamblers_dice');
     const c = new CombatSystem();
     const e = enemy(w);
-    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    const random = vi.spyOn(w.rng.combat, 'next').mockReturnValue(0);
     try {
       for (let i = 0; i < 8; i++) {
         w.player.weaponCooldownTimer = 0;
@@ -188,7 +190,9 @@ describe('Relic item interactions', () => {
         expect(last.pierceLeft).toBe(first.pierceLeft + 6);
       }
       if (n === 6) expect(e.hp).toBeLessThan(e.maxHp);
-    } finally { random.mockRestore(); }
+    } finally {
+      random.mockRestore();
+    }
   });
 
   it('rewards actual merges only once and changes the third level reward on a full tree', () => {
@@ -229,11 +233,13 @@ describe('Relic item interactions', () => {
     expect(w.getItemStacks('smugglers_coin')).toBe(2);
     w.relics.chestOpened(w);
     expect(w.getItemStacks('smugglers_coin')).toBe(3);
-    const random = vi.spyOn(Math, 'random').mockReturnValue(0.25);
+    const random = vi.spyOn(w.rng.loot, 'next').mockReturnValue(0.25);
     try {
       expect(w.relics.rarity(w, 'common', 0, 0)).toBe('rare');
       expect(w.relics.rarity(w, 'rare', 0, 0)).toBe('legendary');
       expect(w.relics.rarity(w, 'legendary', 0, 0)).toBe('legendary');
-    } finally { random.mockRestore(); }
+    } finally {
+      random.mockRestore();
+    }
   });
 });

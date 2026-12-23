@@ -1,12 +1,20 @@
 import { HANG_TIME_DURATION, HANG_TIME_GRAVITY_MULT, HANG_TIME_TRIGGER_Z } from '../../data/mutations';
-import { RICOCHET_SLAM_BONUS } from '../../data/items';
 import { SOURCE_PROC_COEFF, childProcCoeff } from '../../data/procScaling';
 import { ELITE_MODIFIERS, getEnemyArchetype } from '../../data/enemies';
 import { isPrismWeapon, type WeaponCombatPort } from '../../data/weaponBehavior';
 import { RALLY_SPEED_MULT, getEnemySlowFraction } from '../combat/StatusEffectSystem';
 
 // Zero-allocation adapter bridging Mirror Lens knock-through shatter damage to PhysicsCallbacks.
-const prismLensResultScratch = { applied: true, finalDamage: 0, isCrit: false, critTier: 0, killed: false, knockbackXY: 0, knockbackZ: 0, procCoeff: 0 };
+const prismLensResultScratch = {
+  applied: true,
+  finalDamage: 0,
+  isCrit: false,
+  critTier: 0,
+  killed: false,
+  knockbackXY: 0,
+  knockbackZ: 0,
+  procCoeff: 0,
+};
 let activeLensCallbacks: PhysicsCallbacks | undefined;
 let activeLensEnemy: Enemy | null = null;
 const prismLensPort: WeaponCombatPort = {
@@ -14,7 +22,14 @@ const prismLensPort: WeaponCombatPort = {
   spawnVolleyArrow: () => {},
   applyDamage(req) {
     if (activeLensEnemy && activeLensCallbacks?.onPrismLensDamage) {
-      activeLensCallbacks.onPrismLensDamage(activeLensEnemy, req.baseDamage, req.dirX, req.dirY, req.knockbackXY ?? 0, req.knockbackZ ?? 0);
+      activeLensCallbacks.onPrismLensDamage(
+        activeLensEnemy,
+        req.baseDamage,
+        req.dirX,
+        req.dirY,
+        req.knockbackXY ?? 0,
+        req.knockbackZ ?? 0,
+      );
     }
     prismLensResultScratch.finalDamage = req.baseDamage;
     return prismLensResultScratch;
@@ -56,11 +71,7 @@ function ensurePackSpreadTable(spread: number): void {
   }
 }
 
-export function updateEnemies(
-  world: World,
-  dt: number,
-  callbacks: PhysicsCallbacks,
-): void {
+export function updateEnemies(world: World, dt: number, callbacks: PhysicsCallbacks): void {
   const p = world.player;
   const boundX = world.map.halfWidth - 12;
   const boundY = world.map.halfHeight - 12;
@@ -82,7 +93,13 @@ export function updateEnemies(
   const hangGravityDt = GRAVITY_Z * HANG_TIME_GRAVITY_MULT * dt;
   obstacleIndex.ensureCurrent(world.pillars, world.braziers);
 
-  const ricochetStacks = world.getItemStacks('ricochet_spurs');
+  const hasWallSlamItem = world.statResolver.itemOnWallSlamImpactHooks.length > 0;
+  let ricochetBonus = 0;
+  const wallSlamBonusHooks = world.statResolver.itemWallSlamBonusHooks;
+  for (let hi = 0; hi < wallSlamBonusHooks.length; hi++) {
+    const entry = wallSlamBonusHooks[hi]!;
+    ricochetBonus += entry.def.wallSlamBonus?.(world.computedWeaponStats.damage, entry.stacks) ?? 0;
+  }
   let i = 0;
   while (i < world.activeEnemyCount) {
     const e = enemies[i]!;
@@ -119,7 +136,7 @@ export function updateEnemies(
       e.spinAngle += e.spinSpeed * dt;
 
       // Subtle ink/spark trail while hurtling through air
-      if (e.z > 8 && Math.random() < dt * 16) {
+      if (e.z > 8 && world.rng.combat.next() < dt * 16) {
         world.spawnParticleBurst(
           e.x,
           e.y,
@@ -190,11 +207,12 @@ export function updateEnemies(
       e.floatTime = e.floatTime > dt ? e.floatTime - dt : -1;
       e.z += Math.max(0, 105 - e.z) * floatBlend;
       e.vz = 0;
-      if (Math.random() < dt * 8) world.spawnParticleBurst(e.x,e.y,e.z,1,0xc4b5fd,5,28,2,4,0.2,0.45,-90,'spark',true);
+      if (world.rng.combat.next() < dt * 8)
+        world.spawnParticleBurst(e.x, e.y, e.z, 1, 0xc4b5fd, 5, 28, 2, 4, 0.2, 0.45, -90, 'spark', true);
     } else if (e.hangTimeTimer > 0) {
       e.hangTimeTimer = Math.max(0, e.hangTimeTimer - dt);
       e.vz = 0;
-      if (Math.random() < dt * 16) {
+      if (world.rng.combat.next() < dt * 16) {
         world.spawnParticleBurst(e.x, e.y, e.z + 18, 1, 0x818cf8, 15, 55, 1.5, 3, 0.1, 0.2, 20, 'spark', true);
       }
       if (e.hangTimeTimer === 0) {
@@ -227,7 +245,10 @@ export function updateEnemies(
           if (e.hangTimeSlamming) {
             e.hangTimeSlamming = false;
             const craterR = 110 + (hangStacks - 1) * 24;
-            const craterDmg = Math.max(16, Math.round(world.computedWeaponStats.damage * (0.85 + (hangStacks - 1) * 0.3)));
+            const craterDmg = Math.max(
+              16,
+              Math.round(world.computedWeaponStats.damage * (0.85 + (hangStacks - 1) * 0.3)),
+            );
             world.spawnRingParticle(e.x, e.y, 8, craterR, 14, 0x818cf8, 0.36, true);
             world.spawnRingParticle(e.x, e.y, 14, 8, craterR * 0.72, 0xe0e7ff, 0.24, true);
             for (let k = 0; k < 4; k++) {
@@ -251,7 +272,16 @@ export function updateEnemies(
                 other.vx += (dx / d) * 320 * res;
                 other.vy += (dy / d) * 320 * res;
               }
-              callbacks.onEnemyDamage?.(other, craterDmg, other.x - e.x, other.y - e.y, 'landing_aoe', false, childProcCoeff(e.lastProcCoeff, SOURCE_PROC_COEFF.landing_aoe), e.lastCritTier);
+              callbacks.onEnemyDamage?.(
+                other,
+                craterDmg,
+                other.x - e.x,
+                other.y - e.y,
+                'landing_aoe',
+                false,
+                childProcCoeff(e.lastProcCoeff, SOURCE_PROC_COEFF.landing_aoe),
+                e.lastCritTier,
+              );
             }
             if (hangStacks >= 5) {
               const echoR = craterR * 0.8;
@@ -260,7 +290,16 @@ export function updateEnemies(
               for (let pi = 0; pi < echoCnt; pi++) {
                 const other = queryScratch[pi]!;
                 if (other.state !== 'alive' || other.spawnDelay > 0 || other.id === e.id) continue;
-                callbacks.onEnemyDamage?.(other, Math.max(8, Math.round(craterDmg * 0.5)), other.x - e.x, other.y - e.y, 'landing_aoe', false, childProcCoeff(e.lastProcCoeff, SOURCE_PROC_COEFF.landing_aoe), e.lastCritTier);
+                callbacks.onEnemyDamage?.(
+                  other,
+                  Math.max(8, Math.round(craterDmg * 0.5)),
+                  other.x - e.x,
+                  other.y - e.y,
+                  'landing_aoe',
+                  false,
+                  childProcCoeff(e.lastProcCoeff, SOURCE_PROC_COEFF.landing_aoe),
+                  e.lastCritTier,
+                );
               }
             }
           }
@@ -322,7 +361,8 @@ export function updateEnemies(
           if (f) frenzySpeedMult = f.speedMult;
         }
       }
-      const effSpeed = e.speed * (1 - getEnemySlowFraction(e)) * (e.rallyTimer > 0 ? RALLY_SPEED_MULT : 1) * frenzySpeedMult;
+      const effSpeed =
+        e.speed * (1 - getEnemySlowFraction(e)) * (e.rallyTimer > 0 ? RALLY_SPEED_MULT : 1) * frenzySpeedMult;
       const arch = getEnemyArchetype(e.archetypeId);
       const movement = arch.movement;
       let moveDirX = dirX;
@@ -365,7 +405,7 @@ export function updateEnemies(
       e.vx += (0 - e.vx) * windupBlend;
       e.vy += (0 - e.vy) * windupBlend;
     } else if (e.aiPhase === 'action') {
-      if (Math.random() < dt * 28) {
+      if (world.rng.combat.next() < dt * 28) {
         const color = getEnemyArchetype(e.archetypeId).appearance.accentColor;
         world.spawnParticleBurst(e.x, e.y, e.z + 12, 2, color, 20, 85, 2, 4, 0.14, 0.24, 60, 'spark', true);
       }
@@ -421,7 +461,7 @@ export function updateEnemies(
         // Ricochet Spurs / brittle shatter: knocking an enemy hard into another
         // enemy triggers a slam — slowed/pinned victims shatter cold AoE.
         if (
-          (ricochetStacks > 0 || e.slowTimer > 0 || e.pinStacks > 0) &&
+          (hasWallSlamItem || e.slowTimer > 0 || e.pinStacks > 0) &&
           !slamNeighbor &&
           e.wallSlamCooldown <= 0 &&
           e.lastHitByPlayer &&
@@ -452,18 +492,25 @@ export function updateEnemies(
       world.spawnParticleBurst(sx, sy, e.z + 20, 10, 0xfbbf24, 85, 250, 2, 4.6, 0.14, 0.3, 180, 'spark', true);
       world.events.push('wall_slam', e.x, e.y, e.z + 24, -slamNx, -slamNy, 1, 0xfbbf24);
       world.addShake(5.0, -slamNx, -slamNy);
-      const bonusDmg = WALL_SLAM_BONUS_DAMAGE + ricochetStacks * Math.max(RICOCHET_SLAM_BONUS, world.computedWeaponStats.damage * 0.6);
+      const bonusDmg = WALL_SLAM_BONUS_DAMAGE + ricochetBonus;
       const slamCoeff = childProcCoeff(e.lastProcCoeff, SOURCE_PROC_COEFF.wall_slam);
       callbacks.onEnemyDamage?.(e, bonusDmg, -slamNx, -slamNy, 'wall_slam', true, slamCoeff, e.lastCritTier);
-      callbacks.onRicochetShockwave?.(
-        (e.x + slamNeighbor.x) * 0.5,
-        (e.y + slamNeighbor.y) * 0.5,
-        e.id,
-        slamCoeff,
-        e.lastCritTier,
-      );
+      if (hasWallSlamItem) {
+        callbacks.onWallSlamImpact?.(
+          (e.x + slamNeighbor.x) * 0.5,
+          (e.y + slamNeighbor.y) * 0.5,
+          e.id,
+          slamCoeff,
+          e.lastCritTier,
+        );
+      }
       if (e.slowTimer > 0 || e.pinStacks > 0) {
-        callbacks.onBrittleShatter?.((e.x + slamNeighbor.x) * 0.5, (e.y + slamNeighbor.y) * 0.5, slamCoeff, e.lastCritTier);
+        callbacks.onBrittleShatter?.(
+          (e.x + slamNeighbor.x) * 0.5,
+          (e.y + slamNeighbor.y) * 0.5,
+          slamCoeff,
+          e.lastCritTier,
+        );
       }
       if (e.state !== 'alive') {
         i++;
@@ -504,12 +551,10 @@ export function updateEnemies(
       hitArenaWall = true;
       wallNy = -1;
     }
-    if (
-      hitArenaWall && wallSpeed > WALL_SLAM_SPEED_THRESHOLD
-    ) notifyWeaponCollision(world, e, null, -wallNx, -wallNy);
+    if (hitArenaWall && wallSpeed > WALL_SLAM_SPEED_THRESHOLD) notifyWeaponCollision(world, e, null, -wallNx, -wallNy);
     if (
       hitArenaWall &&
-      (ricochetStacks > 0 || e.slowTimer > 0 || e.pinStacks > 0) &&
+      (hasWallSlamItem || e.slowTimer > 0 || e.pinStacks > 0) &&
       e.wallSlamCooldown <= 0 &&
       e.lastHitByPlayer &&
       wallSpeed > WALL_SLAM_SPEED_THRESHOLD
@@ -521,10 +566,10 @@ export function updateEnemies(
       world.spawnParticleBurst(e.x, e.y, e.z + 10, 5, 0x64748b, 50, 140, 5, 11, 0.22, 0.42, 40, 'dust', false);
       world.events.push('wall_slam', e.x, e.y, e.z + 24, -wallNx, -wallNy, 1, 0xfbbf24);
       world.addShake(5.6, -wallNx, -wallNy);
-      const bonusDmg = WALL_SLAM_BONUS_DAMAGE + ricochetStacks * Math.max(RICOCHET_SLAM_BONUS, world.computedWeaponStats.damage * 0.6);
+      const bonusDmg = WALL_SLAM_BONUS_DAMAGE + ricochetBonus;
       const slamCoeff = childProcCoeff(e.lastProcCoeff, SOURCE_PROC_COEFF.wall_slam);
       callbacks.onEnemyDamage?.(e, bonusDmg, -wallNx, -wallNy, 'wall_slam', true, slamCoeff, e.lastCritTier);
-      callbacks.onRicochetShockwave?.(e.x, e.y, e.id, slamCoeff, e.lastCritTier);
+      if (hasWallSlamItem) callbacks.onWallSlamImpact?.(e.x, e.y, e.id, slamCoeff, e.lastCritTier);
       if (e.slowTimer > 0 || e.pinStacks > 0) {
         callbacks.onBrittleShatter?.(e.x, e.y, slamCoeff, e.lastCritTier);
       }
@@ -554,11 +599,7 @@ export function updateEnemies(
 
         // Check inward velocity for wall slam
         const inwardSpeed = -(e.vx * nx + e.vy * ny);
-        if (
-          inwardSpeed > WALL_SLAM_SPEED_THRESHOLD &&
-          e.wallSlamCooldown <= 0 &&
-          e.lastHitByPlayer
-        ) {
+        if (inwardSpeed > WALL_SLAM_SPEED_THRESHOLD && e.wallSlamCooldown <= 0 && e.lastHitByPlayer) {
           e.wallSlamCooldown = 0.45;
           world.spawnRingParticle(e.x, e.y, e.z + 18, 8, 52, 0xfbbf24, 0.24, true);
           world.spawnSlashLine(e.x, e.y, e.z + 22, Math.atan2(-ny, -nx) + 1.57, 42, 0xfef08a, 0.2);
@@ -571,12 +612,11 @@ export function updateEnemies(
           e.vx += nx * 160;
           e.vy += ny * 160;
 
-          const bonusDmg =
-            WALL_SLAM_BONUS_DAMAGE + (ricochetStacks > 0 ? ricochetStacks * Math.max(RICOCHET_SLAM_BONUS, world.computedWeaponStats.damage * 0.6) : 0);
+          const bonusDmg = WALL_SLAM_BONUS_DAMAGE + ricochetBonus;
           const slamCoeff = childProcCoeff(e.lastProcCoeff, SOURCE_PROC_COEFF.wall_slam);
           callbacks.onEnemyDamage?.(e, bonusDmg, -nx, -ny, 'wall_slam', true, slamCoeff, e.lastCritTier);
-          if (ricochetStacks > 0) {
-            callbacks.onRicochetShockwave?.(e.x, e.y, e.id, slamCoeff, e.lastCritTier);
+          if (hasWallSlamItem) {
+            callbacks.onWallSlamImpact?.(e.x, e.y, e.id, slamCoeff, e.lastCritTier);
           }
           if (e.slowTimer > 0 || e.pinStacks > 0) {
             callbacks.onBrittleShatter?.(e.x, e.y, slamCoeff, e.lastCritTier);
@@ -614,11 +654,7 @@ export function updateEnemies(
           e.x = b.x + nx * minDist;
           e.y = b.y + ny * minDist;
           const inwardSpeed = -(e.vx * nx + e.vy * ny);
-          if (
-            inwardSpeed > WALL_SLAM_SPEED_THRESHOLD &&
-            e.wallSlamCooldown <= 0 &&
-            e.lastHitByPlayer
-          ) {
+          if (inwardSpeed > WALL_SLAM_SPEED_THRESHOLD && e.wallSlamCooldown <= 0 && e.lastHitByPlayer) {
             e.wallSlamCooldown = 0.4;
             if (e.burnTimer > 0) {
               // A burning enemy knocked into a brazier insta-detonates it (short fuse;

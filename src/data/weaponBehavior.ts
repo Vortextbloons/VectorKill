@@ -72,19 +72,55 @@ export interface WeaponCollisionContext {
   pillar?: PillarState;
 }
 
+export interface WeaponShadowEchoContext extends WeaponCombatPort {
+  world: WeaponWorld;
+  x: number;
+  y: number;
+  z: number;
+  angle: number;
+  damage: number;
+  areaMult: number;
+  critChance: number;
+  critMultiplier: number;
+  procCoeff: number;
+  color: number;
+  coreColor: number;
+}
+
 export interface WeaponBehavior {
   /** Whether auto-fire waits until a target is inside `reach` and the player is not dashing. */
   readonly requiresTargetInRange?: boolean;
   /** True for windup weapons that commit `attackCounter` and Blood Overcharge on swing delivery. */
   readonly defersAttackCommit?: boolean;
+  /** True when this weapon's launched enemies should run maul-flight collision checks. */
+  readonly launchesEnemyCollisions?: boolean;
   /** Optional audio cue played when previewing this weapon's character. */
   readonly previewSound?: SimEventType;
   onEcho?(world: WeaponWorld, port: WeaponCombatPort, angle: number, power: number): void;
+  /** Fires a Shadow Echo ghost's weapon action from an arbitrary ghost position. */
+  onShadowEcho?(ctx: WeaponShadowEchoContext): void;
   onUpdate?(ctx: WeaponUpdateContext): void;
+  /** Per-tick alternate-world pools that belong to this weapon (e.g. curving shurikens). */
+  updateAltWorld?(world: WeaponWorld, dt: number): void;
   onFire(ctx: WeaponFireContext): void;
   onBlock?(ctx: WeaponBlockContext): void;
   onDamage?(ctx: WeaponDamageContext): void;
   onCollision?(ctx: WeaponCollisionContext): void;
+  /** Per-projectile movement hook called before position integration collision checks. */
+  onProjectileUpdate?(world: WeaponWorld, proj: Projectile, dt: number): void;
+  /** Per-projectile hit hook called after damage resolves. */
+  onProjectileHit?(
+    world: WeaponWorld,
+    proj: Projectile,
+    enemy: Enemy,
+    dirX: number,
+    dirY: number,
+    isCrit: boolean,
+    damage: number,
+    port: WeaponCombatPort,
+  ): void;
+  /** Per-projectile kill hook called after a lethal hit. */
+  onProjectileKill?(world: WeaponWorld, enemy: Enemy, port: WeaponCombatPort): void;
   shotSpeed?(x: number, y: number): number;
   reach?(world: WeaponWorld): number;
 }
@@ -242,21 +278,6 @@ export interface PrismWeaponPort extends WeaponBehavior {
     port: WeaponCombatPort,
   ): void;
   onProjectileWall?(world: WeaponWorld, proj: Projectile, port: WeaponCombatPort): boolean;
-  onProjectileHit?(
-    world: WeaponWorld,
-    proj: Projectile,
-    enemy: Enemy,
-    dirX: number,
-    dirY: number,
-    isCrit: boolean,
-    damage: number,
-    port: WeaponCombatPort,
-  ): void;
-  onProjectileKill?(
-    world: WeaponWorld,
-    enemy: Enemy,
-    port: WeaponCombatPort,
-  ): void;
   onPillarHit?(
     world: WeaponWorld,
     proj: Projectile,

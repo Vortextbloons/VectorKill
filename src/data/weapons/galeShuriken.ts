@@ -1,6 +1,13 @@
 import type { Projectile } from '../types';
 import type { WeaponWorld } from '../../engine/world/WorldPorts';
-import type { WeaponBehavior, WeaponCombatPort, WeaponFireContext, WeaponUpdateContext } from '../weaponBehavior';
+import type {
+  WeaponBehavior,
+  WeaponCombatPort,
+  WeaponFireContext,
+  WeaponShadowEchoContext,
+  WeaponUpdateContext,
+} from '../weaponBehavior';
+import { updateGaleShurikenCurve, updateWhiplashAndSlipknot } from '../../engine/combat/mechanics/galeShuriken';
 
 /**
  * Kensei alternate weapon: Gale Shuriken (Curving Fan).
@@ -128,5 +135,67 @@ export class GaleShurikenBehavior implements WeaponBehavior {
     }
   }
 
-  onUpdate(_ctx: WeaponUpdateContext): void {}
+  onUpdate(ctx: WeaponUpdateContext): void {
+    // Weapon-owned projectile steering runs through the shared per-projectile hook below.
+    void ctx;
+  }
+
+  onShadowEcho(ctx: WeaponShadowEchoContext): void {
+    const stats = ctx.world.computedWeaponStats;
+    for (let k = -1; k <= 1; k++) {
+      const proj = ctx.fireProjectile(ctx.x, ctx.y, ctx.z, ctx.angle + k * 0.26, k + 1, true, false, {
+        damage: ctx.damage,
+        area: stats.area * ctx.areaMult,
+        radius: 22 * ctx.areaMult,
+        speed: stats.projectileSpeed,
+        life: stats.duration,
+        knockbackXY: stats.knockbackXY * 0.8,
+        knockbackZ: stats.knockbackZ * 0.8,
+        pierce: stats.pierce,
+        critChance: ctx.critChance,
+        critMultiplier: ctx.critMultiplier,
+        procCoeff: ctx.procCoeff,
+        color: ctx.color,
+        coreColor: ctx.coreColor,
+      });
+      if (proj) {
+        proj.isShuriken = true;
+        proj.curveFactor = 2.6;
+        proj.shurikenLaunchAngle = proj.angle;
+        proj.alpha = 0.85;
+      }
+    }
+  }
+
+  updateAltWorld(world: WeaponWorld, dt: number): void {
+    updateWhiplashAndSlipknot(world, dt);
+  }
+
+  onProjectileUpdate(world: WeaponWorld, proj: Projectile, dt: number): void {
+    if (proj.isShuriken) updateGaleShurikenCurve(world, proj, dt);
+  }
+
+  onProjectileHit(
+    world: WeaponWorld,
+    proj: Projectile,
+    enemy: import('../types').Enemy,
+    _dirX: number,
+    _dirY: number,
+    _isCrit: boolean,
+    _damage: number,
+    _port: WeaponCombatPort,
+  ): void {
+    if (!proj.isShuriken || proj.shurikenLaunchAngle === undefined || enemy.state !== 'alive') return;
+    const cwRank = world.getSkillRank('gs_wpn_2b');
+    if (cwRank <= 0) return;
+    let delta = proj.angle - proj.shurikenLaunchAngle;
+    while (delta > Math.PI) delta -= Math.PI * 2;
+    while (delta < -Math.PI) delta += Math.PI * 2;
+    if (Math.abs(delta) <= 0.96) return;
+    const perpX = -Math.sin(proj.shurikenLaunchAngle) * Math.sign(delta);
+    const perpY = Math.cos(proj.shurikenLaunchAngle) * Math.sign(delta);
+    enemy.vx += perpX * (320 + cwRank * 110) * (1 - enemy.displacementResist);
+    enemy.vy += perpY * (320 + cwRank * 110) * (1 - enemy.displacementResist);
+    world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 20, Math.atan2(perpY, perpX), 48, 0x67e8f9, 0.16);
+  }
 }

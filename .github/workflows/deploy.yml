@@ -25,17 +25,24 @@ jobs:
 
       - name: Install pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 10
 
       - name: Install Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22.13.0
           cache: pnpm
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Architecture boundaries and cycles
+        run: pnpm check:arch
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Format check
+        run: pnpm format:check
 
       - name: Typecheck
         run: pnpm check
@@ -52,6 +59,9 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      - name: Bundle size budget
+        run: pnpm check:bundle
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

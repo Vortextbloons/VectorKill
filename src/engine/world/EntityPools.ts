@@ -150,6 +150,21 @@ export class EntityPools {
   nextOrbOrder = 1;
   nextGhostOrder = 1;
   nextMirrorOrder = 1;
+  private cosmeticState = 0x6a09e667;
+  private cosmeticRng: (() => number) | null = null;
+
+  /** Binds cosmetic-only RNG (bob phases/chest jitter) to the world's seeded stream. */
+  bindCosmeticRng(rng: (() => number) | null): void {
+    this.cosmeticRng = rng;
+  }
+
+  private nextCosmetic(): number {
+    if (this.cosmeticRng) return this.cosmeticRng();
+    let t = (this.cosmeticState = (this.cosmeticState + 0x6d2b79f5) | 0);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
 
   constructor() {
     this.enemies = Array.from({ length: POOL_ENEMIES }, (_, i) => createEnemySlot(i));
@@ -376,12 +391,12 @@ export class EntityPools {
     slot.x = x;
     slot.y = y;
     slot.z = source === 'kill_threshold' ? 180 : 28;
-    slot.vx = (Math.random() - 0.5) * 40;
-    slot.vy = (Math.random() - 0.5) * 40;
+    slot.vx = (this.nextCosmetic() - 0.5) * 40;
+    slot.vy = (this.nextCosmetic() - 0.5) * 40;
     slot.vz = source === 'kill_threshold' ? -120 : 220;
     slot.rarity = rarity;
     slot.source = source;
-    slot.bobPhase = Math.random() * Math.PI * 2;
+    slot.bobPhase = this.nextCosmetic() * Math.PI * 2;
     slot.spawnTime = elapsedSeconds;
     slot.state = 'idle';
     slot.openingTimer = 0;
@@ -422,9 +437,7 @@ export class EntityPools {
    */
   setParticleBudget(limit: number): number {
     const floored = Math.floor(limit);
-    this.particleBudget = Number.isNaN(floored)
-      ? 0
-      : Math.min(this.particles.length, Math.max(0, floored));
+    this.particleBudget = Number.isNaN(floored) ? 0 : Math.min(this.particles.length, Math.max(0, floored));
     return this.particleBudget;
   }
 
@@ -438,9 +451,7 @@ export class EntityPools {
 
   /** Slots admissible right now at this priority, without consuming one. */
   availableParticleSlots(priority: ParticlePriority = 'decorative'): number {
-    const ceiling = priority === 'important'
-      ? this.particleBudget
-      : this.particleBudget - this.getParticleReserve();
+    const ceiling = priority === 'important' ? this.particleBudget : this.particleBudget - this.getParticleReserve();
     return Math.max(0, ceiling - this.activeParticleCount);
   }
 
@@ -542,7 +553,7 @@ export class EntityPools {
     slot.dropZ = 42;
     slot.triggerCooldown = 0;
     slot.pulseFlashTimer = 0.25;
-    slot.bobPhase = Math.random() * Math.PI * 2;
+    slot.bobPhase = this.nextCosmetic() * Math.PI * 2;
     return slot;
   }
 
@@ -570,7 +581,7 @@ export class EntityPools {
     slot.id = this.nextEntityId++;
     slot.spawnOrder = this.nextOrbOrder++;
     slot.magnetized = false;
-    slot.bobPhase = Math.random() * Math.PI * 2;
+    slot.bobPhase = this.nextCosmetic() * Math.PI * 2;
     return slot;
   }
 
@@ -606,7 +617,10 @@ export class EntityPools {
 
   acquireMirrorSilhouette(maxActive = 1): MirrorSilhouette {
     let slot: MirrorSilhouette;
-    if (this.activeMirrorSilhouetteCount >= maxActive || this.activeMirrorSilhouetteCount >= this.mirrorSilhouettes.length) {
+    if (
+      this.activeMirrorSilhouetteCount >= maxActive ||
+      this.activeMirrorSilhouetteCount >= this.mirrorSilhouettes.length
+    ) {
       let oldestIdx = 0;
       let oldestOrder = Number.POSITIVE_INFINITY;
       for (let i = 0; i < this.activeMirrorSilhouetteCount; i++) {

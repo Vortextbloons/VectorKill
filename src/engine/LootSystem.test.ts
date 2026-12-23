@@ -25,10 +25,34 @@ describe('LootSystem XP curve, gem merging & kill-threshold chests', () => {
 
   it('alternates mutations (even levels) and skill points (odd levels) including past level 15', () => {
     expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16, 17, 18].map(grantsMutation)).toEqual([
-      false, true, false, true, false, true, false, true, false, false, true, false, true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      true,
     ]);
     expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16, 17, 18].map(grantsSkillPoint)).toEqual([
-      false, false, true, false, true, false, true, false, true, true, false, true, false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      false,
+      true,
+      false,
     ]);
 
     const world = new World();
@@ -104,17 +128,7 @@ describe('LootSystem XP curve, gem merging & kill-threshold chests', () => {
       game.pickUpgradeByIndex(0);
     }
 
-    expect(observedModes).toEqual([
-      'new',
-      'new',
-      'new',
-      'upgrade',
-      'new',
-      'upgrade',
-      'new',
-      'upgrade',
-      'upgrade',
-    ]);
+    expect(observedModes).toEqual(['new', 'new', 'new', 'upgrade', 'new', 'upgrade', 'new', 'upgrade', 'upgrade']);
     expect(w.activeMutations).toHaveLength(5);
   });
 
@@ -318,8 +332,7 @@ describe('LootSystem XP curve, gem merging & kill-threshold chests', () => {
     expect(world.pendingChoices[0]!.rarity).toBe('rare');
     expect(world.pendingChoices[0]!.kind).toBe('item');
 
-    const frame = (dt: number) =>
-      (game as unknown as { frame(dt: number): void }).frame(dt);
+    const frame = (dt: number) => (game as unknown as { frame(dt: number): void }).frame(dt);
 
     // Picking while sealed cannot take it sight-unseen — it only advances the reveal.
     const choice = world.pendingChoices[0]!;

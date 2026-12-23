@@ -1,12 +1,4 @@
-import {
-  CHIMERA_PROC_BASE_CHANCE,
-  CHIMERA_PROC_CHILD_FACTOR,
-  CHIMERA_PROC_ICD,
-  CHIMERA_PROC_STACK_CHANCE,
-  ITEM_MAP,
-  type ItemDefinition,
-  type ItemHookContext,
-} from '../../data/items';
+import { ITEM_MAP, type ItemDefinition, type ItemHookContext } from '../../data/items';
 import type { MutationHookContext, ShockwaveStyle } from '../../data/mutations';
 import { childProcCoeff, normalizeProcCoeff, procCritTier as effectiveProcCritTier } from '../../data/procScaling';
 import type { DamageSource, Enemy, Projectile } from '../../data/types';
@@ -40,21 +32,50 @@ export interface CombatHookDelegate {
     kbZ: number,
     style?: ShockwaveStyle,
   ) => void;
-  triggerChainLightning: (x: number, y: number, z: number, excludeId: number, damage: number, bounces: number, procCoeff?: number, critTier?: number, itemProcId?: string) => void;
+  triggerChainLightning: (
+    x: number,
+    y: number,
+    z: number,
+    excludeId: number,
+    damage: number,
+    bounces: number,
+    procCoeff?: number,
+    critTier?: number,
+    itemProcId?: string,
+  ) => void;
   applyBleed: (enemy: Enemy, dps: number, duration: number, stackBonus: number) => void;
   applyBurn: (enemy: Enemy, dps: number, duration: number) => void;
+  applyBurnRaw: (enemy: Enemy, dps: number, duration: number) => void;
   refreshNearbyBurns: (x: number, y: number, radius: number, duration: number, excludeId?: number) => void;
   triggerShatterExplosion: ItemHookContext['triggerShatterExplosion'];
   triggerStaticShock: (x: number, y: number, radius: number, damage: number) => void;
   triggerGravityPull: (x: number, y: number, radius: number, strength: number, projectileStall?: number) => void;
-  plantStormCoil: (x: number, y: number, duration: number, maxActive: number, blastRadius: number, damage: number) => void;
+  plantStormCoil: (
+    x: number,
+    y: number,
+    duration: number,
+    maxActive: number,
+    blastRadius: number,
+    damage: number,
+    sourceItemId?: string,
+  ) => void;
   spawnBloodOrb: (x: number, y: number, z: number, healAmount: number) => void;
-  spawnTimeGhost: (slot: 0 | 1, delay: number, powerMult: number, slowRadius: number, slowDuration: number, slowStrength: number) => void;
+  spawnTimeGhost: (
+    slot: 0 | 1,
+    delay: number,
+    powerMult: number,
+    slowRadius: number,
+    slowDuration: number,
+    slowStrength: number,
+  ) => void;
   unfoldMirror: (duration: number, damageMult: number, reflectMult: number) => void;
   markBountyTarget: (duration: number) => void;
   tryPhoenixRevive: (killsToRecharge: number, reviveRatio: number, blastRadius: number, blastDamage: number) => boolean;
   triggerThunderclap: (x: number, y: number, radius: number, damage: number) => void;
   triggerOrdnanceProc: ItemHookContext['triggerOrdnanceProc'];
+  dealRadialBurst: ItemHookContext['dealRadialBurst'];
+  triggerCatalystFracture: ItemHookContext['triggerCatalystFracture'];
+  triggerWallSlamShockwave: ItemHookContext['triggerWallSlamShockwave'];
 }
 
 /**
@@ -83,10 +104,23 @@ export class CombatHooks {
   private readonly cbSpawnEmberBurst = (x: number, y: number, radius: number, damage: number): void => {
     this.delegate.spawnEmberBurst(x, y, radius, damage);
   };
-  private readonly cbSpawnFrostBurst = (x: number, y: number, radius: number, damage: number, excludeId: number): void => {
+  private readonly cbSpawnFrostBurst = (
+    x: number,
+    y: number,
+    radius: number,
+    damage: number,
+    excludeId: number,
+  ): void => {
     this.delegate.spawnFrostBurst(x, y, radius, damage, excludeId);
   };
-  private readonly cbSpawnPrismShard = (x: number, y: number, z: number, excludeId: number, damage: number, color?: number): void => {
+  private readonly cbSpawnPrismShard = (
+    x: number,
+    y: number,
+    z: number,
+    excludeId: number,
+    damage: number,
+    color?: number,
+  ): void => {
     this.delegate.spawnPrismShard(x, y, z, excludeId, damage, color);
   };
   private readonly cbSpawnOverkillBolt = (
@@ -139,8 +173,7 @@ export class CombatHooks {
     const w = this.currentWorld;
     if (!w) return;
     const bloodStacks = w.getMutationStacks('blood_tempo');
-    w.player.slipstreamPower =
-      bloodStacks > 0 ? Math.min(1.85, 1.5 + (bloodStacks - 1) * 0.04) : 1.55;
+    w.player.slipstreamPower = bloodStacks > 0 ? Math.min(1.85, 1.5 + (bloodStacks - 1) * 0.04) : 1.55;
     w.player.slipstreamTimer = Math.max(w.player.slipstreamTimer, duration);
     w.recomputeStats();
   };
@@ -159,8 +192,22 @@ export class CombatHooks {
     w.events.push(cue, x, y, z, 0, 0, 1, color);
     w.spawnRingParticle(x, y, z, 5, radius, color, 0.22, true);
     const cold = cue === 'stagger' || cue === 'weaken';
-    w.spawnParticleBurst(x, y, z, radius > 35 ? 12 : 4, color, 45, radius * 4, 2, 5,
-      0.16, 0.4, cold ? 350 : -110, cold ? 'shard' : 'ember', true);
+    w.spawnParticleBurst(
+      x,
+      y,
+      z,
+      radius > 35 ? 12 : 4,
+      color,
+      45,
+      radius * 4,
+      2,
+      5,
+      0.16,
+      0.4,
+      cold ? 350 : -110,
+      cold ? 'shard' : 'ember',
+      true,
+    );
   };
   private readonly cbTickTimer = (kind: 'phase' | 'still' | 'trail', dt: number, interval: number): boolean => {
     const w = this.currentWorld;
@@ -192,10 +239,7 @@ export class CombatHooks {
   private readonly cbReduceWeaponCooldownRatio = (ratio: number): void => {
     const w = this.currentWorld;
     if (!w) return;
-    w.player.weaponCooldownTimer = Math.max(
-      0.02,
-      w.player.weaponCooldownTimer * (1 - Math.min(1, ratio)),
-    );
+    w.player.weaponCooldownTimer = Math.max(0.02, w.player.weaponCooldownTimer * (1 - Math.min(1, ratio)));
   };
   private readonly cbReduceAbilityCooldownRatio = (ratio: number): void => {
     const w = this.currentWorld;
@@ -228,12 +272,7 @@ export class CombatHooks {
       itemProcId,
     );
   };
-  private readonly cbApplyBleed = (
-    enemy: Enemy,
-    dps: number,
-    duration: number,
-    stackBonus: number,
-  ): void => {
+  private readonly cbApplyBleed = (enemy: Enemy, dps: number, duration: number, stackBonus: number): void => {
     if (enemy.bleedTimer <= 0) this.currentWorld?.events.pushOnce('bleed_apply', enemy.x, enemy.y, enemy.z);
     this.delegate.applyBleed(enemy, dps, duration, stackBonus);
   };
@@ -241,10 +280,25 @@ export class CombatHooks {
     if (enemy.burnTimer <= 0) this.currentWorld?.events.pushOnce('ignite', enemy.x, enemy.y, enemy.z);
     this.delegate.applyBurn(enemy, dps, duration);
   };
-  private readonly cbRefreshNearbyBurns = (x: number, y: number, radius: number, duration: number, excludeId?: number): void => {
+  private readonly cbApplyBurnRaw = (enemy: Enemy, dps: number, duration: number): void => {
+    this.delegate.applyBurnRaw(enemy, dps, duration);
+  };
+  private readonly cbRefreshNearbyBurns = (
+    x: number,
+    y: number,
+    radius: number,
+    duration: number,
+    excludeId?: number,
+  ): void => {
     this.delegate.refreshNearbyBurns(x, y, radius, duration, excludeId);
   };
-  private readonly cbTriggerGravityPull = (x: number, y: number, radius: number, strength: number, projectileStall?: number): void => {
+  private readonly cbTriggerGravityPull = (
+    x: number,
+    y: number,
+    radius: number,
+    strength: number,
+    projectileStall?: number,
+  ): void => {
     this.delegate.triggerGravityPull(x, y, radius, strength, projectileStall);
   };
   private readonly cbPlantStormCoil = (
@@ -254,8 +308,9 @@ export class CombatHooks {
     maxActive: number,
     blastRadius: number,
     damage: number,
+    sourceItemId?: string,
   ): void => {
-    this.delegate.plantStormCoil(x, y, duration, maxActive, blastRadius, damage);
+    this.delegate.plantStormCoil(x, y, duration, maxActive, blastRadius, damage, sourceItemId);
   };
   private readonly cbSpawnBloodOrb = (x: number, y: number, z: number, healAmount: number): void => {
     this.delegate.spawnBloodOrb(x, y, z, healAmount);
@@ -324,7 +379,12 @@ export class CombatHooks {
     return false;
   };
   private readonly cbTriggerShatterExplosion: ItemHookContext['triggerShatterExplosion'] = (
-    x, y, radius, damage, excludeId, sound,
+    x,
+    y,
+    radius,
+    damage,
+    excludeId,
+    sound,
   ) => {
     this.delegate.triggerShatterExplosion(x, y, radius, damage, excludeId, sound);
   };
@@ -388,6 +448,34 @@ export class CombatHooks {
     critTier,
   ) => {
     this.delegate.triggerOrdnanceProc(itemId, enemy, damage, procCoeff, critTier);
+  };
+  private readonly cbDealRadialBurst: ItemHookContext['dealRadialBurst'] = (
+    x,
+    y,
+    radius,
+    damage,
+    color,
+    excludeId,
+    kbXY,
+    kbZ,
+    skipRing,
+  ) => {
+    this.delegate.dealRadialBurst(x, y, radius, damage, color, excludeId, kbXY, kbZ, skipRing);
+  };
+  private readonly cbTriggerCatalystFracture: ItemHookContext['triggerCatalystFracture'] = (enemy, radius, damage) => {
+    this.delegate.triggerCatalystFracture(enemy, radius, damage);
+  };
+  private readonly cbTriggerWallSlamShockwave: ItemHookContext['triggerWallSlamShockwave'] = (
+    x,
+    y,
+    excludeId,
+    radius,
+    damage,
+    stunDuration,
+    procCoeff,
+    parentCritTier,
+  ) => {
+    this.delegate.triggerWallSlamShockwave(x, y, excludeId, radius, damage, stunDuration, procCoeff, parentCritTier);
   };
   private readonly cbNotifyItemProc = (enemy: Enemy, itemId: string): void => {
     const w = this.currentWorld;
@@ -531,6 +619,7 @@ export class CombatHooks {
       triggerChainLightning: this.cbTriggerChainLightning,
       applyBleed: this.cbApplyBleed,
       applyBurn: this.cbApplyBurn,
+      applyBurnRaw: this.cbApplyBurnRaw,
       refreshNearbyBurns: this.cbRefreshNearbyBurns,
       triggerShatterExplosion: this.cbTriggerShatterExplosion,
       triggerStaticShock: this.cbTriggerStaticShock,
@@ -555,6 +644,9 @@ export class CombatHooks {
       spawnMicroEchoes: this.cbSpawnMicroEchoes,
       triggerThunderclap: this.cbTriggerThunderclap,
       triggerOrdnanceProc: this.cbTriggerOrdnanceProc,
+      dealRadialBurst: this.cbDealRadialBurst,
+      triggerCatalystFracture: this.cbTriggerCatalystFracture,
+      triggerWallSlamShockwave: this.cbTriggerWallSlamShockwave,
       isMicroEcho: false,
     }));
   }
@@ -631,37 +723,42 @@ export class CombatHooks {
    * Chimera Spool: when another owned item proc fires on an enemy, roll to bridge
    * into a different owned proc item on that same target (short per-target ICD).
    */
-  notifyItemProc(
-    world: World,
-    enemy: Enemy,
-    sourceItemId: string,
-    procCoeff?: number,
-    critTier = 0,
-  ): void {
-    const chimeraStacks = world.getItemStacks('chimera_spool');
-    if (chimeraStacks <= 0 || enemy.chimeraProcCooldown > 0) return;
-    const chance = Math.min(1, CHIMERA_PROC_BASE_CHANCE + (chimeraStacks - 1) * CHIMERA_PROC_STACK_CHANCE);
-    if (Math.random() >= chance) return;
+  notifyItemProc(world: World, enemy: Enemy, sourceItemId: string, procCoeff?: number, critTier = 0): void {
+    // Content-declared proc bridge (e.g. Chimera Spool): no item id branches here.
+    let bridgeDef: ItemDefinition | null = null;
+    let bridgeStacks = 0;
+    for (let i = 0; i < world.activeItems.length; i++) {
+      const owned = world.activeItems[i]!;
+      const def = ITEM_MAP[owned.id];
+      if (!def?.procBridge || owned.stacks <= 0) continue;
+      bridgeDef = def;
+      bridgeStacks = owned.stacks;
+      break;
+    }
+    if (!bridgeDef?.procBridge || bridgeStacks <= 0 || enemy.chimeraProcCooldown > 0) return;
+    const bridge = bridgeDef.procBridge;
+    const chance = Math.min(1, bridge.baseChance + (bridgeStacks - 1) * bridge.stackChance);
+    if (world.rng.combat.next() >= chance) return;
 
     // Reservoir-sample ownership so this stays allocation-free if multiple items are eligible.
     let chosen: ItemDefinition | null = null;
     let count = 0;
     for (let i = 0; i < world.activeItems.length; i++) {
       const owned = world.activeItems[i]!;
-      if (owned.id === sourceItemId || owned.id === 'chimera_spool' || owned.stacks <= 0) continue;
+      if (owned.id === sourceItemId || owned.id === bridgeDef.id || owned.stacks <= 0) continue;
       const def = ITEM_MAP[owned.id];
       if (!def || !def.fireProc) continue;
       count++;
-      if (count === 1 || Math.random() * count < 1) chosen = def;
+      if (count === 1 || world.rng.combat.next() * count < 1) chosen = def;
     }
     if (!chosen) return;
 
     const targetDef = chosen;
     const stacks = world.getItemStacks(targetDef.id);
-    const coeff = childProcCoeff(procCoeff ?? this.currentProcCoeff(), CHIMERA_PROC_CHILD_FACTOR);
+    const coeff = childProcCoeff(procCoeff ?? this.currentProcCoeff(), bridge.childFactor);
     const parsed = Number.parseInt(targetDef.accentColor.slice(1), 16);
     const color = Number.isFinite(parsed) ? parsed : 0xfbbf24;
-    enemy.chimeraProcCooldown = CHIMERA_PROC_ICD;
+    enemy.chimeraProcCooldown = bridge.icd;
 
     const prevWorld = this.enterWorld(world);
     try {
@@ -882,10 +979,10 @@ export class CombatHooks {
       const entry = itemHooks[i]!;
       const bonus = entry.def.getTargetDamageMult!(enemy, entry.stacks);
       if (bonus > 1) {
-        world.events.pushOnce(entry.def.id === 'hunters_compass' ? 'hunters_compass' : 'bonus_hit', enemy.x, enemy.y, enemy.z);
-        if (entry.def.id === 'hunters_compass') {
-          world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 24, 0.78, 22, 0x34d399, 0.14);
-          world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 24, -0.78, 22, 0x34d399, 0.14);
+        if (entry.def.onBonusDamage) {
+          entry.def.onBonusDamage(world, enemy, entry.stacks, bonus);
+        } else {
+          world.events.pushOnce('bonus_hit', enemy.x, enemy.y, enemy.z);
         }
       }
       mult *= bonus;
@@ -917,7 +1014,19 @@ export class CombatHooks {
     try {
       for (let i = 0; i < mutHooks.length; i++) {
         const entry = mutHooks[i]!;
-        const ctx = this.acquireMutCtx(world, entry.stacks, 'projectile', 0, critTier, damageDealt, 0, hitDirX, hitDirY, procCoeff, scaledCritTier);
+        const ctx = this.acquireMutCtx(
+          world,
+          entry.stacks,
+          'projectile',
+          0,
+          critTier,
+          damageDealt,
+          0,
+          hitDirX,
+          hitDirY,
+          procCoeff,
+          scaledCritTier,
+        );
         try {
           const result = entry.def.onHit!(proj, enemy, ctx);
           if (result.overrideKnockbackXY !== undefined) outKb.xy = result.overrideKnockbackXY;
@@ -928,7 +1037,17 @@ export class CombatHooks {
       }
       for (let i = 0; i < itemHooks.length; i++) {
         const entry = itemHooks[i]!;
-        const ctx = this.acquireItemCtx(world, entry.stacks, critTier, damageDealt, 'projectile', 0, procCoeff, isMicroEcho, scaledCritTier);
+        const ctx = this.acquireItemCtx(
+          world,
+          entry.stacks,
+          critTier,
+          damageDealt,
+          'projectile',
+          0,
+          procCoeff,
+          isMicroEcho,
+          scaledCritTier,
+        );
         try {
           const result = entry.def.onHit!(proj, enemy, ctx);
           if (result.overrideKnockbackXY !== undefined) outKb.xy = result.overrideKnockbackXY;
@@ -983,7 +1102,18 @@ export class CombatHooks {
     try {
       for (let i = 0; i < mutHooks.length; i++) {
         const entry = mutHooks[i]!;
-        const ctx = this.acquireMutCtx(world, entry.stacks, damageSource, killDepth, critTier, damageDealt, overkillDamage, 1, 0, procCoeff);
+        const ctx = this.acquireMutCtx(
+          world,
+          entry.stacks,
+          damageSource,
+          killDepth,
+          critTier,
+          damageDealt,
+          overkillDamage,
+          1,
+          0,
+          procCoeff,
+        );
         try {
           entry.def.onKill!(proj, enemy, ctx);
         } finally {
@@ -1064,6 +1194,25 @@ export class CombatHooks {
     }
   }
 
+  /** Computes the post-hit shield recharge delay from content-owned item modifiers. */
+  shieldRechargeDelay(world: World, baseDelay: number): number {
+    const hooks = world.statResolver.itemModifyShieldRechargeDelayHooks;
+    let delay = baseDelay;
+    for (let i = 0; i < hooks.length; i++) {
+      const entry = hooks[i]!;
+      delay = entry.def.modifyShieldRechargeDelay!(entry.stacks, delay);
+    }
+    return delay;
+  }
+
+  runOnShieldBroken(world: World): void {
+    const hooks = world.statResolver.itemOnShieldBrokenHooks;
+    for (let i = 0; i < hooks.length; i++) {
+      const entry = hooks[i]!;
+      entry.def.onShieldBroken!(world, entry.stacks, this.cbDealRadialBurst);
+    }
+  }
+
   runOnPlayerDamaged(world: World): void {
     const hooks = world.statResolver.itemOnPlayerDamagedHooks;
     if (hooks.length === 0) return;
@@ -1122,5 +1271,147 @@ export class CombatHooks {
       this.exitWorld(prev);
     }
     return false;
+  }
+
+  runOnDashContact(world: World, enemy: Enemy): void {
+    const hooks = world.statResolver.itemOnDashContactHooks;
+    if (hooks.length === 0) return;
+    const prev = this.enterWorld(world);
+    try {
+      for (let i = 0; i < hooks.length; i++) {
+        const entry = hooks[i]!;
+        const ctx = this.acquireItemCtx(world, entry.stacks, 0, 0, 'projectile', 0);
+        try {
+          entry.def.onDashContact?.(enemy, ctx);
+        } finally {
+          this.releaseItemCtx();
+        }
+      }
+    } finally {
+      this.exitWorld(prev);
+    }
+  }
+
+  runOnEnemyStatusTick(world: World, enemy: Enemy): void {
+    const hooks = world.statResolver.itemOnEnemyStatusTickHooks;
+    if (hooks.length === 0) return;
+    const prev = this.enterWorld(world);
+    this.pushProc(enemy.lastProcCoeff, enemy.lastCritTier);
+    try {
+      for (let i = 0; i < hooks.length; i++) {
+        const entry = hooks[i]!;
+        const ctx = this.acquireItemCtx(
+          world,
+          entry.stacks,
+          enemy.lastCritTier,
+          0,
+          'projectile',
+          0,
+          enemy.lastProcCoeff,
+        );
+        try {
+          entry.def.onEnemyStatusTick?.(world, enemy, ctx);
+        } finally {
+          this.releaseItemCtx();
+        }
+      }
+    } finally {
+      this.popProc();
+      this.exitWorld(prev);
+    }
+  }
+
+  runOnLandingAoe(world: World, source: Enemy, landingCoeff: number): number {
+    const hooks = world.statResolver.itemOnLandingAoeHooks;
+    if (hooks.length === 0) return 0;
+    let dominoVz = 0;
+    const prev = this.enterWorld(world);
+    this.pushProc(source.lastProcCoeff, source.lastCritTier);
+    try {
+      for (let i = 0; i < hooks.length; i++) {
+        const entry = hooks[i]!;
+        const ctx = this.acquireItemCtx(
+          world,
+          entry.stacks,
+          source.lastCritTier,
+          0,
+          'projectile',
+          0,
+          source.lastProcCoeff,
+        );
+        try {
+          const value = entry.def.onLandingAoe?.(source, landingCoeff, ctx) ?? 0;
+          if (value > dominoVz) dominoVz = value;
+        } finally {
+          this.releaseItemCtx();
+        }
+      }
+    } finally {
+      this.popProc();
+      this.exitWorld(prev);
+    }
+    return dominoVz;
+  }
+
+  runWallSlamDamage(world: World): number {
+    const hooks = world.statResolver.itemWallSlamBonusHooks;
+    if (hooks.length === 0) return 0;
+    const weaponDamage = world.computedWeaponStats.damage;
+    let bonus = 0;
+    for (let i = 0; i < hooks.length; i++) {
+      const entry = hooks[i]!;
+      bonus += entry.def.wallSlamBonus?.(weaponDamage, entry.stacks) ?? 0;
+    }
+    return bonus;
+  }
+
+  runOnWallSlamImpact(
+    world: World,
+    x: number,
+    y: number,
+    excludeId: number,
+    procCoeff: number,
+    parentCritTier: number,
+  ): void {
+    const hooks = world.statResolver.itemOnWallSlamImpactHooks;
+    if (hooks.length === 0) return;
+    const prev = this.enterWorld(world);
+    this.pushProc(procCoeff, parentCritTier);
+    try {
+      for (let i = 0; i < hooks.length; i++) {
+        const entry = hooks[i]!;
+        const ctx = this.acquireItemCtx(world, entry.stacks, parentCritTier, 0, 'projectile', 0, procCoeff);
+        try {
+          entry.def.onWallSlamImpact?.(world, x, y, excludeId, procCoeff, parentCritTier, ctx);
+        } finally {
+          this.releaseItemCtx();
+        }
+      }
+    } finally {
+      this.popProc();
+      this.exitWorld(prev);
+    }
+  }
+
+  runOnBountyClaim(world: World, enemy: Enemy): number {
+    const hooks = world.statResolver.itemOnBountyClaimHooks;
+    if (hooks.length === 0) return 0;
+    let mergedXp = 0;
+    const prev = this.enterWorld(world);
+    try {
+      for (let i = 0; i < hooks.length; i++) {
+        const entry = hooks[i]!;
+        const ctx = this.acquireItemCtx(world, entry.stacks, 0, 0, 'projectile', 0);
+        try {
+          const value = entry.def.onBountyClaim?.(world, enemy, ctx) ?? 0;
+          if (value > mergedXp) mergedXp = value;
+        } finally {
+          this.releaseItemCtx();
+        }
+      }
+    } finally {
+      this.exitWorld(prev);
+    }
+    return mergedXp;
   }
 }

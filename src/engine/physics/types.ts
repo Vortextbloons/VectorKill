@@ -20,8 +20,8 @@ export interface PhysicsCallbacks {
   onLandingAoe?: (enemy: Enemy) => void;
   onSkyImpact?: (enemy: Enemy, damage: number) => void;
   onTickStatuses?: (enemy: Enemy, dt: number) => void;
-  onWildfireDashRefresh?: (x: number, y: number, excludeId: number) => void;
-  onRicochetShockwave?: (x: number, y: number, excludeId: number, procCoeff?: number, critTier?: number) => void;
+  onDashContact?: (enemy: Enemy) => void;
+  onWallSlamImpact?: (x: number, y: number, excludeId: number, procCoeff?: number, critTier?: number) => void;
   /** Brittle shatter: slowed/pinned enemy slammed hard into an obstacle or foe. */
   onBrittleShatter?: (x: number, y: number, procCoeff?: number, critTier?: number) => void;
   onPrismLensDamage?: (enemy: Enemy, damage: number, dirX: number, dirY: number, kbXY: number, kbZ: number) => void;

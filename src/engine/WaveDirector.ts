@@ -80,8 +80,10 @@ export function getDifficultyLabel(enemyLevel: number): string {
 }
 
 export function isBossReady(encounter: BossEncounter, elapsedSeconds: number, playerLevel: number): boolean {
-  return elapsedSeconds >= encounter.fallbackSeconds ||
-    (elapsedSeconds >= encounter.earliestSeconds && playerLevel >= encounter.playerLevel);
+  return (
+    elapsedSeconds >= encounter.fallbackSeconds ||
+    (elapsedSeconds >= encounter.earliestSeconds && playerLevel >= encounter.playerLevel)
+  );
 }
 
 export function getWavePhase(elapsedSeconds: number): 'lull' | 'burst' {
@@ -116,9 +118,10 @@ export function spawnEnemyInWorld(
 
   const level = world.player.level;
   const isBoss = Boolean(archetype.boss);
-  const hpMult = enemyHpMultiplier(world.elapsedSeconds, level) *
-    (isBoss ? bossHpMultiplier(world.elapsedSeconds, level) : 1);
-  const dmgMult = enemyDamageMultiplier(world.elapsedSeconds, level) *
+  const hpMult =
+    enemyHpMultiplier(world.elapsedSeconds, level) * (isBoss ? bossHpMultiplier(world.elapsedSeconds, level) : 1);
+  const dmgMult =
+    enemyDamageMultiplier(world.elapsedSeconds, level) *
     (isBoss ? bossDamageMultiplier(world.elapsedSeconds, level) : 1);
   const spdMult = enemySpeedMultiplier(world.elapsedSeconds, level);
   const primary: EliteModifierId = !isBoss && eliteModifier !== 'none' ? eliteModifier : 'none';
@@ -161,12 +164,12 @@ export function spawnEnemyInWorld(
   slot.spinSpeed = 0;
   slot.facingX = 1;
   slot.facingY = 0;
-  slot.stridePhase = Math.random() * Math.PI * 2;
+  slot.stridePhase = world.rng.wave.next() * Math.PI * 2;
   slot.launchAoeDamage = 0;
   slot.launchAoeRadius = 0;
   slot.skyImpactDamage = 0;
   slot.aiPhase = 'chase';
-  slot.aiTimer = 1 + Math.random() * 1.4;
+  slot.aiTimer = 1 + world.rng.wave.next() * 1.4;
   slot.shotsLeft = 0;
   slot.rallyTimer = 0;
   slot.attackIndex = 0;
@@ -200,7 +203,6 @@ export class WaveDirector {
   credits = 0;
   private spawnTimer = 0;
   private eliteTimer = ELITE_INTERVAL_SECONDS;
-  private eliteCountSpawned = 0;
   private initialPackSpawned = false;
   private bossIndex = 0;
   private bossEnemy: Enemy | null = null;
@@ -217,7 +219,6 @@ export class WaveDirector {
     this.credits = 2.5;
     this.spawnTimer = 0;
     this.eliteTimer = ELITE_INTERVAL_SECONDS;
-    this.eliteCountSpawned = 0;
     this.initialPackSpawned = false;
     this.bossIndex = 0;
     this.bossEnemy = null;
@@ -248,8 +249,12 @@ export class WaveDirector {
       this.bossAvailableAt = world.elapsedSeconds + 18;
     }
     const archetype = this.nextBoss;
-    if (!archetype?.boss || world.elapsedSeconds < this.bossAvailableAt ||
-        !isBossReady(archetype.boss, world.elapsedSeconds, world.player.level)) return;
+    if (
+      !archetype?.boss ||
+      world.elapsedSeconds < this.bossAvailableAt ||
+      !isBossReady(archetype.boss, world.elapsedSeconds, world.player.level)
+    )
+      return;
 
     const pos = this.pickSpawnPosition(world, 350, 430);
     const boss = this.spawnEnemy(world, archetype, pos.x, pos.y, 'none', 1.25);
@@ -272,14 +277,7 @@ export class WaveDirector {
       for (let i = 0; i < 6; i++) {
         const angle = (i / 6) * Math.PI * 2 + 0.35;
         const dist = 330 + (i % 2) * 55;
-        this.spawnEnemy(
-          world,
-          opener,
-          p.x + Math.cos(angle) * dist,
-          p.y + Math.sin(angle) * dist,
-          'none',
-          0.4,
-        );
+        this.spawnEnemy(world, opener, p.x + Math.cos(angle) * dist, p.y + Math.sin(angle) * dist, 'none', 0.4);
       }
     }
 
@@ -295,19 +293,23 @@ export class WaveDirector {
     if (!bossActive) this.eliteTimer -= dt;
     if (this.eliteTimer <= 0 && !bossActive) {
       // Weighted random affix roll (Greater Elites add a second affix from minute 4).
-      const { primary, secondary } = rollEliteAffixes(minutes);
+      const { primary, secondary } = rollEliteAffixes(minutes, world.rng.wave.next);
       this.eligibleBuf.length = 0;
       for (let i = 0; i < ENEMY_LIST.length; i++) {
         const a = ENEMY_LIST[i]!;
         if (minutes >= a.spawn.minMinutes) this.eligibleBuf.push(a);
       }
       if (this.eligibleBuf.length > 0) {
-        const eliteBase = this.pickWeightedArchetype(this.eligibleBuf, minutes);
+        const eliteBase = this.pickWeightedArchetype(world, this.eligibleBuf, minutes);
         const pos = this.pickSpawnPosition(world, 390, 510);
         if (this.spawnEnemy(world, eliteBase, pos.x, pos.y, primary, 0.68, secondary)) {
-          this.eliteCountSpawned++;
           this.eliteTimer = Math.max(38, ELITE_INTERVAL_SECONDS - minutes * 3);
-          const color = ELITE_MODIFIERS[primary === 'none' ? (secondary as Exclude<EliteModifierId, 'none'>) : (primary as Exclude<EliteModifierId, 'none'>)].ringColor;
+          const color =
+            ELITE_MODIFIERS[
+              primary === 'none'
+                ? (secondary as Exclude<EliteModifierId, 'none'>)
+                : (primary as Exclude<EliteModifierId, 'none'>)
+            ].ringColor;
           world.events.push('enemy_signal', pos.x, pos.y, 0, 0, 0, secondary !== 'none' ? 1.4 : 0.75, color);
           if (secondary !== 'none') {
             world.events.push('elite_greater_spawn', pos.x, pos.y, 24, 0, 0, 1, color);
@@ -358,25 +360,18 @@ export class WaveDirector {
       }
       if (this.affordableBuf.length === 0) break;
 
-      const pick = this.pickWeightedArchetype(this.affordableBuf, minutes);
+      const pick = this.pickWeightedArchetype(world, this.affordableBuf, minutes);
       const pos = this.pickSpawnPosition(world);
-      const spawned = this.spawnEnemy(
-        world,
-        pick,
-        pos.x,
-        pos.y,
-        'none',
-        pos.needsTelegraph ? 0.4 : 0,
-      );
+      const spawned = this.spawnEnemy(world, pick, pos.x, pos.y, 'none', pos.needsTelegraph ? 0.4 : 0);
       if (!spawned) break;
       this.credits -= pick.spawn.cost;
       spawnedInBeat++;
     }
 
-    this.spawnTimer = Math.max(0.20, 0.68 - minutes * 0.065);
+    this.spawnTimer = Math.max(0.2, 0.68 - minutes * 0.065);
   }
 
-  private pickWeightedArchetype(candidates: EnemyArchetype[], minutes: number): EnemyArchetype {
+  private pickWeightedArchetype(world: World, candidates: EnemyArchetype[], minutes: number): EnemyArchetype {
     let total = 0;
     this.weightBuf.length = candidates.length;
     for (let i = 0; i < candidates.length; i++) {
@@ -384,7 +379,7 @@ export class WaveDirector {
       this.weightBuf[i] = w;
       total += w;
     }
-    let r = Math.random() * total;
+    let r = world.rng.wave.next() * total;
     for (let i = 0; i < candidates.length; i++) {
       r -= this.weightBuf[i]!;
       if (r <= 0) return candidates[i]!;
@@ -394,8 +389,8 @@ export class WaveDirector {
 
   private pickSpawnPosition(world: World, desiredMin = 610, desiredMax = 790) {
     const p = world.player;
-    const angle = Math.random() * Math.PI * 2;
-    const dist = desiredMin + Math.random() * (desiredMax - desiredMin);
+    const angle = world.rng.wave.next() * Math.PI * 2;
+    const dist = desiredMin + world.rng.wave.next() * (desiredMax - desiredMin);
     const rawX = p.x + Math.cos(angle) * dist;
     const rawY = p.y + Math.sin(angle) * dist;
 
@@ -422,7 +417,7 @@ export class WaveDirector {
     const maxY = world.map.halfHeight - pad;
 
     for (let i = 0; i < count; i++) {
-      const ang = (i / count) * Math.PI * 2 + Math.random() * 0.2;
+      const ang = (i / count) * Math.PI * 2 + world.rng.wave.next() * 0.2;
       const dist = 300 + (i % 2) * 55;
       const x = Math.max(-maxX, Math.min(maxX, cx + Math.cos(ang) * dist));
       const y = Math.max(-maxY, Math.min(maxY, cy + Math.sin(ang) * dist));

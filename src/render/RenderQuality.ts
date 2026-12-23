@@ -28,13 +28,23 @@ export class RenderQuality {
   private cadenceHz: RenderCadenceHz = 60;
   private forcedTier: 0 | 1 | 2 | null = null;
 
-  get current() { return levels[this.level]!; }
-  get resolution() { return Math.min(window.devicePixelRatio || 1, this.current.resolution); }
-  get bloom() { return this.level === 2; }
+  get current() {
+    return levels[this.level]!;
+  }
+  get resolution() {
+    return Math.min(window.devicePixelRatio || 1, this.current.resolution);
+  }
+  get bloom() {
+    return this.level === 2;
+  }
   /** Current tier index (0 low, 1 balanced, 2 ultra); additive accessor for tier-change side effects. */
-  get tier() { return this.level; }
+  get tier() {
+    return this.level;
+  }
   /** True when adaptive sampling may change tiers (Auto preset only). */
-  get adaptive() { return this.forcedTier === null; }
+  get adaptive() {
+    return this.forcedTier === null;
+  }
 
   init(touch: boolean, cadenceHz: RenderCadenceHz = resolveRenderHz()): void {
     // Balanced startup everywhere; touch caps below ultra so bloom/high resolution never engage on mobile.
@@ -86,7 +96,7 @@ export class RenderQuality {
     this.elapsed += dt;
     this.frames++;
     if (this.elapsed < 1 - WINDOW_EPSILON) return false;
-    const ms = 1000 * this.elapsed / this.frames;
+    const ms = (1000 * this.elapsed) / this.frames;
     const tailShare = this.tailFrames * TAIL_FRAME_FRACTION_DENOM >= this.frames;
     const badTail = tailShare || this.maxFrameMs > expectedMs * SEVERE_FRAME_RATIO;
     const slowAvg = ms > expectedMs * SLOW_AVG_RATIO;

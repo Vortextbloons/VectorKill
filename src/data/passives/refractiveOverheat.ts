@@ -11,7 +11,7 @@ export const refractiveOverheatPassive: PassiveBehavior = {
     }
     const heat = player.thermalHeat ?? 0;
     player.momentum = Math.max(0, Math.min(1, heat / 100));
-    player.passiveOverdriveTimer = player.thermalOverheated ? 0 : (heat >= 75 ? 0.1 : 0);
+    player.passiveOverdriveTimer = player.thermalOverheated ? 0 : heat >= 75 ? 0.1 : 0;
   },
   getAbilityCooldownRate() {
     return 1;

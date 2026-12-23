@@ -31,12 +31,7 @@ for (let i = 0; i < RING_STEPS; i++) {
  * Floating Prism Gems with circular 2.5D isometric refraction fields,
  * Prism Corridor resonance beams, Spent-Core Mines, Tethered Wires, Nodes, Decoy, and Triad Lock aura.
  */
-export function drawPrismWorld(
-  g: Graphics,
-  world: World,
-  view: ViewBounds,
-  timeSec: number,
-): void {
+export function drawPrismWorld(g: Graphics, world: World, view: ViewBounds, timeSec: number): void {
   if (!isPrismWeapon(world.weaponBehavior)) return;
   const prism = world.weaponBehavior;
 
@@ -79,17 +74,30 @@ export function drawPrismWorld(
 
     // Ground circular refraction field (true 2:1 isometric ellipse)
     g.ellipse(sM.sx, sM.sy, isoRx, isoRy)
-      .fill({ color: flash > 0.2 ? 0xe0f2fe : lens.isDome ? 0x38bdf8 : 0x22d3ee, alpha: (0.09 + pulse * 0.04 + flash * 0.16) * fade })
-      .stroke({ width: 2.2 + flash * 1.5, color: flash > 0.2 ? 0xffffff : 0x22d3ee, alpha: (0.78 + flash * 0.2) * fade });
+      .fill({
+        color: flash > 0.2 ? 0xe0f2fe : lens.isDome ? 0x38bdf8 : 0x22d3ee,
+        alpha: (0.09 + pulse * 0.04 + flash * 0.16) * fade,
+      })
+      .stroke({
+        width: 2.2 + flash * 1.5,
+        color: flash > 0.2 ? 0xffffff : 0x22d3ee,
+        alpha: (0.78 + flash * 0.2) * fade,
+      });
 
     // Subtle secondary inner violet ring + orbiting rim motes
     if (detail !== DETAIL_MINIMAL) {
-      g.ellipse(sM.sx, sM.sy, isoRx * 0.74, isoRy * 0.74)
-        .stroke({ width: 1.2, color: 0xc084fc, alpha: (0.38 + pulse * 0.18) * fade });
+      g.ellipse(sM.sx, sM.sy, isoRx * 0.74, isoRy * 0.74).stroke({
+        width: 1.2,
+        color: 0xc084fc,
+        alpha: (0.38 + pulse * 0.18) * fade,
+      });
     }
     // Inner cyan core ring + rotating crystal ticks on the rim (counter-rotate against the motes)
-    g.ellipse(sM.sx, sM.sy, isoRx * 0.52, isoRy * 0.52)
-      .stroke({ width: 1.1, color: 0x67e8f9, alpha: (0.3 + pulse * 0.16) * fade });
+    g.ellipse(sM.sx, sM.sy, isoRx * 0.52, isoRy * 0.52).stroke({
+      width: 1.1,
+      color: 0x67e8f9,
+      alpha: (0.3 + pulse * 0.16) * fade,
+    });
 
     const baseTicks = lens.isOrbit ? 4 : 8;
     const tickCount = detail === DETAIL_FULL ? baseTicks : detail === DETAIL_COMPACT ? Math.max(2, baseTicks >> 1) : 2;
@@ -137,8 +145,11 @@ export function drawPrismWorld(
 
     // Prism Dome mutation adds a raised translucent crystal crown ring
     if (lens.isDome) {
-      g.ellipse(sM.sx, sM.sy - 56, isoRx * 0.96, isoRy * 0.96)
-        .stroke({ width: 2.0, color: 0xc084fc, alpha: 0.62 * fade });
+      g.ellipse(sM.sx, sM.sy - 56, isoRx * 0.96, isoRy * 0.96).stroke({
+        width: 2.0,
+        color: 0xc084fc,
+        alpha: 0.62 * fade,
+      });
       const ribCount = detail === DETAIL_FULL ? 4 : 2;
       const ribStep = RING_STEPS / ribCount;
       const ribBase = timeSec * 0.45;
@@ -152,7 +163,8 @@ export function drawPrismWorld(
         const sa = ribBaseSin * c + ribBaseCos * s;
         const px = sM.sx + ca * isoRx;
         const py = sM.sy + sa * isoRy;
-        g.moveTo(px, py).lineTo(px, py - 56)
+        g.moveTo(px, py)
+          .lineTo(px, py - 56)
           .stroke({ width: 1.5, color: 0x67e8f9, alpha: 0.48 * fade });
       }
     }
@@ -160,8 +172,7 @@ export function drawPrismWorld(
     // Grounded shadow + thin vertical tether to floating gem core (z = 0 anchor!)
     worldToScreenInto(lens.x, lens.y, gemZ, sA);
     const gemScale = lens.isDome ? 1.38 : lens.isOrbit ? 0.78 : 1.0;
-    g.ellipse(sM.sx, sM.sy, 11 * gemScale, 5.5 * gemScale)
-      .fill({ color: 0x0f172a, alpha: 0.48 * fade });
+    g.ellipse(sM.sx, sM.sy, 11 * gemScale, 5.5 * gemScale).fill({ color: 0x0f172a, alpha: 0.48 * fade });
     g.moveTo(sM.sx, sM.sy)
       .lineTo(sA.sx, sA.sy + 12 * gemScale)
       .stroke({ width: 1.4, color: 0x67e8f9, alpha: (0.4 + flash * 0.4) * fade });
@@ -171,8 +182,10 @@ export function drawPrismWorld(
     const hw = (11 + Math.abs(Math.sin(spin)) * 3.5) * gemScale;
     const hh = 19 * gemScale;
     // Outer soft aura
-    g.circle(sA.sx, sA.sy, (19 + pulse * 4 + flash * 8) * gemScale)
-      .fill({ color: flash > 0.2 ? 0xffffff : 0x22d3ee, alpha: (0.18 + flash * 0.22) * fade });
+    g.circle(sA.sx, sA.sy, (19 + pulse * 4 + flash * 8) * gemScale).fill({
+      color: flash > 0.2 ? 0xffffff : 0x22d3ee,
+      alpha: (0.18 + flash * 0.22) * fade,
+    });
     // Left bright cyan facet
     g.moveTo(sA.sx, sA.sy - hh)
       .lineTo(sA.sx - hw, sA.sy)
@@ -225,9 +238,7 @@ export function drawPrismWorld(
       worldToScreenInto(la.x, la.y, 0, sC);
       worldToScreenInto(lb.x, lb.y, 0, sD);
       if (segmentVisible(view, sC.sx, sC.sy, sD.sx, sD.sy, 8)) {
-        g.moveTo(sC.sx, sC.sy)
-          .lineTo(sD.sx, sD.sy)
-          .stroke({ width: 2.2, color: 0xd946ef, alpha: 0.35, cap: 'round' });
+        g.moveTo(sC.sx, sC.sy).lineTo(sD.sx, sD.sy).stroke({ width: 2.2, color: 0xd946ef, alpha: 0.35, cap: 'round' });
       }
     }
   }
@@ -247,10 +258,12 @@ export function drawPrismWorld(
     worldToScreenInto(m.x, m.y, m.z, sB);
 
     // Ground danger ring & shadow
-    g.ellipse(sA.sx, sA.sy, m.radius * 0.22 * (0.6 + urgency * 0.4), m.radius * 0.11 * (0.6 + urgency * 0.4))
-      .stroke({ width: 1.8, color: prof.color, alpha: 0.35 + pulse * 0.4 });
-    g.ellipse(sA.sx, sA.sy, 11, 5.5)
-      .fill({ color: 0x0f172a, alpha: 0.5 });
+    g.ellipse(sA.sx, sA.sy, m.radius * 0.22 * (0.6 + urgency * 0.4), m.radius * 0.11 * (0.6 + urgency * 0.4)).stroke({
+      width: 1.8,
+      color: prof.color,
+      alpha: 0.35 + pulse * 0.4,
+    });
+    g.ellipse(sA.sx, sA.sy, 11, 5.5).fill({ color: 0x0f172a, alpha: 0.5 });
 
     // Rotating crystal octahedron
     const r = 11 + pulse * 3;
@@ -275,9 +288,11 @@ export function drawPrismWorld(
       worldToScreenInto(w.bx, w.by, 20, sB);
       if (!segmentVisible(view, sA.sx, sA.sy, sB.sx, sB.sy, 12)) continue;
       const a = Math.min(1, w.life / 0.6);
-      g.moveTo(sA.sx, sA.sy).lineTo(sB.sx, sB.sy)
+      g.moveTo(sA.sx, sA.sy)
+        .lineTo(sB.sx, sB.sy)
         .stroke({ width: 3.6, color: 0x22d3ee, alpha: 0.45 * a, cap: 'round' })
-        .moveTo(sA.sx, sA.sy).lineTo(sB.sx, sB.sy)
+        .moveTo(sA.sx, sA.sy)
+        .lineTo(sB.sx, sB.sy)
         .stroke({ width: 1.4, color: 0xffffff, alpha: 0.9 * a, cap: 'round' });
     }
   }
@@ -293,8 +308,13 @@ export function drawPrismWorld(
       if (!circleVisible(view, sA.sx, sA.sy - 12, 40)) continue;
       const col = getFacetProfile(n.facet).color;
       g.ellipse(sA.sx, sA.sy, 10, 5).fill({ color: 0x0f172a, alpha: 0.45 });
-      g.moveTo(sB.sx, sB.sy - 11).lineTo(sB.sx + 7, sB.sy).lineTo(sB.sx, sB.sy + 11).lineTo(sB.sx - 7, sB.sy).closePath()
-        .fill({ color: col, alpha: 0.88 }).stroke({ width: 1.5, color: 0xffffff, alpha: 0.95 });
+      g.moveTo(sB.sx, sB.sy - 11)
+        .lineTo(sB.sx + 7, sB.sy)
+        .lineTo(sB.sx, sB.sy + 11)
+        .lineTo(sB.sx - 7, sB.sy)
+        .closePath()
+        .fill({ color: col, alpha: 0.88 })
+        .stroke({ width: 1.5, color: 0xffffff, alpha: 0.95 });
     }
   }
 
@@ -306,9 +326,12 @@ export function drawPrismWorld(
       const f = Math.min(1, d.life / 0.5);
       worldToScreenInto(d.x, d.y, 34, sB);
       g.ellipse(sA.sx, sA.sy, 14, 7).fill({ color: 0x38bdf8, alpha: 0.25 * f });
-      g.moveTo(sA.sx, sA.sy).lineTo(sB.sx, sB.sy + 12)
+      g.moveTo(sA.sx, sA.sy)
+        .lineTo(sB.sx, sB.sy + 12)
         .stroke({ width: 5, color: d.flashTimer > 0 ? 0xffffff : 0x38bdf8, alpha: 0.65 * f, cap: 'round' });
-      g.circle(sB.sx, sB.sy, 8).fill({ color: 0xe0f2fe, alpha: 0.55 * f }).stroke({ width: 1.6, color: 0xa855f7, alpha: 0.85 * f });
+      g.circle(sB.sx, sB.sy, 8)
+        .fill({ color: 0xe0f2fe, alpha: 0.55 * f })
+        .stroke({ width: 1.6, color: 0xa855f7, alpha: 0.85 * f });
     }
   }
 
@@ -338,8 +361,7 @@ export function drawPrismWorld(
           .fill({ color: col, alpha: 0.95 })
           .stroke({ width: 1.4, color: 0xffffff, alpha: 0.95 });
       }
-      g.ellipse(sM.sx, sM.sy, rx, ry)
-        .stroke({ width: 2.2, color: 0x22d3ee, alpha: 0.55 });
+      g.ellipse(sM.sx, sM.sy, rx, ry).stroke({ width: 2.2, color: 0x22d3ee, alpha: 0.55 });
     }
   }
 
@@ -367,31 +389,40 @@ export function drawPrismWorld(
       worldToScreenInto(p2.x, p2.y, 44, sB);
       worldToScreenInto(c.x, c.y, 44, sA);
       const hot = Math.max(c.relayFlashTimer, p2.relayFlashTimer) > 0;
-      g.moveTo(sA.sx, sA.sy).lineTo(sB.sx, sB.sy)
+      g.moveTo(sA.sx, sA.sy)
+        .lineTo(sB.sx, sB.sy)
         .stroke({ width: hot ? 7 : 2.2, color: col, alpha: (hot ? 0.72 : 0.28) * fade, cap: 'round' })
-        .moveTo(sA.sx, sA.sy).lineTo(sB.sx, sB.sy)
+        .moveTo(sA.sx, sA.sy)
+        .lineTo(sB.sx, sB.sy)
         .stroke({ width: hot ? 2.6 : 1, color: 0xffffff, alpha: (hot ? 0.95 : 0.4) * fade, cap: 'round' });
     }
 
     // Vertical tuning-fork pylon anchored at z=0 with twin vibrating crystalline tines
     worldToScreenInto(c.x, c.y, 18, sA);
     worldToScreenInto(c.x, c.y, 62, sB);
-    const spread = (9 + Math.sin(c.spin * 2) * 2 + flash * 4);
+    const spread = 9 + Math.sin(c.spin * 2) * 2 + flash * 4;
     g.ellipse(sM.sx, sM.sy, 13, 6.5).fill({ color: 0x05060a, alpha: 0.48 * fade });
     // Stem
-    g.moveTo(sM.sx, sM.sy).lineTo(sA.sx, sA.sy)
+    g.moveTo(sM.sx, sM.sy)
+      .lineTo(sA.sx, sA.sy)
       .stroke({ width: 6, color: 0x1e1b4b, alpha: fade, cap: 'round' })
-      .moveTo(sM.sx, sM.sy).lineTo(sA.sx, sA.sy)
+      .moveTo(sM.sx, sM.sy)
+      .lineTo(sA.sx, sA.sy)
       .stroke({ width: 2.8, color: col, alpha: fade, cap: 'round' });
     // Fork crossbar + twin vibrating tines
     const wobble = Math.cos(c.spin) * spread;
-    g.moveTo(sA.sx - wobble, sA.sy).lineTo(sA.sx + wobble, sA.sy)
+    g.moveTo(sA.sx - wobble, sA.sy)
+      .lineTo(sA.sx + wobble, sA.sy)
       .stroke({ width: 4.5, color: 0x1e1b4b, alpha: fade, cap: 'round' });
-    g.moveTo(sA.sx - wobble, sA.sy).lineTo(sB.sx - wobble * 1.15, sB.sy)
-      .moveTo(sA.sx + wobble, sA.sy).lineTo(sB.sx + wobble * 1.15, sB.sy)
+    g.moveTo(sA.sx - wobble, sA.sy)
+      .lineTo(sB.sx - wobble * 1.15, sB.sy)
+      .moveTo(sA.sx + wobble, sA.sy)
+      .lineTo(sB.sx + wobble * 1.15, sB.sy)
       .stroke({ width: 5, color: 0x1e1b4b, alpha: fade, cap: 'round' })
-      .moveTo(sA.sx - wobble, sA.sy).lineTo(sB.sx - wobble * 1.15, sB.sy)
-      .moveTo(sA.sx + wobble, sA.sy).lineTo(sB.sx + wobble * 1.15, sB.sy)
+      .moveTo(sA.sx - wobble, sA.sy)
+      .lineTo(sB.sx - wobble * 1.15, sB.sy)
+      .moveTo(sA.sx + wobble, sA.sy)
+      .lineTo(sB.sx + wobble * 1.15, sB.sy)
       .stroke({ width: 2.4, color: flash > 0.2 ? 0xffffff : col, alpha: fade, cap: 'round' });
     // Resonating crystal core floating between the tines
     const midY = (sA.sy + sB.sy) * 0.52;

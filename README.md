@@ -226,21 +226,28 @@ VectorKill is a browser game: a 2.5D isometric stickman survivor-like where each
 
 ### Run it locally
 
-Requires **Node ≥ 20.18** and **pnpm** (v10 is used in CI).
+Requires **Node ≥ 22.13** and **pnpm 11.11.0** (pinned via `packageManager`; CI
+reads that pin, so keep the two in sync).
 
 ```bash
 pnpm install
-pnpm dev        # dev server with HMR
-pnpm check      # typecheck (svelte-check)
-pnpm test       # gameplay correctness tests (excludes hardware-sensitive perf)
-pnpm test:perf  # late-game stress profile (timing thresholds)
-pnpm test:all   # all Vitest tests
-pnpm test:watch # Vitest watch mode
-pnpm build      # production build into dist/
-pnpm preview    # preview the production build
+pnpm dev          # dev server with HMR
+pnpm check        # typecheck (svelte-check)
+pnpm lint         # oxlint static checks (src + scripts)
+pnpm format       # Prettier write
+pnpm format:check # Prettier verification (CI gate)
+pnpm check:arch   # dependency boundaries, cycles, hardcoded content branches
+pnpm test         # gameplay correctness tests (excludes hardware-sensitive perf/long runs)
+pnpm test:perf    # seeded late-game stress profile (timing thresholds)
+pnpm test:long    # 30 simulated minutes endurance benchmark (bounded memory)
+pnpm test:all     # all Vitest tests
+pnpm test:watch   # Vitest watch mode
+pnpm build        # production build into dist/ (lazy-loaded chunks)
+pnpm check:bundle # bundle-size budget over dist/ (entry + actual startup closure)
+pnpm preview      # preview the production build
 ```
 
-Pushing to `main` deploys `dist/` to GitHub Pages via GitHub Actions (`.github/workflows/deploy.yml`). Typecheck and the gameplay test suite are deploy gates; the stress profile runs as a non-blocking informational step.
+Pushing to `main` deploys `dist/` to GitHub Pages via GitHub Actions (`.github/workflows/deploy.yml`). PR validation (`.github/workflows/ci.yml`) and deploys run architecture, lint, format, typecheck, gameplay tests, build, and the bundle-size budget; the stress profile runs as a non-blocking informational step. Gameplay simulation uses seeded RNG streams (`src/engine/rng.ts`) so explicit seeds and benchmark scenarios are reproducible; ordinary fresh runs/restarts generate a new seed while the cosmetic stream stays isolated from gameplay. The app shell shows an instant lightweight Canvas2D title showcase (animated stickman + dojo atmosphere) and progressively boots the lazy Pixi runtime after first paint/idle to upgrade to the full title scene; player intents queue while loading (and replay after failures/retries), and `pnpm check:bundle` budgets the actual initial dependency closure (entry + TitleScreen and its static imports + CSS), not just the entry chunk.
 
 Developer documentation lives in the local `docs/` folder (gitignored; start with `docs/README.md`, then `docs/02-architecture/01-how-it-fits-together.md`, `04-game-loop.md`, and `03-damage-pipeline.md` covering architecture, game loop, damage pipeline, content recipes, performance rules, and CI; the Kyoka/Prism-Lock kit is in `docs/01-gameplay/prism-lock-and-kyoka.md`). `pnpm docs:combine` regenerates the single-file `docs/all.md` bundle from them. Renderer/performance benchmarking lives in `scripts/bench/` (see `scripts/bench/README.md`).
 

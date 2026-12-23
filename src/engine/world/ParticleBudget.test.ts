@@ -1,10 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EffectSpawner } from './EffectSpawner';
 import { POOL_PARTICLES } from './EntityFactories';
-import {
-  EntityPools,
-  particleReserveForBudget,
-} from './EntityPools';
+import { EntityPools, particleReserveForBudget } from './EntityPools';
 import { World } from './World';
 
 function burst(fx: EffectSpawner, count: number): void {
@@ -87,8 +84,13 @@ describe('particle budget admission', () => {
 
     const first = pools.particles[0]!;
     const snapshot = {
-      x: first.x, y: first.y, z: first.z, color: first.color,
-      kind: first.kind, life: first.life, active: first.active,
+      x: first.x,
+      y: first.y,
+      z: first.z,
+      color: first.color,
+      kind: first.kind,
+      life: first.life,
+      active: first.active,
     };
 
     for (let i = 0; i < 96; i++) fx.spawnRingParticle(5, 5, 5, 4, 30, 0x123456);
@@ -102,8 +104,13 @@ describe('particle budget admission', () => {
 
     expect(pools.particles[0]).toBe(first);
     expect({
-      x: first.x, y: first.y, z: first.z, color: first.color,
-      kind: first.kind, life: first.life, active: first.active,
+      x: first.x,
+      y: first.y,
+      z: first.z,
+      color: first.color,
+      kind: first.kind,
+      life: first.life,
+      active: first.active,
     }).toEqual(snapshot);
     const live = pools.particles.slice(0, pools.activeParticleCount);
     expect(new Set(live).size).toBe(pools.activeParticleCount);
@@ -197,8 +204,8 @@ describe('cosmetic randomness isolation', () => {
     burst(fxA, 8);
     burst(fxB, 8);
 
-    const fields = (pools: EntityPools) => pools.particles.slice(0, 8)
-      .map((p) => [p.vx, p.vy, p.vz, p.size, p.life, p.spin]);
+    const fields = (pools: EntityPools) =>
+      pools.particles.slice(0, 8).map((p) => [p.vx, p.vy, p.vz, p.size, p.life, p.spin]);
     expect(fields(poolsA)).toEqual(fields(poolsB));
   });
 });

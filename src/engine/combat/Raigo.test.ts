@@ -6,28 +6,39 @@ import { SKILL_TREES } from '../../data/skillTrees';
 import { MUTATIONS } from '../../data/mutations';
 
 function arena() {
-  const w = new World(), combat = new CombatSystem(), physics = new PhysicsSystem();
+  const w = new World(),
+    combat = new CombatSystem(),
+    physics = new PhysicsSystem();
   w.reset('raigo');
   w.phase = 'PLAYING';
   const p = w.player;
   const callbacks = {
-    onDashStep: (x: number, y: number, u: number, v: number, end: boolean) =>
-      combat.handleDashHit(w, x, y, u, v, end),
+    onDashStep: (x: number, y: number, u: number, v: number, end: boolean) => combat.handleDashHit(w, x, y, u, v, end),
   };
   function enemy(x: number, y = 0, hp = 1000) {
     const e = w.acquireEnemy()!;
-    Object.assign(e, { archetypeId: 'swarmer', x, y, hp, maxHp: hp, state: 'alive',
-      radius: 15, speed: 0, displacementResist: 0, spawnDelay: 0 });
+    Object.assign(e, {
+      archetypeId: 'swarmer',
+      x,
+      y,
+      hp,
+      maxHp: hp,
+      state: 'alive',
+      radius: 15,
+      speed: 0,
+      displacementResist: 0,
+      spawnDelay: 0,
+    });
     return e;
   }
   function run(frames: number, move = { x: 0, y: 0, magnitude: 0 }) {
     for (let i = 0; i < frames; i++) {
-      physics.updatePlayer(w, move, 1/60, callbacks);
+      physics.updatePlayer(w, move, 1 / 60, callbacks);
       w.spatialHash.rebuild(w.enemies, w.activeEnemyCount);
-      combat.updateAutoFire(w, 1/60);
-      physics.updateEnemies(w, 1/60, callbacks);
-      combat.updateEnemyAttacksAndTelegraphs(w, 1/60);
-      physics.updateParticlesAndEffects(w, 1/60);
+      combat.updateAutoFire(w, 1 / 60);
+      physics.updateEnemies(w, 1 / 60, callbacks);
+      combat.updateEnemyAttacksAndTelegraphs(w, 1 / 60);
+      physics.updateParticlesAndEffects(w, 1 / 60);
       w.events.clear();
     }
   }
@@ -37,7 +48,9 @@ function arena() {
 describe('Thruster Maul', () => {
   it('cleaves inside the arc and rewards the outer quarter with extra damage and launch', () => {
     const { w, p, enemy, run } = arena();
-    const inner = enemy(36), outer = enemy(63, 40), behind = enemy(-65);
+    const inner = enemy(36),
+      outer = enemy(63, 40),
+      behind = enemy(-65);
     w.computedWeaponStats.critChance = 0;
     p.weaponCooldownTimer = 0;
     run(10);
@@ -54,8 +67,8 @@ describe('Thruster Maul', () => {
     const { p, enemy, run } = arena();
     enemy(39);
     const a = Math.PI / 180;
-    const inside = enemy(79 * Math.cos(34*a), 79 * Math.sin(34*a));
-    const outside = enemy(76 * Math.cos(36*a), -76 * Math.sin(36*a));
+    const inside = enemy(79 * Math.cos(34 * a), 79 * Math.sin(34 * a));
+    const outside = enemy(76 * Math.cos(36 * a), -76 * Math.sin(36 * a));
     const distant = enemy(81);
     p.weaponCooldownTimer = 0;
     run(10);
@@ -67,7 +80,8 @@ describe('Thruster Maul', () => {
   it('damages both living enemies when a launched target collides outside the swing', () => {
     const { w, p, enemy, run } = arena();
     w.computedWeaponStats.critChance = 0;
-    const first = enemy(53), second = enemy(121);
+    const first = enemy(53),
+      second = enemy(121);
     p.weaponCooldownTimer = 0;
     run(18);
     expect(first.hp).toBeLessThan(965);
@@ -79,7 +93,8 @@ describe('Thruster Maul', () => {
     function impact(stacks: number) {
       const { w, p, enemy, run } = arena();
       for (let i = 0; i < stacks; i++) w.addMutation('wrecking_ball');
-      const first = enemy(51, 0, 22), second = enemy(140);
+      const first = enemy(51, 0, 22),
+        second = enemy(140);
       p.weaponCooldownTimer = 0;
       run(19);
       expect(first.state).toBe('dying');
@@ -166,16 +181,15 @@ describe('Thruster Maul', () => {
   });
 
   it('combines Forge Mastery with batches of maul mutations and clears run state on reset', () => {
-    const mutations = MUTATIONS.filter(m => m.weaponId === 'thruster_maul');
+    const mutations = MUTATIONS.filter((m) => m.weaponId === 'thruster_maul');
     for (let j = 0; j < mutations.length; j += 5) {
       const { w, p, combat, run, enemy } = arena();
-      for (const b of SKILL_TREES.raigo!.branches)
-        for (const n of b.nodes) p.skillRanks[n.id] = n.maxRank;
-      for (const m of mutations.slice(j, j+5)) w.addMutation(m.id);
+      for (const b of SKILL_TREES.raigo!.branches) for (const n of b.nodes) p.skillRanks[n.id] = n.maxRank;
+      for (const m of mutations.slice(j, j + 5)) w.addMutation(m.id);
       w.recomputeStats(true);
       expect(p.shieldMax).toBe(100);
       expect(p.abilities[0].maxCharges).toBe(2);
-      for (let i = 0; i < 20; i++) enemy(43 + i * 14, (i%3 - 1) * 32, 3000);
+      for (let i = 0; i < 20; i++) enemy(43 + i * 14, ((i % 3) - 1) * 32, 3000);
       p.attackCounter = 4;
       p.momentum = 0.98;
       p.weaponCooldownTimer = 0;

@@ -18,6 +18,7 @@ import type {
 import type { SkillMechanics } from '../../data/types';
 import type { WeaponBehavior } from '../../data/weaponBehavior';
 import type { EventQueue } from '../Events';
+import type { GameRng } from '../rng';
 import type { SpatialHash } from '../SpatialHash';
 
 /** Entities and pools a weapon/ability simulation reads or returns to. */
@@ -35,6 +36,7 @@ export interface WorldEntityPort {
   readonly map: MapConfig;
   readonly spatialHash: SpatialHash;
   readonly queryScratch: Enemy[];
+  acquireProjectile(): Projectile | null;
   releaseEnemyProjectile(index: number): void;
   releaseProjectile(index: number): void;
 }
@@ -101,15 +103,7 @@ export interface WorldEffectPort {
     life?: number,
     additive?: boolean,
   ): void;
-  spawnSlashLine(
-    x: number,
-    y: number,
-    z: number,
-    angle: number,
-    length: number,
-    color: number,
-    life?: number,
-  ): void;
+  spawnSlashLine(x: number, y: number, z: number, angle: number, length: number, color: number, life?: number): void;
   spawnLightningBolt(
     x1: number,
     y1: number,
@@ -146,6 +140,17 @@ export interface ObstacleWorldPort extends WorldEffectPort {
 
 /** Narrow world surface exposed to weapon behaviors and Forge modules. */
 export interface WeaponWorld extends WorldEntityPort, WorldEffectPort, WorldStatsPort {
+  readonly rng: GameRng;
+  readonly prismConduits: readonly {
+    active: boolean;
+    x: number;
+    y: number;
+    radius: number;
+    life: number;
+    maxLife: number;
+    procCooldown: number;
+    storedCharges: number;
+  }[];
   readonly ordnance: import('../../data/ordnanceItems').OrdnanceItems;
   readonly relics: import('../../data/relicItems').RelicItems;
   readonly artsScratch: Enemy[];

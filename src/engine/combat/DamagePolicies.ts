@@ -10,13 +10,7 @@ import { SOURCE_PROC_COEFF } from '../../data/procScaling';
  * the single source of truth, resolved by source in applyDamagePolicyInto.
  */
 export type DamagePolicyName =
-  | 'projectile'
-  | 'ability'
-  | 'statusTick'
-  | 'explosion'
-  | 'collision'
-  | 'secondaryEffect'
-  | 'hostile';
+  'projectile' | 'ability' | 'statusTick' | 'explosion' | 'collision' | 'secondaryEffect' | 'hostile';
 
 type PolicyFlags = Pick<
   DamageRequest,

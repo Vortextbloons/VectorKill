@@ -1,4 +1,5 @@
-import type { AudioCore } from "./AudioCore";
+import { audioRandom } from './audioRng';
+import type { AudioCore } from './AudioCore';
 
 export function playStarfall(core: AudioCore): void {
   if (!core.canPlay('starfall', 160)) return;
@@ -10,7 +11,7 @@ export function playStarfall(core: AudioCore): void {
 
 export function playLightning(core: AudioCore): void {
   if (!core.canPlay('lightning', 75)) return;
-  const j = 0.9 + Math.random() * 0.2;
+  const j = 0.9 + audioRandom() * 0.2;
   core.tone(1900 * j, 180 * j, 0, 0.11, 0.11, 'sawtooth');
   core.tone(210 * j, 48, 0, 0.12, 0.18, 'triangle');
   core.noiseSweep(7800, 900, 0.11, 0.2, 'highpass', 0.8);

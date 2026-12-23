@@ -1,6 +1,16 @@
 import type { RunPhase } from '../../data/types';
 import { ELITE_INTERVAL_SECONDS } from '../WaveDirector';
 
+// Standalone fallback when RunState is used without a seeded World.
+let fallbackShakeState = 0x3c6ef372;
+function randomUnit(): number {
+  fallbackShakeState = (fallbackShakeState + 0x6d2b79f5) | 0;
+  let t = fallbackShakeState;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
 export class RunState {
   phase: RunPhase = 'TITLE';
   returnPhase: RunPhase | null = null;
@@ -86,7 +96,7 @@ export class RunState {
     }
   }
 
-  addShake(magnitude: number, dirX = 0, dirY = 0): void {
+  addShake(magnitude: number, dirX = 0, dirY = 0, rng: () => number = randomUnit): void {
     const len = Math.hypot(dirX, dirY);
     if (magnitude >= this.shakeMag * 0.75) {
       this.shakeMag = Math.min(26, Math.max(this.shakeMag, magnitude));
@@ -94,8 +104,8 @@ export class RunState {
         this.shakeDirX = dirX / len;
         this.shakeDirY = dirY / len;
       } else {
-        this.shakeDirX = (Math.random() - 0.5) * 2;
-        this.shakeDirY = (Math.random() - 0.5) * 2;
+        this.shakeDirX = (rng() - 0.5) * 2;
+        this.shakeDirY = (rng() - 0.5) * 2;
       }
     }
   }

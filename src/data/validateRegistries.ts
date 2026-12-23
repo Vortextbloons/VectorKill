@@ -7,7 +7,6 @@ import { PASSIVE_BEHAVIORS } from './passives';
 import { SKILL_TREES } from './skillTrees';
 import { WEAPON_BEHAVIORS } from './weaponBehaviors';
 import { WEAPONS } from './weapons';
-import { WEAPON_PRESENTATIONS } from '../render/weaponPresentations';
 
 export interface ValidationIssue {
   registry: string;
@@ -42,9 +41,6 @@ export function validateRegistries(): ValidationIssue[] {
     if (!(key in WEAPON_BEHAVIORS)) {
       issues.push({ registry: 'weapons', id: key, message: `Missing weapon behavior registration for "${key}"` });
     }
-    if (!(key in WEAPON_PRESENTATIONS)) {
-      issues.push({ registry: 'weapons', id: key, message: `Missing weapon presentation registration for "${key}"` });
-    }
     if (w.projectile.radius <= 0 || w.projectile.collisionScale <= 0 || w.projectile.trailInterval <= 0) {
       issues.push({ registry: 'weapons', id: key, message: 'Projectile profile values must be positive' });
     }
@@ -54,7 +50,10 @@ export function validateRegistries(): ValidationIssue[] {
   }
 
   // Characters, passives, and abilities
-  checkUnique('characters', CHARACTERS.map((c) => c.id));
+  checkUnique(
+    'characters',
+    CHARACTERS.map((c) => c.id),
+  );
   for (const c of CHARACTERS) {
     if (!(c.weaponId in WEAPONS)) {
       issues.push({ registry: 'characters', id: c.id, message: `Unknown weaponId "${c.weaponId}"` });
@@ -80,7 +79,10 @@ export function validateRegistries(): ValidationIssue[] {
   }
 
   // Items
-  checkUnique('items', ITEMS.map((i) => i.id));
+  checkUnique(
+    'items',
+    ITEMS.map((i) => i.id),
+  );
   for (const item of ITEMS) {
     if (!Number.isInteger(item.maxStacks) || item.maxStacks < 1) {
       issues.push({ registry: 'items', id: item.id, message: `Invalid maxStacks: ${item.maxStacks}` });
@@ -88,7 +90,10 @@ export function validateRegistries(): ValidationIssue[] {
   }
 
   // Mutations
-  checkUnique('mutations', MUTATIONS.map((m) => m.id));
+  checkUnique(
+    'mutations',
+    MUTATIONS.map((m) => m.id),
+  );
   for (const mut of MUTATIONS) {
     if (!Number.isInteger(mut.maxStacks) || mut.maxStacks < 1) {
       issues.push({ registry: 'mutations', id: mut.id, message: `Invalid maxStacks: ${mut.maxStacks}` });
@@ -146,12 +151,20 @@ export function validateRegistries(): ValidationIssue[] {
   checkUnique('skillNodes', allSkillIds);
 
   // Enemies
-  checkUnique('enemies', ENEMY_LIST.map((e) => e.id));
+  checkUnique(
+    'enemies',
+    ENEMY_LIST.map((e) => e.id),
+  );
   for (const e of ENEMY_LIST) {
     if (e.maxHp <= 0 || e.speed <= 0 || e.radius <= 0) {
       issues.push({ registry: 'enemies', id: e.id, message: 'Core stats (maxHp, speed, radius) must be positive' });
     }
-    if (e.appearance.heightScale <= 0 || e.appearance.widthScale <= 0 || e.appearance.strokeWidth <= 0 || e.appearance.headRadius <= 0) {
+    if (
+      e.appearance.heightScale <= 0 ||
+      e.appearance.widthScale <= 0 ||
+      e.appearance.strokeWidth <= 0 ||
+      e.appearance.headRadius <= 0
+    ) {
       issues.push({ registry: 'enemies', id: e.id, message: 'Appearance dimensions must be positive' });
     }
     if (e.spawn.cost <= 0 || e.spawn.baseWeight <= 0) {
@@ -163,20 +176,55 @@ export function validateRegistries(): ValidationIssue[] {
     if (e.attack.kind === 'slam' && (!e.attack.radius || !e.attack.windup || !e.attack.cooldown)) {
       issues.push({ registry: 'enemies', id: e.id, message: 'Slam attack requires radius, windup, and cooldown' });
     }
-    if (e.attack.kind === 'dash' && (!e.attack.speedMult || !e.attack.windup || !e.attack.duration || !e.attack.cooldown)) {
-      issues.push({ registry: 'enemies', id: e.id, message: 'Dash attack requires speedMult, windup, duration, and cooldown' });
+    if (
+      e.attack.kind === 'dash' &&
+      (!e.attack.speedMult || !e.attack.windup || !e.attack.duration || !e.attack.cooldown)
+    ) {
+      issues.push({
+        registry: 'enemies',
+        id: e.id,
+        message: 'Dash attack requires speedMult, windup, duration, and cooldown',
+      });
     }
-    if (e.attack.kind === 'ranged' && (!e.attack.projectileSpeed || !e.attack.projectileDamage || !e.attack.windup || !e.attack.cooldown)) {
-      issues.push({ registry: 'enemies', id: e.id, message: 'Ranged attack requires projectileSpeed, projectileDamage, windup, and cooldown' });
+    if (
+      e.attack.kind === 'ranged' &&
+      (!e.attack.projectileSpeed || !e.attack.projectileDamage || !e.attack.windup || !e.attack.cooldown)
+    ) {
+      issues.push({
+        registry: 'enemies',
+        id: e.id,
+        message: 'Ranged attack requires projectileSpeed, projectileDamage, windup, and cooldown',
+      });
     }
-    if (e.attack.kind === 'summon' && (!e.attack.windup || !e.attack.cooldown || !e.attack.summonCount || !e.attack.summonArchetype)) {
-      issues.push({ registry: 'enemies', id: e.id, message: 'Summon attack requires windup, cooldown, summonCount, and summonArchetype' });
+    if (
+      e.attack.kind === 'summon' &&
+      (!e.attack.windup || !e.attack.cooldown || !e.attack.summonCount || !e.attack.summonArchetype)
+    ) {
+      issues.push({
+        registry: 'enemies',
+        id: e.id,
+        message: 'Summon attack requires windup, cooldown, summonCount, and summonArchetype',
+      });
     }
-    if (e.attack.kind === 'charge' && (!e.attack.speedMult || !e.attack.windup || !e.attack.duration || !e.attack.cooldown || !e.attack.radius)) {
-      issues.push({ registry: 'enemies', id: e.id, message: 'Charge attack requires speedMult, windup, duration, cooldown, and radius' });
+    if (
+      e.attack.kind === 'charge' &&
+      (!e.attack.speedMult || !e.attack.windup || !e.attack.duration || !e.attack.cooldown || !e.attack.radius)
+    ) {
+      issues.push({
+        registry: 'enemies',
+        id: e.id,
+        message: 'Charge attack requires speedMult, windup, duration, cooldown, and radius',
+      });
     }
-    if (e.attack.kind === 'null_field' && (!e.attack.windup || !e.attack.cooldown || !e.attack.radius || !e.attack.fieldDuration)) {
-      issues.push({ registry: 'enemies', id: e.id, message: 'Null field attack requires windup, cooldown, radius, and fieldDuration' });
+    if (
+      e.attack.kind === 'null_field' &&
+      (!e.attack.windup || !e.attack.cooldown || !e.attack.radius || !e.attack.fieldDuration)
+    ) {
+      issues.push({
+        registry: 'enemies',
+        id: e.id,
+        message: 'Null field attack requires windup, cooldown, radius, and fieldDuration',
+      });
     }
   }
 

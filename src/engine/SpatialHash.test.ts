@@ -66,7 +66,11 @@ function makeEnemy(id: number, x: number, y: number, radius = 15, state: Enemy['
     hangTimeDuration: 0,
     hangTimeArmed: false,
     hangTimeSlamming: false,
-    ink: 0, airHits: 0, launched: false, webCd: 0, wireCd: 0,
+    ink: 0,
+    airHits: 0,
+    launched: false,
+    webCd: 0,
+    wireCd: 0,
     slowTimer: 0,
     slowStrength: 0,
     weakenTimer: 0,
@@ -115,7 +119,10 @@ describe('SpatialHash', () => {
 
     const out: Enemy[] = new Array(16);
     const count = hash.queryRadius(96, 96, 40, out);
-    const ids = out.slice(0, count).map((e) => e.id).sort((a, b) => a - b);
+    const ids = out
+      .slice(0, count)
+      .map((e) => e.id)
+      .sort((a, b) => a - b);
 
     expect(ids).toEqual([1, 2]);
   });
@@ -139,7 +146,7 @@ describe('SpatialHash', () => {
     hash.rebuild(enemies, enemies.length);
     const out: Enemy[] = [];
     expect(hash.queryRadius(10, 10, 16.5, out, self)).toBe(6);
-    expect(out.map(e => e.id)).toEqual([4, 5, 6, 7, 8, 9]);
+    expect(out.map((e) => e.id)).toEqual([4, 5, 6, 7, 8, 9]);
     expect(hash.queryRadius(10, 10, 16.5, out)).toBe(enemies.length);
   });
 
@@ -275,9 +282,18 @@ describe('SpatialHash', () => {
     const enemies: Enemy[] = [];
     // Engineered exact ties around the origin (dx*dx+dy*dy is an exact integer).
     const tiePoints: Array<[number, number]> = [
-      [200, 0], [-200, 0], [0, 200], [0, -200],
-      [120, 160], [-120, 160], [120, -160], [-120, -160],
-      [160, 120], [-160, -120], [160, -120], [-160, 120],
+      [200, 0],
+      [-200, 0],
+      [0, 200],
+      [0, -200],
+      [120, 160],
+      [-120, 160],
+      [120, -160],
+      [-120, -160],
+      [160, 120],
+      [-160, -120],
+      [160, -120],
+      [-160, 120],
     ];
     tiePoints.forEach(([x, y], i) => enemies.push(makeEnemy(1000 + i, x, y)));
     for (let i = 0; i < 120; i++) {
@@ -285,9 +301,13 @@ describe('SpatialHash', () => {
     }
 
     // Snapshot buckets exactly as rebuild() saw them, in insertion order.
-    const CELL = 96, MIN = -3072, COLS = 64, PAD = 48;
+    const CELL = 96,
+      MIN = -3072,
+      COLS = 64,
+      PAD = 48;
     const snapshotCell = (e: Enemy) => {
-      let cx = Math.floor((e.x - MIN) / CELL), cy = Math.floor((e.y - MIN) / CELL);
+      let cx = Math.floor((e.x - MIN) / CELL),
+        cy = Math.floor((e.y - MIN) / CELL);
       cx = cx < 0 ? 0 : cx >= COLS ? COLS - 1 : cx;
       cy = cy < 0 ? 0 : cy >= COLS ? COLS - 1 : cy;
       return cy * COLS + cx;
@@ -365,9 +385,13 @@ describe('SpatialHash', () => {
     twin.x = 12;
     twin.y = 0;
 
-    const CELL = 96, MIN = -3072, COLS = 64, PAD = 48;
+    const CELL = 96,
+      MIN = -3072,
+      COLS = 64,
+      PAD = 48;
     const snapshotCell = (e: Enemy) => {
-      let cx = Math.floor((e.x - MIN) / CELL), cy = Math.floor((e.y - MIN) / CELL);
+      let cx = Math.floor((e.x - MIN) / CELL),
+        cy = Math.floor((e.y - MIN) / CELL);
       cx = cx < 0 ? 0 : cx >= COLS ? COLS - 1 : cx;
       cy = cy < 0 ? 0 : cy >= COLS ? COLS - 1 : cy;
       return cy * COLS + cx;
@@ -389,8 +413,11 @@ describe('SpatialHash', () => {
             const dy = e.y - y;
             const hitR = radius + e.radius;
             const d2 = dx * dx + dy * dy;
-            if (separating && (e === separating || e.state !== 'alive' || d2 <= 0.001 ||
-              d2 >= (separating.radius + e.radius) ** 2)) continue;
+            if (
+              separating &&
+              (e === separating || e.state !== 'alive' || d2 <= 0.001 || d2 >= (separating.radius + e.radius) ** 2)
+            )
+              continue;
             if (d2 <= hitR * hitR) {
               out.push(e);
               if (separating && out.length === 6) return out.map((v) => v.id);
@@ -417,7 +444,11 @@ describe('SpatialHash', () => {
     const out: Enemy[] = new Array(4);
     const ranges = [0, 18, 64, 180, 420, 900, 2200, 6000];
     const points: Array<[number, number]> = [
-      [0, 0], [10, 0], [-3000, -3000], [3000, 3000], [0, 2800],
+      [0, 0],
+      [10, 0],
+      [-3000, -3000],
+      [3000, 3000],
+      [0, 2800],
     ];
     for (let q = 0; q < 240; q++) {
       points.push([-3200 + rnd() * 6400, -3200 + rnd() * 6400]);
@@ -431,9 +462,7 @@ describe('SpatialHash', () => {
       // Separating against engine enemies reads live state; self/dying excluded.
       const sep = enemies[q % enemies.length]!;
       const sepCount = hash.queryRadius(sep.x, sep.y, sep.radius * 1.1, out, sep);
-      expect(out.slice(0, sepCount).map((e) => e.id)).toEqual(
-        baselineRadius(sep.x, sep.y, sep.radius * 1.1, sep),
-      );
+      expect(out.slice(0, sepCount).map((e) => e.id)).toEqual(baselineRadius(sep.x, sep.y, sep.radius * 1.1, sep));
     }
     // Explicit overlap query from `self`: dying neighbor is filtered live.
     const explicit = hash.queryRadius(0, 0, self.radius * 1.1, out, self);

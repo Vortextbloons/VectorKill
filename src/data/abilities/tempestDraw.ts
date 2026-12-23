@@ -65,7 +65,10 @@ export const tempestDrawBehavior: AbilityBehavior = {
 
     // Anchored Cyclone: instant cut around you, then a stationary cyclone keeps dragging and cutting enemies in.
     if (params.anchoredCyclone) {
-      const cycloneR = Math.max(135, Math.min(230 + params.cycloneRadiusBonus, radius * 0.85 + params.cycloneRadiusBonus));
+      const cycloneR = Math.max(
+        135,
+        Math.min(230 + params.cycloneRadiusBonus, radius * 0.85 + params.cycloneRadiusBonus),
+      );
       // Snapshot the instant cut's victims so Chain Draw can count its kills like the base ring.
       const snapCnt = world.spatialHash.queryRadius(p.x, p.y, radius, chainScratch);
       ctx.dealRadialBurst(p.x, p.y, radius, Math.round(dmg * 0.7), color, -1, 320 * kbSign, 160, true);
@@ -160,7 +163,7 @@ export const tempestDrawBehavior: AbilityBehavior = {
         p.x,
         p.y,
         22 + (k % 3) * 4,
-        (k / 10) * Math.PI * 2 + Math.random() * 0.18,
+        (k / 10) * Math.PI * 2 + world.rng.combat.next() * 0.18,
         radius * (0.58 + (k % 2) * 0.18),
         k % 2 === 0 ? color : 0xffffff,
         0.24,
@@ -181,25 +184,27 @@ export const tempestDrawBehavior: AbilityBehavior = {
       const dirX = dx / d;
       const dirY = dy / d;
 
-      const res = ctx.applyDamage(createDamageRequest('ability', {
-        source: 'ability',
-        target: e,
-        baseDamage: isExec ? e.hp + 10 : dmg,
-        dirX,
-        dirY,
-        canCrit: !isExec,
-        critChance: stats.critChance,
-        critMultiplier: stats.critMultiplier,
-        isExecute: isExec,
-        forceCritDisplay: isExec,
-        knockbackXY: 320 * kbSign,
-        knockbackZ: 160,
-        color,
-        preferredDeathKind: 'bisect',
-        applyTargetModifiers: !isExec,
-        emitHitVfx: false,
-        emitHitEvent: false,
-      }));
+      const res = ctx.applyDamage(
+        createDamageRequest('ability', {
+          source: 'ability',
+          target: e,
+          baseDamage: isExec ? e.hp + 10 : dmg,
+          dirX,
+          dirY,
+          canCrit: !isExec,
+          critChance: stats.critChance,
+          critMultiplier: stats.critMultiplier,
+          isExecute: isExec,
+          forceCritDisplay: isExec,
+          knockbackXY: 320 * kbSign,
+          knockbackZ: 160,
+          color,
+          preferredDeathKind: 'bisect',
+          applyTargetModifiers: !isExec,
+          emitHitVfx: false,
+          emitHitEvent: false,
+        }),
+      );
       if (res.killed) killHeals++;
     }
 

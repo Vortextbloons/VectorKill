@@ -11,12 +11,7 @@ import {
   State,
   Texture,
 } from 'pixi.js';
-import {
-  DAMAGE_GLYPH_CHARS,
-  MAX_DAMAGE_TEXT_GLYPHS,
-  layoutGlyphRun,
-  writeDamageGlyphs,
-} from './DamageGlyphText';
+import { DAMAGE_GLYPH_CHARS, MAX_DAMAGE_TEXT_GLYPHS, layoutGlyphRun, writeDamageGlyphs } from './DamageGlyphText';
 
 const FONT_SIZE = 18;
 // Rasterize at 3x logical size (matches the old 28px@2x BitmapFont density at 18px).
@@ -151,7 +146,8 @@ function buildDamageGlyphAtlas(): DamageGlyphAtlas {
     const ch = DAMAGE_GLYPH_CHARS[i]!;
     const m = measureCtx.measureText(ch);
     advances[i] = m.width / ATLAS_SCALE;
-    const hasBox = Number.isFinite(m.actualBoundingBoxLeft) &&
+    const hasBox =
+      Number.isFinite(m.actualBoundingBoxLeft) &&
       Number.isFinite(m.actualBoundingBoxRight) &&
       Number.isFinite(m.actualBoundingBoxAscent) &&
       Number.isFinite(m.actualBoundingBoxDescent);
@@ -386,20 +382,46 @@ export class GlyphMeshBatch {
       const x0 = this.penX[i]! + quadLeft;
       const x1 = this.penX[i]! + quadRight;
       this.pushQuad(
-        x0, yTop, x1, yBottom,
-        atlas.u0[code]!, atlas.v0[code]!, atlas.u1[code]!, atlas.v1[code]!,
-        r, g, b, alpha, cos, sin, scale, x, y,
+        x0,
+        yTop,
+        x1,
+        yBottom,
+        atlas.u0[code]!,
+        atlas.v0[code]!,
+        atlas.u1[code]!,
+        atlas.v1[code]!,
+        r,
+        g,
+        b,
+        alpha,
+        cos,
+        sin,
+        scale,
+        x,
+        y,
       );
     }
     return true;
   }
 
   private pushQuad(
-    x0: number, y0: number, x1: number, y1: number,
-    u0: number, v0: number, u1: number, v1: number,
-    r: number, g: number, b: number, a: number,
-    cos: number, sin: number, scale: number,
-    ox: number, oy: number,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    u0: number,
+    v0: number,
+    u1: number,
+    v1: number,
+    r: number,
+    g: number,
+    b: number,
+    a: number,
+    cos: number,
+    sin: number,
+    scale: number,
+    ox: number,
+    oy: number,
   ): void {
     const base = this.vertCount;
     const p = base * 2;
@@ -483,7 +505,12 @@ export class GlyphMeshBatch {
       this.localBounds.minY = this.boundsMinY;
       this.localBounds.maxX = this.boundsMaxX;
       this.localBounds.maxY = this.boundsMaxY;
-      this.boundsRect.set(this.boundsMinX, this.boundsMinY, this.boundsMaxX - this.boundsMinX, this.boundsMaxY - this.boundsMinY);
+      this.boundsRect.set(
+        this.boundsMinX,
+        this.boundsMinY,
+        this.boundsMaxX - this.boundsMinX,
+        this.boundsMaxY - this.boundsMinY,
+      );
     } else {
       this.localBounds.minX = 0;
       this.localBounds.minY = 0;

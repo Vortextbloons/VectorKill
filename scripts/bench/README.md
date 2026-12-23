@@ -1,8 +1,8 @@
 # VectorKill performance benchmark harness
 
 Reproducible baseline-vs-working-tree comparison in real headless Chrome
-(hardware GPU via ANGLE by default). Zero extra dependencies: Node >= 22
-(global `WebSocket` for CDP), `git`, and `pnpm` in PATH.
+(hardware GPU via ANGLE by default). Zero extra dependencies: Node >= 22.13
+(project engines; global `WebSocket` for CDP), `git`, and `pnpm` in PATH.
 
 ## Final working command
 
@@ -24,6 +24,7 @@ node scripts/bench/bench.mjs --scenes particle-only-balanced,particle-only-high 
 node scripts/bench/bench.mjs --scenes swarm-320,kyoka-lenses,raigo-launch,xp-magnet-pickup,gravity-well-saturated,high-status  # opt-in feature scenes (see below)
 node scripts/bench/bench.mjs --mobile-like --scenes warm-early,dense-late  # forced coarse pointer + tier-0 low quality
 node scripts/bench/bench.mjs --require-gpu-particles ...    # + fail unless current activated GPU particles
+node scripts/bench/bench.mjs --cpu-profile ...              # CDP V8 CPU profile for repeat 0 of each scene
 node scripts/bench/bench.mjs --gpu swiftshader              # software rasterizer (do not mix with hardware numbers)
 node scripts/bench/bench.mjs --keep-scratch                 # keep TEMP copies/profiles for debugging
 VK_DEBUG=1 node scripts/bench/bench.mjs ...                 # verbose CDP tracing
@@ -56,12 +57,15 @@ bar, explicit ms units, CSS-var colors, no page background.
    scratch dir under the OS temp dir; the working tree is copied there too
    (excluding `.git`, `node_modules`, `dist`). The summary records HEAD, dirty
    files, and a `src/**` content hash of the snapshot.
-2. Each TEMP copy gets one harness-only shim in `src/App.svelte` (anchored on
-   `const renderer = new Renderer();`): expose `window.__vkBench =
-   { game, renderer, getEnemyArchetype }` and **force RenderQuality tier 1
-   before `Renderer.init()` runs** by wrapping `quality.init` and disabling
-   `quality.sample` (opt-in particle-only-high later overrides to tier 2 at
-   runtime per scene). The real checkout is never patched, reset, or built in.
+2. Each TEMP copy gets one harness-only shim: in the current lazy-runtime shell
+   it patches `src/runtime.ts` (anchored on `const renderer = new Renderer();`)
+   and injects an auto-boot at the `// __VK_BENCH_BOOT__` marker in
+   `src/App.svelte`; older baselines patch `src/App.svelte` directly on the
+   same anchor. It exposes `window.__vkBench = { game, renderer, getEnemyArchetype }`
+   and **forces RenderQuality tier 1 before `Renderer.init()` runs** by wrapping
+   `quality.init` and disabling `quality.sample` (opt-in particle-only-high later
+   overrides to tier 2 at runtime per scene). The real checkout is never patched,
+   reset, or built in.
 3. `pnpm install --frozen-lockfile --prefer-offline` (junction fallback only
    when lockfiles are byte-identical) and `vite build` run in the TEMP copy;
    `dist/` is served on localhost and driven over CDP at 1280x720 @1x on a
@@ -73,7 +77,10 @@ bar, explicit ms units, CSS-var colors, no page background.
 ## Scenes and determinism
 
 `WaveDirector.update` is frozen and every scene tops entities up to fixed
-targets each frame from a seeded RNG (`Math.random` replaced per scene);
+targets each frame from a seeded RNG (`Math.random` replaced per scene). The
+game itself now takes a scene seed via `Game.startGame(character, loadout,
+seed)` and uses seeded `GameRng` streams (`combat`/`loot`/`wave`/`cosmetic`);
+the harness still passes and records the per-scene seed;
 movement is a deterministic rotating touch vector. Scenario-only controls
 keep fixed sim steps flowing without changing the measured systems: hit-stop
 cleared each frame, XP gems/blood orbs/chests removed before pickup, level-up
@@ -118,6 +125,25 @@ pause released, chest cinematics hurried, invulnerability held, HP refilled.
   `twin_cadence` with the projectile-heavy stress items (no sword
   mutations). Wells/anchors arise from real combat; counts are natural,
   not pinned. See caveats below.
+- `chain-storm` (opt-in seeded) — Kensei, **220 enemies**, chain/bleed/shatter
+  proc build (lightning + proc bridge stress). Fixed per-scene seed; intended
+  for `--scenes chain-storm`.
+- `endurance-long-run` (opt-in seeded) — Kensei mixed load (260 enemies,
+  60 projectiles, 120 particles, 24 decals, ability pulses) for longer runs:
+  `node scripts/bench/bench.mjs --scenes endurance-long-run --repeats 1 --warmup-steps 120 --measure-steps 3600 --cpu-profile`.
+  `--measure-steps 3600` is 60 simulated seconds (not 30 minutes; the genuine
+  30-simulated-minute benchmark is `pnpm test:long`). Engine
+  `BENCHMARK_SCENARIOS` uses the same character/seed/workload fields as this
+  browser catalog and is parity-tested in `benchmarkScenarios.test.ts`.
+- `yumi-endurance`, `raigo-endurance`, `kyoka-endurance` (opt-in seeded) —
+  alternate-character coverage with the same staged particle/projectile load
+  (Yumi 180 enemies/120 projectiles, Raigo 180/40, Kyoka 150/80); run directly
+  as `--scenes yumi-endurance,raigo-endurance,kyoka-endurance`. Each records
+  its seed so runs are reproducible; these are coverage scenes plus timing
+  samples, not fixed-input comparisons against old baselines.
+- `--cpu-profile` captures a V8 CPU profile via CDP for repeat 0 of each scene
+  (written into the run's `results/<timestamp>/` profile artifacts); use with
+  `--measure-steps 3600` for long-run profiling.
 
 ## What is measured, and the equivalence gates
 

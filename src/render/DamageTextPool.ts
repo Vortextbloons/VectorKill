@@ -33,12 +33,7 @@ export class DamageTextPool {
 
         const age = 1 - d.life / d.maxLife;
         // Punchy spring pop curve: rapid overshoot then crisp settle
-        const pop =
-          age < 0.14
-            ? 0.52 + (age / 0.14) * 0.96
-            : age < 0.34
-              ? 1.48 - ((age - 0.14) / 0.2) * 0.48
-              : 1.0;
+        const pop = age < 0.14 ? 0.52 + (age / 0.14) * 0.96 : age < 0.34 ? 1.48 - ((age - 0.14) / 0.2) * 0.48 : 1.0;
 
         const rotation = d.isCrit
           ? Math.sin(age * 16) * 0.08 * Math.max(0, 1 - age * 2) - 0.08
@@ -54,17 +49,7 @@ export class DamageTextPool {
               ? 0x4ade80
               : 0xf8fafc;
 
-        batch.pushDamageNumber(
-          d.value,
-          d.isCrit,
-          d.critTier,
-          sx,
-          sy,
-          d.scale * pop * 0.8,
-          rotation,
-          tint,
-          alpha,
-        );
+        batch.pushDamageNumber(d.value, d.isCrit, d.critTier, sx, sy, d.scale * pop * 0.8, rotation, tint, alpha);
         used++;
       }
     }

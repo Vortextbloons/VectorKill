@@ -1,0 +1,11 @@
+{
+  "entryRawBytes": 120000,
+  "entryGzipBytes": 45000,
+  "startupRawBytes": 300000,
+  "startupGzipBytes": 95000,
+  "startupScreens": ["TitleScreen-"],
+  "lazyChunksNotInStartup": ["Game-", "Renderer-", "runtime-"],
+  "maxChunkGzipBytes": 180000,
+  "requiredChunks": ["Game-", "Renderer-", "runtime-", "TitleScreen-", "CharacterSelectScreen-"],
+  "reportPath": "dist/bundle-report.json"
+}

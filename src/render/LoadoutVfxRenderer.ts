@@ -26,8 +26,7 @@ export function drawLoadoutVfx(g: Graphics, world: World, timeSec: number): void
     g.ellipse(sA.sx, sA.sy, rx, ry)
       .fill({ color: 0xd946ef, alpha: 0.24 * fade })
       .stroke({ width: 2.2, color: 0xfef08a, alpha: 0.68 * fade });
-    g.ellipse(sA.sx, sA.sy, rx * 0.55, ry * 0.55)
-      .fill({ color: 0xff7a18, alpha: 0.35 * fade });
+    g.ellipse(sA.sx, sA.sy, rx * 0.55, ry * 0.55).fill({ color: 0xff7a18, alpha: 0.35 * fade });
   }
 
   // 2) Alt wires (Slipknot Saw, Tripwire Briar, Rocket Drift Scorch, Snap cords)
@@ -40,10 +39,17 @@ export function drawLoadoutVfx(g: Graphics, world: World, timeSec: number): void
     worldToScreenInto(w.x2, w.y2, zLift, sB);
     const shimmer = w.kind === 'saw' ? 2 + Math.sin(timeSec * 42 + i) * 1.5 : 0;
     const baseW = w.kind === 'scorch' ? 14 : w.kind === 'briar' ? 7 : 4.5 + shimmer;
-    g.moveTo(sA.sx, sA.sy).lineTo(sB.sx, sB.sy)
+    g.moveTo(sA.sx, sA.sy)
+      .lineTo(sB.sx, sB.sy)
       .stroke({ width: baseW + 4, color: w.color, alpha: 0.35 * fade, cap: 'round' })
-      .moveTo(sA.sx, sA.sy).lineTo(sB.sx, sB.sy)
-      .stroke({ width: Math.max(1.8, baseW * 0.55), color: w.kind === 'briar' ? 0x6ee7b7 : 0xffffff, alpha: 0.9 * fade, cap: 'round' });
+      .moveTo(sA.sx, sA.sy)
+      .lineTo(sB.sx, sB.sy)
+      .stroke({
+        width: Math.max(1.8, baseW * 0.55),
+        color: w.kind === 'briar' ? 0x6ee7b7 : 0xffffff,
+        alpha: 0.9 * fade,
+        cap: 'round',
+      });
     if (w.kind === 'briar') {
       // Spiked thorn pips along the briar line
       for (let t = 0.2; t <= 0.85; t += 0.2) {
@@ -69,7 +75,8 @@ export function drawLoadoutVfx(g: Graphics, world: World, timeSec: number): void
     g.poly([sA.sx, sA.sy, sB.sx, sB.sy, topR.sx, topR.sy, topL.sx, topL.sy])
       .fill({ color: 0x67e8f9, alpha: 0.28 * fade })
       .stroke({ width: 2.5, color: 0xecfeff, alpha: 0.9 * fade });
-    g.moveTo(sA.sx, sA.sy).lineTo(topR.sx, topR.sy)
+    g.moveTo(sA.sx, sA.sy)
+      .lineTo(topR.sx, topR.sy)
       .stroke({ width: 1.4, color: 0xffffff, alpha: 0.55 * fade });
   }
 
@@ -82,8 +89,11 @@ export function drawLoadoutVfx(g: Graphics, world: World, timeSec: number): void
     worldToScreenInto(b.x, b.y, 0, sA);
     worldToScreenInto(b.x, b.y, b.z, sB);
     // Ground telegraph ring
-    g.ellipse(sA.sx, sA.sy, b.radius * ISO_SCALE_X, b.radius * ISO_SCALE_Y)
-      .stroke({ width: 1.6, color: blink ? 0xfef08a : 0xff7a18, alpha: 0.35 + u * 0.4 });
+    g.ellipse(sA.sx, sA.sy, b.radius * ISO_SCALE_X, b.radius * ISO_SCALE_Y).stroke({
+      width: 1.6,
+      color: blink ? 0xfef08a : 0xff7a18,
+      alpha: 0.35 + u * 0.4,
+    });
     // Shadow
     g.ellipse(sA.sx, sA.sy, 8, 4).fill({ color: 0x05060a, alpha: 0.45 });
     // Magma canister
@@ -112,9 +122,11 @@ export function drawLoadoutVfx(g: Graphics, world: World, timeSec: number): void
       const gEcho = world.shadowEchoes[i]!;
       if (!gEcho.active) continue;
       worldToScreenInto(gEcho.x, gEcho.y, 24, sB);
-      g.moveTo(sA.sx, sA.sy).lineTo(sB.sx, sB.sy)
+      g.moveTo(sA.sx, sA.sy)
+        .lineTo(sB.sx, sB.sy)
         .stroke({ width: 4, color: 0x818cf8, alpha: 0.32 })
-        .moveTo(sA.sx, sA.sy).lineTo(sB.sx, sB.sy)
+        .moveTo(sA.sx, sA.sy)
+        .lineTo(sB.sx, sB.sy)
         .stroke({ width: 1.6, color: 0xe0e7ff, alpha: 0.78 });
     }
   }
@@ -126,9 +138,11 @@ export function drawLoadoutVfx(g: Graphics, world: World, timeSec: number): void
       const e = world.enemies[i]!;
       if (e.state !== 'alive' || e.id !== p.wireAnchorTargetId) continue;
       worldToScreenInto(e.x, e.y, e.z + 24, sB);
-      g.moveTo(sA.sx, sA.sy).lineTo(sB.sx, sB.sy)
+      g.moveTo(sA.sx, sA.sy)
+        .lineTo(sB.sx, sB.sy)
         .stroke({ width: 5, color: 0x2dd4bf, alpha: 0.4 })
-        .moveTo(sA.sx, sA.sy).lineTo(sB.sx, sB.sy)
+        .moveTo(sA.sx, sA.sy)
+        .lineTo(sB.sx, sB.sy)
         .stroke({ width: 2, color: 0xffffff, alpha: 0.92 });
       g.ellipse(sB.sx, sB.sy + 14, 18, 9).stroke({ width: 2.2, color: 0x2dd4bf, alpha: 0.85 });
       break;
@@ -142,9 +156,11 @@ export function drawLoadoutVfx(g: Graphics, world: World, timeSec: number): void
     if (e.state !== 'alive') continue;
     if ((e.rivetTimer ?? 0) > 0) {
       worldToScreenInto(e.x, e.y, 0, sA);
-      g.moveTo(sA.sx, sA.sy + 4).lineTo(sA.sx, sA.sy - 46)
+      g.moveTo(sA.sx, sA.sy + 4)
+        .lineTo(sA.sx, sA.sy - 46)
         .stroke({ width: 5, color: 0xef4444, alpha: 0.88, cap: 'round' })
-        .moveTo(sA.sx, sA.sy + 2).lineTo(sA.sx, sA.sy - 44)
+        .moveTo(sA.sx, sA.sy + 2)
+        .lineTo(sA.sx, sA.sy - 44)
         .stroke({ width: 2, color: 0xfef08a, alpha: 0.95, cap: 'round' });
     }
     if (showFuse && (e.repeaterBurstTimer ?? 0) > 0 && (e.repeaterBurstHits ?? 0) > 0) {
@@ -158,12 +174,17 @@ export function drawLoadoutVfx(g: Graphics, world: World, timeSec: number): void
 
   // 9) Prism Cage triangle fill when 3 Conduits are active!
   if (world.hasSkill('pc_ab2_key')) {
-    let i0 = -1, i1 = -1, i2 = -1;
+    let i0 = -1,
+      i1 = -1,
+      i2 = -1;
     for (let i = 0; i < world.prismConduits.length; i++) {
       if (!world.prismConduits[i]!.active) continue;
       if (i0 < 0) i0 = i;
       else if (i1 < 0) i1 = i;
-      else { i2 = i; break; }
+      else {
+        i2 = i;
+        break;
+      }
     }
     if (i2 >= 0) {
       worldToScreenInto(world.prismConduits[i0!]!.x, world.prismConduits[i0!]!.y, 8, sA);

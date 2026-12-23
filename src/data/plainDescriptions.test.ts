@@ -33,9 +33,16 @@ const BANNED: { pattern: RegExp; label: string }[] = [
   { pattern: /<\d/, label: '"<35%" style threshold (write "below 35%")' },
   { pattern: /[—–]/, label: 'em or en dash (end the sentence or use a comma)' },
   { pattern: /[“”‘’]/, label: 'curly quote (write a straight quote)' },
-  { pattern: /\b(additionally|crucial|delve|enduring|enhance|fostering|garner|interplay|intricate|pivotal|showcase|tapestry|testament|underscore|vibrant)\b/i, label: 'stock AI vocabulary (use a plain word)' },
+  {
+    pattern:
+      /\b(additionally|crucial|delve|enduring|enhance|fostering|garner|interplay|intricate|pivotal|showcase|tapestry|testament|underscore|vibrant)\b/i,
+    label: 'stock AI vocabulary (use a plain word)',
+  },
   { pattern: /\b(unleash|unleashes|unleashed)\b/i, label: 'unleash (say what happens)' },
-  { pattern: /\b(huge|massive|crushing|blazing|scorching|breathtaking|groundbreaking|giant)\b/i, label: 'promotional adjective (give the number or cut it)' },
+  {
+    pattern: /\b(huge|massive|crushing|blazing|scorching|breathtaking|groundbreaking|giant)\b/i,
+    label: 'promotional adjective (give the number or cut it)',
+  },
   { pattern: /\bfoes?\b/i, label: 'foe (write "enemy")' },
   { pattern: /\bSP\b/, label: 'SP (write "skill point")' },
   { pattern: /\bLV\b/, label: 'LV (write "level")' },

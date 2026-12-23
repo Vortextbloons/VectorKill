@@ -23,7 +23,7 @@ export function resolveMaulBlock(host: MaulBlockHost, ctx: WeaponBlockContext): 
   host.ramShield = Math.max(0, host.ramShield - amount);
   if (host.hot) {
     host.stored += amount;
-    host.bumpMeltdown(w, 0.10);
+    host.bumpMeltdown(w, 0.1);
   }
 
   // Redline Valve (r_pas_2b): on shield break, dump up to 50 Pressure for emergency shield & delete nearby enemy shots.
@@ -82,21 +82,40 @@ export function resolveMaulBlock(host: MaulBlockHost, ctx: WeaponBlockContext): 
     const atkY = -dy / len;
     host.armParryCounter(w, atkX, atkY, parry);
     const blastR = 105 + Math.min(95, (parry - 1) * 18);
-    dealRadialBurst(p.x + atkX * 42, p.y + atkY * 42, blastR, base * (0.75 + 0.35 * parry), 0x5eead4, -1, 340, 175, undefined, 1.0);
+    dealRadialBurst(
+      p.x + atkX * 42,
+      p.y + atkY * 42,
+      blastR,
+      base * (0.75 + 0.35 * parry),
+      0x5eead4,
+      -1,
+      340,
+      175,
+      undefined,
+      1.0,
+    );
     w.spawnRingParticle(p.x, p.y, 20, 16, blastR, 0x5eead4, 0.28, true);
-    w.spawnParticleBurst(p.x + atkX * 26, p.y + atkY * 26, 22, 14, gold, 110, 340, 2, 5, 0.14, 0.32, 180, 'spark', true);
+    w.spawnParticleBurst(
+      p.x + atkX * 26,
+      p.y + atkY * 26,
+      22,
+      14,
+      gold,
+      110,
+      340,
+      2,
+      5,
+      0.14,
+      0.32,
+      180,
+      'spark',
+      true,
+    );
     w.addHitStop(0.055);
     w.addShake(8, atkX, atkY);
     w.events.push('parry_furnace', p.x, p.y, 22, atkX, atkY, parry, 0x5eead4);
   } else if (host.hot) {
-    dealRadialBurst(
-      p.x - (dx * 65) / len,
-      p.y - (dy * 65) / len,
-      95,
-      base * 0.5,
-      fire,
-      -1,
-    );
+    dealRadialBurst(p.x - (dx * 65) / len, p.y - (dy * 65) / len, 95, base * 0.5, fire, -1);
     w.events.pushOnce('forge_blast', p.x, p.y);
   }
 }

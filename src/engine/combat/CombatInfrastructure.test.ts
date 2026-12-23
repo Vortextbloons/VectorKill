@@ -270,7 +270,15 @@ describe('combat hook infrastructure', () => {
     ]);
     const buckets = [new HookBucket<TestDef>('onHit'), new HookBucket<TestDef>('onKill')];
 
-    rebuildHookBuckets(buckets, [{ id: 'both', stacks: 2 }, { id: 'kill', stacks: 1 }, { id: 'missing', stacks: 1 }], (id) => defs.get(id));
+    rebuildHookBuckets(
+      buckets,
+      [
+        { id: 'both', stacks: 2 },
+        { id: 'kill', stacks: 1 },
+        { id: 'missing', stacks: 1 },
+      ],
+      (id) => defs.get(id),
+    );
     expect(buckets[0]!.hooks).toEqual([{ def: both, stacks: 2 }]);
     expect(buckets[1]!.hooks).toEqual([
       { def: both, stacks: 2 },

@@ -24,8 +24,17 @@ export class SpritePool {
 
   // `blendMode` overrides the pool default for this draw only (pooled sprites
   // are reused, so it is re-applied every draw rather than left sticky).
-  draw(texture: Texture, x: number, y: number, width: number, height: number,
-    tint: number, alpha: number, rotation = 0, blendMode?: 'add' | 'normal'): void {
+  draw(
+    texture: Texture,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    tint: number,
+    alpha: number,
+    rotation = 0,
+    blendMode?: 'add' | 'normal',
+  ): void {
     // Saturated pools drop the excess draw instead of indexing past the array.
     if (this.used >= this.sprites.length) return;
     const sprite = this.sprites[this.used++]!;
@@ -73,9 +82,12 @@ export class EffectTextures {
     this.streak = renderer.generateTexture(g.clear().roundRect(0, 0, 32, 8, 4).fill(0xffffff));
     this.gems = GEM_COLORS.map((color, tier) => {
       const r = 5 + tier * 1.9;
-      g.clear().circle(0, 0, r * 1.55).fill({ color, alpha: 0.18 })
+      g.clear()
+        .circle(0, 0, r * 1.55)
+        .fill({ color, alpha: 0.18 })
         .poly([0, -r * 1.25, r * 0.9, 0, 0, r * 1.1, -r * 0.9, 0])
-        .fill(color).stroke({ width: 1.4, color: 0xf8fafc, alpha: 0.9 });
+        .fill(color)
+        .stroke({ width: 1.4, color: 0xf8fafc, alpha: 0.9 });
       return renderer.generateTexture({ target: g, resolution: 2, antialias: true });
     });
     g.destroy();

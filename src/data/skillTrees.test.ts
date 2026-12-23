@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../engine/world/World';
-import { canUnlockSkillNode, getSkillPointCap, getSkillTreeForCharacter, getTotalInvestedPoints, hasRemainingSkillTreeCapacity } from './skillTrees';
+import {
+  canUnlockSkillNode,
+  getSkillPointCap,
+  getSkillTreeForCharacter,
+  getTotalInvestedPoints,
+  hasRemainingSkillTreeCapacity,
+} from './skillTrees';
 
 describe('Character Skill Trees (4 Dedicated Kit Paths)', () => {
   it('defines 4 distinct kit paths (weapon, passive, space, e) for both Kensei and Yumi', () => {
@@ -68,8 +74,12 @@ describe('Character Skill Trees (4 Dedicated Kit Paths)', () => {
     expect(canUnlockSkillNode('kensei', 'k_wpn_2a', { k_wpn_1: 1 }, 5)).toBe(true);
     expect(canUnlockSkillNode('kensei', 'k_wpn_3', { k_wpn_1: 1, k_wpn_2a: 1 }, 5)).toBe(false);
     expect(canUnlockSkillNode('kensei', 'k_wpn_3', { k_wpn_1: 1, k_wpn_2a: 1, k_wpn_2b: 1 }, 5)).toBe(true);
-    expect(canUnlockSkillNode('kensei', 'k_wpn_key', { k_wpn_1: 1, k_wpn_2a: 1, k_wpn_2b: 1, k_wpn_3: 1 }, 5)).toBe(false);
-    expect(canUnlockSkillNode('kensei', 'k_wpn_key', { k_wpn_1: 2, k_wpn_2a: 1, k_wpn_2b: 1, k_wpn_3: 1 }, 5)).toBe(true);
+    expect(canUnlockSkillNode('kensei', 'k_wpn_key', { k_wpn_1: 1, k_wpn_2a: 1, k_wpn_2b: 1, k_wpn_3: 1 }, 5)).toBe(
+      false,
+    );
+    expect(canUnlockSkillNode('kensei', 'k_wpn_key', { k_wpn_1: 2, k_wpn_2a: 1, k_wpn_2b: 1, k_wpn_3: 1 }, 5)).toBe(
+      true,
+    );
     // Investment in another branch does not count toward the gate.
     expect(canUnlockSkillNode('kensei', 'k_wpn_3', { k_wpn_1: 1, k_wpn_2a: 1, k_pas_1: 4 }, 5)).toBe(false);
   });

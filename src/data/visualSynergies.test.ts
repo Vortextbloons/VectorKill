@@ -34,9 +34,7 @@ describe('visual mutation & resonance registry', () => {
       expect(Number.isInteger(SYNERGY_COLOR_A[def.id])).toBe(true);
       expect(Number.isInteger(SYNERGY_COLOR_B[def.id])).toBe(true);
       const reqCount =
-        (def.requiresMutations?.length ?? 0) +
-        (def.requiresItems?.length ?? 0) +
-        (def.requiresSkills?.length ?? 0);
+        (def.requiresMutations?.length ?? 0) + (def.requiresItems?.length ?? 0) + (def.requiresSkills?.length ?? 0);
       expect(reqCount, `${def.id} should require at least two pieces`).toBeGreaterThanOrEqual(2);
     }
   });
@@ -61,7 +59,9 @@ describe('visual mutation & resonance registry', () => {
       for (const a of mutationDefs) {
         for (const b of mutationDefs) {
           if (a.id === b.id) continue;
-          expect(a.incompatibleWith?.includes(b.id) ?? false, `${def.id}: ${a.id} incompatible with ${b.id}`).toBe(false);
+          expect(a.incompatibleWith?.includes(b.id) ?? false, `${def.id}: ${a.id} incompatible with ${b.id}`).toBe(
+            false,
+          );
         }
       }
 
@@ -98,9 +98,9 @@ describe('visual mutation & resonance registry', () => {
     expect(firstActiveSynergyFor(mask, 'vacuum_cut')?.id).toBe('maelstrom');
     expect(firstActiveSynergyFor(mask, 'orbiting_edge')?.id).toBe('maelstrom');
     // Missing one half turns the resonance off.
-    expect(
-      isSynergyActive(computeSynergyMask([{ id: 'vacuum_cut', stacks: 1 }], [], {}, 'kensei'), maelstrom.id),
-    ).toBe(false);
+    expect(isSynergyActive(computeSynergyMask([{ id: 'vacuum_cut', stacks: 1 }], [], {}, 'kensei'), maelstrom.id)).toBe(
+      false,
+    );
     // Wrong character does not inherit the Kensei-only resonance.
     expect(
       isSynergyActive(
@@ -129,6 +129,10 @@ describe('visual mutation & resonance registry', () => {
     );
     expect(isSynergyActive(mixed, 'jade_fortress')).toBe(true);
     expect(isSynergyActive(mixed, 'endless_gale')).toBe(true);
-    expect(activeSynergyDefs(mixed).map((d) => d.id).sort()).toEqual(['endless_gale', 'jade_fortress']);
+    expect(
+      activeSynergyDefs(mixed)
+        .map((d) => d.id)
+        .sort(),
+    ).toEqual(['endless_gale', 'jade_fortress']);
   });
 });

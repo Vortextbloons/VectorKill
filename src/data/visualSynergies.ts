@@ -442,10 +442,7 @@ export function firstActiveSynergy(mask: number): VisualSynergyDefinition | unde
 }
 
 /** First active resonance that includes this mutation or item, if any. */
-export function firstActiveSynergyFor(
-  mask: number,
-  mutationOrItemId: string,
-): VisualSynergyDefinition | undefined {
+export function firstActiveSynergyFor(mask: number, mutationOrItemId: string): VisualSynergyDefinition | undefined {
   if (mask === 0) return undefined;
   const list = SYNERGIES_BY_MUTATION[mutationOrItemId];
   if (!list) return undefined;

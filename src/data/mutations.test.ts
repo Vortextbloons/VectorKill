@@ -40,23 +40,43 @@ describe('Weapon mutations & decoupled stat resolution', () => {
   });
 
   it('filters incompatible mutations for both Kensei and Yumi', () => {
+    expect(isMutationEligible(MUTATION_MAP.pinball_edge!, [{ id: 'orbiting_edge', stacks: 1 }], 'kinetic_slash')).toBe(
+      false,
+    );
+    expect(isMutationEligible(MUTATION_MAP.orbiting_edge!, [{ id: 'pinball_edge', stacks: 1 }], 'kinetic_slash')).toBe(
+      false,
+    );
     expect(
-      isMutationEligible(MUTATION_MAP.pinball_edge!, [{ id: 'orbiting_edge', stacks: 1 }], 'kinetic_slash'),
+      isMutationEligible(
+        MUTATION_MAP.stillwater_step!,
+        [{ id: 'sky_step_vault', stacks: 1 }],
+        'kinetic_slash',
+        'kensei',
+      ),
     ).toBe(false);
     expect(
-      isMutationEligible(MUTATION_MAP.orbiting_edge!, [{ id: 'pinball_edge', stacks: 1 }], 'kinetic_slash'),
+      isMutationEligible(
+        MUTATION_MAP.sky_step_vault!,
+        [{ id: 'stillwater_step', stacks: 1 }],
+        'kinetic_slash',
+        'kensei',
+      ),
     ).toBe(false);
     expect(
-      isMutationEligible(MUTATION_MAP.stillwater_step!, [{ id: 'sky_step_vault', stacks: 1 }], 'kinetic_slash', 'kensei'),
+      isMutationEligible(
+        MUTATION_MAP.anchored_cyclone!,
+        [{ id: 'rolling_squall', stacks: 1 }],
+        'kinetic_slash',
+        'kensei',
+      ),
     ).toBe(false);
     expect(
-      isMutationEligible(MUTATION_MAP.sky_step_vault!, [{ id: 'stillwater_step', stacks: 1 }], 'kinetic_slash', 'kensei'),
-    ).toBe(false);
-    expect(
-      isMutationEligible(MUTATION_MAP.anchored_cyclone!, [{ id: 'rolling_squall', stacks: 1 }], 'kinetic_slash', 'kensei'),
-    ).toBe(false);
-    expect(
-      isMutationEligible(MUTATION_MAP.rolling_squall!, [{ id: 'anchored_cyclone', stacks: 1 }], 'kinetic_slash', 'kensei'),
+      isMutationEligible(
+        MUTATION_MAP.rolling_squall!,
+        [{ id: 'anchored_cyclone', stacks: 1 }],
+        'kinetic_slash',
+        'kensei',
+      ),
     ).toBe(false);
     expect(
       isMutationEligible(MUTATION_MAP.gravity_well!, [{ id: 'ricochet_fletching', stacks: 1 }], 'spirit_bow'),
@@ -75,12 +95,24 @@ describe('Weapon mutations & decoupled stat resolution', () => {
   it('Boomerang Arc conflicts with orbit/well/loom and never rolls for the maul', () => {
     expect(isMutationEligible(MUTATION_MAP.boomerang_arc!, [], 'thruster_maul', 'raigo')).toBe(false);
     expect(isMutationEligible(MUTATION_MAP.boomerang_arc!, [], 'kinetic_slash', 'kensei')).toBe(true);
-    expect(isMutationEligible(MUTATION_MAP.boomerang_arc!, [{ id: 'orbiting_edge', stacks: 1 }], 'kinetic_slash')).toBe(false);
-    expect(isMutationEligible(MUTATION_MAP.orbiting_edge!, [{ id: 'boomerang_arc', stacks: 1 }], 'kinetic_slash')).toBe(false);
-    expect(isMutationEligible(MUTATION_MAP.boomerang_arc!, [{ id: 'gravity_well', stacks: 1 }], 'spirit_bow', 'yumi')).toBe(false);
-    expect(isMutationEligible(MUTATION_MAP.gravity_well!, [{ id: 'boomerang_arc', stacks: 1 }], 'spirit_bow', 'yumi')).toBe(false);
-    expect(isMutationEligible(MUTATION_MAP.boomerang_arc!, [{ id: 'spirit_loom', stacks: 1 }], 'spirit_bow', 'yumi')).toBe(false);
-    expect(isMutationEligible(MUTATION_MAP.spirit_loom!, [{ id: 'boomerang_arc', stacks: 1 }], 'spirit_bow', 'yumi')).toBe(false);
+    expect(isMutationEligible(MUTATION_MAP.boomerang_arc!, [{ id: 'orbiting_edge', stacks: 1 }], 'kinetic_slash')).toBe(
+      false,
+    );
+    expect(isMutationEligible(MUTATION_MAP.orbiting_edge!, [{ id: 'boomerang_arc', stacks: 1 }], 'kinetic_slash')).toBe(
+      false,
+    );
+    expect(
+      isMutationEligible(MUTATION_MAP.boomerang_arc!, [{ id: 'gravity_well', stacks: 1 }], 'spirit_bow', 'yumi'),
+    ).toBe(false);
+    expect(
+      isMutationEligible(MUTATION_MAP.gravity_well!, [{ id: 'boomerang_arc', stacks: 1 }], 'spirit_bow', 'yumi'),
+    ).toBe(false);
+    expect(
+      isMutationEligible(MUTATION_MAP.boomerang_arc!, [{ id: 'spirit_loom', stacks: 1 }], 'spirit_bow', 'yumi'),
+    ).toBe(false);
+    expect(
+      isMutationEligible(MUTATION_MAP.spirit_loom!, [{ id: 'boomerang_arc', stacks: 1 }], 'spirit_bow', 'yumi'),
+    ).toBe(false);
   });
 
   it('caps distinct mutations at 5 per run while allowing infinite stacking on owned ones', () => {
@@ -97,7 +129,9 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     expect(isMutationEligible(MUTATION_MAP.skewer_volley!, ownedFive, 'spirit_bow', 'yumi')).toBe(false);
     // Already-owned mutations remain infinitely eligible
     expect(isMutationEligible(MUTATION_MAP.ricochet_fletching!, ownedFive, 'spirit_bow', 'yumi')).toBe(true);
-    expect(isMutationEligible(MUTATION_MAP.gravity_well!, [{ id: 'gravity_well', stacks: 50 }], 'spirit_bow', 'yumi')).toBe(true);
+    expect(
+      isMutationEligible(MUTATION_MAP.gravity_well!, [{ id: 'gravity_well', stacks: 50 }], 'spirit_bow', 'yumi'),
+    ).toBe(true);
 
     const choices = rollMutationChoices(ownedFive, 'spirit_bow', 3, Math.random, 'yumi');
     expect(choices.length).toBe(3);
@@ -367,7 +401,11 @@ describe('Pruned generic mutation patterns', () => {
 
   it('Still Eye empowers shots loosed while planted and sustains Focus', () => {
     const def = MUTATION_MAP.still_eye!;
-    const params = { standStillFocusRate: 0, overdriveDamageBonus: 0, overdriveSustainDuration: 0 } as unknown as PassiveParams;
+    const params = {
+      standStillFocusRate: 0,
+      overdriveDamageBonus: 0,
+      overdriveSustainDuration: 0,
+    } as unknown as PassiveParams;
     def.modifyPassive!(params, 2);
     expect(params.standStillFocusRate).toBeCloseTo(0.4);
     expect(params.overdriveDamageBonus).toBeCloseTo(0.4);

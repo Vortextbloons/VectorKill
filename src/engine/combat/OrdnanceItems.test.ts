@@ -54,15 +54,18 @@ describe('Ordnance item suite', () => {
     const { w, c } = setup('wax_seal_bomb');
     const target = addEnemy(w, 100, 0, 1000);
     const neighbor = addEnemy(w, 140, 0, 1000);
-    const rng = vi.spyOn(Math, 'random').mockReturnValue(0);
+    const rng = vi.spyOn(w.rng.combat, 'next').mockReturnValue(0);
     try {
-      c.damage.applyDamage(w, createDamageRequest('projectile', {
-        source: 'projectile',
-        target,
-        baseDamage: 10,
-        dirX: 1,
-        dirY: 0,
-      }));
+      c.damage.applyDamage(
+        w,
+        createDamageRequest('projectile', {
+          source: 'projectile',
+          target,
+          baseDamage: 10,
+          dirX: 1,
+          dirY: 0,
+        }),
+      );
       expect(w.ordnance.bombs.some((b) => b.active)).toBe(true);
       const hpBefore = neighbor.hp;
       c.updateItemEntities(w, WAX_BOMB_FUSE + 0.05);
@@ -78,15 +81,18 @@ describe('Ordnance item suite', () => {
     const { w, c } = setup('paper_dart', 'paper_dart');
     const first = addEnemy(w, 90, 0, 1000);
     const second = addEnemy(w, 200, 0, 1000);
-    const rng = vi.spyOn(Math, 'random').mockReturnValue(0);
+    const rng = vi.spyOn(w.rng.combat, 'next').mockReturnValue(0);
     try {
-      c.damage.applyDamage(w, createDamageRequest('projectile', {
-        source: 'projectile',
-        target: first,
-        baseDamage: 10,
-        dirX: 1,
-        dirY: 0,
-      }));
+      c.damage.applyDamage(
+        w,
+        createDamageRequest('projectile', {
+          source: 'projectile',
+          target: first,
+          baseDamage: 10,
+          dirX: 1,
+          dirY: 0,
+        }),
+      );
       const dart = w.ordnance.darts.find((d) => d.active)!;
       expect(dart).toBeDefined();
       expect(dart.damage).toBe(Math.round(w.computedWeaponStats.damage * 2.0));
@@ -192,15 +198,18 @@ describe('Ordnance item suite', () => {
   it('Spring-Trap Nail launches hit enemy upward and backward away from player', () => {
     const { w, c } = setup('spring_trap_nail');
     const e = addEnemy(w, w.player.x + 80, w.player.y, 1000);
-    const rng = vi.spyOn(Math, 'random').mockReturnValue(0);
+    const rng = vi.spyOn(w.rng.combat, 'next').mockReturnValue(0);
     try {
-      c.damage.applyDamage(w, createDamageRequest('projectile', {
-        source: 'projectile',
-        target: e,
-        baseDamage: 10,
-        dirX: 1,
-        dirY: 0,
-      }));
+      c.damage.applyDamage(
+        w,
+        createDamageRequest('projectile', {
+          source: 'projectile',
+          target: e,
+          baseDamage: 10,
+          dirX: 1,
+          dirY: 0,
+        }),
+      );
       expect(e.vz).toBeGreaterThan(200);
       expect(e.vx).toBeGreaterThan(300);
       expect(w.ordnance.springs.some((s) => s.active)).toBe(true);
@@ -212,15 +221,18 @@ describe('Ordnance item suite', () => {
   it('Sky-Mortar Seal calls down a delayed crater shell dealing heavy scaled damage and launching', () => {
     const { w, c } = setup('sky_mortar_seal', 'sky_mortar_seal');
     const e = addEnemy(w, 120, 0, 2000);
-    const rng = vi.spyOn(Math, 'random').mockReturnValue(0);
+    const rng = vi.spyOn(w.rng.combat, 'next').mockReturnValue(0);
     try {
-      c.damage.applyDamage(w, createDamageRequest('projectile', {
-        source: 'projectile',
-        target: e,
-        baseDamage: 10,
-        dirX: 1,
-        dirY: 0,
-      }));
+      c.damage.applyDamage(
+        w,
+        createDamageRequest('projectile', {
+          source: 'projectile',
+          target: e,
+          baseDamage: 10,
+          dirX: 1,
+          dirY: 0,
+        }),
+      );
       expect(w.ordnance.mortars.some((m) => m.active)).toBe(true);
       const hpBefore = e.hp;
       c.updateItemEntities(w, MORTAR_DELAY + 0.05);
@@ -235,16 +247,19 @@ describe('Ordnance item suite', () => {
     const { w, c } = setup('powder_keg_core', 'wax_seal_bomb');
     const target = addEnemy(w, 100, 0, 5000);
     const neighbor = addEnemy(w, 145, 0, 5000);
-    const rng = vi.spyOn(Math, 'random').mockReturnValue(0);
+    const rng = vi.spyOn(w.rng.combat, 'next').mockReturnValue(0);
     try {
       // Splash on attack hit
-      c.damage.applyDamage(w, createDamageRequest('projectile', {
-        source: 'projectile',
-        target,
-        baseDamage: 100,
-        dirX: 1,
-        dirY: 0,
-      }));
+      c.damage.applyDamage(
+        w,
+        createDamageRequest('projectile', {
+          source: 'projectile',
+          target,
+          baseDamage: 100,
+          dirX: 1,
+          dirY: 0,
+        }),
+      );
       expect(neighbor.hp).toBeLessThan(5000);
 
       // Wax-Seal Bomb pops -> queues a Powder-Keg second fuse
