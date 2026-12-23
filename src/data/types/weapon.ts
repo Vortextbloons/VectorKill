@@ -52,8 +52,6 @@ export interface WeaponProjectileProfile {
   trailInterval: number;
   arcWidth: number;
   spawnOffset: number;
-  echoRadius: number;
-  mirrorRadius: number;
 }
 
 export interface WeaponAnimationProfile {

@@ -36,8 +36,6 @@ export const WEAPONS = {
       trailInterval: 0.02,
       arcWidth: 1.65,
       spawnOffset: 25,
-      echoRadius: 50,
-      mirrorRadius: 50,
     },
     animation: {
       attackDuration: 0.15,
@@ -78,8 +76,6 @@ export const WEAPONS = {
       trailInterval: 0.015,
       arcWidth: 0.5,
       spawnOffset: 20,
-      echoRadius: 25,
-      mirrorRadius: 20,
     },
     animation: {
       attackDuration: 0.15,
@@ -96,7 +92,7 @@ export const WEAPONS = {
       damageReduction: 0, displacementResist: 0.75, maxHpBonus: 0, abilityCooldownMult: 1,
     },
     projectile: { radius: 34, collisionScale: 0.85, trailInterval: 0.02, arcWidth: 70 * Math.PI / 180,
-      spawnOffset: 0, echoRadius: 34, mirrorRadius: 34 },
+      spawnOffset: 0 },
     animation: { attackDuration: 0.44 },
   },
   prism_lock_rifle: {
@@ -134,8 +130,6 @@ export const WEAPONS = {
       trailInterval: 0.014,
       arcWidth: 0.36,
       spawnOffset: 24,
-      echoRadius: 18,
-      mirrorRadius: 17,
     },
     animation: {
       attackDuration: 0.09,

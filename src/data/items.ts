@@ -1,6 +1,7 @@
 import { pickWeighted } from './weightedRoll';
 import { canProc, childProcCoeff, critProcScale, isAirborne } from './procScaling';
 import { enemyHasTag, extendAilments } from './statusEffects';
+import { NO_HIT_OVERRIDE, normalizeUpgradeRegistry } from './upgradeDefinitions';
 import type {
   ActiveUpgrade,
   ChestSource,
@@ -302,31 +303,31 @@ export interface ItemDefinition {
   onFatalDamage?: (ctx: ItemHookContext) => boolean;
 }
 
-export const ITEM_REGISTRY = {
+export const ITEM_REGISTRY = normalizeUpgradeRegistry<ItemDefinition>()({
   silk_bobbin: {
-    id: 'silk_bobbin', name: "Silk Bobbin", rarity: 'common',
+    name: "Silk Bobbin", rarity: 'common',
     description: "Experience gems grant +3% attack speed and knockback for 2.5 seconds, refreshing up to 10 threads. Each extra Bobbin adds 1% per thread and 5 to the cap.",
-    maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#f9a8d4',
+    tags: ['item'], accentColor: '#f9a8d4',
   },
   alchemists_flask: {
-    id: 'alchemists_flask', name: "Alchemist's Flask", rarity: 'common',
+    name: "Alchemist's Flask", rarity: 'common',
     description: "Every 25 kills brews a flask. Cast E to heal 15 health and leave a pool for 4 seconds that makes enemies inside take +20% damage (+10% per extra stack).",
-    maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#94a3b8',
+    tags: ['item'], accentColor: '#94a3b8',
   },
   gamblers_dice: {
-    id: 'gamblers_dice', name: "Gambler's Dice", rarity: 'rare',
+    name: "Gambler's Dice", rarity: 'rare',
     description: "Every 8th attack rolls a die. 1-2 deals half damage with triple knockback, 3-4 guarantees a critical hit, 5 doubles size and adds 6 pierce, 6 triggers shock, burn or shatter. +1 minimum roll per extra stack.",
     maxStacks: 6, infinite: false, tags: ['item'], accentColor: '#fb7185',
   },
   resonance_chime: {
-    id: 'resonance_chime', name: "Resonance Chime", rarity: 'rare',
+    name: "Resonance Chime", rarity: 'rare',
     description: "Every 5 lightning, shatter, thunderclap or burning/bleeding damage instances fire a free 65% base attack toward that enemy. Needs 1 fewer hit per extra stack, minimum 2.",
     maxStacks: 4, infinite: false, tags: ['item'], accentColor: '#c4b5fd',
   },
   static_loom: {
-    id: 'static_loom', name: "Static Loom", rarity: 'rare',
+    name: "Static Loom", rarity: 'rare',
     description: "Every 4 experience gems send lightning for 60% weapon damage to 2 enemies (+20% and 1 target per extra stack).",
-    maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#67e8f9',
+    tags: ['item'], accentColor: '#67e8f9',
     procKind: 'lightning',
     fireProc: (enemy, ctx) => {
       const dmg = Math.max(12, Math.round(ctx.weaponDamage * (0.6 + (ctx.stacks - 1) * 0.2)));
@@ -334,98 +335,95 @@ export const ITEM_REGISTRY = {
     },
   },
   mercury_compass: {
-    id: 'mercury_compass', name: "Mercury Compass", rarity: 'common',
+    name: "Mercury Compass", rarity: 'common',
     description: "Each 1% bonus move speed, including temporary boosts, grants +0.5% weapon damage and size (+0.5% per 2 extra stacks).",
-    maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#2dd4bf',
+    tags: ['item'], accentColor: '#2dd4bf',
   },
   ironclad_abacus: {
-    id: 'ironclad_abacus', name: "Ironclad Abacus", rarity: 'rare',
+    name: "Ironclad Abacus", rarity: 'rare',
     description: "Every 10 combined maximum health and shield grants +1% weapon damage and knockback (+1% per 2 extra stacks).",
-    maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#93c5fd',
+    tags: ['item'], accentColor: '#93c5fd',
   },
   collectors_rack: {
-    id: 'collectors_rack', name: "Collector's Rack", rarity: 'rare',
+    name: "Collector's Rack", rarity: 'rare',
     description: "Each distinct item you own grants +3% all damage per stack.",
-    maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#fdba74',
+    tags: ['item'], accentColor: '#fdba74',
   },
   ailment_ledger: {
-    id: 'ailment_ledger', name: "Ailment Ledger", rarity: 'rare',
+    name: "Ailment Ledger", rarity: 'rare',
     description: "Each bleed, burn, slow or airborne stack on nearby enemies grants +1% attack speed (+1% per 2 extra stacks) and +0.7% move speed. Counts up to 30 stacks (+15 per extra stack).",
-    maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#d8b4fe',
+    tags: ['item'], accentColor: '#d8b4fe',
   },
   smugglers_coin: {
-    id: 'smugglers_coin', name: "Smuggler's Coin", rarity: 'common',
+    name: "Smuggler's Coin", rarity: 'common',
     description: "20% chance to upgrade a chest by one rarity tier (+10% per extra stack, up to 70%).",
     maxStacks: 6, infinite: false, tags: ['item'], accentColor: '#facc15',
   },
   scholars_inkpot: {
-    id: 'scholars_inkpot', name: "Scholar's Inkpot", rarity: 'common',
+    name: "Scholar's Inkpot", rarity: 'common',
     description: "Every 3 level-ups grant a bonus skill point or +10% experience gain if your tree is full. Merged gems grant +20% experience (+10% per extra stack).",
-    maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#a5b4fc',
+    tags: ['item'], accentColor: '#a5b4fc',
   },
   alchemists_crucible: {
-    id: 'alchemists_crucible', name: "Alchemist's Crucible", rarity: 'legendary',
+    name: "Alchemist's Crucible", rarity: 'legendary',
     description: "On pickup and every 3 chests afterward, copy another owned item, favoring rare and legendary items. Each extra stack reduces the interval by 1 chest, minimum 1.",
     maxStacks: 3, infinite: false, tags: ['item'], accentColor: '#fbbf24',
   },
   travelers_gourd: {
-    id: 'travelers_gourd', name: "Traveler's Gourd", rarity: 'common',
+    name: "Traveler's Gourd", rarity: 'common',
     description: 'Collect 15 experience gems to store a sip (max 3). Losing health uses one for 10 health (+4 per extra stack) and +20% speed for 1.5 seconds.',
-    maxStacks: 999, infinite: true, tags: ['item', 'defense'], accentColor: '#34d399',
+    tags: ['item', 'defense'], accentColor: '#34d399',
   },
   straw_decoy: {
-    id: 'straw_decoy', name: "Straw Decoy", rarity: 'rare',
+    name: "Straw Decoy", rarity: 'rare',
     description: 'On hit, warp away and leave a straw dummy that taunts nearby enemies for 1.5 seconds (+0.4 seconds). Ready again after 12 seconds (-1.5 seconds, min 5 seconds).',
-    maxStacks: 999, infinite: true, tags: ['item', 'defense'], accentColor: '#38bdf8',
+    tags: ['item', 'defense'], accentColor: '#38bdf8',
   },
   wind_chime: {
-    id: 'wind_chime', name: "Wind-Chime", rarity: 'common',
+    name: "Wind-Chime", rarity: 'common',
     description: 'Narrowly dodge a shot or blast for +20% speed and magnet range (+60, then +20 more per extra stack) for 2 seconds (+0.5 seconds). Ready again after 0.5 seconds.',
-    maxStacks: 999, infinite: true, tags: ['item', 'vacuum'], accentColor: '#67e8f9',
+    tags: ['item', 'vacuum'], accentColor: '#67e8f9',
   },
   cloud_step_sandals: {
-    id: 'cloud_step_sandals', name: "Cloud-Step Sandals", rarity: 'rare',
+    name: "Cloud-Step Sandals", rarity: 'rare',
     description: 'While moving, leave a 6-second pad every 6 seconds (-0.6 seconds, min 2.5 seconds). Cross it for +55% speed and phase through enemies for 10 seconds.',
     maxStacks: 7, infinite: false, tags: ['item', 'defense'], accentColor: '#7dd3fc',
   },
   billiard_sash: {
-    id: 'billiard_sash', name: "Billiard Sash", rarity: 'rare',
+    name: "Billiard Sash", rarity: 'rare',
     description: 'Knocked or launched enemies ricochet into others, transferring 120% knockback (+20%) and stunning both for 0.6 seconds.',
-    maxStacks: 999, infinite: true, tags: ['item', 'launch', 'ricochet'], accentColor: '#2dd4bf',
+    tags: ['item', 'launch', 'ricochet'], accentColor: '#2dd4bf',
   },
   red_ink_ledger: {
-    id: 'red_ink_ledger', name: "Red-Ink Ledger", rarity: 'rare',
+    name: "Red-Ink Ledger", rarity: 'rare',
     description: 'Delay 40% of damage to your health (+10%, cap 75%) over 4 seconds. Each kill erases 2 debt and each experience gem erases 1.',
     maxStacks: 5, infinite: false, tags: ['item', 'defense'], accentColor: '#fb7185',
   },
   wayfarers_lantern: {
-    id: 'wayfarers_lantern', name: "Wayfarer's Lantern", rarity: 'rare',
+    name: "Wayfarer's Lantern", rarity: 'rare',
     description: 'Chests require 10% fewer kills (+4%, cap 30%). Enter a new zone to vacuum all experience gems for 3 seconds. Ready again after 15 seconds.',
     maxStacks: 6, infinite: false, tags: ['item', 'vacuum'], accentColor: '#f59e0b',
   },
   origami_crane: {
-    id: 'origami_crane', name: "Origami Crane", rarity: 'legendary',
+    name: "Origami Crane", rarity: 'legendary',
     description: 'A circling crane collects distant experience, charges nearby shrines at double speed, catches a nearby shot every 1.8 seconds (-0.25 seconds per stack), and fires a bolt back for 150% weapon damage.',
     maxStacks: 8, infinite: false, tags: ['item', 'orbit', 'vacuum'], accentColor: '#fef3c7',
   },
   sanctuary_bell: {
-    id: 'sanctuary_bell', name: "Sanctuary Bell", rarity: 'legendary',
+    name: "Sanctuary Bell", rarity: 'legendary',
     description: 'E creates a 5-second dome (+1 second). Shots freeze at its edge and enemies inside slow by 50%. Inside, heal 4 health per second (+2) and recharge SPACE twice as fast.',
-    maxStacks: 999, infinite: true, tags: ['item', 'defense', 'ability'], accentColor: '#fde68a',
+    tags: ['item', 'defense', 'ability'], accentColor: '#fde68a',
   },
   zero_g_biwa: {
-    id: 'zero_g_biwa', name: "Zero-G Biwa", rarity: 'legendary',
+    name: "Zero-G Biwa", rarity: 'legendary',
     description: 'Every 12 seconds (-1.5 seconds, min 6 seconds), lift nearby enemies for 2.5 seconds and deal 150% weapon damage (+50% per extra stack). They drift outward and cannot attack until landing.',
     maxStacks: 5, infinite: false, tags: ['item', 'launch'], accentColor: '#c4b5fd',
   },
   // ---- COMMON (6) ----
   weighted_whetstone: {
-    id: 'weighted_whetstone',
     name: 'Weighted Whetstone',
     description: `Every hit deals ${WHETSTONE_FLAT_DMG} more damage, plus ${pct(WHETSTONE_PCT_DMG)} more damage overall, and knocks enemies ${pct(WHETSTONE_KB)} farther back.`,
     rarity: 'common',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item'],
     accentColor: '#94a3b8',
     modifyStatsFlat: (stats, stacks) => {
@@ -437,12 +435,9 @@ export const ITEM_REGISTRY = {
     },
   },
   quicksilver_charm: {
-    id: 'quicksilver_charm',
     name: 'Quicksilver Vial',
     description: `You attack ${pct(QUICKSILVER_RATE)} faster, and your arrows and slashes travel ${pct(QUICKSILVER_SPEED)} faster.`,
     rarity: 'common',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item'],
     accentColor: '#94a3b8',
     modifyStatsMult: (stats, stacks) => {
@@ -454,12 +449,9 @@ export const ITEM_REGISTRY = {
     },
   },
   broadened_seal: {
-    id: 'broadened_seal',
     name: 'Titan Signet',
     description: `Your attacks are ${pct(BROADENED_AREA)} bigger, and they pass through ${BROADENED_PIERCE} extra enemy.`,
     rarity: 'common',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item'],
     accentColor: '#94a3b8',
     modifyStatsFlat: (stats, stacks) => {
@@ -472,12 +464,9 @@ export const ITEM_REGISTRY = {
     },
   },
   wind_sandals: {
-    id: 'wind_sandals',
     name: 'Wind-Tread Sandals',
     description: `You move ${pct(SANDALS_SPEED)} faster, and experience gems fly to you from farther away.`,
     rarity: 'common',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item'],
     accentColor: '#94a3b8',
     modifyStatsFlat: (stats, stacks) => {
@@ -491,12 +480,9 @@ export const ITEM_REGISTRY = {
     },
   },
   iron_bracer: {
-    id: 'iron_bracer',
     name: 'Iron Bracer',
     description: `You gain ${BRACER_HP} more health, every hit you take deals ${pct(BRACER_DR)} less damage, and enemy shoves, pulls, and launches displace you ${pct(BRACER_DISP)} less per rank. Your hits also knock enemies ${BRACER_KB} farther back per rank, up to ${BRACER_KB_CAP} farther.`,
     rarity: 'common',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'defense'],
     accentColor: '#94a3b8',
     modifyStatsFlat: (stats, stacks) => {
@@ -510,12 +496,9 @@ export const ITEM_REGISTRY = {
     },
   },
   cracked_lens: {
-    id: 'cracked_lens',
     name: 'Cracked Lens',
     description: `Your hits land as critical hits ${pct(LENS_CRIT)} more often, and critical hits deal ${pct(LENS_CRIT_MULT)} more damage. Critical-hit chance past 100% raises your critical-hit tier instead of being wasted (100% is Tier 1, 200% is Tier 2, and higher tiers keep scaling with no cap).`,
     rarity: 'common',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'crit'],
     accentColor: '#94a3b8',
     modifyStatsFlat: (stats, stacks) => {
@@ -527,12 +510,9 @@ export const ITEM_REGISTRY = {
 
   // ---- RARE (6) ----
   reapers_bell: {
-    id: 'reapers_bell',
     name: "Reaper's Bell",
     description: `Your hits land as critical hits ${pct(REAPER_CRIT)} more often. Every 10 kills makes your next attack come sooner, and also makes your abilities (SPACE and E) ready again sooner.`,
     rarity: 'rare',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'crit', 'ability'],
     accentColor: '#38bdf8',
     modifyStatsFlat: (stats, stacks) => {
@@ -547,24 +527,21 @@ export const ITEM_REGISTRY = {
     },
   },
   chain_spark: {
-    id: 'chain_spark',
     name: 'Voltaic Battery',
     description: `When you land a critical hit, lightning jumps from that enemy to nearby enemies and damages them. Taking this again adds more jumps and stronger lightning. Bigger critical hits make the lightning jump to even more enemies and hit harder.`,
     rarity: 'rare',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'lightning', 'crit'],
     accentColor: '#38bdf8',
     procKind: 'lightning',
     onHit: (_proj, enemy, ctx) => {
-      if (!ctx.isCrit) return {};
+      if (!ctx.isCrit) return NO_HIT_OVERRIDE;
       // Crit tiers fork the storm: tier 2 = 2x jumps and +50% damage, tier 3 = 3x jumps...
       const scale = critProcScale(ctx.procCritTier);
       const bounces = (1 + ctx.stacks) * scale;
       const dmg = Math.max(8, Math.round(ctx.damageDealt * (CHAIN_BASE_DMG + (ctx.stacks - 1) * CHAIN_STACK_DMG) * (1 + 0.5 * (scale - 1))));
       ctx.triggerChainLightning(enemy.x, enemy.y, enemy.z + 22, enemy.id, dmg, bounces);
       ctx.notifyItemProc(enemy, 'chain_spark');
-      return {};
+      return NO_HIT_OVERRIDE;
     },
     fireProc: (enemy, ctx) => {
       const base = Math.max(1, ctx.damageDealt || ctx.weaponDamage);
@@ -575,12 +552,9 @@ export const ITEM_REGISTRY = {
     },
   },
   crimson_needle: {
-    id: 'crimson_needle',
     name: 'Crimson Needle',
     description: `Your hits make enemies bleed, taking damage over time for ${BLEED_DURATION} seconds. Each hit adds a new bleed with its own timer, so hitting the same enemy many times stacks up many bleeds at once.`,
     rarity: 'rare',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'bleed'],
     accentColor: '#38bdf8',
     procKind: 'bleed',
@@ -590,7 +564,7 @@ export const ITEM_REGISTRY = {
       const stacks = critProcScale(ctx.procCritTier);
       for (let i = 0; i < stacks; i++) ctx.applyBleed(enemy, dps, BLEED_DURATION, BLEED_PER_STACK_BONUS);
       ctx.notifyItemProc(enemy, 'crimson_needle');
-      return {};
+      return NO_HIT_OVERRIDE;
     },
     fireProc: (enemy, ctx) => {
       const base = Math.max(1, ctx.damageDealt || ctx.weaponDamage);
@@ -600,12 +574,9 @@ export const ITEM_REGISTRY = {
     },
   },
   static_anklet: {
-    id: 'static_anklet',
     name: 'Static Anklet',
     description: `You move ${pct(STATIC_SPEED)} faster. Running around builds up static charge. When the charge is full, your next hit releases a ring of lightning that damages enemies around where you hit.`,
     rarity: 'rare',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'lightning'],
     accentColor: '#38bdf8',
     procKind: 'lightning',
@@ -618,13 +589,13 @@ export const ITEM_REGISTRY = {
       }
     },
     onHit: (proj, enemy, ctx) => {
-      if (!ctx.consumeStaticCharge()) return {};
+      if (!ctx.consumeStaticCharge()) return NO_HIT_OVERRIDE;
       const scale = critProcScale(ctx.procCritTier);
       const dmg = Math.max(20, Math.round(proj.damage * (STATIC_BASE_DMG + (ctx.stacks - 1) * STATIC_STACK_DMG) * (1 + 0.25 * (scale - 1))));
       const rad = (STATIC_BASE_RADIUS + (ctx.stacks - 1) * STATIC_STACK_RADIUS) * (1 + 0.15 * (scale - 1));
       ctx.triggerStaticShock(enemy.x, enemy.y, rad, dmg);
       ctx.notifyItemProc(enemy, 'static_anklet');
-      return {};
+      return NO_HIT_OVERRIDE;
     },
     fireProc: (enemy, ctx) => {
       const base = Math.max(1, ctx.damageDealt || ctx.weaponDamage);
@@ -635,12 +606,9 @@ export const ITEM_REGISTRY = {
     },
   },
   shatter_gauntlet: {
-    id: 'shatter_gauntlet',
     name: 'Shatter Gauntlet',
     description: `When an enemy dies, it explodes and damages nearby enemies. Taking this again makes the explosion bigger and stronger.`,
     rarity: 'rare',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'ember'],
     accentColor: '#38bdf8',
     procKind: 'shatter',
@@ -664,24 +632,21 @@ export const ITEM_REGISTRY = {
     },
   },
   vampiric_knot: {
-    id: 'vampiric_knot',
     name: 'Blood Tether',
     description: `Your hits land as critical hits ${pct(VAMP_CRIT)} more often. Critical hits drop a blood orb that heals you for ${VAMP_BASE_HEAL} health when you walk over it (taking this again makes it heal ${VAMP_STACK_HEAL} more). If you pick one up while your health is already full, your next attack deals ${pct(BLOOD_OVERCHARGE_DMG_PER_STACK)} more damage and is ${pct(BLOOD_OVERCHARGE_SIZE_PER_STACK)} bigger. This bonus can stack up to ${BLOOD_OVERCHARGE_MAX_STACKS} times. Higher critical-hit tiers drop more blood orbs from a single hit.`,
     rarity: 'rare',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'crit', 'defense'],
     accentColor: '#38bdf8',
     modifyStatsFlat: (stats, stacks) => {
       stats.critChance += VAMP_CRIT * stacks;
     },
     onHit: (_proj, enemy, ctx) => {
-      if (!ctx.isCrit) return {};
+      if (!ctx.isCrit) return NO_HIT_OVERRIDE;
       const heal = VAMP_BASE_HEAL + (ctx.stacks - 1) * VAMP_STACK_HEAL;
       // One orb per crit tier: tier 2 drops two blood orbs, tier 3 drops three.
       const orbs = critProcScale(ctx.procCritTier);
       for (let i = 0; i < orbs; i++) ctx.spawnBloodOrb(enemy.x, enemy.y, enemy.z + 18, heal);
-      return {};
+      return NO_HIT_OVERRIDE;
     },
     onKill: (_proj, enemy, ctx) => {
       // Secondary proc kills (lightning, shatter bursts, slams) feed the tether too,
@@ -698,12 +663,9 @@ export const ITEM_REGISTRY = {
 
   // ---- LEGENDARY (5) ----
   seismic_anvil: {
-    id: 'seismic_anvil',
     name: 'Seismic Anvil',
     description: `Your hits launch enemies high into the air. When a launched enemy lands, it sends out a shockwave that launches nearby enemies to ${pct(SEISMIC_DOMINO_HEIGHT_RATIO)} of that height. Enemies in the air take ${pct(SEISMIC_AIRBORNE_DMG_BONUS)} more damage from everything.`,
     rarity: 'legendary',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'launch'],
     accentColor: '#fbbf24',
     modifyStatsFlat: (stats, stacks) => {
@@ -733,12 +695,9 @@ export const ITEM_REGISTRY = {
     },
   },
   chrono_hourglass: {
-    id: 'chrono_hourglass',
     name: 'Brass Hourglass',
     description: `Your abilities (SPACE and E) are ready again ${pct(1 - CHRONO_CD_MULT)} sooner. When you use an ability, a time ghost appears and repeats that ability ${CHRONO_GHOST_DELAY} seconds later at ${pct(CHRONO_GHOST_POWER)} strength. The ghost also slows nearby enemies and their shots by ${pct(CHRONO_SLOW_STRENGTH)} for ${CHRONO_SLOW_DURATION} seconds.`,
     rarity: 'legendary',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'ability', 'echo'],
     accentColor: '#fbbf24',
     modifyStatsMult: (stats, stacks) => {
@@ -755,12 +714,9 @@ export const ITEM_REGISTRY = {
     },
   },
   twin_mirror: {
-    id: 'twin_mirror',
     name: 'Folding Mirror',
     description: `Every ${MIRROR_INTERVAL} seconds, and whenever you cast your SPACE ability, a mirror copy of you appears for ${MIRROR_DURATION} seconds. It copies all of your attacks from the opposite side, dealing ${pct(MIRROR_BASE_MULT)} damage, and it sends enemy shots back at them for ${MIRROR_REFLECT_MULT} times the damage.`,
     rarity: 'legendary',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'echo', 'defense'],
     accentColor: '#fbbf24',
     onMove: (dt, _moveMag, ctx) => {
@@ -779,12 +735,9 @@ export const ITEM_REGISTRY = {
     },
   },
   phoenix_ember: {
-    id: 'phoenix_ember',
     name: 'Phoenix Ember',
     description: `You gain ${PHOENIX_HP_BONUS} more health. If a hit would kill you, you come back to life at ${pct(PHOENIX_REVIVE_RATIO)} health with a blast that damages enemies around you. This comes back after ${PHOENIX_BASE_KILLS} kills. While it is ready, enemies you hit start burning, taking damage over time equal to ${pct(PHOENIX_BURN_CONVERT)} of your hit damage every second, and you attack ${pct(PHOENIX_AURA_ASPD)} faster.`,
     rarity: 'legendary',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'defense', 'ember'],
     accentColor: '#fbbf24',
     hasRevive: true,
@@ -793,12 +746,12 @@ export const ITEM_REGISTRY = {
       stats.maxHpBonus += stacks * PHOENIX_HP_BONUS;
     },
     onHit: (_proj, enemy, ctx) => {
-      if (!ctx.isPhoenixReady()) return {};
+      if (!ctx.isPhoenixReady()) return NO_HIT_OVERRIDE;
       const burnDps = Math.max(4, ctx.damageDealt * PHOENIX_BURN_CONVERT * (1 + (ctx.stacks - 1) * 0.25));
       const burnStacks = critProcScale(ctx.procCritTier);
       for (let i = 0; i < burnStacks; i++) ctx.applyBurn(enemy, burnDps, Math.min(6, 3 + (ctx.stacks - 1) * 0.5));
       ctx.notifyItemProc(enemy, 'phoenix_ember');
-      return {};
+      return NO_HIT_OVERRIDE;
     },
     fireProc: (enemy, ctx) => {
       if (!ctx.isPhoenixReady()) return;
@@ -815,12 +768,9 @@ export const ITEM_REGISTRY = {
     },
   },
   catalyst_core: {
-    id: 'catalyst_core',
     name: 'Catalyst Core',
     description: `When an enemy has at least ${CATALYST_MIN_CONDITIONS} of these effects at once, it explodes. The effects are bleeding, burning, slowed down, pinned, fractured, refracted, weakened, marked, and being launched into the air. The explosion damages nearby enemies and passes those effects on to them. The same enemy cannot explode again for ${CATALYST_COOLDOWN} seconds.`,
     rarity: 'legendary',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'ember', 'bleed', 'launch'],
     accentColor: '#fbbf24',
     procKind: 'shatter',
@@ -833,23 +783,17 @@ export const ITEM_REGISTRY = {
 
   // ---- NEW SUBTLE COMBO ITEMS (5) ----
   jade_ward: {
-    id: 'jade_ward',
     name: 'Jade Ward',
     description: `You gain a shield that blocks up to ${WARD_HP} damage for each copy you take. The shield comes back ${WARD_RECHARGE_DELAY} seconds after you last took damage.`,
     rarity: 'common',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'defense'],
     accentColor: '#94a3b8',
     shieldPerStack: WARD_HP,
   },
   hunters_compass: {
-    id: 'hunters_compass',
     name: "Hunter's Compass",
     description: `Enemies that are bleeding, burning, or slowed down take ${pct(COMPASS_BONUS)} more damage from you for each copy you take.`,
     rarity: 'common',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'crit'],
     accentColor: '#94a3b8',
     getTargetDamageMult: (enemy, stacks) => {
@@ -861,18 +805,15 @@ export const ITEM_REGISTRY = {
     onHit: (_proj, enemy, ctx) => {
       // Compass feeding: hitting an ailed enemy extends its ailments, scaling with stacks.
       const extend = Math.min(2, (ctx.stacks - 1) * 0.15);
-      if (extend <= 0) return {};
+      if (extend <= 0) return NO_HIT_OVERRIDE;
       extendAilments(enemy, extend);
-      return {};
+      return NO_HIT_OVERRIDE;
     },
   },
   ashen_talisman: {
-    id: 'ashen_talisman',
     name: 'Wildfire Talisman',
     description: `Your hits set enemies on fire for ${BURN_DURATION} seconds, dealing damage over time. Burning enemies set fire to enemies they touch. Dashing through a burning enemy, or launching one into the air, refreshes how long nearby burning enemies stay on fire.`,
     rarity: 'rare',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'ember'],
     accentColor: '#38bdf8',
     procKind: 'burn',
@@ -881,7 +822,7 @@ export const ITEM_REGISTRY = {
       const burnStacks = critProcScale(ctx.procCritTier);
       for (let i = 0; i < burnStacks; i++) ctx.applyBurn(enemy, dps, Math.min(6, BURN_DURATION + (ctx.stacks - 1) * 0.25));
       ctx.notifyItemProc(enemy, 'ashen_talisman');
-      return {};
+      return NO_HIT_OVERRIDE;
     },
     fireProc: (enemy, ctx) => {
       const base = Math.max(1, ctx.damageDealt || ctx.weaponDamage);
@@ -904,12 +845,9 @@ export const ITEM_REGISTRY = {
     },
   },
   storm_coil: {
-    id: 'storm_coil',
     name: 'Lightning Rod',
     description: `When you cast SPACE or E, you plant a lightning rod that stays for ${STORM_COIL_DURATION} seconds (you can have up to ${STORM_COIL_MAX_ACTIVE} planted at once). Your attacks and your chain lightning jump to the rod, setting off a thunderclap that damages enemies around it.`,
     rarity: 'rare',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'lightning', 'ability'],
     accentColor: '#38bdf8',
     procKind: 'thunderclap',
@@ -925,12 +863,9 @@ export const ITEM_REGISTRY = {
     },
   },
   rift_pendulum: {
-    id: 'rift_pendulum',
     name: 'Rift Pendulum',
     description: `Every ${RIFT_BASE_INTERVAL} seconds, nearby enemies are pulled toward you. Each extra copy makes this happen more often (down to every ${RIFT_MIN_INTERVAL} seconds) and pulls harder. Enemy shots caught in the pull are slowed down for ${RIFT_BASE_STALL} seconds.`,
     rarity: 'rare',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'vacuum', 'defense'],
     accentColor: '#38bdf8',
     onMove: (dt, _moveMag, ctx) => {
@@ -950,12 +885,9 @@ export const ITEM_REGISTRY = {
 
   // ---- ADDITIONAL COMMON (4) & RARE (2) ----
   lead_weight: {
-    id: 'lead_weight',
     name: 'Lead Weight',
     description: `You launch enemies ${pct(LEAD_WEIGHT_Z_MULT)} higher, and enemies in the air take ${pct(LEAD_WEIGHT_AIR_DMG)} more damage from you.`,
     rarity: 'common',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'launch'],
     accentColor: '#94a3b8',
     modifyStatsMult: (stats, stacks) => {
@@ -965,12 +897,9 @@ export const ITEM_REGISTRY = {
     onEnemyLaunch: (_enemy, _baseDamage, ctx) => Math.min(200, ctx.stacks * 20),
   },
   tempo_metronome: {
-    id: 'tempo_metronome',
     name: 'Tempo Metronome',
     description: `SPACE and E are ready again ${pct(1 - METRONOME_CD_MULT)} sooner. When you use an ability, you attack ${pct(METRONOME_ASPD_BONUS)} faster for ${METRONOME_DURATION} seconds.`,
     rarity: 'common',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'ability'],
     accentColor: '#94a3b8',
     modifyStatsMult: (stats, stacks) => {
@@ -981,12 +910,9 @@ export const ITEM_REGISTRY = {
     },
   },
   spiked_pauldron: {
-    id: 'spiked_pauldron',
     name: 'Spiked Pauldron',
     description: `You take ${pct(SPIKED_DR)} less damage from every hit. Enemies that hit you, or that hit your shield, are knocked back and slowed down for ${SPIKED_SLOW_DURATION} seconds.`,
     rarity: 'common',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'defense'],
     accentColor: '#94a3b8',
     modifyStatsFlat: (stats, stacks) => {
@@ -1001,12 +927,9 @@ export const ITEM_REGISTRY = {
     },
   },
   gilded_magnet: {
-    id: 'gilded_magnet',
     name: 'Gilded Magnet',
     description: `You gain ${pct(GILDED_XP_BONUS)} more experience from gems, and experience gems fly to you from farther away.`,
     rarity: 'common',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'vacuum'],
     accentColor: '#94a3b8',
     modifyStatsFlat: (stats, stacks) => {
@@ -1018,22 +941,16 @@ export const ITEM_REGISTRY = {
     },
   },
   ricochet_spurs: {
-    id: 'ricochet_spurs',
     name: 'Ricochet Spurs',
     description: `When you knock an enemy into a wall, a pillar, or another enemy, it takes bonus damage equal to 60% of your weapon damage (minimum ${RICOCHET_SLAM_BONUS}) from the impact, and a shockwave stuns nearby enemies for ${RICOCHET_STUN_DURATION} seconds.`,
     rarity: 'rare',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'launch'],
     accentColor: '#38bdf8',
   },
   bounty_seal: {
-    id: 'bounty_seal',
     name: 'Bounty Seal',
     description: `Every ${BOUNTY_BASE_INTERVAL} seconds, the unmarked enemy with the most health on screen is marked. Kill it to instantly make SPACE ready again, make E ready again 25% sooner, and drop a big experience gem.`,
     rarity: 'rare',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'ability', 'crit'],
     accentColor: '#38bdf8',
     onMove: (dt, _moveMag, ctx) => {
@@ -1046,17 +963,14 @@ export const ITEM_REGISTRY = {
 
   // ---- PROC SYNERGY ITEMS ----
   split_reed_whistle: {
-    id: 'split_reed_whistle',
     name: 'Split-Reed Whistle',
     description: `Any hit that deals more than ${pct(SPLIT_REED_THRESHOLD)} of your weapon damage, or any critical hit, fractures into ${SPLIT_REED_ECHO_COUNT} rapid echoes over ${SPLIT_REED_ECHO_DURATION} seconds. Each echo deals ${pct(SPLIT_REED_BASE_RATIO)} of the hit's damage, plus ${pct(SPLIT_REED_STACK_RATIO)} more per extra stack, and can trigger your other item effects again.`,
     rarity: 'rare',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'echo'],
     accentColor: '#2dd4bf',
     onHit: (proj, enemy, ctx) => {
-      if (ctx.isMicroEcho) return {};
-      if (!ctx.isCrit && ctx.damageDealt <= ctx.weaponDamage * SPLIT_REED_THRESHOLD) return {};
+      if (ctx.isMicroEcho) return NO_HIT_OVERRIDE;
+      if (!ctx.isCrit && ctx.damageDealt <= ctx.weaponDamage * SPLIT_REED_THRESHOLD) return NO_HIT_OVERRIDE;
       const ratio = SPLIT_REED_BASE_RATIO + (ctx.stacks - 1) * SPLIT_REED_STACK_RATIO;
       const echoDamage = Math.max(1, ctx.damageDealt * ratio);
       const echoCoeff = childProcCoeff(ctx.procCoeff, SPLIT_REED_ECHO_PROC_FACTOR);
@@ -1070,28 +984,22 @@ export const ITEM_REGISTRY = {
         proj.kind,
         0x5eead4,
       );
-      return {};
+      return NO_HIT_OVERRIDE;
     },
   },
   chimera_spool: {
-    id: 'chimera_spool',
     name: 'Chimera Spool',
     description: `Whenever one of your items triggers an effect on an enemy, there is a ${pct(CHIMERA_PROC_BASE_CHANCE)} chance, plus ${pct(CHIMERA_PROC_STACK_CHANCE)} more per extra stack, to trigger a different effect item you own on that same enemy. An enemy can only be hit by this bridge once every ${CHIMERA_PROC_ICD} seconds.`,
     rarity: 'legendary',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'lightning', 'bleed', 'ember'],
     accentColor: '#fbbf24',
   },
 
   // ---- ORDNANCE & DEPLOYABLES (8) ----
   wax_seal_bomb: {
-    id: 'wax_seal_bomb',
     name: 'Wax-Seal Bomb',
     description: 'Your hits have a 5% chance (+5% per extra stack) to stick a sputtering ember bomb to the enemy. After 1.5 seconds it bursts in a tight area for 120% weapon damage with light knockback.',
     rarity: 'common',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'ember'],
     accentColor: '#f97316',
     procKind: 'shatter',
@@ -1101,76 +1009,55 @@ export const ITEM_REGISTRY = {
     },
   },
   paper_dart: {
-    id: 'paper_dart',
     name: 'Paper Dart',
     description: 'Your hits have a 10% chance (+5% per extra stack) to launch a homing folded dart at a nearby enemy for 150% weapon damage (+50% per extra stack).',
     rarity: 'common',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item'],
     accentColor: '#e2e8f0',
   },
   tattered_banner: {
-    id: 'tattered_banner',
     name: 'Tattered Banner',
     description: 'Every 25 kills (-3 per extra stack, minimum 12), plant a battle banner on the spot for 8 seconds. Fighting inside its ring grants +20% attack speed, move speed, and damage (+10% per extra stack).',
     rarity: 'common',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item'],
     accentColor: '#dc2626',
   },
   iron_sawblade: {
-    id: 'iron_sawblade',
     name: 'Iron Sawblade',
     description: 'Every 8th attack (-1 per extra stack, minimum 4) flings a spinning sawblade that pierces through the wave, hovers and grinds at max range for 1.5 seconds, then zips back to you. Grinding hits can trigger your other item effects.',
     rarity: 'rare',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'bleed'],
     accentColor: '#94a3b8',
   },
   brass_chime_turret: {
-    id: 'brass_chime_turret',
     name: 'Brass Chime-Turret',
     description: 'Every 20 seconds (-2 seconds per extra stack, minimum 10 seconds), drop a stationary bell turret (up to 2 active) for 10 seconds. It rapidly fires low-damage, high-knockback chimes that shove nearby enemies into walls and pillars.',
     rarity: 'rare',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'launch'],
     accentColor: '#f59e0b',
   },
   spring_trap_nail: {
-    id: 'spring_trap_nail',
     name: 'Spring-Trap Nail',
     description: 'Your hits have a 10% chance (+5% per extra stack) to snap a hidden spring under the enemy, immediately bouncing them upward and backward into their neighbors.',
     rarity: 'rare',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'launch'],
     accentColor: '#2dd4bf',
   },
   sky_mortar_seal: {
-    id: 'sky_mortar_seal',
     name: 'Sky-Mortar Seal',
     description: 'Your hits have a 10% chance (+5% per extra stack) to call down a falling mortar shell 0.6 seconds later. It deals heavy area damage (400% weapon damage, +150% per extra stack), leaves dark ground, and launches every enemy in the crater.',
     rarity: 'legendary',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'ember', 'launch'],
     accentColor: '#fbbf24',
   },
   powder_keg_core: {
-    id: 'powder_keg_core',
     name: 'Powder-Keg Core',
     description: 'All of your attacks deal +35% splash damage (+20% per extra stack) in a small radius. Any explosion leaves a 1.5 second fuse that blows up a second time, including Wax-Seal Bomb, Shatter Gauntlet, braziers, and Detonator Shards.',
     rarity: 'legendary',
-    maxStacks: 999,
-    infinite: true,
     tags: ['item', 'ember'],
     accentColor: '#ef4444',
   },
-} as const satisfies Record<string, ItemDefinition>;
+});
 
 export const ITEMS: ItemDefinition[] = Object.values(ITEM_REGISTRY);
 

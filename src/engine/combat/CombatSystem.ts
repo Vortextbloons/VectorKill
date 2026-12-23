@@ -26,7 +26,6 @@ export class CombatSystem {
   readonly abilities: AbilitySystem;
   readonly enemyAttacks: EnemyAttackSystem;
 
-  private activeWorld: World | null = null;
   private readonly echoProj: Projectile = createProjectileSlot(-1);
   private readonly echoReq: DamageRequest = createDamageRequest('secondaryEffect', {
     source: 'projectile',
@@ -433,43 +432,63 @@ export class CombatSystem {
     this.sweepHitCount = 0;
   }
 
-  // Hook runs (runOnKill, runOnHit, ...) publish their world on CombatHooks, so delegates
-  // resolve through it first â€” direct damage calls outside withWorld (bleed ticks, wall slams)
-  // would otherwise see a null activeWorld.
+  // Hook runs publish their world on CombatHooks; delegate callbacks resolve through it.
+  // Direct damage outside a wrapper still executes hook runs that publish the world.
   private resolveWorld(): World | null {
-    return this.hooks.getWorld() ?? this.activeWorld;
+    return this.hooks.getWorld();
   }
 
-  private withWorld<T>(world: World, fn: () => T): T {
-    return this.hooks.withWorld(world, () => {
-      const prev = this.activeWorld;
-      this.activeWorld = world;
-      try {
-        return fn();
-      } finally {
-        this.activeWorld = prev;
-      }
-    });
+  private inWorld<T, A, R>(world: World, self: T, fn: (this: T, world: World, a: A) => R, a: A): R;
+  private inWorld<T, A, B, R>(world: World, self: T, fn: (this: T, world: World, a: A, b: B) => R, a: A, b: B): R;
+  private inWorld<T, A, B, C, R>(world: World, self: T, fn: (this: T, world: World, a: A, b: B, c: C) => R, a: A, b: B, c: C): R;
+  private inWorld<T, A, B, C, D, R>(world: World, self: T, fn: (this: T, world: World, a: A, b: B, c: C, d: D) => R, a: A, b: B, c: C, d: D): R;
+  private inWorld<T, A, B, C, D, E, R>(
+    world: World,
+    self: T,
+    fn: (this: T, world: World, a: A, b: B, c: C, d: D, e: E) => R,
+    a: A,
+    b: B,
+    c: C,
+    d: D,
+    e: E,
+  ): R;
+  /** Publishes `world` for a fixed-arity delegate call and restores the previous world even on throw. */
+  private inWorld<T, R>(
+    world: World,
+    self: T,
+    fn: (this: T, world: World, ...args: any[]) => R,
+    a?: unknown,
+    b?: unknown,
+    c?: unknown,
+    d?: unknown,
+    e?: unknown,
+  ): R {
+    const prev = this.hooks.enterWorld(world);
+    try {
+      return fn.call(self, world, a, b, c, d, e);
+    } finally {
+      this.hooks.exitWorld(prev);
+    }
   }
 
   updateMoveHooks(world: World, dt: number, moveMagnitude: number): void {
-    this.withWorld(world, () => this.hooks.runOnMove(world, dt, moveMagnitude));
+    this.inWorld(world, this.hooks, this.hooks.runOnMove, dt, moveMagnitude);
   }
 
   updateAutoFire(world: World, dt: number): void {
-    this.withWorld(world, () => this.weapons.updateAutoFire(world, dt));
+    this.inWorld(world, this.weapons, this.weapons.updateAutoFire, dt);
   }
 
   updateProjectiles(world: World, dt: number): void {
-    this.withWorld(world, () => this.projectiles.updateProjectiles(world, dt));
+    this.inWorld(world, this.projectiles, this.projectiles.updateProjectiles, dt);
   }
 
   updateSkyArrows(world: World, dt: number): void {
-    this.withWorld(world, () => this.projectiles.updateSkyArrows(world, dt));
+    this.inWorld(world, this.projectiles, this.projectiles.updateSkyArrows, dt);
   }
 
   triggerAbility(world: World, slot: 0 | 1): boolean {
-    return this.withWorld(world, () => this.abilities.triggerAbility(world, slot));
+    return this.inWorld(world, this.abilities, this.abilities.triggerAbility, slot);
   }
 
   handleDashHit(
@@ -480,7 +499,7 @@ export class CombatSystem {
     dirY: number,
     isFinish: boolean,
   ): void {
-    this.withWorld(world, () => this.abilities.handleDashStep(world, x, y, dirX, dirY, isFinish));
+    this.inWorld(world, this.abilities, this.abilities.handleDashStep, x, y, dirX, dirY, isFinish);
   }
 
   handleChargeStep(
@@ -489,11 +508,11 @@ export class CombatSystem {
     progress: number,
     isRelease: boolean,
   ): void {
-    this.withWorld(world, () => this.abilities.handleChargeStep(world, dt, progress, isRelease));
+    this.inWorld(world, this.abilities, this.abilities.handleChargeStep, dt, progress, isRelease);
   }
 
   updateEnemyAttacksAndTelegraphs(world: World, dt: number): void {
-    this.withWorld(world, () => this.enemyAttacks.updateEnemyAttacksAndTelegraphs(world, dt));
+    this.inWorld(world, this.enemyAttacks, this.enemyAttacks.updateEnemyAttacksAndTelegraphs, dt);
   }
 
   updateMapInteractions(
@@ -501,7 +520,7 @@ export class CombatSystem {
     dt: number,
     spawnAmbush: (x: number, y: number, count: number) => void,
   ): void {
-    this.withWorld(world, () => this.enemyAttacks.updateMapInteractions(world, dt, spawnAmbush));
+    this.inWorld(world, this.enemyAttacks, this.enemyAttacks.updateMapInteractions, dt, spawnAmbush);
   }
 
   killEnemy(
@@ -517,21 +536,24 @@ export class CombatSystem {
     damageDealt = 0,
     procCoeff = 1,
   ): void {
-    this.withWorld(world, () =>
-      this.deaths.killEnemy(world, enemy, dirX, dirY, fromPlayer, deathKind, source, proj, critTier, damageDealt, procCoeff),
-    );
+    const prev = this.hooks.enterWorld(world);
+    try {
+      this.deaths.killEnemy(world, enemy, dirX, dirY, fromPlayer, deathKind, source, proj, critTier, damageDealt, procCoeff);
+    } finally {
+      this.hooks.exitWorld(prev);
+    }
   }
 
   handleLandingAoe(world: World, enemy: Enemy): void {
-    this.withWorld(world, () => this.damage.handleLandingAoe(world, enemy));
+    this.inWorld(world, this.damage, this.damage.handleLandingAoe, enemy);
   }
 
   handleSkyImpact(world: World, enemy: Enemy, damage: number): void {
-    this.withWorld(world, () => this.damage.handleSkyImpact(world, enemy, damage));
+    this.inWorld(world, this.damage, this.damage.handleSkyImpact, enemy, damage);
   }
 
   hurtPlayer(world: World, damage: number, fromX: number, fromY: number, launchVz = 0): boolean {
-    return this.withWorld(world, () => this.damage.hurtPlayer(world, damage, fromX, fromY, launchVz));
+    return this.inWorld(world, this.damage, this.damage.hurtPlayer, damage, fromX, fromY, launchVz);
   }
 
   /** Triggers a wide thunderclap around a planted Storm Coil (plus electric grid cross-arc if another coil is nearby). */
@@ -540,7 +562,8 @@ export class CombatSystem {
     coil.triggerCooldown = 0.42;
     coil.pulseFlashTimer = 0.34;
     const thunderCoeff = childProcCoeff(parentProcCoeff, SOURCE_PROC_COEFF.chain_lightning);
-    this.withWorld(world, () => {
+    const prev = this.hooks.enterWorld(world);
+    try {
       world.spawnLightningBolt(fromX, fromY, fromZ, coil.x, coil.y, 48, 0x7dd3fc, 0.2);
       world.spawnLightningBolt(coil.x, coil.y, 260, coil.x, coil.y, 48, 0x38bdf8, 0.2);
       world.spawnRingParticle(coil.x, coil.y, 10, 12, coil.blastRadius, 0x38bdf8, 0.32, true);
@@ -591,7 +614,9 @@ export class CombatSystem {
           }
         }
       }
-    });
+    } finally {
+      this.hooks.exitWorld(prev);
+    }
   }
 
   /** Ticks persistent active skill-mutation effects (Horizon Sweep, Curtain Barrage, Orbital Halo, Dawn Lance). */
@@ -644,7 +669,8 @@ export class CombatSystem {
 
       // Sweep hits enemies once per beam cast, pushing them sideways
       const cnt = world.spatialHash.queryRadius(p.x, p.y, range + 28, world.queryScratch);
-      this.withWorld(world, () => {
+      const prev = this.hooks.enterWorld(world);
+      try {
         for (let i = 0; i < cnt; i++) {
           const e = world.queryScratch[i]!;
           if (e.state !== 'alive' || e.spawnDelay > 0) continue;
@@ -695,7 +721,9 @@ export class CombatSystem {
             this.damage.detonateTetherPin(world, e);
           }
         }
-      });
+      } finally {
+        this.hooks.exitWorld(prev);
+      }
 
       // Trailing sweep sparkle sparks
       if (Math.random() < dt * 45) {
@@ -846,7 +874,8 @@ export class CombatSystem {
     world.spawnParticleBurst(tx, ty, 22, 16, 0xfbbf24, 90, 300, 2.2, 5, 0.16, 0.36, 110, 'spark', true);
     world.addShake(7.5, tx - oldX, ty - oldY);
     world.events.push('dawn_lance_pull', tx, ty, 22, tx - oldX, ty - oldY, 1, 0xf59e0b);
-    this.withWorld(world, () => {
+    const prev = this.hooks.enterWorld(world);
+    try {
       this.damage.dealRadialBurst(
         world,
         tx,
@@ -861,7 +890,9 @@ export class CombatSystem {
         'ability',
         1.0,
       );
-    });
+    } finally {
+      this.hooks.exitWorld(prev);
+    }
   }
 
   private executeMicroEcho(world: World, echo: MicroEcho): void {
@@ -909,35 +940,30 @@ export class CombatSystem {
     world.spawnParticleBurst(target.x, target.y, target.z + 22, 4, 0xccfbf1, 55, 160, 1.6, 3.2, 0.1, 0.22, 80, 'spark', true);
     world.events.push('reed_echo', target.x, target.y, target.z + 24, dx, dy, 1, echo.color);
 
-    this.withWorld(world, () => {
-      this.damage.applyDamage(
-        world,
-        applyDamagePolicyInto(this.echoReq, 'secondaryEffect', {
-          source: 'projectile',
-          target: target!,
-          baseDamage: echo.damage,
-          dirX: dx,
-          dirY: dy,
-          canCrit: false,
-          applySourceModifiers: false,
-          applyTargetModifiers: true,
-          triggerOnHitHooks: true,
-          triggerOnKillHooks: true,
-          triggerPassiveHit: false,
-          showDamageNumber: true,
-          procCoeff: echo.procCoeff,
-          inheritedCritTier: echo.critTier || undefined,
-          knockbackXY: 45,
-          knockbackZ: 20,
-          color: echo.color,
-          coreColor: 0xccfbf1,
-          emitHitVfx: true,
-          emitHitEvent: true,
-          isMicroEcho: true,
-        }),
-        proj,
-      );
+    const req = applyDamagePolicyInto(this.echoReq, 'secondaryEffect', {
+      source: 'projectile',
+      target: target!,
+      baseDamage: echo.damage,
+      dirX: dx,
+      dirY: dy,
+      canCrit: false,
+      applySourceModifiers: false,
+      applyTargetModifiers: true,
+      triggerOnHitHooks: true,
+      triggerOnKillHooks: true,
+      triggerPassiveHit: false,
+      showDamageNumber: true,
+      procCoeff: echo.procCoeff,
+      inheritedCritTier: echo.critTier || undefined,
+      knockbackXY: 45,
+      knockbackZ: 20,
+      color: echo.color,
+      coreColor: 0xccfbf1,
+      emitHitVfx: true,
+      emitHitEvent: true,
+      isMicroEcho: true,
     });
+    this.inWorld(world, this.damage, this.damage.applyDamage, req, proj);
   }
 
   /** Ticks persistent item entities (Storm Coils, Time Ghosts, Mirror Silhouettes, Micro-Echoes, Ordnance). */
@@ -1007,6 +1033,6 @@ export class CombatSystem {
   }
 
   private replayTimeGhost(world: World, g: TimeGhost): void {
-    this.withWorld(world, () => this.abilities.replayTimeGhost(world, g));
+    this.inWorld(world, this.abilities, this.abilities.replayTimeGhost, g);
   }
 }

@@ -348,62 +348,6 @@ export class WeaponSystem {
     );
   }
 
-  spawnMirrorAttack(world: World, angleOffset: number, damageMult: number): void {
-    const stats = world.computedWeaponStats;
-    const prof = world.weapon.projectile;
-    const shot = this.fireWeaponProjectile(
-      world,
-      world.player.x,
-      world.player.y,
-      26,
-      world.player.facingAngle + angleOffset,
-      0,
-      true,
-      false,
-      {
-        damage: stats.damage * damageMult,
-        area: stats.area,
-        radius: prof.mirrorRadius * stats.area,
-        speed: stats.projectileSpeed,
-        life: stats.duration,
-        knockbackXY: stats.knockbackXY,
-        knockbackZ: stats.knockbackZ,
-        pierce: stats.pierce,
-        critChance: stats.critChance,
-        critMultiplier: stats.critMultiplier,
-      },
-    );
-    if (shot) world.events.pushOnce('mirror_shot', shot.x, shot.y, shot.z);
-  }
-
-  spawnEchoAttack(world: World, damageMult: number): void {
-    const stats = world.computedWeaponStats;
-    const prof = world.weapon.projectile;
-    const shot = this.fireWeaponProjectile(
-      world,
-      world.player.x,
-      world.player.y,
-      26,
-      world.player.facingAngle,
-      0,
-      true,
-      false,
-      {
-        damage: stats.damage * damageMult,
-        area: stats.area * 1.08,
-        radius: prof.echoRadius * stats.area,
-        speed: stats.projectileSpeed * 1.06,
-        life: stats.duration,
-        knockbackXY: stats.knockbackXY,
-        knockbackZ: stats.knockbackZ,
-        pierce: stats.pierce + 1,
-        critChance: stats.critChance + 0.1,
-        critMultiplier: stats.critMultiplier,
-      },
-    );
-    if (shot) world.events.pushOnce('chrono_echo', shot.x, shot.y, shot.z);
-  }
-
   fireWeaponProjectile(
     world: World,
     x: number,

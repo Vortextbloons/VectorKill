@@ -12,7 +12,7 @@ import {
   applyPassiveAndClampInto,
   resolvePermanentWeaponStatsInto,
 } from '../../data/statResolution';
-import { getPassiveBehavior, type PassiveStatBonuses } from '../../data/passives';
+import { getPassiveBehavior, type PassiveContext, type PassiveStatBonuses } from '../../data/passives';
 import { getSkillNode } from '../../data/skillTrees';
 import type {
   ActiveUpgrade,
@@ -28,6 +28,8 @@ import { HookBucket, rebuildHookBuckets, type ActiveHookEntry } from './HookRegi
 import { computeSynergyMask } from '../../data/visualSynergies';
 
 export type { ActiveHookEntry } from './HookRegistry';
+
+const noop = (): void => {};
 
 /**
  * Two-tier stat and hook cache:
@@ -104,6 +106,14 @@ export class StatResolver {
     moveSpeedBonus: 0,
     critBonus: 0,
   };
+  private readonly passiveCtx: PassiveContext = {
+    player: null!,
+    params: null!,
+    markStatsDirty: noop,
+  };
+  // Permanent item stack counts used by dynamic-tier recompute (avoids per-tick item scans).
+  private phoenixEmberStacks = 0;
+  private tempoMetronomeStacks = 0;
 
   constructor(baseWeaponStats: WeaponStats, char: CharacterConfig) {
     this.permanentStats = { ...baseWeaponStats };
@@ -143,6 +153,8 @@ export class StatResolver {
     this.permanentStats = { ...baseWeaponStats };
     this.finalStats = { ...baseWeaponStats };
     this.synergyMask = 0;
+    this.phoenixEmberStacks = 0;
+    this.tempoMetronomeStacks = 0;
   }
 
   resolvePermanent(
@@ -214,10 +226,14 @@ export class StatResolver {
     // Rebuild cached item hook buckets and aggregate passive item fields
     rebuildHookBuckets(this.itemHookBucketList, activeItems, getItemDefinition);
     this.hasReviveItem = false;
+    this.phoenixEmberStacks = 0;
+    this.tempoMetronomeStacks = 0;
     let totalShieldMax = (char.passive.baseShield ?? 0) + (getPassiveBehavior(char.passive.id).shieldBonus?.(player) ?? 0) + player.temporaryShield;
 
     for (let i = 0; i < activeItems.length; i++) {
       const up = activeItems[i]!;
+      if (up.id === 'phoenix_ember') this.phoenixEmberStacks = up.stacks;
+      else if (up.id === 'tempo_metronome') this.tempoMetronomeStacks = up.stacks;
       const def = getItemDefinition(up.id);
       if (!def) continue;
       if (def.hasRevive) this.hasReviveItem = true;
@@ -272,14 +288,10 @@ export class StatResolver {
     this.passiveBonuses.attackRateBonus = 0;
     this.passiveBonuses.moveSpeedBonus = 0;
     this.passiveBonuses.critBonus = 0;
-    behavior.getStatBonuses?.(
-      {
-        player,
-        params: this.passiveParams,
-        markStatsDirty: () => {},
-      },
-      this.passiveBonuses,
-    );
+    const passiveCtx = this.passiveCtx;
+    passiveCtx.player = player;
+    passiveCtx.params = this.passiveParams;
+    behavior.getStatBonuses?.(passiveCtx, this.passiveBonuses);
 
     applyPassiveAndClampInto(
       this.finalStats,
@@ -315,31 +327,13 @@ export class StatResolver {
     }
 
     // Phoenix Ember active aura: +20% attack speed per stack while revive is ready
-    if (this.hasReviveItem && player.phoenixKillsLeft <= 0) {
-      let phoenixStacks = 0;
-      for (let i = 0; i < activeItems.length; i++) {
-        if (activeItems[i]!.id === 'phoenix_ember') {
-          phoenixStacks = activeItems[i]!.stacks;
-          break;
-        }
-      }
-      if (phoenixStacks > 0) {
-        this.finalStats.cooldown = Math.max(0.1, this.finalStats.cooldown / (1 + PHOENIX_AURA_ASPD * phoenixStacks));
-      }
+    if (this.hasReviveItem && player.phoenixKillsLeft <= 0 && this.phoenixEmberStacks > 0) {
+      this.finalStats.cooldown = Math.max(0.1, this.finalStats.cooldown / (1 + PHOENIX_AURA_ASPD * this.phoenixEmberStacks));
     }
 
     // Tempo Metronome: +12% attack speed per stack for 2.5s after casting SPACE or E
-    if (player.metronomeTimer > 0) {
-      let metroStacks = 0;
-      for (let i = 0; i < activeItems.length; i++) {
-        if (activeItems[i]!.id === 'tempo_metronome') {
-          metroStacks = activeItems[i]!.stacks;
-          break;
-        }
-      }
-      if (metroStacks > 0) {
-        this.finalStats.cooldown = Math.max(0.1, this.finalStats.cooldown / (1 + METRONOME_ASPD_BONUS * metroStacks));
-      }
+    if (player.metronomeTimer > 0 && this.tempoMetronomeStacks > 0) {
+      this.finalStats.cooldown = Math.max(0.1, this.finalStats.cooldown / (1 + METRONOME_ASPD_BONUS * this.tempoMetronomeStacks));
     }
 
     // Stored Kinetic: +20% attack speed for every unused Gale Step charge banked.

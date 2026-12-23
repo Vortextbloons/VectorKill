@@ -12,7 +12,11 @@ import { childProcCoeff, normalizeProcCoeff, procCritTier as effectiveProcCritTi
 import type { DamageSource, Enemy, Projectile } from '../../data/types';
 import type { World } from '../world/World';
 
+/** Maximum nested hook depth at which copies/procs may still spawn (`canTriggerCopy` gate). */
 const MAX_HOOK_DEPTH = 8;
+/** Larger preallocated context pool so deep chains dispatch without clobbering outer contexts. */
+const HOOK_CONTEXT_CAPACITY = 64;
+const PROC_STACK_CAPACITY = 64;
 
 export interface CombatHookDelegate {
   spawnDelayedSlash: MutationHookContext['spawnDelayedSlash'];
@@ -65,8 +69,8 @@ export class CombatHooks {
   private itemDepth = 0;
   // Proc stack: coefficient/tier of the hit whose hooks are running, so delegate
   // spawners can thread childProcCoeff(parent, own) without signature churn.
-  private readonly procCoeffStack = new Float32Array(MAX_HOOK_DEPTH * 2);
-  private readonly procCritStack = new Int32Array(MAX_HOOK_DEPTH * 2);
+  private readonly procCoeffStack = new Float32Array(PROC_STACK_CAPACITY);
+  private readonly procCritStack = new Int32Array(PROC_STACK_CAPACITY);
   private procDepth = 0;
 
   private delegate!: CombatHookDelegate;
@@ -441,7 +445,7 @@ export class CombatHooks {
   };
 
   constructor() {
-    this.mutContexts = Array.from({ length: MAX_HOOK_DEPTH }, () => ({
+    this.mutContexts = Array.from({ length: HOOK_CONTEXT_CAPACITY }, () => ({
       stacks: 0,
       attackCounter: 0,
       isCrit: false,
@@ -484,7 +488,7 @@ export class CombatHooks {
       isSlipstreaming: false,
     }));
 
-    this.itemContexts = Array.from({ length: MAX_HOOK_DEPTH }, () => ({
+    this.itemContexts = Array.from({ length: HOOK_CONTEXT_CAPACITY }, () => ({
       stacks: 0,
       attackCounter: 0,
       isCrit: false,
@@ -542,13 +546,24 @@ export class CombatHooks {
     return this.currentWorld;
   }
 
-  withWorld<T>(world: World, fn: () => T): T {
+  /** Re-entrantly activates `world` for delegate callbacks; returns the previous world to restore. */
+  enterWorld(world: World): World | null {
     const prev = this.currentWorld;
     this.currentWorld = world;
+    return prev;
+  }
+
+  /** Restores the world returned by `enterWorld`. */
+  exitWorld(prev: World | null): void {
+    this.currentWorld = prev;
+  }
+
+  withWorld<T>(world: World, fn: () => T): T {
+    const prev = this.enterWorld(world);
     try {
       return fn();
     } finally {
-      this.currentWorld = prev;
+      this.exitWorld(prev);
     }
   }
 
@@ -564,12 +579,14 @@ export class CombatHooks {
 
   /** Coefficient of the hit whose hooks are currently running (1 outside any hit). */
   currentProcCoeff(): number {
-    return this.procDepth > 0 ? this.procCoeffStack[this.procDepth - 1]! : 1;
+    if (this.procDepth <= 0) return 1;
+    return this.procCoeffStack[Math.min(this.procDepth, this.procCoeffStack.length) - 1]!;
   }
 
   /** Raw crit tier of the running hit (0 outside any hit / no crit); spawned procs inherit this. */
   currentProcCritTier(): number {
-    return this.procDepth > 0 ? this.procCritStack[this.procDepth - 1]! : 0;
+    if (this.procDepth <= 0) return 0;
+    return this.procCritStack[Math.min(this.procDepth, this.procCritStack.length) - 1]!;
   }
 
   /**
@@ -624,8 +641,7 @@ export class CombatHooks {
     const color = Number.isFinite(parsed) ? parsed : 0xfbbf24;
     enemy.chimeraProcCooldown = CHIMERA_PROC_ICD;
 
-    const prevWorld = this.currentWorld;
-    this.currentWorld = world;
+    const prevWorld = this.enterWorld(world);
     try {
       world.events.push('chimera_bridge', enemy.x, enemy.y, enemy.z + 24, 0, 0, 1, color);
       world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 12, 10, 52, color, 0.24, true);
@@ -648,7 +664,7 @@ export class CombatHooks {
         this.popProc();
       }
     } finally {
-      this.currentWorld = prevWorld;
+      this.exitWorld(prevWorld);
     }
   }
 
@@ -664,7 +680,7 @@ export class CombatHooks {
     hitDirY = 0,
     procCoeff = 1,
   ): MutationHookContext {
-    const idx = Math.min(MAX_HOOK_DEPTH - 1, this.mutDepth++);
+    const idx = Math.min(HOOK_CONTEXT_CAPACITY - 1, this.mutDepth++);
     const ctx = this.mutContexts[idx]!;
     ctx.stacks = stacks;
     ctx.attackCounter = world.player.attackCounter;
@@ -707,7 +723,7 @@ export class CombatHooks {
     procCoeff = 1,
     isMicroEcho = false,
   ): ItemHookContext {
-    const idx = Math.min(MAX_HOOK_DEPTH - 1, this.itemDepth++);
+    const idx = Math.min(HOOK_CONTEXT_CAPACITY - 1, this.itemDepth++);
     const ctx = this.itemContexts[idx]!;
     ctx.stacks = stacks;
     ctx.isMicroEcho = isMicroEcho;
@@ -737,8 +753,7 @@ export class CombatHooks {
     const itemHooks = world.statResolver.itemOnMoveHooks;
     const mutHooks = world.statResolver.mutationOnTickHooks;
     if (itemHooks.length === 0 && mutHooks.length === 0) return;
-    const prev = this.currentWorld;
-    this.currentWorld = world;
+    const prev = this.enterWorld(world);
     try {
       for (let i = 0; i < itemHooks.length; i++) {
         const entry = itemHooks[i]!;
@@ -759,7 +774,7 @@ export class CombatHooks {
         }
       }
     } finally {
-      this.currentWorld = prev;
+      this.exitWorld(prev);
     }
   }
 
@@ -767,8 +782,7 @@ export class CombatHooks {
     const mutHooks = world.statResolver.mutationOnFireHooks;
     const itemHooks = world.statResolver.itemOnFireHooks;
     if (mutHooks.length === 0 && itemHooks.length === 0) return;
-    const prev = this.currentWorld;
-    this.currentWorld = world;
+    const prev = this.enterWorld(world);
     try {
       for (let i = 0; i < mutHooks.length; i++) {
         const entry = mutHooks[i]!;
@@ -789,15 +803,14 @@ export class CombatHooks {
         }
       }
     } finally {
-      this.currentWorld = prev;
+      this.exitWorld(prev);
     }
   }
 
   runOnProjectileUpdate(world: World, proj: Projectile, dt: number): void {
     const mutHooks = world.statResolver.mutationOnUpdateHooks;
     if (mutHooks.length === 0) return;
-    const prev = this.currentWorld;
-    this.currentWorld = world;
+    const prev = this.enterWorld(world);
     try {
       for (let i = 0; i < mutHooks.length; i++) {
         const entry = mutHooks[i]!;
@@ -809,15 +822,14 @@ export class CombatHooks {
         }
       }
     } finally {
-      this.currentWorld = prev;
+      this.exitWorld(prev);
     }
   }
 
   runOnProjectileExpire(world: World, proj: Projectile): void {
     const mutHooks = world.statResolver.mutationOnExpireHooks;
     if (mutHooks.length === 0) return;
-    const prev = this.currentWorld;
-    this.currentWorld = world;
+    const prev = this.enterWorld(world);
     try {
       for (let i = 0; i < mutHooks.length; i++) {
         const entry = mutHooks[i]!;
@@ -829,7 +841,7 @@ export class CombatHooks {
         }
       }
     } finally {
-      this.currentWorld = prev;
+      this.exitWorld(prev);
     }
   }
 
@@ -872,8 +884,7 @@ export class CombatHooks {
     const mutHooks = world.statResolver.mutationOnHitHooks;
     const itemHooks = world.statResolver.itemOnHitHooks;
     if (mutHooks.length === 0 && itemHooks.length === 0) return;
-    const prev = this.currentWorld;
-    this.currentWorld = world;
+    const prev = this.enterWorld(world);
     this.pushProc(procCoeff, critTier);
     try {
       for (let i = 0; i < mutHooks.length; i++) {
@@ -900,7 +911,7 @@ export class CombatHooks {
       }
     } finally {
       this.popProc();
-      this.currentWorld = prev;
+      this.exitWorld(prev);
     }
   }
 
@@ -908,8 +919,7 @@ export class CombatHooks {
     const hooks = world.statResolver.itemOnEnemyLaunchHooks;
     if (hooks.length === 0) return 0;
     let extraZ = 0;
-    const prev = this.currentWorld;
-    this.currentWorld = world;
+    const prev = this.enterWorld(world);
     try {
       for (let i = 0; i < hooks.length; i++) {
         const entry = hooks[i]!;
@@ -921,7 +931,7 @@ export class CombatHooks {
         }
       }
     } finally {
-      this.currentWorld = prev;
+      this.exitWorld(prev);
     }
     return extraZ;
   }
@@ -940,8 +950,7 @@ export class CombatHooks {
     const mutHooks = world.statResolver.mutationOnKillHooks;
     const itemHooks = world.statResolver.itemOnKillHooks;
     if (mutHooks.length === 0 && itemHooks.length === 0) return;
-    const prev = this.currentWorld;
-    this.currentWorld = world;
+    const prev = this.enterWorld(world);
     this.pushProc(procCoeff, critTier);
     try {
       for (let i = 0; i < mutHooks.length; i++) {
@@ -964,7 +973,7 @@ export class CombatHooks {
       }
     } finally {
       this.popProc();
-      this.currentWorld = prev;
+      this.exitWorld(prev);
     }
   }
 
@@ -972,8 +981,7 @@ export class CombatHooks {
     const itemHooks = world.statResolver.itemOnAbilityCastHooks;
     const mutHooks = world.statResolver.mutationOnAbilityCastHooks;
     if (itemHooks.length === 0 && mutHooks.length === 0) return;
-    const prev = this.currentWorld;
-    this.currentWorld = world;
+    const prev = this.enterWorld(world);
     try {
       for (let i = 0; i < itemHooks.length; i++) {
         const entry = itemHooks[i]!;
@@ -994,7 +1002,7 @@ export class CombatHooks {
         }
       }
     } finally {
-      this.currentWorld = prev;
+      this.exitWorld(prev);
     }
   }
 
@@ -1012,8 +1020,7 @@ export class CombatHooks {
   runOnEnemyAirborne(world: World, enemy: Enemy): void {
     const hooks = world.statResolver.itemOnEnemyAirborneHooks;
     if (hooks.length === 0) return;
-    const prev = this.currentWorld;
-    this.currentWorld = world;
+    const prev = this.enterWorld(world);
     try {
       for (let i = 0; i < hooks.length; i++) {
         const entry = hooks[i]!;
@@ -1025,15 +1032,14 @@ export class CombatHooks {
         }
       }
     } finally {
-      this.currentWorld = prev;
+      this.exitWorld(prev);
     }
   }
 
   runOnPlayerDamaged(world: World): void {
     const hooks = world.statResolver.itemOnPlayerDamagedHooks;
     if (hooks.length === 0) return;
-    const prev = this.currentWorld;
-    this.currentWorld = world;
+    const prev = this.enterWorld(world);
     try {
       for (let i = 0; i < hooks.length; i++) {
         const entry = hooks[i]!;
@@ -1045,15 +1051,14 @@ export class CombatHooks {
         }
       }
     } finally {
-      this.currentWorld = prev;
+      this.exitWorld(prev);
     }
   }
 
   runOnPlayerHurt(world: World): void {
     const mutHooks = world.statResolver.mutationOnPlayerHurtHooks;
     if (mutHooks.length === 0) return;
-    const prev = this.currentWorld;
-    this.currentWorld = world;
+    const prev = this.enterWorld(world);
     try {
       for (let i = 0; i < mutHooks.length; i++) {
         const entry = mutHooks[i]!;
@@ -1065,15 +1070,14 @@ export class CombatHooks {
         }
       }
     } finally {
-      this.currentWorld = prev;
+      this.exitWorld(prev);
     }
   }
 
   runOnFatalDamage(world: World): boolean {
     const hooks = world.statResolver.itemOnFatalDamageHooks;
     if (hooks.length === 0) return false;
-    const prev = this.currentWorld;
-    this.currentWorld = world;
+    const prev = this.enterWorld(world);
     try {
       for (let i = 0; i < hooks.length; i++) {
         const entry = hooks[i]!;
@@ -1087,7 +1091,7 @@ export class CombatHooks {
         }
       }
     } finally {
-      this.currentWorld = prev;
+      this.exitWorld(prev);
     }
     return false;
   }

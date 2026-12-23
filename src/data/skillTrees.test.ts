@@ -21,6 +21,7 @@ describe('Character Skill Trees (4 Dedicated Kit Paths)', () => {
     expect(getSkillPointCap('kensei')).toBe(22);
     expect(getSkillPointCap('yumi')).toBe(22);
     expect(getSkillPointCap('raigo')).toBe(24);
+    expect(getSkillPointCap('kyoka')).toBe(24);
 
     const ranks: Record<string, number> = {};
     const tree = getSkillTreeForCharacter('kensei');
@@ -31,6 +32,19 @@ describe('Character Skill Trees (4 Dedicated Kit Paths)', () => {
     // Level-up points stop at the cap, but bonus points can still be spent beyond it.
     expect(hasRemainingSkillTreeCapacity('kensei', ranks, 0)).toBe(false);
     expect(canUnlockSkillNode('kensei', 'k_ab1_1', ranks, 1)).toBe(true);
+  });
+
+  it('keeps the shared branch layout with only the tier-2 rank differing per character', () => {
+    const tier2RankByCharacter: Record<string, number> = { raigo: 3, kyoka: 3, kensei: 2, yumi: 2 };
+    for (const [characterId, tier2Rank] of Object.entries(tier2RankByCharacter)) {
+      const tree = getSkillTreeForCharacter(characterId);
+      expect(tree.branches).toHaveLength(4);
+      for (const branch of tree.branches) {
+        expect(branch.nodes.map((n) => n.tier)).toEqual([0, 1, 1, 2, 3]);
+        expect(branch.nodes.map((n) => n.maxRank)).toEqual([4, 2, 2, tier2Rank, 1]);
+      }
+      expect(getSkillPointCap(characterId)).toBe(2 * (4 + 2 + 2 + tier2Rank + 1));
+    }
   });
 
   it('enforces prerequisites, multi-rank caps, skill points, and character isolation', () => {
