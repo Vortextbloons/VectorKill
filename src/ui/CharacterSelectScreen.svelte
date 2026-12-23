@@ -223,7 +223,7 @@
         <button
           type="button"
           onclick={() => hudStore.closeCharacterSelect()}
-          class="vk-chamfer-sm flex cursor-pointer items-center gap-2 border border-white/15 bg-black/40 px-3.5 py-2 text-[11px] font-bold tracking-[0.2em] text-zinc-300 uppercase transition hover:border-white/40 hover:text-white"
+          class="vk-chamfer-sm vk-tap flex cursor-pointer items-center gap-2 border border-white/15 bg-black/40 px-3.5 py-2 text-[11px] font-bold tracking-[0.2em] text-zinc-300 uppercase transition hover:border-white/40 hover:text-white"
         >
           <ArrowLeft size={14} />
           <span>Title</span>
@@ -252,7 +252,7 @@
       class="grid grid-cols-1 gap-4 lg:my-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[284px_minmax(300px,0.45fr)_1.9fr] lg:gap-5"
     >
       <!-- Column 1: Roster — horizontal snap rail on phones, vertical list on desktop -->
-      <div class="vk-scroll flex snap-x gap-3 overflow-x-auto pb-1 lg:snap-none lg:flex-col lg:gap-3.5 lg:overflow-x-visible lg:overflow-y-auto lg:pr-1 lg:pb-0">
+      <div class="vk-scroll flex snap-x gap-3 overflow-x-auto pb-1 lg:order-none lg:snap-none lg:flex-col lg:gap-3.5 lg:overflow-x-visible lg:overflow-y-auto lg:pr-1 lg:pb-0">
         {#each CHARACTERS as char (char.id)}
           {@const active = char.id === selectedId}
           {@const cw = getWeaponConfig(char.weaponId)}
@@ -300,7 +300,7 @@
       </div>
 
       <!-- Column 2: Hero Spotlight -->
-      <div class="vk-scroll relative flex min-h-0 flex-col items-center justify-between overflow-x-hidden overflow-y-auto border border-white/10 bg-[#0a0d14]/45 p-4 backdrop-blur-[2px] sm:p-7 lg:p-4 lg:[@media(min-height:800px)]:p-7">
+      <div class="vk-scroll relative order-3 flex min-h-0 flex-col items-center justify-between overflow-x-hidden border border-white/10 bg-[#0a0d14]/45 p-4 backdrop-blur-[2px] sm:p-7 lg:order-none lg:overflow-y-auto lg:p-4 lg:[@media(min-height:800px)]:p-7">
         <div
           class="pointer-events-none absolute inset-x-0 top-[26%] mx-auto h-72 w-72 rounded-full blur-3xl opacity-20"
           style:background-color={selected.accentHex}
@@ -330,8 +330,8 @@
           </p>
         </div>
 
-        <div class="relative z-10 flex min-h-[144px] flex-1 items-center justify-center py-3 sm:py-4">
-          <div class="h-28 w-28 sm:h-36 sm:w-36 lg:h-full lg:max-h-[212px] lg:w-[212px]">
+        <div class="relative z-10 flex min-h-[104px] flex-1 items-center justify-center py-2 sm:min-h-[144px] sm:py-3">
+          <div class="h-24 w-24 sm:h-36 sm:w-36 lg:h-full lg:max-h-[212px] lg:w-[212px]">
             <CharacterPortrait
               characterId={selected.id}
               size={212}
@@ -375,23 +375,26 @@
       </div>
 
       <!-- Column 3: Detailed Dossier Panel -->
-      <div class="vk-chamfer vk-grid-surface @container flex min-h-0 flex-col border border-white/12 bg-[#0b0f17]/95">
+      <div class="vk-chamfer vk-grid-surface @container order-2 flex min-h-0 flex-col border border-white/12 bg-[#0b0f17]/95 lg:order-none">
         <!-- Tab Bar -->
         <div class="grid grid-cols-4 border-b border-white/12">
           <button
             type="button"
             onclick={() => (activeTab = 'loadout')}
-            class="vk-tap cursor-pointer border-b-2 px-1 py-3.5 text-[11px] sm:py-4 sm:text-xs font-black tracking-[0.2em] uppercase transition {activeTab === 'loadout'
+            aria-label={hasAlt ? 'Loadout, alternate loadout active' : 'Loadout'}
+            aria-current={activeTab === 'loadout' ? 'true' : undefined}
+            class="vk-tap min-w-0 cursor-pointer overflow-hidden border-b-2 px-0.5 py-3.5 text-[9.5px] sm:px-1 font-black tracking-[0.04em] whitespace-nowrap uppercase transition sm:py-4 sm:text-xs sm:tracking-[0.2em] {activeTab === 'loadout'
               ? 'bg-white/6 text-white'
               : 'border-transparent text-zinc-500 hover:text-zinc-200'}"
             style:border-bottom-color={activeTab === 'loadout' ? selected.accentHex : 'transparent'}
           >
-            Loadout{hasAlt ? ' · ALT' : ''}
+            Loadout{#if hasAlt}<span class="hidden sm:inline"> · ALT</span>{/if}
           </button>
           <button
             type="button"
             onclick={() => (activeTab = 'overview')}
-            class="vk-tap cursor-pointer border-b-2 px-1 py-3.5 text-[11px] sm:py-4 sm:text-xs font-black tracking-[0.2em] uppercase transition {activeTab === 'overview'
+            aria-current={activeTab === 'overview' ? 'true' : undefined}
+            class="vk-tap min-w-0 cursor-pointer overflow-hidden border-b-2 px-0.5 py-3.5 text-[9.5px] sm:px-1 font-black tracking-[0.04em] whitespace-nowrap uppercase transition sm:py-4 sm:text-xs sm:tracking-[0.2em] {activeTab === 'overview'
               ? 'bg-white/6 text-white'
               : 'border-transparent text-zinc-500 hover:text-zinc-200'}"
             style:border-bottom-color={activeTab === 'overview' ? selected.accentHex : 'transparent'}
@@ -401,27 +404,31 @@
           <button
             type="button"
             onclick={() => (activeTab = 'mutations')}
-            class="vk-tap cursor-pointer border-b-2 px-1 py-3.5 text-[11px] sm:py-4 sm:text-xs font-black tracking-[0.2em] uppercase transition {activeTab === 'mutations'
+            aria-label={`Mutations (${mutationPoolCount})`}
+            aria-current={activeTab === 'mutations' ? 'true' : undefined}
+            class="vk-tap min-w-0 cursor-pointer overflow-hidden border-b-2 px-0.5 py-3.5 text-[9.5px] sm:px-1 font-black tracking-[0.04em] whitespace-nowrap uppercase transition sm:py-4 sm:text-xs sm:tracking-[0.2em] {activeTab === 'mutations'
               ? 'bg-white/6 text-white'
               : 'border-transparent text-zinc-500 hover:text-zinc-200'}"
             style:border-bottom-color={activeTab === 'mutations' ? selected.accentHex : 'transparent'}
           >
-            Mutations ({mutationPoolCount})
+            <span class="sm:hidden">Mutations</span><span class="hidden sm:inline">Mutations ({mutationPoolCount})</span>
           </button>
           <button
             type="button"
             onclick={() => (activeTab = 'tree')}
-            class="vk-tap cursor-pointer border-b-2 px-1 py-3.5 text-[11px] sm:py-4 sm:text-xs font-black tracking-[0.2em] uppercase transition {activeTab === 'tree'
+            aria-label="Skill tree"
+            aria-current={activeTab === 'tree' ? 'true' : undefined}
+            class="vk-tap min-w-0 cursor-pointer overflow-hidden border-b-2 px-0.5 py-3.5 text-[9.5px] sm:px-1 font-black tracking-[0.04em] whitespace-nowrap uppercase transition sm:py-4 sm:text-xs sm:tracking-[0.2em] {activeTab === 'tree'
               ? 'bg-white/6 text-white'
               : 'border-transparent text-zinc-500 hover:text-zinc-200'}"
             style:border-bottom-color={activeTab === 'tree' ? selected.accentHex : 'transparent'}
           >
-            Skill tree
+            <span class="sm:hidden">Skills</span><span class="hidden sm:inline">Skill tree</span>
           </button>
         </div>
 
         <!-- Tab Body -->
-        <div class="vk-scroll min-h-[340px] min-w-0 flex-1 overflow-x-hidden overflow-y-auto lg:min-h-0 {activeTab === 'tree' ? 'p-3 sm:p-4' : 'p-4 sm:p-5'}">
+        <div class="vk-scroll min-h-[340px] min-w-0 flex-1 overflow-x-hidden lg:min-h-0 lg:overflow-y-auto {activeTab === 'tree' ? 'p-3 sm:p-4' : 'p-4 sm:p-5'}">
           {#if activeTab === 'loadout'}
             <!-- Active Loadout Summary Bar -->
             <div class="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3.5">
@@ -444,7 +451,7 @@
                 <button
                   type="button"
                   onclick={resetLoadout}
-                  class="flex shrink-0 cursor-pointer items-center gap-1.5 border border-white/18 bg-white/5 px-2.5 py-1 font-mono text-[9.5px] font-bold tracking-[0.16em] text-zinc-200 uppercase transition hover:border-white/40 hover:bg-white/12"
+                  class="vk-tap flex shrink-0 cursor-pointer items-center gap-1.5 border border-white/18 bg-white/5 px-3 py-2 font-mono text-[9.5px] font-bold tracking-[0.16em] text-zinc-200 uppercase transition hover:border-white/40 hover:bg-white/12"
                 >
                   <RotateCcw size={11} />
                   <span>Reset</span>
@@ -477,7 +484,7 @@
                         type="button"
                         onclick={() => selectLoadoutOption(slot, opt.id)}
                         aria-pressed={equipped}
-                        class="group relative flex min-w-0 cursor-pointer flex-col overflow-hidden border p-4 text-left transition duration-150"
+                        class="vk-tap group relative flex min-w-0 cursor-pointer flex-col overflow-hidden border p-4 text-left transition duration-150 active:scale-[0.99]"
                         style:border-color={equipped ? `${opt.accentHex}88` : 'rgba(255,255,255,0.1)'}
                         style:background={equipped
                           ? `linear-gradient(145deg, ${opt.accentHex}1c 0%, rgba(12,16,26,0.96) 58%)`
@@ -778,7 +785,7 @@
     </div>
 
     <!-- Bottom Deploy Bar (sticky within the mobile scroll so Deploy is always reachable) -->
-    <div class="sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/12 bg-[#070a11]/94 px-4 pt-3 pb-1 backdrop-blur-md lg:static lg:mx-0 lg:gap-4 lg:border-t lg:bg-transparent lg:px-0 lg:pt-4 lg:pb-0 lg:backdrop-blur-none">
+    <div class="sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/12 bg-[#070a11]/94 px-4 pt-3 pb-[max(0.25rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:static lg:mx-0 lg:gap-4 lg:border-t lg:bg-transparent lg:px-0 lg:pt-4 lg:pb-0 lg:backdrop-blur-none">
       <div class="text-[11px] font-medium tracking-[0.18em] text-zinc-400 uppercase">
         Selected: <strong class="text-white">{selected.name}</strong> · <span style:color={selected.accentHex}>{weapon.name}</span>
       </div>
