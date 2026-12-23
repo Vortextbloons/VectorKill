@@ -71,7 +71,7 @@ describe('CombatSystem correctness & architectural regressions', () => {
     expect(Number.isFinite(zero.deathSplitAngle)).toBe(true);
   });
 
-  it("P0.3: triggers Reaper's Bell on non-projectile kills (ability, dot, chain lightning, brazier)", () => {
+  it("P0.3: triggers Reaper's Bell every 10 kills on non-projectile kills (ability, dot, chain lightning, brazier)", () => {
     const world = new World();
     const combat = new CombatSystem();
     world.reset('kensei');
@@ -82,8 +82,12 @@ describe('CombatSystem correctness & architectural regressions', () => {
       world.player.weaponCooldownTimer = 1.0;
       world.player.abilities[0].charges = 0;
       world.player.abilities[0].cooldownLeft = 4.0;
-      const e = spawnTestEnemy(world, 50, 50, 10);
-      combat.killEnemy(world, e, 50, 50, true, 'launch', source);
+      for (let k = 0; k < 9; k++) {
+        combat.killEnemy(world, spawnTestEnemy(world, 50, 50, 10), 50, 50, true, 'launch', source);
+      }
+      expect(world.player.weaponCooldownTimer).toBe(1.0);
+      expect(world.player.abilities[0].cooldownLeft).toBe(4.0);
+      combat.killEnemy(world, spawnTestEnemy(world, 50, 50, 10), 50, 50, true, 'launch', source);
       expect(world.player.weaponCooldownTimer).toBeLessThan(1.0);
       expect(world.player.abilities[0].cooldownLeft).toBeLessThan(4.0);
     }

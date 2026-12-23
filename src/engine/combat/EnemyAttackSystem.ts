@@ -86,6 +86,35 @@ export class EnemyAttackSystem {
       }
       const intercept = world.travel.intercept(world, ep, stepDt);
       if (intercept === 'catch') {
+        const cx = world.travel.craneX;
+        const cy = world.travel.craneY;
+        const cnt = world.spatialHash.queryRadius(cx, cy, 520, world.queryScratch);
+        let best: Enemy | null = null;
+        let bestDistSq = 520 * 520;
+        for (let k = 0; k < cnt; k++) {
+          const e = world.queryScratch[k]!;
+          if (e.state !== 'alive' || e.spawnDelay > 0) continue;
+          const dSq = (e.x - cx) ** 2 + (e.y - cy) ** 2;
+          if (dSq < bestDistSq) {
+            bestDistSq = dSq;
+            best = e;
+          }
+        }
+        if (best) {
+          world.spawnLightningBolt(cx, cy, 42, best.x, best.y, best.z + 24, 0xfef3c7, 0.22);
+          world.spawnRingParticle(best.x, best.y, best.z + 20, 6, 36, 0xfbbf24, 0.22, true);
+          this.damage.applyDamage(world, createDamageRequest('secondaryEffect', {
+            source: 'radial_burst',
+            target: best,
+            baseDamage: Math.max(8, Math.round(world.computedWeaponStats.damage * 1.5)),
+            dirX: best.x - cx,
+            dirY: best.y - cy,
+            knockbackXY: 120,
+            knockbackZ: 45,
+            color: 0xfef3c7,
+            procCoeff: 0.5,
+          }));
+        }
         world.releaseEnemyProjectile(epi);
         continue;
       }
@@ -961,11 +990,12 @@ export class EnemyAttackSystem {
 
       const dx = p.x - s.x;
       const dy = p.y - s.y;
-      const inside = dx * dx + dy * dy <= s.radius * s.radius ||
-        (world.travel.crane > 0 && Math.hypot(world.travel.craneX-s.x,world.travel.craneY-s.y) <= s.radius);
+      const craneAtShrine = world.travel.crane > 0 && Math.hypot(world.travel.craneX - s.x, world.travel.craneY - s.y) <= s.radius;
+      const inside = dx * dx + dy * dy <= s.radius * s.radius || craneAtShrine;
 
       if (inside) {
-        s.chargeProgress = Math.min(1, s.chargeProgress + dt / s.chargeTime);
+        const rate = craneAtShrine ? 2 : 1;
+        s.chargeProgress = Math.min(1, s.chargeProgress + (dt * rate) / s.chargeTime);
         s.tickSoundTimer -= dt;
         if (s.tickSoundTimer <= 0 && s.chargeProgress < 1) {
           s.tickSoundTimer = 0.28;
@@ -1046,7 +1076,6 @@ export class EnemyAttackSystem {
     s.chargeProgress = 0;
     s.cooldownLeft = s.cooldown;
     world.shrinesActivated++;
-    world.relics.brew(world, true);
 
     world.addShake(11, 0, -1);
     world.addScreenFlash(s.color, 0.28);

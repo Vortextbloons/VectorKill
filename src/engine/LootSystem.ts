@@ -231,7 +231,7 @@ export class LootSystem {
       const dy = p.y - g.y;
       const distSq = dx * dx + dy * dy;
 
-      const cranePickup = world.travel.crane > 0 && Math.hypot(g.x-world.travel.craneX,g.y-world.travel.craneY) <= 70;
+      const cranePickup = world.travel.crane > 0 && Math.hypot(g.x-world.travel.craneX,g.y-world.travel.craneY) <= 140;
       if (distSq <= magRSq || world.travel.vacuum > 0) {
         g.magnetized = true;
       }

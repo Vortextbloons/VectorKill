@@ -353,18 +353,14 @@ export class CombatSystem {
         let bestHp = -1;
         for (let i = 0; i < cnt; i++) {
           const e = w.queryScratch[i]!;
-          if (e.state !== 'alive' || e.spawnDelay > 0) continue;
+          if (e.state !== 'alive' || e.spawnDelay > 0 || e.bountyTimer > 0) continue;
           if (e.hp > bestHp) {
             bestHp = e.hp;
             best = e;
           }
         }
         if (!best) return;
-        // Clear any stale bounty mark so only the new highest-HP mark shines.
-        for (let i = 0; i < w.activeEnemyCount; i++) {
-          const e = w.enemies[i]!;
-          if (e.bountyTimer > 0) e.bountyTimer = 0;
-        }
+        // Keep existing live marks so tanky bosses/elites cannot reset the bounty loop.
         best.bountyTimer = duration;
         w.spawnLightningBolt(best.x, best.y, 320, best.x, best.y, best.z + 24, 0xfbbf24, 0.28);
         w.spawnRingParticle(best.x, best.y, best.z + 18, 52, 16, 0xfbbf24, 0.34, true);

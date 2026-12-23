@@ -153,8 +153,8 @@ const RIFT_BASE_STALL = 1.25;
 const RIFT_STACK_STALL = 0.25;
 const RIFT_MAX_STALL = 2.5;
 
-export const LEAD_WEIGHT_Z_MULT = 0.2;
-export const LEAD_WEIGHT_AIR_DMG = 0.15;
+export const LEAD_WEIGHT_Z_MULT = 0.3;
+export const LEAD_WEIGHT_AIR_DMG = 0.25;
 
 export const METRONOME_CD_MULT = 0.95;
 export const METRONOME_ASPD_BONUS = 0.12;
@@ -239,6 +239,7 @@ export interface ItemHookContext {
   unfoldMirror: (duration: number, damageMult: number, reflectMult: number) => void;
   tickMirrorTimer: (dt: number, interval: number) => boolean;
   tickBountyTimer: (dt: number, interval: number) => boolean;
+  tickReaperKill: () => boolean;
   markBountyTarget: (duration: number) => void;
   triggerMetronome: (duration: number) => void;
   isPhoenixReady: () => boolean;
@@ -308,9 +309,9 @@ export const ITEM_REGISTRY = {
     maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#f9a8d4',
   },
   alchemists_flask: {
-    id: 'alchemists_flask', name: "Alchemist's Flask", rarity: 'rare',
-    description: "Every 40 kills or shrine completion brews a flask. Cast E to leave a pool that heals 4 health per second for 4 seconds and makes enemies inside take +20% damage (+10% per extra stack).",
-    maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#42f5bb',
+    id: 'alchemists_flask', name: "Alchemist's Flask", rarity: 'common',
+    description: "Every 25 kills brews a flask. Cast E to heal 15 health and leave a pool for 4 seconds that makes enemies inside take +20% damage (+10% per extra stack).",
+    maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#94a3b8',
   },
   gamblers_dice: {
     id: 'gamblers_dice', name: "Gambler's Dice", rarity: 'rare',
@@ -324,7 +325,7 @@ export const ITEM_REGISTRY = {
   },
   static_loom: {
     id: 'static_loom', name: "Static Loom", rarity: 'rare',
-    description: "Every 4 experience gems send lightning for 60% weapon damage to 2 enemies (+20% and 1 target per extra stack). Each kill drops a mini-gem.",
+    description: "Every 4 experience gems send lightning for 60% weapon damage to 2 enemies (+20% and 1 target per extra stack).",
     maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#67e8f9',
     procKind: 'lightning',
     fireProc: (enemy, ctx) => {
@@ -344,17 +345,17 @@ export const ITEM_REGISTRY = {
   },
   collectors_rack: {
     id: 'collectors_rack', name: "Collector's Rack", rarity: 'rare',
-    description: "Each distinct item you own grants +10% all damage (+5% per extra stack) and +3% ability haste.",
+    description: "Each distinct item you own grants +3% all damage per stack.",
     maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#fdba74',
   },
   ailment_ledger: {
     id: 'ailment_ledger', name: "Ailment Ledger", rarity: 'rare',
-    description: "Each bleed, burn, slow or airborne stack on nearby enemies grants +3% attack speed (+3% per 2 extra stacks) and +2% move speed. Counts up to 30 stacks (+15 per extra stack).",
+    description: "Each bleed, burn, slow or airborne stack on nearby enemies grants +1% attack speed (+1% per 2 extra stacks) and +0.7% move speed. Counts up to 30 stacks (+15 per extra stack).",
     maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#d8b4fe',
   },
   smugglers_coin: {
     id: 'smugglers_coin', name: "Smuggler's Coin", rarity: 'common',
-    description: "10% chance to upgrade a chest by one rarity tier (+5% per extra stack, up to 35%).",
+    description: "20% chance to upgrade a chest by one rarity tier (+10% per extra stack, up to 70%).",
     maxStacks: 6, infinite: false, tags: ['item'], accentColor: '#facc15',
   },
   scholars_inkpot: {
@@ -369,13 +370,13 @@ export const ITEM_REGISTRY = {
   },
   travelers_gourd: {
     id: 'travelers_gourd', name: "Traveler's Gourd", rarity: 'common',
-    description: 'Collect 25 experience gems to store a sip (max 3). Losing health uses one for 10 health (+4 per extra stack) and +20% speed for 1.5 seconds.',
+    description: 'Collect 15 experience gems to store a sip (max 3). Losing health uses one for 10 health (+4 per extra stack) and +20% speed for 1.5 seconds.',
     maxStacks: 999, infinite: true, tags: ['item', 'defense'], accentColor: '#34d399',
   },
   straw_decoy: {
-    id: 'straw_decoy', name: "Straw Decoy", rarity: 'common',
+    id: 'straw_decoy', name: "Straw Decoy", rarity: 'rare',
     description: 'On hit, warp away and leave a straw dummy that taunts nearby enemies for 1.5 seconds (+0.4 seconds). Ready again after 12 seconds (-1.5 seconds, min 5 seconds).',
-    maxStacks: 999, infinite: true, tags: ['item', 'defense'], accentColor: '#fbbf24',
+    maxStacks: 999, infinite: true, tags: ['item', 'defense'], accentColor: '#38bdf8',
   },
   wind_chime: {
     id: 'wind_chime', name: "Wind-Chime", rarity: 'common',
@@ -384,7 +385,7 @@ export const ITEM_REGISTRY = {
   },
   cloud_step_sandals: {
     id: 'cloud_step_sandals', name: "Cloud-Step Sandals", rarity: 'rare',
-    description: 'While moving, leave a 6-second pad every 6 seconds (-0.6 seconds, min 2.5 seconds). Cross it for +55% speed and phase through enemies for 1.5 seconds.',
+    description: 'While moving, leave a 6-second pad every 6 seconds (-0.6 seconds, min 2.5 seconds). Cross it for +55% speed and phase through enemies for 10 seconds.',
     maxStacks: 7, infinite: false, tags: ['item', 'defense'], accentColor: '#7dd3fc',
   },
   billiard_sash: {
@@ -404,7 +405,7 @@ export const ITEM_REGISTRY = {
   },
   origami_crane: {
     id: 'origami_crane', name: "Origami Crane", rarity: 'legendary',
-    description: 'A circling crane collects distant experience, charges nearby shrines and catches a nearby shot every 3 seconds (-0.4 seconds per stack).',
+    description: 'A circling crane collects distant experience, charges nearby shrines at double speed, catches a nearby shot every 1.8 seconds (-0.25 seconds per stack), and fires a bolt back for 150% weapon damage.',
     maxStacks: 8, infinite: false, tags: ['item', 'orbit', 'vacuum'], accentColor: '#fef3c7',
   },
   sanctuary_bell: {
@@ -414,7 +415,7 @@ export const ITEM_REGISTRY = {
   },
   zero_g_biwa: {
     id: 'zero_g_biwa', name: "Zero-G Biwa", rarity: 'legendary',
-    description: 'Every 12 seconds (-1.5 seconds, min 6 seconds), lift nearby enemies for 2.5 seconds. They drift outward and cannot attack until landing.',
+    description: 'Every 12 seconds (-1.5 seconds, min 6 seconds), lift nearby enemies for 2.5 seconds and deal 150% weapon damage (+50% per extra stack). They drift outward and cannot attack until landing.',
     maxStacks: 5, infinite: false, tags: ['item', 'launch'], accentColor: '#c4b5fd',
   },
   // ---- COMMON (6) ----
@@ -528,7 +529,7 @@ export const ITEM_REGISTRY = {
   reapers_bell: {
     id: 'reapers_bell',
     name: "Reaper's Bell",
-    description: `Your hits land as critical hits ${pct(REAPER_CRIT)} more often. Every enemy you kill makes your next attack come sooner, and also makes your abilities (SPACE and E) ready again sooner.`,
+    description: `Your hits land as critical hits ${pct(REAPER_CRIT)} more often. Every 10 kills makes your next attack come sooner, and also makes your abilities (SPACE and E) ready again sooner.`,
     rarity: 'rare',
     maxStacks: 999,
     infinite: true,
@@ -538,6 +539,7 @@ export const ITEM_REGISTRY = {
       stats.critChance += REAPER_CRIT * stacks;
     },
     onKill: (_proj, enemy, ctx) => {
+      if (!ctx.tickReaperKill()) return;
       const cut = Math.min(REAPER_MAX_CUT, REAPER_BASE_CUT + (ctx.stacks - 1) * REAPER_STACK_CUT);
       ctx.reduceWeaponCooldownRatio(cut);
       ctx.reduceAbilityCooldownRatio(cut * REAPER_ABILITY_RATIO);
@@ -1028,7 +1030,7 @@ export const ITEM_REGISTRY = {
   bounty_seal: {
     id: 'bounty_seal',
     name: 'Bounty Seal',
-    description: `Every ${BOUNTY_BASE_INTERVAL} seconds, the enemy with the most health on screen is marked. Kill it to instantly make SPACE ready again, make E ready again 25% sooner, and drop a big experience gem.`,
+    description: `Every ${BOUNTY_BASE_INTERVAL} seconds, the unmarked enemy with the most health on screen is marked. Kill it to instantly make SPACE ready again, make E ready again 25% sooner, and drop a big experience gem.`,
     rarity: 'rare',
     maxStacks: 999,
     infinite: true,

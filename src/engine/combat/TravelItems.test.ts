@@ -101,7 +101,7 @@ describe('Travel items', () => {
     w.travel.update(w, 0.1, true);
     w.player.x = 0;
     w.travel.update(w, 0.1, true);
-    expect(w.travel.phase).toBe(1.5);
+    expect(w.travel.phase).toBe(10);
     const enemy = w.acquireEnemy()!;
     Object.assign(enemy, { x: 0, y: 0, archetypeId: 'swarmer', state: 'alive', damage: 10 });
     new CombatSystem().updateEnemyAttacksAndTelegraphs(w, 0.01);
@@ -139,7 +139,7 @@ describe('Travel items', () => {
     bolt(w, s.x, s.y, 100);
     combat.updateEnemyAttacksAndTelegraphs(w, 0.01);
     expect(w.activeEnemyProjectileCount).toBe(1);
-    expect(w.travel.catchCD).toBeCloseTo(2.6);
+    expect(w.travel.catchCD).toBeCloseTo(1.55);
   });
 
   it('casts a stacked dome on E and releases frozen bolts on expiry', () => {
@@ -202,6 +202,8 @@ describe('Travel items', () => {
     Object.assign(e, { x: 60, y: 0, state: 'alive', archetypeId: 'swarmer', hp: 100 });
     const physics = new PhysicsSystem();
     w.travel.update(w, 10.5, false);
+    w.travel.dischargeBiwa(w, new CombatSystem().damage);
+    expect(e.hp).toBeLessThan(100);
     for (let i = 0; i < 120; i++) physics.updateEnemies(w, 1 / 60, {});
     expect(e.z).toBeGreaterThan(90);
     expect(e.x).toBeGreaterThan(60);

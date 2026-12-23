@@ -198,7 +198,6 @@ export class DeathSystem {
       world.spawnParticleBurst(enemy.x, enemy.y, 8, 6, 0x1e293b, 50, 140, 6, 12, 0.3, 0.55, 30, 'dust', false);
 
       spawnXpGem(world, enemy.x, enemy.y, enemy.xpValue);
-      if (world.getItemStacks('static_loom') > 0) spawnXpGem(world, enemy.x, enemy.y, 1);
       spawnChest(world, enemy.x, enemy.y, 'elite');
 
       for (let slot = 0; slot < 2; slot++) {
@@ -215,8 +214,6 @@ export class DeathSystem {
       }
     } else {
       spawnXpGem(world, enemy.x, enemy.y, enemy.xpValue);
-      // Static Loom: every kill also drops a mini-gem that feeds its lightning arcs.
-      if (world.getItemStacks('static_loom') > 0) spawnXpGem(world, enemy.x, enemy.y, 1);
       if (fromPlayer) {
         world.events.push('death', enemy.x, enemy.y, enemy.z + 18, dirX, dirY, kind === 'bisect' ? 2 : 1, accentColor);
       }

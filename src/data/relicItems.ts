@@ -18,6 +18,7 @@ export class RelicItems {
   private silkCue = 0;
   private ailments = 0;
   private kills = 0;
+  reaperKills = 0;
   flasks = 0;
   pools = Array.from({ length: 8 }, () => ({ x: 0, y: 0, life: 0 }));
   private gems = 0;
@@ -79,9 +80,15 @@ export class RelicItems {
     }
   }
 
+  tickReaperKill(): boolean {
+    if (++this.reaperKills < 10) return false;
+    this.reaperKills = 0;
+    return true;
+  }
+
   rarity(w: World, base: ItemRarity, x: number, y: number): ItemRarity {
     const n = w.getItemStacks('smugglers_coin');
-    if (!n || base === 'legendary' || Math.random() >= Math.min(0.35, 0.05 * (n + 1))) return base;
+    if (!n || base === 'legendary' || Math.random() >= Math.min(0.7, 0.1 + 0.1 * n)) return base;
     this.cue(w, gold, 1175, 105, x, y);
     return base === 'rare' ? 'legendary' : 'rare';
   }
@@ -130,10 +137,10 @@ export class RelicItems {
     }
   }
 
-  brew(w: World, shrine = false) {
+  brew(w: World) {
     if (!w.getItemStacks('alchemists_flask')) return;
-    if (!shrine && ++this.kills < 40) return;
-    if (!shrine) this.kills = 0;
+    if (++this.kills < 25) return;
+    this.kills = 0;
     this.flasks++;
     this.cue(w, mint, 932);
   }
@@ -146,6 +153,8 @@ export class RelicItems {
     pool.x = w.player.x;
     pool.y = w.player.y;
     this.poolTime = pool.life = 4;
+    const healed = w.healPlayer(15);
+    if (healed > 0) w.acquireDamageNumber(pool.x, pool.y, 56, healed, false, false, true);
     this.cue(w, mint, 349, FLASK_RADIUS);
     w.spawnParticleBurst(pool.x, pool.y, 16, 16, 0xcafff1, 80, 270, 2, 5, 0.2, 0.5, 300, 'shard', true);
     w.addShake(3, 0, 1);
@@ -192,26 +201,22 @@ export class RelicItems {
     if (dirty) w.recomputeStats();
   }
 
-  private updatePools(w: World, dt: number) {
-    const p = w.player;
+  private updatePools(_w: World, dt: number) {
     this.poolTime = Math.max(0, this.poolTime - dt);
-    let healing = 0;
     for (let i = 0; i < this.pools.length; i++) {
       const pool = this.pools[i]!;
       if (!pool.life) continue;
-      if ((pool.x - p.x) ** 2 + (pool.y - p.y) ** 2 <= FLASK_RADIUS ** 2) healing = Math.max(healing, Math.min(dt, pool.life));
       pool.life = Math.max(0, pool.life - dt);
     }
-    if (healing) w.healPlayer(4 * healing);
   }
 
   stats(w: World) {
     const p = w.player;
     const stats = w.computedWeaponStats;
     const silk = this.threads * (0.02 + w.getItemStacks('silk_bobbin') * 0.01);
-    p.moveSpeed *= 1 + this.ailments * 0.02;
+    p.moveSpeed *= 1 + this.ailments * (0.02 / 3);
     const ledgerStacks = w.getItemStacks('ailment_ledger');
-    const ledger = ledgerStacks ? this.ailments * (0.03 + Math.floor((ledgerStacks - 1) / 2) * 0.03) : 0;
+    const ledger = ledgerStacks ? this.ailments * (0.01 + Math.floor((ledgerStacks - 1) / 2) * 0.01) : 0;
     if (silk || ledger) stats.cooldown = Math.max(0.1, stats.cooldown / (1 + silk + ledger));
     const compass = w.getItemStacks('mercury_compass');
     const speed = compass ? Math.max(0, p.moveSpeed / w.character.moveSpeed - 1) * (1 + Math.floor((compass - 1) / 2)) * 0.5 : 0;
@@ -223,12 +228,7 @@ export class RelicItems {
     stats.knockbackZ *= 1 + silk + mass;
     const rack = w.getItemStacks('collectors_rack');
     const types = rack ? w.activeItems.length : 0;
-    this.rackDamage = 1 + types * 0.05 * (rack + 1);
-    if (types) {
-      const haste = 1 + 0.03 * types;
-      stats.abilityCooldownMult /= haste;
-      for (let i = 0; i < 2; i++) p.abilities[i]!.cooldownMax = Math.max(0.8, p.abilities[i]!.cooldownMax / haste);
-    }
+    this.rackDamage = 1 + types * 0.03 * rack;
   }
 
   commit(w: World, damage: DamageSystem) {

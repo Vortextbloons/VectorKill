@@ -1,9 +1,11 @@
 import { chestKillInterval } from './items';
+import type { DamageSystem } from '../engine/combat/DamageSystem';
+import { applyDamagePolicyInto, createDamageRequest } from '../engine/combat/DamagePolicies';
 import type { Enemy, EnemyProjectile } from './types';
 import type { World } from '../engine/world/World';
 
 export const DOME_RADIUS = 185;
-export const PAD_RADIUS = 34;
+export const PAD_RADIUS = 45;
 
 export class TravelItems {
   sips = 0;
@@ -28,8 +30,14 @@ export class TravelItems {
   bellX = 0;
   bellY = 0;
   chordTime = 0;
+  biwaBlastPending = false;
+  biwaBlastRadius = 0;
+  biwaBlastDamage = 0;
   sash = 0;
   debt = 0;
+  private readonly biwaReq = createDamageRequest('explosion', {
+    source: 'radial_burst', target: null!, baseDamage: 0, dirX: 1, dirY: 0,
+  });
   // Hits have 650 ms of immunity. Keep each installment on its own four-second clock.
   private installments = Array.from({ length: 12 }, () => ({ amount: 0, time: 0 }));
 
@@ -54,7 +62,7 @@ export class TravelItems {
 
   collect(w: World) {
     this.erase(w, 1);
-    if (w.getItemStacks('travelers_gourd') && this.sips < 3 && ++this.gems >= 25) {
+    if (w.getItemStacks('travelers_gourd') && this.sips < 3 && ++this.gems >= 15) {
       this.gems = 0;
       this.sips++;
       this.cue(w, w.player.x, w.player.y, 0x34d399, 880);
@@ -154,8 +162,8 @@ export class TravelItems {
   }
 
   intercept(w: World, shot: EnemyProjectile, dt: number) {
-    if (this.crane && this.catchCD <= 0 && Math.hypot(shot.x - this.craneX, shot.y - this.craneY) < 126) {
-      this.catchCD = Math.max(0.2, 3 - 0.4 * (this.crane - 1));
+    if (this.crane && this.catchCD <= 0 && Math.hypot(shot.x - this.craneX, shot.y - this.craneY) < 185) {
+      this.catchCD = Math.max(0.2, 1.8 - 0.25 * (this.crane - 1));
       this.cue(w, shot.x, shot.y, 0xfff5d5, 988);
       return 'catch';
     }
@@ -213,9 +221,9 @@ export class TravelItems {
     if (this.crane) {
       const bx = w.map.halfWidth - 12,
         by = w.map.halfHeight - 12;
-      this.craneX = Math.max(-bx, Math.min(bx, p.x + 235 * Math.cos(w.elapsedSeconds * 1.65)));
-      this.craneY = Math.max(-by, Math.min(by, p.y + 235 * Math.sin(w.elapsedSeconds * 1.65)));
-      let nearest = 380;
+      this.craneX = Math.max(-bx, Math.min(bx, p.x + 290 * Math.cos(w.elapsedSeconds * 2.2)));
+      this.craneY = Math.max(-by, Math.min(by, p.y + 290 * Math.sin(w.elapsedSeconds * 2.2)));
+      let nearest = 560;
       for (let i = 0; i < w.shrines.length; i++) {
         const s = w.shrines[i]!;
         const d = Math.hypot(s.x - p.x, s.y - p.y);
@@ -242,9 +250,9 @@ export class TravelItems {
         } else if (Math.hypot(p.x - pad.x, p.y - pad.y) > PAD_RADIUS) pad.armed = true;
         else if (pad.armed) {
           pad.armed = false;
-          this.phase = 1.5;
+          this.phase = 10;
           if (p.slipstreamTimer <= 0) p.slipstreamPower = 1.55;
-          p.slipstreamTimer = Math.max(p.slipstreamTimer, 1.5);
+          p.slipstreamTimer = Math.max(p.slipstreamTimer, 10);
           w.recomputeStats();
           this.cue(w, p.x, p.y, 0x38bdf8, 784);
         }
@@ -254,6 +262,9 @@ export class TravelItems {
     if (biwa && (this.chordTime += dt) >= Math.max(6, 12 - 1.5 * (biwa - 1))) {
       this.chordTime = 0;
       const biwaRadius = Math.min(480, 360 + 30 * (biwa - 1));
+      this.biwaBlastPending = true;
+      this.biwaBlastRadius = biwaRadius;
+      this.biwaBlastDamage = Math.max(10, Math.round(w.computedWeaponStats.damage * (1.5 + 0.5 * (biwa - 1))));
       this.cue(w, p.x, p.y, 0xc4b5fd, 110, biwaRadius);
       w.addShake(5, 0, -1);
       for (let i = 0; i < w.activeEnemyCount; i++) {
@@ -267,6 +278,29 @@ export class TravelItems {
         e.aiTimer = 0;
         w.spawnRingParticle(e.x, e.y, 2, 24, 5, 0xbbaaff, 0.46, true);
       }
+    }
+  }
+
+  dischargeBiwa(w: World, damage: DamageSystem) {
+    if (!this.biwaBlastPending) return;
+    this.biwaBlastPending = false;
+    const p = w.player;
+    const r = this.biwaBlastRadius;
+    const dmg = this.biwaBlastDamage;
+    for (let i = 0; i < w.activeEnemyCount; i++) {
+      const e = w.enemies[i]!;
+      if (e.state !== 'alive' || e.spawnDelay > 0 || Math.hypot(e.x - p.x, e.y - p.y) > r) continue;
+      damage.applyDamage(w, applyDamagePolicyInto(this.biwaReq, 'explosion', {
+        source: 'radial_burst',
+        target: e,
+        baseDamage: dmg,
+        dirX: e.x - p.x,
+        dirY: e.y - p.y,
+        knockbackXY: 80,
+        knockbackZ: 0,
+        color: 0xc4b5fd,
+        procCoeff: 0.5,
+      }));
     }
   }
 }

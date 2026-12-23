@@ -277,6 +277,10 @@ export class CombatHooks {
     }
     return false;
   };
+  private readonly cbTickReaperKill = (): boolean => {
+    const w = this.currentWorld;
+    return w ? w.relics.tickReaperKill() : false;
+  };
   private readonly cbMarkBountyTarget = (duration: number): void => {
     this.delegate.markBountyTarget(duration);
   };
@@ -512,6 +516,7 @@ export class CombatHooks {
       unfoldMirror: this.cbUnfoldMirror,
       tickMirrorTimer: this.cbTickMirrorTimer,
       tickBountyTimer: this.cbTickBountyTimer,
+      tickReaperKill: this.cbTickReaperKill,
       markBountyTarget: this.cbMarkBountyTarget,
       triggerMetronome: this.cbTriggerMetronome,
       isPhoenixReady: this.cbIsPhoenixReady,

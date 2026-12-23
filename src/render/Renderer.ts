@@ -1094,7 +1094,7 @@ export class Renderer implements GameRenderHost {
       this.shadowG.ellipse(x,y,14,6).fill({color:0x101328,alpha:0.45});
       crane.position.set(x,y-48-wave*5);
       crane.zIndex = depthKey(t.craneX,t.craneY);
-      crane.scale.x = Math.cos(world.elapsedSeconds*1.65+Math.PI/4)>0 ? -1 : 1;
+      crane.scale.x = Math.cos(world.elapsedSeconds*2.2+Math.PI/4)>0 ? -1 : 1;
       const wing = Math.sin(time*9)*12;
       crane.clear();
       crane.moveTo(-5,1).lineTo(10,-14-wing).lineTo(8,2).fill(0xa6bad8);

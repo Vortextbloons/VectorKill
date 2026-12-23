@@ -37,36 +37,34 @@ describe('Relic item interactions', () => {
     expect(w.computedWeaponStats.knockbackXY).toBeCloseTo(knockbackXY);
   });
 
-  it('banks shrine and kill brews independently and applies pool effects only inside', () => {
+  it('brews every 25 kills (no shrine brew) and heals 15 HP on E cast', () => {
     const w = run('alchemists_flask', 'alchemists_flask');
     const c = new CombatSystem();
     const p = w.player;
-    for (let i = 0; i < 39; i++) w.relics.brew(w);
+    for (let i = 0; i < 24; i++) w.relics.brew(w);
     const shrine = w.shrines[0]!;
     shrine.x = p.x;
     shrine.y = p.y;
     shrine.chargeProgress = 0.999;
     c.updateMapInteractions(w, 0.1, () => {});
     expect(w.shrinesActivated).toBe(1);
+    expect(w.relics.flasks).toBe(0);
     c.killEnemy(w, enemy(w), 1, 0, true);
-    expect(w.relics.flasks).toBe(2);
-    expect(c.triggerAbility(w, 1)).toBe(true);
     expect(w.relics.flasks).toBe(1);
+    p.hp = 50;
+    expect(c.triggerAbility(w, 1)).toBe(true);
+    expect(w.relics.flasks).toBe(0);
+    expect(p.hp).toBeCloseTo(65);
     const e = enemy(w);
     expect(w.relics.incoming(w, e, true)).toBeCloseTo(1.3);
     e.x = w.relics.pools[0]!.x + 160;
     expect(w.relics.incoming(w, e, true)).toBe(1);
-    p.hp = 50;
-    w.relics.update(w, 1);
-    expect(p.hp).toBeCloseTo(54);
-    p.x = 200;
-    w.relics.update(w, 3);
-    expect(p.hp).toBeCloseTo(54);
+    w.relics.update(w, 4.1);
     e.x = 0;
     expect(w.relics.incoming(w, e, true)).toBe(1);
   });
 
-  it('brews exactly once for each shrine, including those with no chest', () => {
+  it('does not brew flasks on shrine completions', () => {
     const w = run('alchemists_flask');
     const c = new CombatSystem();
     for (const shrine of w.shrines) {
@@ -75,7 +73,7 @@ describe('Relic item interactions', () => {
       shrine.chargeProgress = 0.999;
       c.updateMapInteractions(w, 0.1, () => {});
     }
-    expect(w.relics.flasks).toBe(w.shrines.length);
+    expect(w.relics.flasks).toBe(0);
   });
 
   it('converts nearby ailments and temporary speed into live damage and size', () => {
@@ -89,8 +87,8 @@ describe('Relic item interactions', () => {
     e.slowTimer = 1;
     e.z = 45;
     w.relics.update(w, 0.01);
-    expect(w.computedWeaponStats.damage).toBeCloseTo(damage * 1.07);
-    expect(w.computedWeaponStats.cooldown).toBeCloseTo(cooldown / 1.21);
+    expect(w.computedWeaponStats.damage).toBeCloseTo(damage * (1 + 7 * 0.02 / 3 * 0.5));
+    expect(w.computedWeaponStats.cooldown).toBeCloseTo(cooldown / 1.07);
     e.x = 451;
     w.travel.chime = 1;
     w.relics.update(w, 0.01);
@@ -107,9 +105,9 @@ describe('Relic item interactions', () => {
     e.fractureMarks = 4;
     e.refractTimer = 2;
     w.relics.update(w, 0.01);
-    // 2 ailments (fracture presence + refract presence): +1% damage and +3% cooldown rate each.
-    expect(w.computedWeaponStats.damage).toBeCloseTo(damage * 1.02);
-    expect(w.computedWeaponStats.cooldown).toBeCloseTo(cooldown / 1.06);
+    // 2 ailments (fracture presence + refract presence): +1% cooldown rate and +0.67% move speed each.
+    expect(w.computedWeaponStats.damage).toBeCloseTo(damage * (1 + 2 * 0.02 / 3 * 0.5));
+    expect(w.computedWeaponStats.cooldown).toBeCloseTo(cooldown / 1.02);
   });
 
   it('uses combined shield and health, distinct types and all damage including ticks', () => {
@@ -120,10 +118,11 @@ describe('Relic item interactions', () => {
     const cd = w.player.abilities[1].cooldownMax;
     w.addItem('collectors_rack');
     w.addItem('collectors_rack');
-    expect(w.player.abilities[1].cooldownMax).toBeCloseTo(cd / 1.09);
+    // Collector's Rack grants +3% all damage per stack per distinct item and no ability haste.
+    expect(w.player.abilities[1].cooldownMax).toBeCloseTo(cd);
     const e = enemy(w);
     const req = createDamageRequest('statusTick', { source: 'dot', target: e, baseDamage: 100, dirX: 1, dirY: 0 });
-    expect(new CombatSystem().damage.applyDamage(w, req).finalDamage).toBe(145);
+    expect(new CombatSystem().damage.applyDamage(w, req).finalDamage).toBe(118);
   });
 
   it('arcs on gem four, drops a mini-gem per kill and feeds a free targeted echo', () => {
@@ -135,8 +134,8 @@ describe('Relic item interactions', () => {
     new LootSystem().update(w, 0.01);
     w.relics.discharge(w, c.damage);
     expect(w.kills).toBe(2);
-    // 2 normal kill gems + Static Loom's mini-gem per kill, on top of the 2 gems left from setup.
-    expect(w.activeGemCount).toBe(6);
+    // 2 normal kill gems on top of the 2 gems left from setup (no bonus mini-gems).
+    expect(w.activeGemCount).toBe(4);
     expect(w.relics.echoCount).toBe(1);
     w.player.weaponCooldownTimer = 1;
     w.player.facingAngle = Math.PI;
@@ -230,7 +229,7 @@ describe('Relic item interactions', () => {
     expect(w.getItemStacks('smugglers_coin')).toBe(2);
     w.relics.chestOpened(w);
     expect(w.getItemStacks('smugglers_coin')).toBe(3);
-    const random = vi.spyOn(Math, 'random').mockReturnValue(0.18);
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.25);
     try {
       expect(w.relics.rarity(w, 'common', 0, 0)).toBe('rare');
       expect(w.relics.rarity(w, 'rare', 0, 0)).toBe('legendary');

@@ -397,14 +397,14 @@ describe('Rare & Legendary Item Reworks', () => {
     expect(neighbor.slowTimer).toBe(0);
   });
 
-  it('Lead Weight boosts vertical launch height by 20% and airborne damage by 15%', () => {
+  it('Lead Weight boosts vertical launch height by 30% and airborne damage by 25%', () => {
     const world = new World();
     const combat = new CombatSystem();
     world.reset('kensei');
     world.phase = 'PLAYING';
     const baseZ = world.computedWeaponStats.knockbackZ;
     world.addItem('lead_weight');
-    expect(world.computedWeaponStats.knockbackZ).toBeCloseTo(baseZ * 1.2, 2);
+    expect(world.computedWeaponStats.knockbackZ).toBeCloseTo(baseZ * 1.3, 2);
 
     const grounded = spawnEnemy(world, 40, 0, 1000);
     const airborne = spawnEnemy(world, 80, 0, 1000);
@@ -424,7 +424,7 @@ describe('Rare & Legendary Item Reworks', () => {
       showDamageNumber: false,
     };
     expect(combat.damage.applyDamage(world, { ...req, target: grounded }).finalDamage).toBe(100);
-    expect(combat.damage.applyDamage(world, { ...req, target: airborne }).finalDamage).toBe(115);
+    expect(combat.damage.applyDamage(world, { ...req, target: airborne }).finalDamage).toBe(125);
   });
 
   it('Tempo Metronome cuts ability cooldowns by 5% and grants +12% attack speed for 2.5s on cast', () => {
