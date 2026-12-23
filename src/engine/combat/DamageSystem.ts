@@ -270,6 +270,7 @@ export class DamageSystem {
     // Target-side incoming damage multipliers (e.g. Seismic Anvil airborne bonus)
     dmg *= this.hooks.runGetIncomingDamageMult(world, enemy);
     dmg *= world.relics.incoming(world, enemy, req.fromPlayer);
+    if (req.fromPlayer) dmg *= world.ordnance.outgoingMult();
 
     // Stage 3: Target modifiers (armor) — Greater Elites resolve both affix slots.
     const targetMods = req.applyTargetModifiers && !req.isExecute;
@@ -337,7 +338,7 @@ export class DamageSystem {
     this.kbScratch.z = req.knockbackZ ?? 0;
 
     if (req.triggerOnHitHooks && proj && canProc(finalProcCoeff)) {
-      this.hooks.runOnHit(world, proj, enemy, hookCritTier, finalDmg, this.kbScratch, dirX, dirY, finalProcCoeff);
+      this.hooks.runOnHit(world, proj, enemy, hookCritTier, finalDmg, this.kbScratch, dirX, dirY, finalProcCoeff, req.isMicroEcho === true);
     }
 
     // Allow item hooks (e.g. Seismic Anvil) to augment launches from abilities
@@ -443,6 +444,7 @@ export class DamageSystem {
         Boolean(req.isWallSlam),
         false,
         critTier,
+        enemy.id,
       );
     }
 
@@ -487,6 +489,20 @@ export class DamageSystem {
     if (finalDmg > 0 && canProc(finalProcCoeff) && this.hooks.canTriggerCopy() && this.deaths.canTriggerCopy()) {
       world.relics.proc(world, damageSource, enemy, finalProcCoeff);
     }
+    if (req.fromPlayer && finalDmg > 0 && canProc(finalProcCoeff) && this.deaths.canTriggerCopy()) {
+      world.ordnance.onPlayerHit(
+        world,
+        this,
+        enemy,
+        finalDmg,
+        dirX,
+        dirY,
+        finalProcCoeff,
+        hookCritTier,
+        damageSource,
+        req.triggerOnHitHooks,
+      );
+    }
     res.applied = true;
     if (world.weaponBehavior.onDamage) {
       const ctx = this.damageCtxScratch;
@@ -523,6 +539,9 @@ export class DamageSystem {
     inheritedCritTier = 0,
   ): void {
     const burstCoeff = procCoeff ?? SOURCE_PROC_COEFF[source];
+    if (damage > 0) {
+      world.ordnance.queueFuse(world, x, y, radius, damage, color, source);
+    }
     if (!skipRing) {
       world.spawnRingParticle(x, y, 8, 12, radius, color, 0.26, true);
     }
@@ -567,6 +586,7 @@ export class DamageSystem {
     parentProcCoeff = 1,
     parentCritTier = 0,
     dropMiniGem = false,
+    itemProcId?: string,
   ): void {
     let cx = startX;
     let cy = startY;
@@ -664,6 +684,7 @@ export class DamageSystem {
       }));
 
       if (dropMiniGem && hit.killed) spawnXpGem(world, best.x, best.y, 1);
+      if (itemProcId) this.hooks.notifyItemProc(world, best, itemProcId, hopCoeff, parentCritTier);
       cx = best.x;
       cy = best.y;
       cz = best.z + 24;

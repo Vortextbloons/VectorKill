@@ -142,7 +142,7 @@ export class KineticSlashBehavior implements WeaponBehavior {
     if (mech.momentumCashout && p.standStillTimer >= 0.35) {
       cashoutActive = true;
       const spent = p.momentum;
-      cashoutMult = 1.6 + spent * 2.5;
+      cashoutMult = 2.0 + spent * 3.0;
       p.momentum = 0;
       p.standStillTimer = 0;
       const ab0 = p.abilities[0];
@@ -174,8 +174,8 @@ export class KineticSlashBehavior implements WeaponBehavior {
     // Momentum Sheathe: every 4th slash spends a sliver of Momentum to fire a mini Tempest wave.
     if (mech.momentumSheathe && p.attackCounter % 4 === 0 && p.momentum >= 0.15) {
       p.momentum = Math.max(0, p.momentum - 0.12);
-      const r = 135;
-      const dmg = Math.round(stats.damage * 1.15);
+      const r = 150;
+      const dmg = Math.round(stats.damage * 1.5);
       world.spawnRingParticle(p.x, p.y, 18, 16, r, 0xf43f5e, 0.28, true);
       for (let k = 0; k < 6; k++) {
         world.spawnSlashLine(p.x, p.y, 22, (k / 6) * Math.PI * 2, r * 0.68, k % 2 === 0 ? 0xf43f5e : 0xffffff, 0.18);
@@ -207,7 +207,7 @@ export class SpiritBowBehavior implements WeaponBehavior {
     if (overdrawActive) {
       const ab0 = p.abilities[0];
       if (ab0.charges < ab0.maxCharges) {
-        ab0.cooldownLeft = Math.max(0.05, ab0.cooldownLeft - 0.25);
+        ab0.cooldownLeft = Math.max(0.05, ab0.cooldownLeft - 0.5);
       }
       world.spawnParticleBurst(p.x + p.facingX * 18, p.y + p.facingY * 18, 24, 3, 0x34d399, 45, 115, 1.4, 2.8, 0.1, 0.2, 20, 'spark', true);
     }

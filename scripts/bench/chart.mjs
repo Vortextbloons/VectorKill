@@ -66,6 +66,12 @@ const SCENE_LABELS = {
   'particle-only-high': 'Particles only · 800',
   'gravity-spirit-controlled': 'Wells + loom links · controlled',
   'yumi-spirit-live': 'Yumi spirit live · 220',
+  'swarm-320': 'Swarm · 320',
+  'kyoka-lenses': 'Kyoka lenses · 4 pinned',
+  'raigo-launch': 'Raigo launch · 180',
+  'xp-magnet-pickup': 'XP magnet pickup · 120 gems',
+  'gravity-well-saturated': 'Gravity wells · 128 saturated',
+  'high-status': 'High status · 160',
 };
 const sceneLabel = (s) => SCENE_LABELS[s] || String(s).replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
 

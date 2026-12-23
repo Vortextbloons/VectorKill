@@ -331,7 +331,7 @@ export class ProjectileSystem {
             world.events.pushOnce('riposte_deflect', ep.x, ep.y, ep.z);
             world.releaseEnemyProjectile(epIdx);
             if (proj.kind === 'slash' && world.skillMechanics.riposteParry) {
-              world.player.riposteBuffTimer = 1.6 + Math.max(0, world.skillMechanics.riposteParryRank - 1) * 0.4;
+              world.player.riposteBuffTimer = 2.0;
               world.recomputeStats();
             }
             continue;
@@ -435,7 +435,7 @@ export class ProjectileSystem {
             enemy.x,
             enemy.y,
             novaR,
-            Math.round(proj.damage * 0.42),
+            Math.round(proj.damage * 0.5),
             0x6ee7b7,
             enemy.id,
             190,
@@ -510,7 +510,7 @@ export class ProjectileSystem {
     const unused = Math.max(0, Math.floor(proj.pierceLeft));
     if (unused <= 0) return;
 
-    const shardDamage = Math.max(8, Math.round(proj.damage * 0.35));
+    const shardDamage = Math.max(8, Math.round(proj.damage * 0.5));
     let spawned = 0;
     let shaved = 0;
     for (let i = 0; i < unused; i++) {
@@ -519,7 +519,7 @@ export class ProjectileSystem {
       } else {
         const rt = world.player.abilities[1];
         if (rt && rt.cooldownLeft > 0) {
-          rt.cooldownLeft = Math.max(0, rt.cooldownLeft - 0.1);
+          rt.cooldownLeft = Math.max(0, rt.cooldownLeft - 0.25);
           shaved++;
         }
       }
@@ -658,8 +658,8 @@ export class ProjectileSystem {
             const pdy = sa.y - e.y;
             const pd = Math.hypot(pdx, pdy) || 1;
             const res = 1 - e.displacementResist;
-            e.vx += (pdx / pd) * 420 * res;
-            e.vy += (pdy / pd) * 420 * res;
+            e.vx += (pdx / pd) * 500 * res;
+            e.vy += (pdy / pd) * 500 * res;
             if (world.skillMechanics.cinderCadence && e.burnTimer > 0) {
               this.triggerCinderProc(world, e, pdx / pd, pdy / pd);
             }
@@ -692,7 +692,7 @@ export class ProjectileSystem {
           for (let h = 0; h < hitCnt; h++) {
             const e = this.skyScratch[h]!;
             if (e.state !== 'alive') continue;
-            if (sa.slowDuration > 0) applySlowEffect(e, sa.slowDuration);
+            if (sa.slowDuration > 0) applySlowEffect(e, sa.slowDuration, world.skillMechanics.brittleFrost ? 0.35 : undefined);
             if (sa.burnDuration > 0) {
               applyBurnStack(e, sa.damage * 0.35, sa.burnDuration);
             }

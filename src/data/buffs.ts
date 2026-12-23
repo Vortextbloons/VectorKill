@@ -51,7 +51,7 @@ export const HUD_BUFF_DEFS = {
     icon: 'swords',
     accentHex: '#fbbf24',
     kind: 'buff',
-    duration: 1.6,
+    duration: 2,
   },
   skirmisher: {
     id: 'skirmisher',
@@ -59,7 +59,7 @@ export const HUD_BUFF_DEFS = {
     icon: 'crosshair',
     accentHex: '#34d399',
     kind: 'buff',
-    duration: 1.8,
+    duration: 2,
   },
   metronome: {
     id: 'metronome',
@@ -67,7 +67,7 @@ export const HUD_BUFF_DEFS = {
     icon: 'timer',
     accentHex: '#facc15',
     kind: 'buff',
-    duration: 2,
+    duration: 2.5,
   },
   crimson_price: {
     id: 'crimson_price',

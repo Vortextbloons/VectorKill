@@ -1,3 +1,4 @@
+import { OrdnanceItems } from '../../data/ordnanceItems';
 import { RelicItems } from '../../data/relicItems';
 import { TravelItems } from '../../data/travelItems';
 import { WeaponArts } from '../../data/weaponArts';
@@ -23,6 +24,7 @@ import type {
   HudChoice,
   ItemRarity,
   MapConfig,
+  MicroEcho,
   MirrorSilhouette,
   Particle,
   PassiveParams,
@@ -52,6 +54,7 @@ import {
   POOL_DELAYED_SLASHES,
   POOL_ENEMIES,
   POOL_ENEMY_PROJECTILES,
+  POOL_MICRO_ECHOES,
   POOL_MIRROR_SILHOUETTES,
   POOL_PARTICLES,
   POOL_PROJECTILES,
@@ -81,6 +84,7 @@ export {
   POOL_DELAYED_SLASHES,
   POOL_ENEMIES,
   POOL_ENEMY_PROJECTILES,
+  POOL_MICRO_ECHOES,
   POOL_MIRROR_SILHOUETTES,
   POOL_PARTICLES,
   POOL_PROJECTILES,
@@ -97,6 +101,7 @@ export {
 };
 
 export class World {
+  ordnance = new OrdnanceItems();
   relics = new RelicItems();
   travel = new TravelItems();
   arts = new WeaponArts();
@@ -226,6 +231,8 @@ export class World {
   get activeTimeGhostCount(): number { return this.pools.activeTimeGhostCount; }
   get mirrorSilhouettes(): MirrorSilhouette[] { return this.pools.mirrorSilhouettes; }
   get activeMirrorSilhouetteCount(): number { return this.pools.activeMirrorSilhouetteCount; }
+  get microEchoes(): MicroEcho[] { return this.pools.microEchoes; }
+  get activeMicroEchoCount(): number { return this.pools.activeMicroEchoCount; }
   get queryScratch(): Enemy[] { return this.pools.queryScratch; }
   get nextGemOrder(): number { return this.pools.nextGemOrder; }
   set nextGemOrder(v: number) { this.pools.nextGemOrder = v; }
@@ -328,6 +335,7 @@ export class World {
     this.weapon = getWeaponConfig(this.character.weaponId);
     this.weaponBehavior = createWeaponBehavior(this.character.weaponId);
     this.arts = new WeaponArts();
+    this.ordnance = new OrdnanceItems();
     this.relics = new RelicItems();
     this.travel = new TravelItems();
     this.pools.reset();
@@ -403,6 +411,7 @@ export class World {
     );
     this.player.moveSpeed *= 1 + (this.travel.chime > 0 ? 0.2 : 0) + (this.travel.sipTime > 0 ? 0.2 : 0);
     this.relics.stats(this);
+    this.ordnance.stats(this);
     if (this.travel.chime > 0) this.player.magnetRadius += 60 + 20 * Math.max(0, this.getItemStacks('wind_chime') - 1);
   }
 
@@ -532,6 +541,8 @@ export class World {
   releaseTimeGhost(index: number): void { this.pools.releaseTimeGhost(index); }
   acquireMirrorSilhouette(maxActive = 1): MirrorSilhouette { return this.pools.acquireMirrorSilhouette(maxActive); }
   releaseMirrorSilhouette(index: number): void { this.pools.releaseMirrorSilhouette(index); }
+  acquireMicroEcho(): MicroEcho | null { return this.pools.acquireMicroEcho(); }
+  releaseMicroEcho(index: number): void { this.pools.releaseMicroEcho(index); }
   releaseDamageNumber(index: number): void { this.pools.releaseDamageNumber(index); }
   releaseDecal(index: number): void { this.pools.releaseDecal(index); }
   releaseTelegraph(index: number): void { this.pools.releaseTelegraph(index); }
@@ -546,8 +557,9 @@ export class World {
     isWallSlam = false,
     isHeal = false,
     critTier = 0,
+    enemyId = 0,
   ): DamageNumber {
-    return this.effects.acquireDamageNumber(x, y, z, value, isCrit, isWallSlam, isHeal, critTier);
+    return this.effects.acquireDamageNumber(x, y, z, value, isCrit, isWallSlam, isHeal, critTier, enemyId);
   }
   spawnDecal(
     x: number,

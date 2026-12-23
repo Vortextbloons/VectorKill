@@ -43,7 +43,7 @@ export function performBastionCollapse(host: BastionHost, w: WeaponWorld): void 
     const spotDist = reach * 0.86;
     const faceX = Math.cos(p.facingAngle);
     const faceY = Math.sin(p.facingAngle);
-    const pullR = r * 1.45;
+    const pullR = r * 1.5;
     let pulled = 0;
     for (let i = 0; i < w.activeEnemyCount; i++) {
       const e = w.enemies[i]!;
@@ -73,7 +73,7 @@ export function performBastionCollapse(host: BastionHost, w: WeaponWorld): void 
     w.spawnRingParticle(x, y, 14, pullR, 18, gold, 0.28, true);
     w.spawnRingParticle(p.x + faceX * spotDist, p.y + faceY * spotDist, 18, 56, 12, 0xfff5cc, 0.24, true);
     w.spawnParticleBurst(x, y, 22, 18, gold, 90, 290, 2, 5, 0.16, 0.36, 140, 'spark', true);
-    host.place('blast', p.x + faceX * spotDist * 0.8, p.y + faceY * spotDist * 0.8, 0.18, r * 0.68, base * 1.5);
+    host.place('blast', p.x + faceX * spotDist * 0.8, p.y + faceY * spotDist * 0.8, 0.18, r * 0.68, base * 2.0);
     w.addShake(9, faceX, faceY);
     w.addHitStop(0.055);
     w.events.pushOnce('forge_vent', x, y);
@@ -104,9 +104,9 @@ export function updateBastion(host: BastionHost, w: WeaponWorld, dt: number): vo
     const y = host.by;
     const r = host.radius;
 
-    // Anvil Foundation: 8 + 2 * rank shield/s inside the ring.
+    // Anvil Foundation: 10 + 5 * rank shield/s inside the ring.
     if (host.shotSpeed(p.x, p.y) < 1) {
-      host.repair(w, (8 + 2 * w.getSkillRank('r_ab2_1')) * dt);
+      host.repair(w, (10 + 5 * w.getSkillRank('r_ab2_1')) * dt);
     }
 
     // Smelter Dome & Walking Fortress projectile interactions.
@@ -116,8 +116,8 @@ export function updateBastion(host: BastionHost, w: WeaponWorld, dt: number): vo
         const d = Math.hypot(ep.x - x, ep.y - y);
         if (smelter && d <= r) {
           // Melt enemy shots crossing the ring into suspended slag orbs.
-          host.place('slag_orb', ep.x, ep.y, 6, 22, base * (0.65 + 0.25 * smelter), 0, null, smelter);
-          host.repair(w, 3 * smelter);
+          host.place('slag_orb', ep.x, ep.y, 6, 22, base * (0.75 + 0.25 * smelter), 0, null, smelter);
+          host.repair(w, 5 * smelter);
           w.spawnParticleBurst(ep.x, ep.y, ep.z, 8, slagColor, 30, 120, 2, 4.5, 0.14, 0.32, 90, 'ember', true);
           w.events.pushOnce('forge_blast', ep.x, ep.y);
           w.releaseEnemyProjectile(i);
@@ -183,7 +183,7 @@ export function updateBastion(host: BastionHost, w: WeaponWorld, dt: number): vo
               e.maulBounces = (e.maulBounces ?? 0) + 1;
             }
             host.detonateChargeOn(w, e, true);
-            host.hit(e, base * (isPit ? 0.65 + 0.4 * host.pitRank : 0.55 + 0.4 * thunder), -nx, -ny, 0, isPit ? 140 : 80, null);
+            host.hit(e, base * (isPit ? 0.65 + 0.4 * host.pitRank : 0.5 + 0.5 * thunder), -nx, -ny, 0, isPit ? 140 : 80, null);
             const siphon = w.getSkillRank('r_pas_2a');
             if (siphon) host.spawnSiphonSpark(w, e.x, e.y, siphon);
             w.spawnRingParticle(e.x, e.y, e.z + 16, 10, isPit ? 64 : 48, gold, 0.22, true);

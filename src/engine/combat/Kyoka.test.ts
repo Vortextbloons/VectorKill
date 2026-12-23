@@ -126,7 +126,7 @@ describe('Kyoka — Prism-Lock Alchemist', () => {
       dirY: 0,
       fromPlayer: true,
       canCrit: true,
-      critChance: 0.7, // 0.7 + 10 * 0.035 = 1.05 -> guaranteed crit!
+      critChance: 0.7, // 0.7 + 10 * 0.05 = 1.2 -> guaranteed crit!
       critMultiplier: 2,
       procCoeff: 0.3,
       applySourceModifiers: true,
@@ -140,7 +140,7 @@ describe('Kyoka — Prism-Lock Alchemist', () => {
     expect(enemy.hp).toBeLessThan(hitBefore - 150);
     // 0.3 + 10 * 0.05 = 0.8 procCoeff
     expect(lanceRes.procCoeff).toBeCloseTo(0.8, 2);
-    expect(PRISM_FRACTURE_CRIT_PER_STACK).toBe(0.035);
+    expect(PRISM_FRACTURE_CRIT_PER_STACK).toBe(0.05);
   });
 
   it('Mirror Lens boosts shoot-through shards, slows enemies, deflects/inverts shots, and boosts player speed', () => {
@@ -148,16 +148,16 @@ describe('Kyoka — Prism-Lock Alchemist', () => {
     if (!isPrismWeapon(world.weaponBehavior)) return;
     const prism = world.weaponBehavior;
 
-    // Plant Prism Gem directly along +X axis with 18s cooldown & 168 radius field (~25% more area than the old 150)
+    // Plant Prism Gem directly along +X axis with 20s cooldown & 202 radius field (+20% over the previous 168)
     world.player.facingAngle = 0;
     world.player.facingX = 1;
     world.player.facingY = 0;
-    expect(world.character.abilities[1].cooldown).toBe(18);
+    expect(world.character.abilities[1].cooldown).toBe(20);
     expect(combat.abilities.triggerAbility(world, 1)).toBe(true);
     expect(prism.getActiveLensCount()).toBe(1);
     const lens = prism.lenses[0]!;
     expect(lens.x).toBeGreaterThan(100);
-    expect(lens.halfWidth).toBe(168);
+    expect(lens.halfWidth).toBe(202);
 
     // 1) Shoot-through boosts speed, pierce, crit, and procCoeff from ANY angle inside the gem field!
     const shot = world.acquireProjectile()!;
@@ -189,6 +189,7 @@ describe('Kyoka — Prism-Lock Alchemist', () => {
     prism.onProjectileStep?.(world, shot, lens.x + 25, lens.y - 40, dummyPort);
     expect(shot.prismBoosted).toBe(true);
     expect(shot.pierceLeft).toBe(2);
+    expect(shot.radius).toBeCloseTo(17 * 1.5, 2);
     expect(shot.speed).toBeGreaterThan(1200);
     expect(shot.critChance).toBeCloseTo(0.15, 2);
     expect(shot.procCoeff).toBeCloseTo(0.45, 2);

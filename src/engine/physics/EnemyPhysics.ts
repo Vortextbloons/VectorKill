@@ -38,6 +38,24 @@ const WALL_SLAM_BONUS_DAMAGE = 22;
 // Validated once per updateEnemies call, plus after obstacle-phase callbacks.
 const obstacleIndex = new StaticObstacleIndex();
 
+// Swarm pack-spread trig depends only on the 1000-way id hash and the
+// archetype's spread angle; precompute it once per spread to keep steering exact.
+const PACK_SPREAD_BUCKET_COUNT = 1000;
+const packSpreadCos = new Float64Array(PACK_SPREAD_BUCKET_COUNT);
+const packSpreadSin = new Float64Array(PACK_SPREAD_BUCKET_COUNT);
+let cachedPackSpread = Number.NaN;
+
+function ensurePackSpreadTable(spread: number): void {
+  if (spread === cachedPackSpread) return;
+  cachedPackSpread = spread;
+  for (let i = 0; i < PACK_SPREAD_BUCKET_COUNT; i++) {
+    const hash = i / (PACK_SPREAD_BUCKET_COUNT - 1);
+    const ang = (hash * 2 - 1) * spread;
+    packSpreadCos[i] = Math.cos(ang);
+    packSpreadSin[i] = Math.sin(ang);
+  }
+}
+
 export function updateEnemies(
   world: World,
   dt: number,
@@ -46,12 +64,28 @@ export function updateEnemies(
   const p = world.player;
   const boundX = world.map.halfWidth - 12;
   const boundY = world.map.halfHeight - 12;
+  const enemies = world.enemies;
+  const spatialHash = world.spatialHash;
+  const queryScratch = world.queryScratch;
+  const weaponBehavior = world.weaponBehavior;
+  const prismBehavior = isPrismWeapon(weaponBehavior) ? weaponBehavior : undefined;
+  // Per-tick easing factors shared by every enemy (identical dt for the tick).
+  const deathDamp = Math.pow(0.25, dt);
+  const stunDamp = Math.pow(0.06, dt);
+  const recoverDamp = Math.pow(0.05, dt);
+  const squashDecay = Math.exp(-12 * dt);
+  const chaseAirBlend = 1 - Math.exp(-3 * dt);
+  const chaseGroundBlend = 1 - Math.exp(-8 * dt);
+  const windupBlend = 1 - Math.exp(-10 * dt);
+  const floatBlend = 1 - Math.exp(-2 * dt);
+  const gravityDt = GRAVITY_Z * dt;
+  const hangGravityDt = GRAVITY_Z * HANG_TIME_GRAVITY_MULT * dt;
   obstacleIndex.ensureCurrent(world.pillars, world.braziers);
 
   const ricochetStacks = world.getItemStacks('ricochet_spurs');
   let i = 0;
   while (i < world.activeEnemyCount) {
-    const e = world.enemies[i]!;
+    const e = enemies[i]!;
     if (!e.active) {
       i++;
       continue;
@@ -64,7 +98,7 @@ export function updateEnemies(
       e.hitRecoilTimer = Math.max(0, e.hitRecoilTimer - dt);
     }
     if (e.squash > 0.005) {
-      e.squash *= Math.exp(-12 * dt);
+      e.squash *= squashDecay;
     } else {
       e.squash = 0;
     }
@@ -80,8 +114,8 @@ export function updateEnemies(
       e.deathTimer -= dt;
       e.x += e.vx * dt;
       e.y += e.vy * dt;
-      e.vx *= Math.pow(0.25, dt);
-      e.vy *= Math.pow(0.25, dt);
+      e.vx *= deathDamp;
+      e.vy *= deathDamp;
       e.spinAngle += e.spinSpeed * dt;
 
       // Subtle ink/spark trail while hurtling through air
@@ -104,7 +138,7 @@ export function updateEnemies(
         );
       }
 
-      e.vz -= GRAVITY_Z * dt;
+      e.vz -= gravityDt;
       e.z += e.vz * dt;
       if (e.z <= 0) {
         e.z = 0;
@@ -154,7 +188,7 @@ export function updateEnemies(
     if (e.floatTime > 0) {
       // A negative timer keeps the attack lock through the gravity-driven descent.
       e.floatTime = e.floatTime > dt ? e.floatTime - dt : -1;
-      e.z += Math.max(0, 105 - e.z) * (1 - Math.exp(-2 * dt));
+      e.z += Math.max(0, 105 - e.z) * floatBlend;
       e.vz = 0;
       if (Math.random() < dt * 8) world.spawnParticleBurst(e.x,e.y,e.z,1,0xc4b5fd,5,28,2,4,0.2,0.45,-90,'spark',true);
     } else if (e.hangTimeTimer > 0) {
@@ -186,8 +220,7 @@ export function updateEnemies(
         world.spawnRingParticle(e.x, e.y, e.z + 12, 34, 12, 0x818cf8, 0.28, true);
         world.events.pushOnce('hang_time_suspend', e.x, e.y, e.z + 18);
       } else {
-        const grav = e.hangTimeSlamming ? GRAVITY_Z * HANG_TIME_GRAVITY_MULT : GRAVITY_Z;
-        e.vz -= grav * dt;
+        e.vz -= e.hangTimeSlamming ? hangGravityDt : gravityDt;
         e.z += e.vz * dt;
         if (e.z <= 0) {
           e.z = 0;
@@ -200,9 +233,9 @@ export function updateEnemies(
             world.spawnParticleBurst(e.x, e.y, 12, 10, 0xa5b4fc, 80, 240, 2, 4.5, 0.16, 0.34, 180, 'shard', true);
             world.events.pushOnce('hang_time_slam', e.x, e.y, 10);
             world.addShake(4.8, 0, 1);
-            const pullCnt = world.spatialHash.queryRadius(e.x, e.y, craterR, world.queryScratch);
+            const pullCnt = spatialHash.queryRadius(e.x, e.y, craterR, queryScratch);
             for (let pi = 0; pi < pullCnt; pi++) {
-              const other = world.queryScratch[pi]!;
+              const other = queryScratch[pi]!;
               if (other.state !== 'alive' || other.spawnDelay > 0) continue;
               if (other.id !== e.id) {
                 const dx = e.x - other.x;
@@ -217,9 +250,9 @@ export function updateEnemies(
             if (hangStacks >= 5) {
               const echoR = craterR * 0.8;
               world.spawnRingParticle(e.x, e.y, 8, echoR, 12, 0xa5b4fc, 0.3, true);
-              const echoCnt = world.spatialHash.queryRadius(e.x, e.y, echoR, world.queryScratch);
+              const echoCnt = spatialHash.queryRadius(e.x, e.y, echoR, queryScratch);
               for (let pi = 0; pi < echoCnt; pi++) {
-                const other = world.queryScratch[pi]!;
+                const other = queryScratch[pi]!;
                 if (other.state !== 'alive' || other.spawnDelay > 0 || other.id === e.id) continue;
                 callbacks.onEnemyDamage?.(other, Math.max(8, Math.round(craterDmg * 0.5)), other.x - e.x, other.y - e.y, 'landing_aoe', false, childProcCoeff(e.lastProcCoeff, SOURCE_PROC_COEFF.landing_aoe), e.lastCritTier);
               }
@@ -255,52 +288,53 @@ export function updateEnemies(
       world.spawnParticleBurst(e.x, e.y, 6, 7, 0xc4b5fd, 50, 170, 1.8, 3.8, 0.14, 0.3, 120, 'shard', true);
       world.events.pushOnce('zero_g_drop', e.x, e.y);
     }
-    const taunted = world.travel.taunts(e);
-    const toPx = (taunted ? world.travel.strawX : p.x) - e.x;
-    const toPy = (taunted ? world.travel.strawY : p.y) - e.y;
-    const distP = Math.hypot(toPx, toPy);
-    const dirX = distP > 0.001 ? toPx / distP : 1;
-    const dirY = distP > 0.001 ? toPy / distP : 0;
     e.rallyTimer = Math.max(0, e.rallyTimer - dt);
-    let frenzySpeedMult = 1;
-    if (e.enraged) {
-      if (e.eliteModifier !== 'none') {
-        const f = ELITE_MODIFIERS[e.eliteModifier].frenzy;
-        if (f) frenzySpeedMult = f.speedMult;
-      }
-      if (e.eliteModifier2 !== 'none') {
-        const f = ELITE_MODIFIERS[e.eliteModifier2].frenzy;
-        if (f) frenzySpeedMult = f.speedMult;
-      }
-    }
-    const effSpeed = e.speed * (1 - getEnemySlowFraction(e)) * (e.rallyTimer > 0 ? RALLY_SPEED_MULT : 1) * frenzySpeedMult;
 
     if (e.floatTime !== 0) {
       const angle = Math.atan2(e.y - p.y, e.x - p.x);
       e.vx = 56 * Math.cos(angle);
       e.vy = 56 * Math.sin(angle);
     } else if (e.stunTimer > 0) {
-      e.vx *= Math.pow(0.06, dt);
-      e.vy *= Math.pow(0.06, dt);
+      e.vx *= stunDamp;
+      e.vy *= stunDamp;
     } else if (e.aiPhase === 'chase') {
-      const accel = e.z > 4 ? 3 : 8;
-      const blend = 1 - Math.exp(-accel * dt);
+      const taunted = world.travel.taunts(e);
+      const toPx = (taunted ? world.travel.strawX : p.x) - e.x;
+      const toPy = (taunted ? world.travel.strawY : p.y) - e.y;
+      const distP = Math.hypot(toPx, toPy);
+      const dirX = distP > 0.001 ? toPx / distP : 1;
+      const dirY = distP > 0.001 ? toPy / distP : 0;
+      const blend = e.z > 4 ? chaseAirBlend : chaseGroundBlend;
+      let frenzySpeedMult = 1;
+      if (e.enraged) {
+        if (e.eliteModifier !== 'none') {
+          const f = ELITE_MODIFIERS[e.eliteModifier].frenzy;
+          if (f) frenzySpeedMult = f.speedMult;
+        }
+        if (e.eliteModifier2 !== 'none') {
+          const f = ELITE_MODIFIERS[e.eliteModifier2].frenzy;
+          if (f) frenzySpeedMult = f.speedMult;
+        }
+      }
+      const effSpeed = e.speed * (1 - getEnemySlowFraction(e)) * (e.rallyTimer > 0 ? RALLY_SPEED_MULT : 1) * frenzySpeedMult;
       const arch = getEnemyArchetype(e.archetypeId);
+      const movement = arch.movement;
       let moveDirX = dirX;
       let moveDirY = dirY;
       // Swarmers fan their heading by a stable per-id angle so packs encircle instead of stacking.
-      if (arch.movement.kind === 'chase' && arch.movement.packSpread && distP > 84) {
-        const hash = ((e.id * 2654435761) >>> 0) % 1000 / 999;
-        const ang = (hash * 2 - 1) * arch.movement.packSpread;
-        const ca = Math.cos(ang);
-        const sa = Math.sin(ang);
+      if (movement.kind === 'chase' && movement.packSpread && distP > 84) {
+        const spread = movement.packSpread;
+        if (spread !== cachedPackSpread) ensurePackSpreadTable(spread);
+        const bucket = ((e.id * 2654435761) >>> 0) % PACK_SPREAD_BUCKET_COUNT;
+        const ca = packSpreadCos[bucket]!;
+        const sa = packSpreadSin[bucket]!;
         moveDirX = dirX * ca - dirY * sa;
         moveDirY = dirX * sa + dirY * ca;
       }
       let desiredX = moveDirX * effSpeed;
       let desiredY = moveDirY * effSpeed;
-      if (arch.movement.kind === 'skirmish' && arch.movement.preferredRange) {
-        const pref = arch.movement.preferredRange;
+      if (movement.kind === 'skirmish' && movement.preferredRange) {
+        const pref = movement.preferredRange;
         if (distP < pref * 0.78) {
           desiredX = -dirX * effSpeed * 0.8;
           desiredY = -dirY * effSpeed * 0.8;
@@ -308,8 +342,8 @@ export function updateEnemies(
           desiredX = -dirY * effSpeed * 0.55;
           desiredY = dirX * effSpeed * 0.55;
         }
-      } else if (arch.movement.kind === 'flank') {
-        const range = arch.movement.preferredRange ?? 200;
+      } else if (movement.kind === 'flank') {
+        const range = movement.preferredRange ?? 200;
         if (distP < range * 1.75) {
           const side = e.id % 2 === 0 ? 1 : -1;
           const inward = Math.max(-0.55, Math.min(0.65, (distP - range) / range));
@@ -322,17 +356,16 @@ export function updateEnemies(
       e.facingX = dirX;
       e.facingY = dirY;
     } else if (e.aiPhase === 'windup') {
-      const blend = 1 - Math.exp(-10 * dt);
-      e.vx += (0 - e.vx) * blend;
-      e.vy += (0 - e.vy) * blend;
+      e.vx += (0 - e.vx) * windupBlend;
+      e.vy += (0 - e.vy) * windupBlend;
     } else if (e.aiPhase === 'action') {
       if (Math.random() < dt * 28) {
         const color = getEnemyArchetype(e.archetypeId).appearance.accentColor;
         world.spawnParticleBurst(e.x, e.y, e.z + 12, 2, color, 20, 85, 2, 4, 0.14, 0.24, 60, 'spark', true);
       }
     } else if (e.aiPhase === 'recover') {
-      e.vx *= Math.pow(0.05, dt);
-      e.vy *= Math.pow(0.05, dt);
+      e.vx *= recoverDamp;
+      e.vy *= recoverDamp;
     }
 
     const moveDt = world.travel.inside(e.x, e.y) ? dt * 0.5 : dt;
@@ -340,21 +373,23 @@ export function updateEnemies(
     const prevEY = e.y;
     e.x += e.vx * moveDt;
     e.y += e.vy * moveDt;
-    if (isPrismWeapon(world.weaponBehavior) && world.weaponBehavior.onEnemyPassThrough && world.weaponBehavior.getActiveLensCount() > 0) {
+    if (prismBehavior && prismBehavior.onEnemyPassThrough && prismBehavior.getActiveLensCount() > 0) {
       activeLensCallbacks = callbacks;
       activeLensEnemy = e;
-      world.weaponBehavior.onEnemyPassThrough(world, e, prevEX, prevEY, prismLensPort);
+      prismBehavior.onEnemyPassThrough(world, e, prevEX, prevEY, prismLensPort);
       activeLensEnemy = null;
       activeLensCallbacks = undefined;
     }
 
-    const speed = Math.hypot(e.vx, e.vy);
-    if (speed > 12 && e.aiPhase !== 'windup') {
-      e.stridePhase += speed * 0.045 * dt;
+    if (e.aiPhase !== 'windup') {
+      const speed = Math.hypot(e.vx, e.vy);
+      if (speed > 12) {
+        e.stridePhase += speed * 0.045 * dt;
+      }
     }
 
     // Soft separation against neighbors via spatial hash (keeps swarms readable!)
-    const sepCount = world.spatialHash.queryRadius(e.x, e.y, e.radius * 1.1, world.queryScratch, e);
+    const sepCount = spatialHash.queryRadius(e.x, e.y, e.radius * 1.1, queryScratch, e);
     let sepX = 0;
     let sepY = 0;
     let pushed = 0;
@@ -362,7 +397,7 @@ export function updateEnemies(
     let slamNx = 0;
     let slamNy = 0;
     for (let j = 0; j < sepCount; j++) {
-      const other = world.queryScratch[j]!;
+      const other = queryScratch[j]!;
       if (other.id === e.id || other.state !== 'alive') continue;
       const dx = e.x - other.x;
       const dy = e.y - other.y;
@@ -376,6 +411,7 @@ export function updateEnemies(
         sepX += nx * overlap;
         sepY += ny * overlap;
         pushed++;
+        const inward = -(e.vx * nx + e.vy * ny);
         // Ricochet Spurs / brittle shatter: knocking an enemy hard into another
         // enemy triggers a slam — slowed/pinned victims shatter cold AoE.
         if (
@@ -383,16 +419,18 @@ export function updateEnemies(
           !slamNeighbor &&
           e.wallSlamCooldown <= 0 &&
           e.lastHitByPlayer &&
-          -(e.vx * nx + e.vy * ny) > WALL_SLAM_SPEED_THRESHOLD
+          inward > WALL_SLAM_SPEED_THRESHOLD
         ) {
           slamNeighbor = other;
           slamNx = nx;
           slamNy = ny;
         }
-        if (world.weaponBehavior.onCollision && -(e.vx * nx + e.vy * ny) > WALL_SLAM_SPEED_THRESHOLD) {
+        if (weaponBehavior.onCollision && inward > WALL_SLAM_SPEED_THRESHOLD) {
           notifyWeaponCollision(world, e, other, -nx, -ny);
         }
-        world.travel.collide(world, e, other, nx, ny);
+        if (world.travel.sash && e.impulseTime > 0 && other.spawnDelay <= 0) {
+          world.travel.collide(world, e, other, nx, ny);
+        }
       }
     }
     if (pushed > 0) {

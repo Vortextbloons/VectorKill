@@ -260,7 +260,7 @@ export class PrismLockRifle implements PrismWeaponPort {
     const mag1 = world.getSkillRank('ky_mag_1');
     const mag3 = world.getSkillRank('ky_mag_3');
     const key = world.getSkillRank('ky_mag_key');
-    const mult = (1 - 0.07 * mag1) * (1 - 0.08 * mag3) * (key > 0 && this.hasArmedMine ? 0.75 : 1);
+    const mult = (1 - 0.10 * mag1) * (1 - 0.10 * mag3) * (key > 0 && this.hasArmedMine ? 0.75 : 1);
     return Math.max(0.45, PRISM_BASE_RELOAD * mult);
   }
 
@@ -365,7 +365,7 @@ export class PrismLockRifle implements PrismWeaponPort {
     const mag3 = world.getSkillRank('ky_mag_3');
     if (mag3 > 0) {
       const radius = 130 + 25 * mag3;
-      const dmg = Math.round(world.computedWeaponStats.damage * (0.95 + 0.35 * mag3));
+      const dmg = Math.round(world.computedWeaponStats.damage * (1.0 + 0.5 * mag3));
       const col = getFacetProfile(this.facet).color;
       world.spawnRingParticle(p.x, p.y, 16, 14, radius, col, 0.32, true);
       world.spawnRingParticle(p.x, p.y, 22, 8, radius * 0.68, 0xffffff, 0.24, true);
@@ -454,7 +454,7 @@ export class PrismLockRifle implements PrismWeaponPort {
     slot.timer = 1.1;
     slot.maxTimer = 1.1;
     slot.radius = 148;
-    slot.damage = Math.round(world.computedWeaponStats.damage * 4.2);
+    slot.damage = Math.round(world.computedWeaponStats.damage * 5.0);
     slot.spin = 0;
     this.hasArmedMine = true;
   }
@@ -576,8 +576,8 @@ export class PrismLockRifle implements PrismWeaponPort {
     // Final Cut: rank 1 final 25%; rank 2 widens to 35% + extra pierce & lift!
     const finalThreshold = finalCutRank >= 2 ? 0.35 : 0.25;
     if (!isEcho && !this.reloading && finalCutRank > 0 && this.ammo <= Math.ceil(this.maxAmmo * finalThreshold)) {
-      dmg *= finalCutRank >= 2 ? 1.7 : 1.4;
-      critChance += finalCutRank >= 2 ? 0.35 : 0.2;
+      dmg *= finalCutRank >= 2 ? 1.8 : 1.5;
+      critChance += finalCutRank >= 2 ? 0.40 : 0.25;
       if (finalCutRank >= 2) {
         pierce += 1;
         kbZ += 75;
@@ -600,7 +600,7 @@ export class PrismLockRifle implements PrismWeaponPort {
       color = getFacetProfile(huePick).color;
       coreColor = 0xffffff;
       pierce = Math.max(pierce, stats.pierce + 2);
-      critChance = Math.max(critChance, stats.critChance + 0.22);
+      critChance = Math.max(critChance, stats.critChance + 0.25);
     }
 
     const proj = port.fireProjectile(x, y, z, angle, facet, isEcho, false, {
@@ -831,7 +831,7 @@ export class PrismLockRifle implements PrismWeaponPort {
           const my = (la.y + lb.y) * 0.5;
           const r = Math.hypot(lb.x - la.x, lb.y - la.y) * 0.5 + 24;
           const cnt = world.spatialHash.queryRadius(mx, my, r, this.enemyScratch);
-          const dmg = Math.max(4, Math.round(world.computedWeaponStats.damage * 0.85));
+          const dmg = Math.max(4, Math.round(world.computedWeaponStats.damage * 1.0));
           for (let i = 0; i < cnt; i++) {
             const e = this.enemyScratch[i]!;
             if (e.state !== 'alive' || e.spawnDelay > 0) continue;
@@ -971,7 +971,7 @@ export class PrismLockRifle implements PrismWeaponPort {
     const spoolStacks = world.getMutationStacks('overclocked_spool');
     if (spoolStacks > 0) {
       this.heatDecayDelay = 0.65;
-      this.overclockHeat = Math.min(1, this.overclockHeat + 0.08 + 0.02 * (spoolStacks - 1));
+      this.overclockHeat = Math.min(1, this.overclockHeat + 0.10 + 0.02 * (spoolStacks - 1));
       p.prismSurgeAspdBonus = Math.max(p.prismSurgeAspdBonus ?? 0, this.overclockHeat * 1.2);
       p.prismSurgeTimer = Math.max(p.prismSurgeTimer ?? 0, 0.25);
       if (this.overclockHeat >= 1) {
@@ -1038,7 +1038,7 @@ export class PrismLockRifle implements PrismWeaponPort {
     const echoRank = world.getSkillRank('ky_shf_3');
     const echoCadence = echoRank >= 3 ? 2 : 3;
     if (echoRank > 0 && this.echoTimer > 0 && p.attackCounter % echoCadence === 0) {
-      const echoScale = 0.55 + 0.2 * (echoRank - 1);
+      const echoScale = 0.75 + 0.25 * (echoRank - 1);
       this.fireFacetShard(world, ctx, p.x, p.y, 26, angle + 0.06, this.prevFacet, true, echoScale, 0.85);
     }
 
@@ -1091,12 +1091,12 @@ export class PrismLockRifle implements PrismWeaponPort {
     // Overflow Dump (Branch 3): shifting early dumps leftover shards (rank 2 pierces +1 & +20% dmg!)
     const dumpRank = world.getSkillRank('ky_shf_2a');
     if (dumpRank > 0 && leftoverFrac > 0.1 && !this.reloading) {
-      const maxShards = dumpRank >= 2 ? 7 : 4;
+      const maxShards = dumpRank >= 2 ? 10 : 5;
       const dumpCount = Math.max(1, Math.min(maxShards, Math.ceil(leftoverFrac * maxShards)));
       const fanSpan = 0.14 * (dumpCount - 1);
       for (let i = 0; i < dumpCount; i++) {
         const a = angle + (dumpCount > 1 ? -fanSpan * 0.5 + (i / (dumpCount - 1)) * fanSpan : 0);
-        const s = this.fireFacetShard(world, port, p.x, p.y, 26, a, oldFacet, true, dumpRank >= 2 ? 1.05 : 0.85, 0.85);
+        const s = this.fireFacetShard(world, port, p.x, p.y, 26, a, oldFacet, true, dumpRank >= 2 ? 1.25 : 1.0, 0.85);
         if (s && dumpRank >= 2) s.pierceLeft += 1;
       }
       world.spawnRingParticle(p.x, p.y, 26, 10, 56, getFacetProfile(oldFacet).color, 0.22, true);
@@ -1106,7 +1106,7 @@ export class PrismLockRifle implements PrismWeaponPort {
     const shf1 = world.getSkillRank('ky_shf_1');
     if (shf1 >= 2) {
       p.slipstreamTimer = Math.max(p.slipstreamTimer, 1.2);
-      p.slipstreamPower = Math.max(p.slipstreamPower ?? 0, 0.08 * shf1);
+      p.slipstreamPower = Math.max(p.slipstreamPower ?? 0, 0.10 * shf1);
       if (shf1 >= 4) {
         const pCnt = world.spatialHash.queryRadius(p.x, p.y, 170, this.enemyScratch);
         for (let k = 0; k < pCnt; k++) {
@@ -1234,13 +1234,13 @@ export class PrismLockRifle implements PrismWeaponPort {
 
     const echoRank = world.getSkillRank('ky_shf_3');
     if (echoRank > 0) {
-      this.echoTimer = 2.2 + 0.5 * (echoRank - 1);
+      this.echoTimer = 2.5 + 0.5 * (echoRank - 1);
     }
 
     const parryRank = world.getSkillRank('ky_shf_2b');
     if (parryRank > 0) {
-      this.parryRadius = ab0Params.shiftParryRadius ?? (parryRank >= 2 ? 155 : 120);
-      this.parryShield = ab0Params.shiftParryShield ?? (parryRank >= 2 ? 10 : 6);
+      this.parryRadius = ab0Params.shiftParryRadius ?? (parryRank >= 2 ? 175 : 150);
+      this.parryShield = ab0Params.shiftParryShield ?? (parryRank >= 2 ? 15 : 10);
       this.parryTimer = ab0Params.shiftParryDuration ?? (parryRank >= 2 ? 0.65 : 0.45);
       this.sweepParry(world);
       world.spawnRingParticle(p.x, p.y, 22, 16, this.parryRadius, 0xe0f2fe, 0.28, true);
@@ -1419,6 +1419,8 @@ export class PrismLockRifle implements PrismWeaponPort {
 
       // Universal Mirror Lens shoot-through boost
       proj.pierceLeft += 1;
+      proj.scale *= 1.5;
+      proj.radius *= 1.5;
       proj.speed *= 1.32;
       proj.critChance += 0.1;
       proj.procCoeff = Math.min(1.5, proj.procCoeff + 0.2);
@@ -1445,7 +1447,7 @@ export class PrismLockRifle implements PrismWeaponPort {
           }
         } else if (facet === 1) {
           // Detonator overcharges into a wider, harder-hitting launching blast!
-          const mult = opticsRank >= 2 ? 1.6 : 1.35;
+          const mult = opticsRank >= 2 ? 1.75 : 1.5;
           proj.damage *= mult;
           proj.scale *= opticsRank >= 2 ? 1.45 : 1.28;
           proj.radius *= opticsRank >= 2 ? 1.45 : 1.28;
@@ -1487,7 +1489,7 @@ export class PrismLockRifle implements PrismWeaponPort {
           const outAng = target
             ? Math.atan2(target.y - partner.y, target.x - partner.x)
             : proj.angle;
-          const copy = this.fireFacetShard(world, port, partner.x, partner.y, proj.z, outAng, facet as PrismFacetId, true, 0.85, 0.85);
+          const copy = this.fireFacetShard(world, port, partner.x, partner.y, proj.z, outAng, facet as PrismFacetId, true, 1.0, 0.85);
           if (copy) {
             copy.prismCorridorChild = true;
             copy.prismBoosted = true;
@@ -1551,13 +1553,14 @@ export class PrismLockRifle implements PrismWeaponPort {
     const debtMult = world.getMutationStacks('prismatic_debt') > 0 ? 1 + this.prismCharges * 0.15 : 1;
     const rad =
       PRISM_DETONATOR_BASE_RADIUS *
-      (1 + 0.08 * alc1) *
+      (1 + 0.10 * alc1) *
       triWidth *
       debtMult *
-      (boosted && optics > 0 ? (optics >= 2 ? 1.65 : 1.4) : 1);
+      (boosted && optics > 0 ? (optics >= 2 ? 1.75 : 1.5) : 1);
 
     world.spawnRingParticle(x, y, 16, 8, rad, 0xd946ef, 0.24, true);
     world.spawnParticleBurst(x, y, 18, boosted ? 10 : 6, 0xe879f9, 55, 195, 1.5, 3.6, 0.12, 0.26, 120, 'shard', true);
+    world.ordnance.queueFuse(world, x, y, rad, baseDamage, 0xd946ef, 'radial_burst');
 
     const cnt = world.spatialHash.queryRadius(x, y, rad, this.enemyScratch);
     let refunded = false;
@@ -1592,7 +1595,7 @@ export class PrismLockRifle implements PrismWeaponPort {
       this.recycleWindow = 1.0;
       this.recycleCount = 0;
     }
-    const cap = rank >= 2 ? 6 : 4;
+    const cap = rank >= 2 ? 10 : 5;
     if (this.recycleCount >= cap) return;
     if (rank >= 2 || Math.random() < 0.5) {
       this.ammo = Math.min(this.maxAmmo, this.ammo + 1);
@@ -1619,7 +1622,7 @@ export class PrismLockRifle implements PrismWeaponPort {
     const consume = Math.max(1, Math.ceil(marks * 0.5));
     enemy.fractureMarks = Math.max(0, marks - consume);
     const rad = 165;
-    const dmg = Math.max(24, Math.round(world.computedWeaponStats.damage * (2.6 + consume * 0.28)));
+    const dmg = Math.max(24, Math.round(world.computedWeaponStats.damage * (3.0 + consume * 0.25)));
 
     world.events.push('prism_collapse', enemy.x, enemy.y, enemy.z + 20, 0, 0, consume, 0xd946ef);
     world.spawnRingParticle(enemy.x, enemy.y, 14, 16, rad, 0x22d3ee, 0.34, true);
@@ -1716,7 +1719,7 @@ export class PrismLockRifle implements PrismWeaponPort {
       this.applyFractureMarks(world, enemy, 1);
       const spreadThreshold = plagueRank >= 2 ? 4 : 5;
       if (plagueRank > 0 && marksBefore >= spreadThreshold) {
-        const sRad = 110 + 35 * plagueRank;
+        const sRad = 110 + 50 * plagueRank;
         const sCnt = world.spatialHash.queryRadius(enemy.x, enemy.y, sRad, this.enemyScratch);
         let spreadLeft = plagueRank >= 2 ? 4 : 2;
         for (let i = 0; i < sCnt && spreadLeft > 0; i++) {
@@ -1728,7 +1731,7 @@ export class PrismLockRifle implements PrismWeaponPort {
       }
       const echoThreshold = Math.max(6, 9 - bridgeRank);
       if (bridgeRank > 0 && marksBefore >= echoThreshold && !proj.isSplitChild) {
-        const scale = 0.7 + 0.3 * bridgeRank;
+        const scale = 0.75 + 0.25 * bridgeRank;
         this.fireFacetShard(world, port, enemy.x, enemy.y, 24, proj.angle, 2, true, scale, 0.8 + 0.1 * bridgeRank);
       }
     }
@@ -1769,7 +1772,7 @@ export class PrismLockRifle implements PrismWeaponPort {
       }
       const splashThreshold = Math.max(1, 4 - bridgeRank);
       if (bridgeRank > 0 && isCrit && marksBefore >= splashThreshold && !proj.isSplitChild) {
-        const scale = 0.55 + 0.25 * bridgeRank;
+        const scale = 0.75 + 0.25 * bridgeRank;
         this.crossReq.target = enemy;
         this.triggerDetonatorSplash(
           world,
@@ -1819,7 +1822,7 @@ export class PrismLockRifle implements PrismWeaponPort {
     // Plague Lattice: killing a Fracture-Marked enemy shatters their marks outward!
     const plagueRank = world.getSkillRank('ky_alc_2a');
     if (plagueRank <= 0 || marks <= 0) return;
-    const rad = 145 + 35 * plagueRank;
+    const rad = 145 + 50 * plagueRank;
     world.spawnRingParticle(enemy.x, enemy.y, 18, 8, rad * 0.72, 0x22d3ee, 0.24, true);
     const cnt = world.spatialHash.queryRadius(enemy.x, enemy.y, rad, this.enemyScratch);
     const share = Math.max(1, Math.min(4, Math.ceil(marks * 0.5)));
@@ -1846,7 +1849,7 @@ export class PrismLockRifle implements PrismWeaponPort {
     }
     if ((proj.prismFacet ?? -1) !== 1) return;
     const siegeRank = world.getSkillRank('ky_alc_2b');
-    const bonus = Math.max(6, proj.damage * (0.45 + 0.6 * siegeRank));
+    const bonus = Math.max(6, proj.damage * (1 + 0.5 * siegeRank));
     damagePillar(world as any, pillar, bonus, dx, dy);
   }
 
@@ -1886,7 +1889,7 @@ export class PrismLockRifle implements PrismWeaponPort {
           inv.collisionScale = 1;
           inv.trailInterval = 0.014;
           inv.arcWidth = 0.4;
-          inv.damage = Math.max(16, Math.round(ep.damage * (invertRank >= 2 ? 3.5 : 2.2)));
+          inv.damage = Math.max(16, Math.round(ep.damage * (invertRank >= 2 ? 4.0 : 2.5)));
           inv.critChance = world.computedWeaponStats.critChance + 0.15;
           inv.critMultiplier = world.computedWeaponStats.critMultiplier;
           inv.knockbackXY = 190;
@@ -1974,7 +1977,7 @@ export class PrismLockRifle implements PrismWeaponPort {
 
       // Hall of Mirrors: knocking an enemy through a lens triggers crystal shatter damage!
       if (hallRank > 0 && Math.hypot(enemy.vx, enemy.vy) > 95) {
-        const dmg = Math.max(8, Math.round(world.computedWeaponStats.damage * (1.2 + 0.55 * hallRank)));
+        const dmg = Math.max(8, Math.round(world.computedWeaponStats.damage * (1.5 + 0.5 * hallRank)));
         this.crossReq.target = enemy;
         this.crossReq.baseDamage = dmg;
         this.crossReq.dirX = enemy.vx;

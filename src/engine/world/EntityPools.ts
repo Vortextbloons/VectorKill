@@ -8,6 +8,7 @@ import type {
   EnemyProjectile,
   GroundDecal,
   ItemRarity,
+  MicroEcho,
   MirrorSilhouette,
   Particle,
   Projectile,
@@ -26,6 +27,7 @@ import {
   POOL_DECALS,
   POOL_ENEMIES,
   POOL_ENEMY_PROJECTILES,
+  POOL_MICRO_ECHOES,
   POOL_MIRROR_SILHOUETTES,
   POOL_PARTICLES,
   POOL_PROJECTILES,
@@ -41,6 +43,7 @@ import {
   createDelayedSlashSlot,
   createEnemyProjectileSlot,
   createEnemySlot,
+  createMicroEchoSlot,
   createMirrorSilhouetteSlot,
   createParticleSlot,
   createProjectileSlot,
@@ -136,6 +139,9 @@ export class EntityPools {
   readonly mirrorSilhouettes: MirrorSilhouette[];
   activeMirrorSilhouetteCount = 0;
 
+  readonly microEchoes: MicroEcho[];
+  activeMicroEchoCount = 0;
+
   readonly queryScratch: Enemy[] = new Array<Enemy>(128);
 
   nextEntityId = 1;
@@ -161,6 +167,7 @@ export class EntityPools {
     this.bloodOrbs = Array.from({ length: POOL_BLOOD_ORBS }, createBloodOrbSlot);
     this.timeGhosts = Array.from({ length: POOL_TIME_GHOSTS }, createTimeGhostSlot);
     this.mirrorSilhouettes = Array.from({ length: POOL_MIRROR_SILHOUETTES }, createMirrorSilhouetteSlot);
+    this.microEchoes = Array.from({ length: POOL_MICRO_ECHOES }, createMicroEchoSlot);
   }
 
   reset(): void {
@@ -194,6 +201,8 @@ export class EntityPools {
     this.activeTimeGhostCount = 0;
     for (let i = 0; i < this.activeMirrorSilhouetteCount; i++) this.mirrorSilhouettes[i]!.active = false;
     this.activeMirrorSilhouetteCount = 0;
+    for (let i = 0; i < this.activeMicroEchoCount; i++) this.microEchoes[i]!.active = false;
+    this.activeMicroEchoCount = 0;
     this.nextEntityId = 1;
     this.nextGemOrder = 1;
     this.nextCoilOrder = 1;
@@ -224,6 +233,7 @@ export class EntityPools {
     slot.lastCritTier = 0;
     slot.seismicChainDepth = 0;
     slot.catalystCooldown = 0;
+    slot.chimeraProcCooldown = 0;
     slot.burnTimer = 0;
     slot.burnTickTimer = 0;
     slot.burnDps = 0;
@@ -620,5 +630,17 @@ export class EntityPools {
 
   releaseMirrorSilhouette(index: number): void {
     this.activeMirrorSilhouetteCount = swapRelease(this.mirrorSilhouettes, this.activeMirrorSilhouetteCount, index);
+  }
+
+  acquireMicroEcho(): MicroEcho | null {
+    if (this.activeMicroEchoCount >= this.microEchoes.length) return null;
+    const slot = this.microEchoes[this.activeMicroEchoCount++]!;
+    slot.active = true;
+    slot.id = this.nextEntityId++;
+    return slot;
+  }
+
+  releaseMicroEcho(index: number): void {
+    this.activeMicroEchoCount = swapRelease(this.microEchoes, this.activeMicroEchoCount, index);
   }
 }

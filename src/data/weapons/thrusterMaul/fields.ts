@@ -441,7 +441,7 @@ export function updateForgeFields(host: ForgeFieldHost, w: WeaponWorld, combat: 
         if (f.tick <= 0) {
           f.tick = 0.28;
           const rSq = f.radius * f.radius;
-          const slowStrength = 0.35 + 0.05 * f.aux;
+          const slowStrength = 0.40 + 0.10 * f.aux;
           w.spawnParticleBurst(f.x, f.y, 4, 2, slagColor, 18, 65, 2, 4.5, 0.18, 0.38, -90, 'ember', true);
           for (let j = 0; j < w.activeEnemyCount; j++) {
             const e = w.enemies[j]!;

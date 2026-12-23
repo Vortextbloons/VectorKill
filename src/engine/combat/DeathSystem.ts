@@ -95,6 +95,7 @@ export class DeathSystem {
 
     world.kills++;
     world.relics.brew(world);
+    if (fromPlayer) world.ordnance.onKill(world, enemy.x, enemy.y);
     world.travel.erase(world, 2);
     if (fromPlayer && world.player.phoenixKillsLeft > 0) {
       world.player.phoenixKillsLeft--;
@@ -108,7 +109,7 @@ export class DeathSystem {
     if (fromPlayer && world.passiveParams.momentumOnKill > 0) {
       world.player.momentum = Math.min(1, world.player.momentum + world.passiveParams.momentumOnKill);
     }
-    // Relentless: every 5th kill while in Flow State heals +8 HP
+    // Relentless: every 5th kill while in Flow State heals +10 HP
     if (
       fromPlayer &&
       world.skillMechanics.relentlessFlow &&
@@ -118,7 +119,7 @@ export class DeathSystem {
       if (world.player.flowKillCounter >= 5) {
         world.player.flowKillCounter = 0;
         const p = world.player;
-        const healed = world.healPlayer(8);
+        const healed = world.healPlayer(10);
         if (healed > 0) {
           world.acquireDamageNumber(p.x, p.y, 56, healed, false, false, true);
           world.spawnLightningBolt(enemy.x, enemy.y, enemy.z + 22, p.x, p.y, 26, 0x34d399, 0.2);

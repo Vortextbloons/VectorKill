@@ -15,7 +15,7 @@ export const PASSIVE_BEHAVIORS = {
           : player.passiveOverdriveTimer / params.decayTime;
       }
     },
-    shieldBonus: p => 10 * (p.skillRanks.r_pas_1 ?? 0),
+    shieldBonus: p => 15 * (p.skillRanks.r_pas_1 ?? 0),
     rechargeRate: p => p.momentum >= 0.5 || p.passiveOverdriveTimer > 0 ? 0.32 : 0.18,
     // Furnace Pressure thickens Raigo's hull: +5 permanent max HP per level (heals the gained amount too).
     onLevelUp({ player, params }) {

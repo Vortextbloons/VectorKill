@@ -144,7 +144,7 @@ export const jetRam: AbilityBehavior = {
         if (dSq > vacuumRSq) continue;
         if (dSq <= grazeRSq) {
           m.addRamDriftStack();
-          p.dashTimer = Math.min(p.dashDuration + 0.8 * drift, p.dashTimer + 0.14 + 0.08 * drift);
+          p.dashTimer = Math.min(p.dashDuration + 0.8 * drift, p.dashTimer + 0.2 + 0.1 * drift);
           w.spawnParticleBurst(ep.x, ep.y, ep.z, 6, 0xffd166, 70, 210, 2, 4, 0.12, 0.26, 120, 'spark', true);
           w.spawnRingParticle(x, y, 20, 42, 14, 0xff9a3c, 0.18, true);
           w.events.pushOnce('edge_reflect', ep.x, ep.y);
@@ -283,22 +283,22 @@ export const jetRam: AbilityBehavior = {
         const e = w.enemies[i]!;
         if (e.ramId !== ramId || (e.ramSlot ?? -1) < 0 || e.state !== 'alive') continue;
         e.ramSlot = -1;
-        e.stunTimer = crashed ? 1.4 + 0.25 * scoop : 0.45;
+        e.stunTimer = crashed ? Math.max(1.4, 1 + 0.5 * scoop) : 0.45;
         ramEndReq.target = e;
         const cowBonus = scoop > 0 && pinnedTotal > 1 ? 0.75 * scoop * (pinnedTotal - 1) : 0;
         ramEndReq.baseDamage = stats.damage * ((crashed ? 4.5 : 1.2) + cowBonus);
         ramEndReq.dirX = dx;
         ramEndReq.dirY = dy;
         ramEndReq.knockbackXY = (crashed ? 60 : 420) * kbMult;
-        ramEndReq.knockbackZ = (crashed ? 80 : 155) * (chained ? 1.5 : 1);
+        ramEndReq.knockbackZ = (crashed ? 80 : 155) * (chained ? 2 : 1);
         applyDamage(ramEndReq);
       }
     }
 
-    const driftDmgMult = 1 + driftStacks * 0.15;
+    const driftDmgMult = 1 + driftStacks * 0.20;
     const kbBurstMult = chained ? 2 : 1;
-    const power = (crashed ? 1.2 : 0.3) * (chained ? 1.6 : 1) * driftDmgMult;
-    dealRadialBurst(x, y, r, stats.damage * power, 0xff9828, -1, 480 * kbBurstMult, chained ? 390 : 230);
+    const power = (crashed ? 1.2 : 0.3) * (chained ? 2.0 : 1) * driftDmgMult;
+    dealRadialBurst(x, y, r, stats.damage * power, 0xff9828, -1, 480 * kbBurstMult, chained ? 460 : 230);
 
     if (crashed) {
       m.triggerRedirectWindow();

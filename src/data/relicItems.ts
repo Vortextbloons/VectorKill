@@ -2,6 +2,7 @@ import type { World } from '../engine/world/World';
 import type { DamageSystem } from '../engine/combat/DamageSystem';
 import { applyBurnStack } from '../engine/combat/StatusEffectSystem';
 import { ITEM_MAP } from './items';
+import { countAilments } from './statusEffects';
 import { childProcCoeff, isAirborne } from './procScaling';
 import { getSkillTreeForCharacter } from './skillTrees';
 import type { DamageSource, Enemy, ItemRarity, Projectile } from './types';
@@ -125,7 +126,7 @@ export class RelicItems {
     this.cue(w, 0x67e8f9, 247, 92);
     while (this.arcs > 0) {
       this.arcs--;
-      damage.chainLightning(w, w.player.x, w.player.y, 25, -1, w.computedWeaponStats.damage * (0.6 + 0.2 * (n - 1)), 1 + n, 0.8, 0, true);
+      damage.chainLightning(w, w.player.x, w.player.y, 25, -1, w.computedWeaponStats.damage * (0.6 + 0.2 * (n - 1)), 1 + n, 0.8, 0, true, 'static_loom');
     }
   }
 
@@ -179,8 +180,7 @@ export class RelicItems {
       for (let i = 0; i < w.activeEnemyCount && count < cap; i++) {
         const e = w.enemies[i]!;
         if (e.state !== 'alive' || e.spawnDelay > 0 || (e.x - p.x) ** 2 + (e.y - p.y) ** 2 > 450 ** 2) continue;
-        count += (e.bleedTimer > 0 ? Math.max(1, e.bleedStacks) : 0) + (e.burnTimer > 0 ? Math.max(1, e.burnStacks) : 0)
-          + Number(e.slowTimer > 0) + Number(isAirborne(e));
+        count += countAilments(e);
       }
       count = Math.min(cap, count);
       if (count !== this.ailments) {
@@ -223,7 +223,7 @@ export class RelicItems {
     stats.knockbackZ *= 1 + silk + mass;
     const rack = w.getItemStacks('collectors_rack');
     const types = rack ? w.activeItems.length : 0;
-    this.rackDamage = 1 + types * 0.04 * (rack + 1);
+    this.rackDamage = 1 + types * 0.05 * (rack + 1);
     if (types) {
       const haste = 1 + 0.03 * types;
       stats.abilityCooldownMult /= haste;

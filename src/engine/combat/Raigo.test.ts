@@ -157,11 +157,11 @@ describe('Thruster Maul', () => {
     p.shieldDelayTimer = 10;
     combat.triggerAbility(w, 1);
     run(60);
-    expect(p.shieldHp).toBeCloseTo(8);
+    expect(p.shieldHp).toBeCloseTo(10);
     expect(w.weaponBehavior.shotSpeed?.(100, 0)).toBe(0.25);
     p.x = 400;
     run(251);
-    expect(p.shieldHp).toBeCloseTo(8);
+    expect(p.shieldHp).toBeCloseTo(10);
     expect(w.weaponBehavior.shotSpeed?.(100, 0)).toBe(1);
   });
 
@@ -173,7 +173,7 @@ describe('Thruster Maul', () => {
         for (const n of b.nodes) p.skillRanks[n.id] = n.maxRank;
       for (const m of mutations.slice(j, j+5)) w.addMutation(m.id);
       w.recomputeStats(true);
-      expect(p.shieldMax).toBe(80);
+      expect(p.shieldMax).toBe(100);
       expect(p.abilities[0].maxCharges).toBe(2);
       for (let i = 0; i < 20; i++) enemy(43 + i * 14, (i%3 - 1) * 32, 3000);
       p.attackCounter = 4;

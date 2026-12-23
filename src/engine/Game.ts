@@ -13,14 +13,15 @@ import { RunFlowController, SKILL_TREE_AUTO_CLOSE_SEC } from './RunFlowControlle
 import { loadBestScores, saveBestScores } from './ScorePersistence';
 import { WaveDirector } from './WaveDirector';
 import { World } from './world/World';
+import { resolveRenderHz } from './GameTiming';
 
 export const FIXED_DT = 1 / 60;
 const MAX_STEPS = 4;
 const MAX_FRAME_DT = MAX_STEPS * FIXED_DT;
 const HUD_PUSH_INTERVAL = 1 / 15; // 15Hz snapshot push
-const RENDER_INTERVAL = 1 / 60; // cap Pixi submission at 60Hz on higher-refresh displays (simulation already fixed-steps at 60Hz)
 const RENDER_TOLERANCE = 0.0015; // absorb fractional-timestamp jitter (e.g. 16.6ms ticks against the 1/60 grid)
 const STATIC_RENDER_INTERVAL = 0.25; // frozen modal scenes only need a slow heartbeat frame
+const HIT_STOP_IMPACT_EPSILON = 1e-4; // re-arm immediate hit-stop frame when timer is extended
 
 /** Phases with a live animated scene; all others are frozen modals behind a scrim. */
 function isDynamicPhase(phase: RunPhase): boolean {
@@ -54,6 +55,8 @@ export class Game {
   private nextRenderTime = 0;
   private lastSubmitTime = 0;
   private lastRenderPhase: RunPhase | null = null;
+  private readonly renderInterval: number;
+  private lastHitStopTimer = 0;
   private lastViewportW = 0;
   private lastViewportH = 0;
   private lastPixelRatio = 0;
@@ -100,6 +103,7 @@ export class Game {
 
   constructor(callbacks?: { onSnapshot?: (snap: HudSnapshot) => void }) {
     this.onSnapshot = callbacks?.onSnapshot;
+    this.renderInterval = 1 / resolveRenderHz();
     this.flow = new RunFlowController({
       world: this.world,
       unlockAudio: () => this.audio.unlock(),
@@ -143,7 +147,10 @@ export class Game {
           enemy,
           dt,
           this.handleTickBleed,
-          (src, rad, dmg) => this.combat.damage.triggerCatalystFracture(this.world, src, rad, dmg),
+          (src, rad, dmg) => {
+            this.combat.damage.triggerCatalystFracture(this.world, src, rad, dmg);
+            this.combat.hooks.notifyItemProc(this.world, src, 'catalyst_core', src.lastProcCoeff, src.lastCritTier);
+          },
         );
       },
       onWildfireDashRefresh: (x, y, excludeId) => {
@@ -198,9 +205,10 @@ export class Game {
 
   private resetRenderSchedule(): void {
     this.renderElapsedDt = 0;
-    this.nextRenderTime = this.renderClock + RENDER_INTERVAL;
+    this.nextRenderTime = this.renderClock + this.renderInterval;
     this.lastSubmitTime = this.renderClock;
     this.lastRenderPhase = null;
+    this.lastHitStopTimer = 0;
     this.lastViewportW = this.lastViewportH = 0;
     this.lastPixelRatio = 0;
   }
@@ -288,12 +296,11 @@ export class Game {
 
   /**
    * Single render schedule: this RAF is the only driver (Pixi autoStart is off, Renderer submits manually).
-   * Dynamic phases submit on a carried 1/60s cadence grid (nextRenderTime advances by one interval per
-   * submit, keeping the fractional remainder) and receive the real elapsed dt since the last submit, so
-   * fractional RAF times (16.6ms ticks, 144Hz) average a true 60Hz with no speed drift. Frozen modal
-   * phases submit on entry, resize, or a slow heartbeat — a pending hitStopTimer never forces submits
-   * there (it only decrements in PLAYING, so it would otherwise pin the modal at full refresh forever).
-   * Simulation and flow timers above run every tick regardless of submission.
+   * Dynamic phases submit on a carried grid (1/60s default, opt-in 1/30s via ?renderHz=30) with
+   * nextRenderTime advancing by one interval per submit so fractional RAF periods average a stable rate,
+   * while simulation stays fixed-step at 60Hz. Frozen modal phases submit on entry, resize, or a slow
+   * heartbeat. Hit-stop immediately forces the impact frame, then ongoing freeze frames follow the normal
+   * cadence — a pending hitStopTimer never pins modals or high-refresh phones at full refresh.
    */
   private renderFrame(frameDt: number): void {
     this.renderClock += frameDt;
@@ -315,16 +322,18 @@ export class Game {
     if (phaseChanged && dynamic && prevPhase !== null && !isDynamicPhase(prevPhase)) {
       this.renderElapsedDt = frameDt;
     }
+    const hitStopNow = phase === 'PLAYING' ? this.world.hitStopTimer : 0;
+    const hitStopImpact =
+      phase === 'PLAYING' && hitStopNow > this.lastHitStopTimer + HIT_STOP_IMPACT_EPSILON;
+    this.lastHitStopTimer = hitStopNow;
     const renderer = this.renderer;
     if (!renderer) {
       this.renderElapsedDt = 0;
-      this.nextRenderTime = this.renderClock + RENDER_INTERVAL;
+      this.nextRenderTime = this.renderClock + this.renderInterval;
       this.lastSubmitTime = this.renderClock;
       return;
     }
-    // Hit-stop freeze frames stay responsive only while actually playing; frozen modals stay throttled.
-    const hitStopLive = phase === 'PLAYING' && this.world.hitStopTimer > 0;
-    const forced = resized || phaseChanged || hitStopLive;
+    const forced = resized || phaseChanged || hitStopImpact;
     const due =
       forced ||
       (dynamic
@@ -335,12 +344,12 @@ export class Game {
     this.renderElapsedDt = 0;
     this.lastSubmitTime = this.renderClock;
     if (forced) {
-      this.nextRenderTime = this.renderClock + RENDER_INTERVAL;
+      this.nextRenderTime = this.renderClock + this.renderInterval;
     } else {
-      this.nextRenderTime += RENDER_INTERVAL;
+      this.nextRenderTime += this.renderInterval;
       // Stall (tab switch, long modal): resync instead of bursting catch-up submits.
-      if (this.nextRenderTime <= this.renderClock - RENDER_INTERVAL) {
-        this.nextRenderTime = this.renderClock + RENDER_INTERVAL;
+      if (this.nextRenderTime <= this.renderClock - this.renderInterval) {
+        this.nextRenderTime = this.renderClock + this.renderInterval;
       }
     }
   }

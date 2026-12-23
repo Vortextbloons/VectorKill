@@ -10,11 +10,11 @@ export const piercingDawnBehavior: AbilityBehavior = {
     p.vy = 0;
     p.speedRatio = 0;
     let duration = Math.max(0.35, params.chargeDuration);
-    // Bastion Draw: every 1% of DR/Armor grants +2% Piercing Dawn charge speed.
+    // Bastion Draw: every 1% of DR/Armor grants +3% Piercing Dawn charge speed.
     if (world.skillMechanics.bastionDraw) {
       const drPct = Math.max(0, Math.min(0.75, stats.damageReduction)) * 100;
       if (drPct > 0) {
-        duration = Math.max(0.15, duration / (1 + drPct * 0.02));
+        duration = Math.max(0.15, duration / (1 + drPct * 0.03));
         world.spawnRingParticle(p.x, p.y, 18, 26, 74, 0xfbbf24, 0.3, true);
         world.spawnRingParticle(p.x, p.y, 20, 10, 42, 0xfef08a, 0.22, true);
         world.spawnParticleBurst(p.x, p.y, 24, 8, 0xfbbf24, 40, 130, 1.8, 3.8, 0.16, 0.34, -30, 'shard', true);
@@ -107,7 +107,7 @@ export const piercingDawnBehavior: AbilityBehavior = {
       p.vx = -dirX * 680;
       p.vy = -dirY * 680;
       p.invulnTimer = Math.max(p.invulnTimer, 0.3);
-      p.ghostAnchorTimer = 1.5 + Math.max(0, world.skillMechanics.ghostAnchorRank - 1) * 0.3;
+      p.ghostAnchorTimer = 1.5 + Math.max(0, world.skillMechanics.ghostAnchorRank - 1) * 0.5;
       world.spawnRingParticle(oldX, oldY, 18, 18, 76, 0x5eead4, 0.34, true);
       world.spawnRingParticle(oldX, oldY, 22, 8, 44, 0xccfbf1, 0.24, true);
       world.spawnParticleBurst(oldX, oldY, 24, 12, 0x5eead4, 80, 230, 2, 4.6, 0.2, 0.42, -50, 'shard', true);

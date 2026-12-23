@@ -212,7 +212,7 @@ export function updatePlayer(
       for (let i = 0; i < cnt; i++) {
         const e = world.queryScratch[i]!;
         if (e.state !== 'alive' || e.spawnDelay > 0) continue;
-        callbacks?.onEnemyDamage?.(e, Math.round(world.computedWeaponStats.damage * 0.85), e.x - p.x, e.y - p.y, 'ability', false, 0.35);
+        callbacks?.onEnemyDamage?.(e, Math.round(world.computedWeaponStats.damage * 1.0), e.x - p.x, e.y - p.y, 'ability', false, 0.35);
       }
     }
   }
@@ -221,7 +221,7 @@ export function updatePlayer(
   if (p.chargeTimer > 0) {
     p.chargeTimer = Math.max(0, p.chargeTimer - dt);
     if (world.skillMechanics.dawnMoveCharge) {
-      const crawl = move.magnitude > 0.05 ? p.moveSpeed * 0.52 : 0;
+      const crawl = move.magnitude > 0.05 ? p.moveSpeed * 0.50 : 0;
       p.vx = move.x * crawl;
       p.vy = move.y * crawl;
       p.x += p.vx * dt;

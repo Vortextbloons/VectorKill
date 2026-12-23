@@ -72,12 +72,12 @@ function setup() {
 
 describe('Raigo Skill Tree Reworks', () => {
   // ---- Branch 1: Thruster Maul ----
-  it('Backblast Nozzle (r_wpn_1) adds 10% damage per rank and shoves/scorches enemies behind you', () => {
+  it('Backblast Nozzle (r_wpn_1) adds 15% damage per rank and shoves/scorches enemies behind you', () => {
     const { w, p, enemy, step } = setup();
     const baseDmg = w.computedWeaponStats.damage;
     p.skillRanks.r_wpn_1 = 2;
     w.recomputeStats(true);
-    expect(w.computedWeaponStats.damage).toBeCloseTo(baseDmg * 1.2, 4);
+    expect(w.computedWeaponStats.damage).toBeCloseTo(baseDmg * 1.3, 4);
 
     const front = enemy(45, 0);
     const back = enemy(-55, 0);
@@ -184,15 +184,15 @@ describe('Raigo Skill Tree Reworks', () => {
   });
 
   // ---- Branch 2: Furnace Pressure ----
-  it('Pressurized Hull (r_pas_1) adds 10 shield/rank, 5% faster Pressure, and steam-bursts attackers on shield hit', () => {
+  it('Pressurized Hull (r_pas_1) adds 15 shield/rank, 10% faster Pressure, and steam-bursts attackers on shield hit', () => {
     const { w, p, combat, enemy } = setup();
     p.skillRanks.r_pas_1 = 2;
     w.recomputeStats(true);
-    expect(p.shieldMax).toBe(60);
+    expect(p.shieldMax).toBe(70);
 
     const attacker = enemy(40, 0);
     combat.hurtPlayer(w, 10, 1, 0);
-    expect(p.momentum).toBeCloseTo(10 * (1 + 2 * 0.05) / 100, 5);
+    expect(p.momentum).toBeCloseTo(10 * (1 + 2 * 0.10) / 100, 5);
     expect(attacker.vx).toBeGreaterThan(0);
     expect(attacker.hp).toBeLessThan(1000);
   });
@@ -234,7 +234,7 @@ describe('Raigo Skill Tree Reworks', () => {
     const { w, p, maul, enemy, shot, step } = setup();
     p.skillRanks.r_pas_3 = 2;
     w.recomputeStats(true);
-    expect(w.passiveParams.decayTime).toBeCloseTo(7.5, 4);
+    expect(w.passiveParams.decayTime).toBeCloseTo(8, 4);
 
     maul.addPressure(w, 100);
     enemy(70, 0);
@@ -271,11 +271,11 @@ describe('Raigo Skill Tree Reworks', () => {
   });
 
   // ---- Branch 3: Jet Ram ----
-  it('Afterburner Trail (r_ab1_1) cuts cooldown 5%/rank and leaves a slipstream slowing foes', () => {
+  it('Afterburner Trail (r_ab1_1) cuts cooldown 10%/rank and leaves a slipstream slowing foes', () => {
     const { w, p, combat, maul, enemy, step } = setup();
     p.skillRanks.r_ab1_1 = 2;
     w.recomputeStats(true);
-    expect(p.abilities[0].cooldownMax).toBeCloseTo(7 * 0.9, 3);
+    expect(p.abilities[0].cooldownMax).toBeCloseTo(9 * 0.8, 3);
 
     combat.triggerAbility(w, 0);
     step(30);
@@ -374,11 +374,11 @@ describe('Raigo Skill Tree Reworks', () => {
   });
 
   // ---- Branch 4: Forge Bastion ----
-  it('Anvil Foundation (r_ab2_1) widens ring 10%/rank, restores +2 shield/s, and cracks pillars on drop', () => {
+  it('Anvil Foundation (r_ab2_1) widens ring 15%/rank, restores +5 shield/s, and cracks pillars on drop', () => {
     const { w, p, combat, enemy, step } = setup();
     p.skillRanks.r_ab2_1 = 2;
     w.recomputeStats(true);
-    expect(p.abilities[1].params.radius * p.abilities[1].params.radiusMult).toBeCloseTo(195 * 1.2, 1);
+    expect(p.abilities[1].params.radius * p.abilities[1].params.radiusMult).toBeCloseTo(195 * 1.3, 1);
 
     const pil = w.pillars[0]!;
     pil.destroyed = false;
@@ -394,7 +394,7 @@ describe('Raigo Skill Tree Reworks', () => {
     expect(foe.vz).toBeGreaterThan(150);
 
     step(60);
-    expect(p.shieldHp).toBeCloseTo(12, 0); // 8 + 2*2 = 12 shield/s
+    expect(p.shieldHp).toBeCloseTo(20, 0); // 10 + 5*2 = 20 shield/s
   });
 
   it('Thunderdome (r_ab2_2a) traps enemies inside and bounces knocked enemies off the rim as a wall-slam', () => {

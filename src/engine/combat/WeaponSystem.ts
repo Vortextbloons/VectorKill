@@ -53,6 +53,7 @@ export class WeaponSystem {
   private commitAttack(world: World, angle: number): number {
     const p = world.player;
     world.relics.commit(world, this.damage);
+    world.ordnance.onAttack(world, angle);
     const stacks = p.bloodOverchargeStacks;
     if (stacks <= 0) return 0;
     p.bloodOverchargeStacks = 0;

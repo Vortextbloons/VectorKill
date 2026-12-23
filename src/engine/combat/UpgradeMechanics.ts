@@ -14,6 +14,7 @@ import {
   PRISM_FRACTURE_PROC_PER_STACK,
 } from '../../data/weapons/prismLock';
 import { SOURCE_PROC_COEFF, canProc, childProcCoeff, critProcScale, isAirborne, procCritTier } from '../../data/procScaling';
+import { enemyHasStatus, enemyHasTag } from '../../data/statusEffects';
 import type { DamageRequest, Enemy, Projectile } from '../../data/types';
 import type { World } from '../world/World';
 import { applyDamagePolicyInto, createDamageRequest } from './DamagePolicies';
@@ -21,6 +22,7 @@ import {
   BASE_SLOW_STRENGTH,
   applyBurnStack,
   applySlowEffect,
+  spreadStatusEffects,
   TETHER_PIN_MAX_STACKS,
   TETHER_PIN_STORE_RATIO,
   type StatusEffectSystem,
@@ -100,10 +102,10 @@ export class UpgradeMechanics {
       ctx.bonusCrit += world.passiveParams.longshotCritBonus;
     }
 
-    // Horizon Piercer: arrows gain up to +65% damage the further they fly
+    // Horizon Piercer: arrows gain up to +75% damage the further they fly
     if (mech.horizonScaling && proj && proj.kind === 'arrow') {
       const travel = Math.hypot(enemy.x - proj.startX, enemy.y - proj.startY);
-      ctx.dmgMult += Math.min(0.65, (travel / 520) * 0.65);
+      ctx.dmgMult += Math.min(0.75, (travel / 520) * 0.75);
     }
   }
 
@@ -126,9 +128,9 @@ export class UpgradeMechanics {
     const fMarks = ctx.enemy.fractureMarks ?? 0;
     if (fMarks > 0 && ctx.req.fromPlayer) {
       const alc1 = ctx.world.getSkillRank('ky_alc_1');
-      ctx.dmgMult *= 1 + fMarks * (PRISM_FRACTURE_DMG_PER_STACK + 0.01 * alc1);
+      ctx.dmgMult *= 1 + fMarks * (PRISM_FRACTURE_DMG_PER_STACK + 0.02 * alc1);
       if ((ctx.proj?.prismFacet ?? -1) !== 0) {
-        ctx.bonusCrit += fMarks * (PRISM_FRACTURE_CRIT_PER_STACK + 0.008 * alc1);
+        ctx.bonusCrit += fMarks * (PRISM_FRACTURE_CRIT_PER_STACK + 0.01 * alc1);
         ctx.procCoeff = Math.min(1.5, ctx.procCoeff + fMarks * PRISM_FRACTURE_PROC_PER_STACK);
       }
     }
@@ -145,10 +147,10 @@ export class UpgradeMechanics {
     if (req.applyTargetModifiers && enemy.markedTimer > 0 && world.getMutationStacks('mark_of_ruin') > 0) {
       ctx.critMult += RUIN_MARK_CRIT_BONUS;
     }
-    // Bastion Draw: while planted, every 1% DR grants +1.5% crit multiplier (additive).
+    // Bastion Draw: while planted, every 1% DR grants +2% crit multiplier (additive).
     if (mech.bastionDraw && (world.player.standStillTimer >= 0.15 || world.player.ghostAnchorTimer > 0)) {
       const dr = Math.max(0, Math.min(0.75, world.computedWeaponStats.damageReduction));
-      ctx.critMult += 1.5 * dr;
+      ctx.critMult += 2 * dr;
     }
     // Brittle Frost: +1% bonus crit damage per 1% Slow on the target.
     if (mech.brittleFrost && ctx.slowFraction > 0) {
@@ -161,8 +163,8 @@ export class UpgradeMechanics {
     const mech = world.skillMechanics;
 
     if (mech.skirmisherEye) {
-      world.player.skirmisherBuffTimer = 1.8 + Math.max(0, mech.skirmisherEyeRank - 1) * 0.4;
-      world.player.momentum = Math.min(1, world.player.momentum + 0.18);
+      world.player.skirmisherBuffTimer = 2 + Math.max(0, mech.skirmisherEyeRank - 1) * 0.5;
+      world.player.momentum = Math.min(1, world.player.momentum + 0.20);
       world.recomputeStats();
       world.spawnRingParticle(world.player.x, world.player.y, 12, 10, 56, 0x34d399, 0.24, true);
       world.spawnParticleBurst(world.player.x, world.player.y, 18, 6, 0x6ee7b7, 70, 190, 1.6, 3.2, 0.12, 0.24, 30, 'spark', true);
@@ -180,7 +182,7 @@ export class UpgradeMechanics {
         this.damage.applyDamage(world, applyDamagePolicyInto(this.aoeReq, 'secondaryEffect', {
           source: 'radial_burst',
           target: shardTarget,
-          baseDamage: Math.max(8, Math.round(req.baseDamage * 0.55)),
+          baseDamage: Math.max(8, Math.round(req.baseDamage * 0.75)),
           dirX: shardTarget.x - enemy.x,
           dirY: shardTarget.y - enemy.y,
           color: shardColor,
@@ -194,7 +196,7 @@ export class UpgradeMechanics {
 
     // Marked Prey: crits at full Focus drop a bonus sky arrow directly onto target
     if (mech.markedPrey && ctx.isFullPassive && world.player.markedPreyCd <= 0) {
-      world.player.markedPreyCd = Math.max(0.35, 0.65 - Math.max(0, mech.markedPreyRank - 1) * 0.15);
+      world.player.markedPreyCd = 0.5;
       const sa = world.acquireSkyArrow();
       if (sa) {
         sa.x = enemy.x;
@@ -202,7 +204,7 @@ export class UpgradeMechanics {
         sa.z = 520;
         sa.vz = -1600;
         sa.radius = 68;
-        sa.damage = Math.round(world.computedWeaponStats.damage * 1.1);
+        sa.damage = Math.round(world.computedWeaponStats.damage * 1.25);
         sa.critChance = world.computedWeaponStats.critChance;
         sa.critMultiplier = world.computedWeaponStats.critMultiplier;
         sa.isFinal = false;
@@ -226,9 +228,9 @@ export class UpgradeMechanics {
       mech.guidingStar &&
       req.applySourceModifiers &&
       world.player.guidingStarCd <= 0 &&
-      (enemy.slowTimer > 0 || enemy.pinStacks > 0 || enemy.burnTimer > 0 || enemy.markedTimer > 0)
+      enemyHasTag(enemy, 'ailment')
     ) {
-      world.player.guidingStarCd = 0.85;
+      world.player.guidingStarCd = 0.75;
       const sa = world.acquireSkyArrow();
       if (sa) {
         sa.x = enemy.x;
@@ -236,7 +238,7 @@ export class UpgradeMechanics {
         sa.z = 500;
         sa.vz = -1550;
         sa.radius = 62;
-        sa.damage = Math.round(world.computedWeaponStats.damage * 0.95);
+        sa.damage = Math.round(world.computedWeaponStats.damage * 1.0);
         sa.critChance = world.computedWeaponStats.critChance;
         sa.critMultiplier = world.computedWeaponStats.critMultiplier;
         sa.isFinal = false;
@@ -256,7 +258,7 @@ export class UpgradeMechanics {
     const { world, req, proj, enemy } = ctx;
     const mech = world.skillMechanics;
 
-    // Tether Pin: bow arrows stack Pinned (max 5) and bank 20% of dealt arrow damage.
+    // Tether Pin: bow arrows stack Pinned (max 5) and bank 25% of dealt arrow damage.
     if (
       mech.tetherPin &&
       req.applySourceModifiers &&
@@ -271,7 +273,7 @@ export class UpgradeMechanics {
       const pinCap = TETHER_PIN_MAX_STACKS + Math.max(0, mech.tetherPinRank - 1);
       enemy.pinStacks = Math.min(pinCap, enemy.pinStacks + 1);
       enemy.pinTimer = 5;
-      enemy.pinDamage += ctx.finalDamage * TETHER_PIN_STORE_RATIO * (1 + Math.max(0, mech.tetherPinRank - 1) * 0.25);
+      enemy.pinDamage += ctx.finalDamage * TETHER_PIN_STORE_RATIO * (1 + Math.max(0, mech.tetherPinRank - 1) * 0.4);
       world.spawnParticleBurst(
         enemy.x,
         enemy.y,
@@ -308,7 +310,7 @@ export class UpgradeMechanics {
     // launch height (peak from vz under 720 gravity) and their Max HP.
     if (mech.skybreaker && req.source === 'ability' && enemy.vz > 30) {
       const peak = (enemy.vz * enemy.vz) / (2 * 720);
-      const pct = 0.07 + Math.min(0.13, peak * 0.0018);
+      const pct = 0.10 + Math.min(0.10, peak * 0.0014);
       const impact = Math.min(
         Math.round(enemy.maxHp * pct + world.computedWeaponStats.damage * 0.6),
         Math.round(world.computedWeaponStats.damage * 5),
@@ -322,7 +324,7 @@ export class UpgradeMechanics {
   /** Brittle Frost: extends the target's slow by 0.25s and spreads it to nearby enemies. */
   private triggerBrittleFrost(world: World, enemy: Enemy): void {
     enemy.slowTimer = Math.min(8, Math.max(0, enemy.slowTimer) + 0.25);
-    enemy.slowStrength = Math.max(enemy.slowStrength, BASE_SLOW_STRENGTH);
+    enemy.slowStrength = Math.max(enemy.slowStrength, 0.35);
     const spreadDur = Math.min(2.5, Math.max(1.25, enemy.slowTimer));
 
     const scratch = this.acquireScratch();
@@ -331,7 +333,7 @@ export class UpgradeMechanics {
       for (let i = 0; i < count; i++) {
         const other = scratch[i]!;
         if (other.id === enemy.id || other.state !== 'alive' || other.spawnDelay > 0) continue;
-        applySlowEffect(other, spreadDur, BASE_SLOW_STRENGTH);
+        applySlowEffect(other, spreadDur, 0.35);
         world.spawnParticleBurst(
           other.x,
           other.y,
@@ -478,10 +480,9 @@ export class UpgradeMechanics {
 
   /** Catalyst Core: fractures an enemy with 2+ conditions, blasting AoE & spreading all active conditions. */
   triggerCatalystFracture(world: World, source: Enemy, radius: number, damage: number): void {
-    const hasBleed = source.bleedStacks > 0 || source.bleedTimer > 0;
-    const hasBurn = source.burnTimer > 0;
-    const hasSlow = source.slowTimer > 0;
-    const hasAir = isAirborne(source);
+    const hasBurn = enemyHasStatus(source, 'burn');
+    const hasSlow = enemyHasStatus(source, 'slow');
+    const hasAir = enemyHasStatus(source, 'airborne');
     const fractureCoeff = childProcCoeff(source.lastProcCoeff, SOURCE_PROC_COEFF.radial_burst);
 
     world.spawnRingParticle(source.x, source.y, source.z + 10, 12, radius, 0xfbbf24, 0.34, true);
@@ -503,15 +504,7 @@ export class UpgradeMechanics {
         // Recipients take the fracture damage below, which stamps this generation's coefficient
         // as their lastProcCoeff, so chain-spread decays generation by generation.
         if (canProc(fractureCoeff)) {
-          if (hasBleed && this.statusesRef) {
-            this.statusesRef.applyBleed(other, Math.max(4, source.bleedBaseDps), 3.5, source.bleedStackBonus || 0.35);
-          }
-          if (hasBurn) {
-            applyBurnStack(other, Math.max(5, source.burnDps), BURN_DURATION);
-          }
-          if (hasSlow) {
-            applySlowEffect(other, Math.max(2.0, source.slowTimer), Math.max(BASE_SLOW_STRENGTH, source.slowStrength));
-          }
+          spreadStatusEffects(source, other, this.statusesRef ?? null);
         }
         this.damage.applyDamage(world, applyDamagePolicyInto(this.aoeReq, 'explosion', {
           source: 'radial_burst',

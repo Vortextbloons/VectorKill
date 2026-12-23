@@ -230,6 +230,8 @@ export interface Enemy {
   seismicChainDepth: number;
   /** Catalyst Core per-target fracture cooldown (1s) */
   catalystCooldown: number;
+  /** Chimera Spool per-target bridge cooldown (seconds). */
+  chimeraProcCooldown: number;
   /** Pending Skybreaker landing impact damage (set at launch, dealt to this enemy on touchdown). */
   skyImpactDamage?: number;
   /** Bleed DoT state: max remaining stack duration (derived), tick cadence, strongest single application, per-stack bonus, packed per-stack remaining durations */
@@ -277,7 +279,7 @@ export interface Enemy {
   stunTimer: number;
   /** Bounty Seal target reticle timer */
   bountyTimer: number;
-  /** Tether Pin state: stacks up to 5, 8% slow per stack, stored arrow damage awaiting detonation. */
+  /** Tether Pin state: stacks up to 5, 10% slow per stack, stored arrow damage awaiting detonation. */
   pinStacks: number;
   pinTimer: number;
   pinDamage: number;

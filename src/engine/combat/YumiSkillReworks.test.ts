@@ -44,7 +44,7 @@ function fireTestArrow(world: World, combat: CombatSystem, x: number, y: number,
 }
 
 describe('Yumi skill-tree reworks', () => {
-  it('Tether Pin stacks up to 5, slows 8% per stack, stores 20% damage, and Piercing Dawn detonates it', () => {
+  it('Tether Pin stacks up to 5, slows 10% per stack, stores 25% damage, and Piercing Dawn detonates it', () => {
     const world = new World();
     const combat = new CombatSystem();
     world.reset('yumi');
@@ -67,7 +67,7 @@ describe('Yumi skill-tree reworks', () => {
     }
 
     expect(target.pinStacks).toBe(5);
-    expect(getEnemySlowFraction(target)).toBeCloseTo(0.4, 5);
+    expect(getEnemySlowFraction(target)).toBeCloseTo(0.5, 5);
     expect(target.pinDamage).toBeGreaterThan(0);
 
     const stored = target.pinDamage;
@@ -106,7 +106,7 @@ describe('Yumi skill-tree reworks', () => {
     const baseCharge = world.player.abilities[0].params.chargeDuration;
     world.player.standStillTimer = 1;
     expect(combat.triggerAbility(world, 0)).toBe(true);
-    const expectedCharge = baseCharge / (1 + dr * 100 * 0.02);
+    const expectedCharge = baseCharge / (1 + dr * 100 * 0.03);
     expect(world.player.chargeDuration).toBeCloseTo(expectedCharge, 4);
     world.player.chargeTimer = 0;
 
@@ -133,7 +133,38 @@ describe('Yumi skill-tree reworks', () => {
     world.player.standStillTimer = 0;
     const movingCrit = combat.damage.applyDamage(world, { ...reqBase, target: e2 });
     expect(movingCrit.finalDamage).toBe(200);
-    expect(plantedCrit.finalDamage).toBe(Math.round(100 * (2 + dr * 100 * 0.015)));
+    expect(plantedCrit.finalDamage).toBe(Math.round(100 * (2 + dr * 100 * 0.02)));
+  });
+
+  it('Guiding Star triggers on Fracture Marks alone (unified ailment check)', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('yumi');
+    world.phase = 'PLAYING';
+    world.player.skillRanks = { y_ab2_3: 1 };
+    world.recomputeStats(true);
+    expect(world.skillMechanics.guidingStar).toBe(true);
+
+    const e = spawnEnemy(world, 100, 0, 50000);
+    e.fractureMarks = 3;
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+    combat.damage.applyDamage(world, {
+      source: 'projectile',
+      target: e,
+      baseDamage: 100,
+      dirX: 1,
+      dirY: 0,
+      fromPlayer: true,
+      canCrit: false,
+      applySourceModifiers: true,
+      applyTargetModifiers: true,
+      triggerOnHitHooks: false,
+      triggerOnKillHooks: false,
+      triggerPassiveHit: false,
+      showDamageNumber: false,
+    });
+    expect(world.player.guidingStarCd).toBeGreaterThan(0);
+    expect(world.activeSkyArrowCount).toBeGreaterThan(0);
   });
 
   it('Over-Pierce Refraction turns unused pierce into homing spirit shards or shaves Starfall cooldown', () => {
@@ -157,7 +188,7 @@ describe('Yumi skill-tree reworks', () => {
     expect(world.projectiles[0]!.homing).toBe(true);
     expect(world.player.abilities[1].cooldownLeft).toBe(3);
 
-    // With no enemies nearby, unused pierce instead shaves 0.1s per point off Starfall.
+    // With no enemies nearby, unused pierce instead shaves 0.25s per point off Starfall.
     const world2 = new World();
     const combat2 = new CombatSystem();
     world2.reset('yumi');
@@ -169,7 +200,7 @@ describe('Yumi skill-tree reworks', () => {
     const arrow2 = fireTestArrow(world2, combat2, 0, 0, 2);
     arrow2.life = 0.001;
     combat2.updateProjectiles(world2, 0.01);
-    expect(world2.player.abilities[1].cooldownLeft).toBeCloseTo(1.8, 5);
+    expect(world2.player.abilities[1].cooldownLeft).toBeCloseTo(1.5, 5);
   });
 
   it('Ghost Anchor vaults, keeps a mini Starfall, and counts as planted for 1.5s for Overdraw and Bastion Draw', () => {
@@ -209,7 +240,7 @@ describe('Yumi skill-tree reworks', () => {
     ab0.cooldownLeft = 5;
     world.player.weaponCooldownTimer = 0;
     combat.updateAutoFire(world, 0.016);
-    expect(ab0.cooldownLeft).toBeCloseTo(4.75, 4);
+    expect(ab0.cooldownLeft).toBeCloseTo(4.5, 4);
 
     const dr = world.computedWeaponStats.damageReduction;
     const enemy = spawnEnemy(world, 80, 0, 50000);
@@ -231,7 +262,7 @@ describe('Yumi skill-tree reworks', () => {
       triggerPassiveHit: false,
       showDamageNumber: false,
     });
-    expect(res.finalDamage).toBe(Math.round(100 * (2 + dr * 100 * 0.015)));
+    expect(res.finalDamage).toBe(Math.round(100 * (2 + dr * 100 * 0.02)));
   });
 
   it('Brittle Frost adds slow-scaled crit damage, extends slow by 0.25s, and spreads slow on crit', () => {
@@ -242,7 +273,7 @@ describe('Yumi skill-tree reworks', () => {
     world.player.skillRanks = { y_ab2_1: 1, y_ab2_2a: 1 };
     world.recomputeStats(true);
     expect(world.skillMechanics.brittleFrost).toBe(true);
-    expect(world.player.abilities[1].params.starfallSlowDuration).toBeCloseTo(2.4, 4);
+    expect(world.player.abilities[1].params.starfallSlowDuration).toBeCloseTo(3, 4);
 
     const target = spawnEnemy(world, 0, 0, 50000);
     const neighbor = spawnEnemy(world, 60, 0, 50000);
@@ -270,7 +301,7 @@ describe('Yumi skill-tree reworks', () => {
     expect(res.finalDamage).toBe(230);
     expect(target.slowTimer).toBeCloseTo(2.25, 5);
     expect(neighbor.slowTimer).toBeGreaterThan(0);
-    expect(neighbor.slowStrength).toBeCloseTo(0.3, 5);
+    expect(neighbor.slowStrength).toBeCloseTo(0.35, 5);
   });
 
   it('Cinder Cadence accelerates burn ticks with attack speed and triggers 1s of burn on Supernova Seal pull', () => {

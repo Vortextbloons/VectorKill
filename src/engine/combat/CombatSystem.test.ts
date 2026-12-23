@@ -271,8 +271,8 @@ describe('CombatSystem correctness & architectural regressions', () => {
     const galeParams = world.player.abilities[0].params;
     expect(galeParams.dashDistanceMult).toBeCloseTo(1.3, 4);
     expect(galeParams.maxChargesBonus).toBe(1);
-    expect(galeParams.dashFinishBurstRadius).toBe(110 + 32);
-    expect(galeParams.cooldownMult).toBeCloseTo(0.9, 4);
+    expect(galeParams.dashFinishBurstRadius).toBe(110 + 40);
+    expect(galeParams.cooldownMult).toBeCloseTo(0.85, 4);
     expect(galeParams.dashWakeEcho).toBe(true);
     expect(world.skillMechanics.storedKinetic).toBe(true);
     expect(world.skillMechanics.cyclonePull).toBe(true);

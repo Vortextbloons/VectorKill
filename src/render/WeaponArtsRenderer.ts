@@ -5,10 +5,12 @@ import { ISO_SCALE_X as X, ISO_SCALE_Y as Y, type ViewBounds } from './IsoMath';
 import { circleVisible, segmentVisible } from './ViewCull';
 import type { VfxBatch } from './VfxBatch';
 
-function strand(g: Graphics, x: number, y: number, u: number, v: number, c: number, a: number, width = 1.5) {
-  g.moveTo(x, y)
-    .lineTo(u, v)
-    .stroke({ color: c, width: width * 5, alpha: a * 0.12, cap: 'round' });
+function strand(g: Graphics, x: number, y: number, u: number, v: number, c: number, a: number, width = 1.5, halo = true) {
+  if (halo) {
+    g.moveTo(x, y)
+      .lineTo(u, v)
+      .stroke({ color: c, width: width * 5, alpha: a * 0.12, cap: 'round' });
+  }
   g.moveTo(x, y)
     .lineTo(u, v)
     .stroke({ color: c, width: width * 2, alpha: a * 0.5, cap: 'round' });
@@ -16,16 +18,38 @@ function strand(g: Graphics, x: number, y: number, u: number, v: number, c: numb
 }
 
 // Gravity Well spiral geometry: center + 32 steps, arms 2.094 rad apart (the
-// original literals). Per-step trig is tabled once at load; each arm then
-// needs only its base cos/sin, with cos/sin(base - k*0.16) expanded per step.
+// original literals). Canonical per-step offsets are tabled once at load; each
+// well then only rotates/scales one reusable arm table by its base angle.
 const WELL_STEPS = 32;
 const WELL_POINTS = WELL_STEPS + 1;
+const WELL_ARM_COUNT = 3;
 const WELL_ARM_STEP = 2.094;
-const wellStepCos = new Float32Array(WELL_POINTS);
-const wellStepSin = new Float32Array(WELL_POINTS);
+// Live anchor scratch capacity matches WeaponArts' fixed 128-slot field pool.
+const MAX_ART_FIELDS = 128;
+const wellPointCos = new Float32Array(WELL_POINTS);
+const wellPointSin = new Float32Array(WELL_POINTS);
+const wellPointHalfCos = new Float32Array(WELL_POINTS);
+const wellPointHalfSin = new Float32Array(WELL_POINTS);
 for (let k = 0; k < WELL_POINTS; k++) {
-  wellStepCos[k] = Math.cos(k * 0.16);
-  wellStepSin[k] = Math.sin(k * 0.16);
+  const a = k * 0.16,
+    c = Math.cos(a),
+    s = Math.sin(a),
+    r = k * 4;
+  wellPointCos[k] = c * r;
+  wellPointSin[k] = s * r;
+  wellPointHalfCos[k] = c * r * 0.5;
+  wellPointHalfSin[k] = s * r * 0.5;
+}
+const wellArmCos = new Float32Array(WELL_ARM_COUNT);
+const wellArmSin = new Float32Array(WELL_ARM_COUNT);
+for (let arm = 0; arm < WELL_ARM_COUNT; arm++) {
+  wellArmCos[arm] = Math.cos(arm * WELL_ARM_STEP);
+  wellArmSin[arm] = Math.sin(arm * WELL_ARM_STEP);
+}
+
+// Quality tiers arrive through the caller's trail cap: 3 low, 5 balanced, 8 ultra.
+function artQuality(trailLimit: number): 0 | 1 | 2 {
+  return trailLimit >= 8 ? 2 : trailLimit >= 5 ? 1 : 0;
 }
 
 /**
@@ -47,13 +71,26 @@ export class WeaponArtsRenderer {
   private readonly spiralPts = new Float32Array(WELL_POINTS * 2);
   private readonly spiralHalfWidths = new Float32Array(WELL_POINTS).fill(1);
   private readonly spiralAlphas = new Float32Array(WELL_POINTS);
+  // Compact live-anchor list (ascending field order) for pair-wise link
+  // rendering; screen coords are projected once per anchor per frame.
+  private readonly anchorSlots = new Int32Array(MAX_ART_FIELDS);
+  private readonly anchorScreenX = new Float32Array(MAX_ART_FIELDS);
+  private readonly anchorScreenY = new Float32Array(MAX_ART_FIELDS);
 
   /** Graphics-path artwork (orbit wires, ink marks, clones) at its original early frame position. */
-  drawGraphics(g: Graphics, w: World, view?: ViewBounds) {
+  drawGraphics(g: Graphics, w: World, view?: ViewBounds, trailLimit = 5): void {
     const p = w.player,
       t = w.elapsedSeconds,
       px = (p.x - p.y) * X,
       py = (p.x + p.y) * Y - 24;
+    const tier = artQuality(trailLimit);
+    // Low quality or crowded scenes shed the faint outer halo only; cores and
+    // telegraph geometry stay intact at every tier/density.
+    const denseEntities =
+      tier === 2
+        ? w.activeProjectileCount > 360 || w.activeEnemyCount > 190
+        : w.activeProjectileCount > 200 || w.activeEnemyCount > 130;
+    const halo = tier > 0 && !denseEntities;
     for (let i = 0; i < w.activeProjectileCount; i++) {
       const q = w.projectiles[i]!;
       // Ground shadow is tested independently so it survives strand culling.
@@ -68,7 +105,7 @@ export class WeaponArtsRenderer {
       const x = (q.x - q.y) * X,
         y = (q.x + q.y) * Y - q.z;
       if (!view || segmentVisible(view, px, py, x, y, 16)) {
-        strand(g, px, py, x, y, 0x22d3ee, Math.min(1, q.life * 5));
+        strand(g, px, py, x, y, 0x22d3ee, Math.min(1, q.life * 5), 1.5, halo);
         const s = (t * 2) % 1;
         g.circle(px + (x - px) * s, py + (y - py) * s, 3).fill(0xcffafe);
       }
@@ -91,7 +128,7 @@ export class WeaponArtsRenderer {
         const count = Math.min(5, Math.ceil(e.ink / w.computedWeaponStats.damage));
         for (let k = 0; k < count; k++) {
           const a = x + (k - (count - 1) / 2) * 4;
-          strand(g, a - 4, y - e.z - 17, a + 4, y - e.z - 34, 0xff326b, 0.85, 1.3);
+          strand(g, a - 4, y - e.z - 17, a + 4, y - e.z - 34, 0xff326b, 0.85, 1.3, halo);
         }
       }
     }
@@ -117,11 +154,13 @@ export class WeaponArtsRenderer {
           .lineTo(x, y - 32 + bob)
           .lineTo(x + 17 * dir, y - 27)
           .stroke({ width: 4, color: c, alpha: a * 0.7, cap: 'round' });
-        g.moveTo(x + 13 * dir, y - 43)
-          .quadraticCurveTo(x + 26 * dir, y - 27, x + 13 * dir, y - 11)
-          .lineTo(x - 8 * dir, y - 25)
-          .closePath()
-          .stroke({ width: 1.6, color: 0xe0e7ff, alpha: a * 0.85 });
+        if (tier > 0) {
+          g.moveTo(x + 13 * dir, y - 43)
+            .quadraticCurveTo(x + 26 * dir, y - 27, x + 13 * dir, y - 11)
+            .lineTo(x - 8 * dir, y - 25)
+            .closePath()
+            .stroke({ width: 1.6, color: 0xe0e7ff, alpha: a * 0.85 });
+        }
       }
     }
   }
@@ -133,9 +172,34 @@ export class WeaponArtsRenderer {
    * sky-arrow pushes; whatever capacity remains is theirs, with whole-
    * primitive Graphics fallback on overflow.
    */
-  drawFields(g: Graphics, b: VfxBatch, w: World, view?: ViewBounds) {
+  drawFields(g: Graphics, b: VfxBatch, w: World, view?: ViewBounds, trailLimit = 5) {
     const t = w.elapsedSeconds;
     const fields = w.arts.fields;
+    const tier = artQuality(trailLimit);
+    // Live field counts choose decorative density once per frame so every
+    // well/link in the frame uses the same complexity (no per-field popping).
+    let liveAnchors = 0,
+      liveWells = 0;
+    for (let i = 0; i < fields.length; i++) {
+      const f = fields[i]!;
+      if (f.life <= 0) continue;
+      if (f.kind === 'anchor') liveAnchors++;
+      else if (f.kind === 'well') liveWells++;
+    }
+    const linkHalo = tier > 0 && liveAnchors < (tier === 2 ? 48 : 32);
+    const anchorRingSeg = tier === 0 || liveAnchors >= (tier === 2 ? 48 : 24) ? 12 : 20;
+    let wellStride = tier === 0 ? 2 : 1;
+    if (liveWells >= (tier === 2 ? 32 : 16)) wellStride = Math.max(wellStride, 2);
+    if (liveWells >= 64) wellStride = 4;
+    const wellDense = tier === 0 || liveWells >= (tier === 2 ? 64 : 48);
+    const wellDiscSeg = wellDense ? 12 : 20;
+    const wellRingSeg = wellDense ? 20 : 24;
+    // Shared rotation base for every well this frame; arms fold their 2.094
+    // offsets through the precomputed arm trig table.
+    const wellBaseAngle = t * 7,
+      wellBaseCos = Math.cos(wellBaseAngle),
+      wellBaseSin = Math.sin(wellBaseAngle);
+    let anchorCount = 0;
     for (let i = 0; i < fields.length; i++) {
       const f = fields[i]!;
       if (f.life <= 0) continue;
@@ -144,16 +208,17 @@ export class WeaponArtsRenderer {
         a = Math.min(1, f.life * 4);
       if (f.kind === 'anchor') {
         if (!view || circleVisible(view, x, y, 40)) {
-          if (!b.pushEllipseRing(x, y, 8, 4, 2, 0x34d399, a, 20)) {
+          if (!b.pushEllipseRing(x, y, 8, 4, 2, 0x34d399, a, anchorRingSeg)) {
             g.ellipse(x, y, 8, 4).stroke({ color: 0x34d399, width: 2, alpha: a });
           }
-          this.strandBatched(g, b, x, y, x - 5, y - 21, 0x34d399, a);
+          this.strandBatched(g, b, x, y, x - 5, y - 21, 0x34d399, a, 1.5, linkHalo);
         }
-        for (let j = 0; j < i; j++) {
-          const bField = fields[j]!;
+        // Prior live anchors in ascending slot order; screen coords cached once.
+        for (let k = 0; k < anchorCount; k++) {
+          const bField = fields[this.anchorSlots[k]!]!;
           if (!linked(f, bField)) continue;
-          const bx = (bField.x - bField.y) * X,
-            by = (bField.x + bField.y) * Y;
+          const bx = this.anchorScreenX[k]!,
+            by = this.anchorScreenY[k]!;
           // Segment test keeps anchor links that cross the view alive.
           if (view && !segmentVisible(view, x, y - 7, bx, by - 7, 12)) continue;
           this.strandBatched(
@@ -166,6 +231,7 @@ export class WeaponArtsRenderer {
             f.charge ? 0x60a5fa : 0x34d399,
             Math.min(a, bField.life * 4) * (f.charge ? 1 : 0.55),
             f.charge ? 2 : 1,
+            linkHalo,
           );
           if (f.charge) {
             const s = (t * 3 + i * 0.12) % 1;
@@ -176,64 +242,85 @@ export class WeaponArtsRenderer {
             }
           }
         }
+        this.anchorSlots[anchorCount] = i;
+        this.anchorScreenX[anchorCount] = x;
+        this.anchorScreenY[anchorCount] = y;
+        anchorCount++;
       }
       if (f.kind === 'well' && (!view || circleVisible(view, x, y, 140))) {
         // Growth tracks elapsed time since spawn (maxLife - life), not a fixed
         // 2s life: stacked wells live longer than 2s and must never go negative.
         const grow = Math.max(0, Math.min(1, (f.maxLife - f.life) * 5, a));
-        this.drawWell(g, b, x, y, grow, a, t);
+        this.drawWell(
+          g,
+          b,
+          x,
+          y,
+          grow,
+          a,
+          wellBaseCos,
+          wellBaseSin,
+          wellStride,
+          wellDiscSeg,
+          wellRingSeg,
+        );
       }
     }
   }
 
-  /** Three-pass glow strand (halo/mid/white core) as thick-line quads, atomic against batch capacity. */
+  /** Optional halo/mid/white-core glow strand as thick-line quads, atomic against batch capacity. */
   private strandBatched(
     g: Graphics, b: VfxBatch,
     x: number, y: number, u: number, v: number,
-    c: number, a: number, width = 1.5,
+    c: number, a: number, width = 1.5, halo = true,
   ): void {
-    // 3 quads = 12 verts / 18 indices; pre-check so a near-full batch takes the
-    // intact Graphics strand instead of a partially drawn glow.
-    if (!b.canFit(12, 18)) {
-      strand(g, x, y, u, v, c, a, width);
+    // 2/3 quads = 8/12 verts, 12/18 indices; pre-check so a near-full batch
+    // takes the intact Graphics strand instead of a partially drawn glow.
+    const passes = halo ? 3 : 2;
+    if (!b.canFit(passes * 4, passes * 6)) {
+      strand(g, x, y, u, v, c, a, width, halo);
       return;
     }
-    b.pushThickLine(x, y, u, v, width * 5, c, a * 0.12);
+    if (halo) b.pushThickLine(x, y, u, v, width * 5, c, a * 0.12);
     b.pushThickLine(x, y, u, v, width * 2, c, a * 0.5);
     b.pushThickLine(x, y, u, v, width, 0xffffff, a);
   }
 
-  private drawWell(g: Graphics, b: VfxBatch, x: number, y: number, grow: number, a: number, t: number): void {
+  private drawWell(
+    g: Graphics, b: VfxBatch, x: number, y: number, grow: number, a: number,
+    baseCos: number, baseSin: number, stride: number, discSeg: number, ringSeg: number,
+  ): void {
     // Zero growth collapses every spiral point and the center ellipse onto
     // the well origin: the Graphics original drew nothing visible there.
     if (grow <= 0) return;
     const alpha = a * 0.65;
-    this.spiralAlphas.fill(alpha);
+    const count = WELL_STEPS / stride + 1;
+    this.spiralAlphas.fill(alpha, 0, count);
     const pts = this.spiralPts;
-    for (let arm = 0; arm < 3; arm++) {
-      const base = t * 7 + arm * WELL_ARM_STEP;
-      const baseCos = Math.cos(base);
-      const baseSin = Math.sin(base);
+    const widths = this.spiralHalfWidths;
+    for (let arm = 0; arm < WELL_ARM_COUNT; arm++) {
+      const armCos = baseCos * wellArmCos[arm]! - baseSin * wellArmSin[arm]!;
+      const armSin = baseSin * wellArmCos[arm]! + baseCos * wellArmSin[arm]!;
+      const gx = armCos * grow,
+        gy = armSin * grow;
       pts[0] = x;
       pts[1] = y;
-      for (let k = 1; k <= WELL_STEPS; k++) {
-        const ck = wellStepCos[k]!;
-        const sk = wellStepSin[k]!;
-        const r = grow * k * 4;
-        // cos/sin(base - k*0.16) via angle subtraction on the tabled step trig.
-        pts[k * 2] = x + (baseCos * ck + baseSin * sk) * r;
-        pts[k * 2 + 1] = y + (baseSin * ck - baseCos * sk) * r * 0.5;
+      let o = 2;
+      for (let k = stride; k <= WELL_STEPS; k += stride) {
+        // cos/sin(B - k*0.16) rotated from canonical arm offsets (y is iso 0.5).
+        pts[o++] = x + gx * wellPointCos[k]! + gy * wellPointSin[k]!;
+        pts[o++] = y + gy * wellPointHalfCos[k]! - gx * wellPointHalfSin[k]!;
       }
-      if (!b.pushStrip(pts, 0, WELL_POINTS, this.spiralHalfWidths, this.spiralAlphas, 0xc084fc)) {
+      if (!b.pushStrip(pts, 0, count, widths, this.spiralAlphas, 0xc084fc)) {
         g.moveTo(pts[0]!, pts[1]!);
-        for (let k = 1; k <= WELL_STEPS; k++) g.lineTo(pts[k * 2]!, pts[k * 2 + 1]!);
+        for (let j = 1; j < count; j++) g.lineTo(pts[j * 2]!, pts[j * 2 + 1]!);
         g.stroke({ width: 2, color: 0xc084fc, alpha });
       }
     }
-    if (!b.pushEllipseDisc(x, y, 18 * grow, 10 * grow, 0x100924, 1, 20)) {
+    if (!b.pushEllipseDisc(x, y, 18 * grow, 10 * grow, 0x100924, 1, discSeg)) {
       g.ellipse(x, y, 18 * grow, 10 * grow).fill(0x100924);
     }
-    if (!b.pushEllipseRing(x, y, 18 * grow, 10 * grow, 2, 0xddd6fe, a, 24)) {
+    if (!b.pushEllipseRing(x, y, 18 * grow, 10 * grow, 2, 0xddd6fe, a, ringSeg)) {
       g.ellipse(x, y, 18 * grow, 10 * grow).stroke({ color: 0xddd6fe, width: 2, alpha: a });
     }
   }

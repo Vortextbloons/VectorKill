@@ -42,7 +42,7 @@ export const galeStepBehavior: AbilityBehavior = {
     if (world.skillMechanics.stormAegis && p.momentum >= 0.99) {
       const cap = Math.max(p.shieldMax, Math.round(p.maxHp * 0.5), 24);
       p.shieldMax = cap;
-      p.shieldHp = Math.min(cap, p.shieldHp + 12 + 6 * world.skillMechanics.stormAegisRank);
+      p.shieldHp = Math.min(cap, p.shieldHp + 10 + 10 * world.skillMechanics.stormAegisRank);
       world.spawnRingParticle(p.x, p.y, 18, 10, 48, 0x5eead4, 0.25, true);
     }
     // Stored Kinetic: banking dash charges empowers the next slash into a guaranteed crit.
@@ -80,7 +80,7 @@ export const galeStepBehavior: AbilityBehavior = {
         wake.z = 22;
         wake.angle = ang;
         wake.kind = world.weapon.kind;
-        wake.damage = stats.damage * 0.55;
+        wake.damage = stats.damage * 0.75;
         wake.area = stats.area * 0.85;
         wake.radius = world.weapon.projectile.radius * wake.area;
         wake.speed = stats.projectileSpeed * 0.85;

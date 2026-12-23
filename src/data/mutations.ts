@@ -83,7 +83,7 @@ export const BOOMERANG_RETURN_SPEED_CAP = 2.5;
 /** Boomerang Arc apex pause removed per extra rank (seconds). */
 export const BOOMERANG_PAUSE_PER_STACK = 0.03;
 /** Ricochet Fletching: damage multiplier kept after each enemy-to-enemy bounce. */
-export const RICOCHET_FLETCHING_DAMAGE_KEEP = 0.5;
+export const RICOCHET_FLETCHING_DAMAGE_KEEP = 0.75;
 /** Ricochet Maul: damage multiplier kept after each bounce of a launched enemy. */
 export const RICOCHET_MAUL_DAMAGE_KEEP = 0.5;
 export const HANG_TIME_TRIGGER_Z = 20;
@@ -141,7 +141,8 @@ export interface MutationHookContext {
   spawnFrostBurst: (x: number, y: number, radius: number, damage: number, excludeId: number) => void;
   spawnPrismShard: (x: number, y: number, z: number, excludeId: number, damage: number, color?: number) => void;
   spawnOverkillBolt: (x: number, y: number, z: number, excludeId: number, damage: number, pierce: number) => void;
-  applySlow: (enemy: Enemy, duration: number) => void;
+  applySlow: (enemy: Enemy, duration: number, strength?: number) => void;
+  applyBurn: (enemy: Enemy, dps: number, duration: number) => void;
   markEnemy: (enemy: Enemy, duration: number) => void;
   bounceMark: (source: Enemy, dirX: number, dirY: number, duration: number) => void;
   emitVacuumPulse: (x: number, y: number, z: number, radius: number) => void;
@@ -361,7 +362,7 @@ export const MUTATION_REGISTRY = {
     },
     onFire: (proj, ctx) => {
       if (proj.isAbility) return;
-      proj.ricochetLeft = ctx.stacks;
+      proj.ricochetLeft = ctx.stacks + 1;
       proj.pierceLeft = Math.max(proj.pierceLeft, 1 + proj.ricochetLeft);
       proj.color = 0x38bdf8;
       if (!proj.tags.includes('ricochet')) proj.tags.push('ricochet');
@@ -952,7 +953,7 @@ export const MUTATION_REGISTRY = {
   shutter_freeze: {
     id: 'shutter_freeze',
     name: 'Shutter Freeze',
-    description: `Reaching full Focus emits a clarity pulse that freezes nearby enemy shots in mid-air for 2 seconds. Walking through frozen shots erases them and makes Piercing Dawn (SPACE) ready again 0.15 seconds sooner for each shot cleared. Each extra rank widens and lengthens the freeze, clears shots faster, and increases full Focus damage by 8%.`,
+    description: `Reaching full Focus emits a clarity pulse that freezes nearby enemy shots in mid-air for 2 seconds. Walking through frozen shots erases them and makes Piercing Dawn (SPACE) ready again 0.15 seconds sooner for each shot cleared. Each extra rank widens and lengthens the freeze, clears shots faster, and increases full Focus damage by 10%.`,
     category: 'passive',
     slotBadge: 'PASSIVE',
     characterId: 'yumi',
@@ -1009,7 +1010,7 @@ export const MUTATION_REGISTRY = {
   curtain_barrage: {
     id: 'curtain_barrage',
     name: 'Curtain Barrage',
-    description: `Reshapes Starfall Volley (E) from a circle into a wide rectangular wall of sky arrows perpendicular to your aim that marches forward for 3 seconds and pushes enemies backward into arena walls and pillars. Each extra rank makes the wall last longer, wider, and rain faster, and boosts Starfall Volley damage by 10%.`,
+    description: `Reshapes Starfall Volley (E) from a circle into a wide rectangular wall of sky arrows perpendicular to your aim that marches forward for 3 seconds and pushes enemies backward into arena walls and pillars. Starfall Volley is ready again in 12 seconds instead of 18 while you have this. Each extra rank makes the wall last longer, wider, and rain faster, and boosts Starfall Volley damage by 10%.`,
     category: 'ability',
     slotBadge: 'E',
     characterId: 'yumi',
@@ -1021,6 +1022,7 @@ export const MUTATION_REGISTRY = {
     modifyAbility: (id, params, stacks) => {
       if (id === 'starfall_volley') {
         params.curtainBarrage = true;
+        params.cooldownMult *= 12 / 18;
         params.curtainDuration = Math.min(6, 3 + (stacks - 1) * 0.4);
         params.curtainWidthBonus = Math.min(360, (stacks - 1) * 45);
         params.curtainTickInterval = Math.max(0.14, 0.24 * Math.pow(0.92, stacks - 1));
@@ -1031,7 +1033,7 @@ export const MUTATION_REGISTRY = {
   orbital_halo: {
     id: 'orbital_halo',
     name: 'Orbital Halo',
-    description: `Anchors Starfall Volley (E) around Yumi as a moving ring at a fixed distance for 4.5 seconds, raining continuous sky arrows along the perimeter as you move instead of dropping in one stationary zone. Each extra rank widens and lengthens the ring, rains faster, and adds more ring points, and boosts Starfall Volley damage by 10%.`,
+    description: `Anchors Starfall Volley (E) around Yumi as a moving ring at a fixed distance for 4.5 seconds, raining continuous sky arrows along the perimeter as you move instead of dropping in one stationary zone, from 4 ring points at rank 1. Each extra rank widens and lengthens the ring, rains faster, and adds more ring points, and boosts Starfall Volley damage by 10%.`,
     category: 'ability',
     slotBadge: 'E',
     characterId: 'yumi',
@@ -1046,7 +1048,7 @@ export const MUTATION_REGISTRY = {
         params.haloRadius = Math.min(320, ORBITAL_HALO_RADIUS + (stacks - 1) * 12);
         params.haloDuration = Math.min(8, ORBITAL_HALO_DURATION + (stacks - 1) * 0.5);
         params.haloTickInterval = Math.max(0.13, 0.22 - (stacks - 1) * 0.01);
-        params.haloNodeCount = Math.min(6, 2 + Math.floor((stacks - 1) / 2));
+        params.haloNodeCount = Math.min(8, 4 + Math.floor((stacks - 1) / 2));
         params.damageMult *= 1 + 0.1 * stacks;
       }
     },
@@ -1080,7 +1082,7 @@ export const MUTATION_REGISTRY = {
   rocket_harpoon: {
     id: 'rocket_harpoon',
     name: 'Rocket Harpoon',
-    description: `Instead of charging forward yourself, Jet Ram (SPACE) fires the hammer ahead as a rocket. It scoops enemies into the first wall, pillar, or Brute and deals damage, then reels back along its chain. You stay free to move and dodge. Each extra rank makes the hammer fly farther and hit harder.`,
+    description: `Instead of charging forward yourself, Jet Ram (SPACE) fires the hammer ahead as a rocket. It scoops enemies into the first wall, pillar, or Brute and deals damage, then reels back along its chain. You stay free to move and dodge. Jet Ram is ready again in 7 seconds instead of 9 while you have this, and every hammer hit restores 2 shield and 2 Pressure per rank. Each extra rank makes the hammer fly farther and hit harder.`,
     category: 'ability',
     slotBadge: 'SPACE',
     characterId: 'raigo',
@@ -1089,11 +1091,14 @@ export const MUTATION_REGISTRY = {
     tags: ['launch', 'defense'],
     accentColor: '#ff7a18',
     incompatibleWith: ['tether_tow'],
+    modifyAbility: (id, params) => {
+      if (id === 'jet_ram') params.cooldownMult *= 7 / 9;
+    },
   },
   tether_tow: {
     id: 'tether_tow',
     name: 'Tether Tow',
-    description: `Instead of charging straight ahead, Jet Ram (SPACE) hooks a steel cable onto the nearest pillar, slag monolith, or planted anchor. It whips you in a circular orbit around it. The orbit pulls nearby enemies inward. Enemies pinned to you crash into the center when you release. Each extra rank widens the orbit and speeds it up.`,
+    description: `Instead of charging straight ahead, Jet Ram (SPACE) hooks a steel cable onto the nearest pillar, slag monolith, or planted anchor. It whips you in a circular orbit around it. The orbit pulls nearby enemies inward. Enemies pinned to you crash into the center when you release. Using Tether Tow restores 10 shield and adds 10 Pressure. Each extra rank widens the orbit and speeds it up.`,
     category: 'ability',
     slotBadge: 'SPACE',
     characterId: 'raigo',
@@ -1143,7 +1148,7 @@ export const MUTATION_REGISTRY = {
     accentColor: '#22d3ee',
     incompatibleWith: ['single_bore_prism'],
     modifyStatsMult: (stats, stacks) => {
-      stats.damage *= 1 + 0.08 * (stacks - 1);
+      stats.damage *= 1 + 0.10 * (stacks - 1);
     },
   },
   single_bore_prism: {
@@ -1211,7 +1216,7 @@ export const MUTATION_REGISTRY = {
   overclocked_spool: {
     id: 'overclocked_spool',
     name: 'Overclocked Spool',
-    description: 'Adds 20 shards to your crystal magazine. Firing continuously ramps your fire rate up by 8% per shot (up to 120% faster). Reaching full heat vents a brief 0.5 seconds crystal blast that pushes, slows, and Fracture-Marks nearby enemies. Each extra rank adds 10 more shards, widens the vent blast, ramps heat faster, and applies more Fracture Marks.',
+    description: 'Adds 20 shards to your crystal magazine. Firing continuously ramps your fire rate up by 10% per shot (up to 120% faster). Reaching full heat vents a brief 0.5 seconds crystal blast that pushes, slows, and Fracture-Marks nearby enemies. Each extra rank adds 10 more shards, widens the vent blast, ramps heat faster, and applies more Fracture Marks.',
     category: 'weapon',
     weaponId: 'prism_lock_rifle',
     maxStacks: 999,

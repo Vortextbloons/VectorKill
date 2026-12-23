@@ -340,6 +340,36 @@ describe('Rare & Legendary Item Reworks', () => {
     expect(neighbor.slowTimer).toBeGreaterThan(0);
   });
 
+  it('Catalyst Core counts Fracture and Weaken as conditions and spreads them', () => {
+    const world = new World();
+    const combat = new CombatSystem();
+    world.reset('kensei');
+    world.phase = 'PLAYING';
+    world.addItem('catalyst_core');
+
+    const src = spawnEnemy(world, 0, 0, 1000);
+    const neighbor = spawnEnemy(world, 60, 0, 1000);
+    src.fractureMarks = 4;
+    src.fractureTimer = 5;
+    src.weakenTimer = 2;
+    src.weakenStacks = 2;
+    src.weakenPower = 2;
+    world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
+
+    combat.statuses.tickEnemyStatuses(
+      world,
+      src,
+      0.016,
+      () => {},
+      (e, rad, dmg) => combat.damage.triggerCatalystFracture(world, e, rad, dmg),
+    );
+
+    expect(src.catalystCooldown).toBeGreaterThan(0);
+    expect(neighbor.fractureMarks).toBeGreaterThanOrEqual(4);
+    expect(neighbor.weakenTimer).toBeGreaterThan(0);
+    expect(neighbor.weakenStacks).toBeGreaterThanOrEqual(2);
+  });
+
   it('Catalyst Core fracture below the proc floor still damages but does not spread conditions', () => {
     const world = new World();
     const combat = new CombatSystem();

@@ -12,6 +12,7 @@ import {
 import type { Enemy } from '../../data/types';
 import { RUIN_BRAND_MAX_JUMPS } from '../../data/mutations';
 import { isAirborne } from '../../data/procScaling';
+import { countStatusConditions, enemyHasStatus } from '../../data/statusEffects';
 import type { World } from '../world/World';
 
 /** Burn gains +8% damage per stack (bleed's per-stack bonus comes from its source and is higher). */
@@ -21,8 +22,8 @@ const TICK_INTERVAL = 0.5;
 
 export const BASE_SLOW_STRENGTH = 0.3;
 export const TETHER_PIN_MAX_STACKS = 5;
-export const TETHER_PIN_SLOW_PER_STACK = 0.08;
-export const TETHER_PIN_STORE_RATIO = 0.2;
+export const TETHER_PIN_SLOW_PER_STACK = 0.10;
+export const TETHER_PIN_STORE_RATIO = 0.25;
 /** War Drummer / Warbanner rally buff: movement, damage and attack tempo. */
 export const RALLY_SPEED_MULT = 1.42;
 export const RALLY_DAMAGE_MULT = 1.18;
@@ -103,7 +104,7 @@ export function getBurnTickInterval(world: World): number {
   if (!world.skillMechanics.cinderCadence) return TICK_INTERVAL;
   const stats = world.computedWeaponStats;
   const attacksPerSec = 1 / Math.max(0.1, stats.cooldown);
-  const rankBonus = 1 + 0.25 * Math.max(0, world.skillMechanics.cinderCadenceRank - 1);
+  const rankBonus = 1 + 0.5 * Math.max(0, world.skillMechanics.cinderCadenceRank - 1);
   const haste = Math.max(0.5, attacksPerSec * rankBonus);
   return Math.max(0.08, Math.min(TICK_INTERVAL, TICK_INTERVAL / haste));
 }
@@ -114,6 +115,39 @@ export function applyBurnStack(enemy: Enemy, dps: number, duration: number): voi
   enemy.burnDps = Math.max(enemy.burnDps, dps);
   enemy.burnTimer = duration;
   if (enemy.burnTickTimer <= 0) enemy.burnTickTimer = TICK_INTERVAL;
+}
+
+/**
+ * Catalyst Core spread: copies every spreadable active status from `from` onto `to`. Driven by the unified registry
+ * so newly tagged effects spread without touching this function. Airborne and
+ * Pin have no spread (pin damage is per-enemy stored bow damage).
+ */
+export function spreadStatusEffects(from: Enemy, to: Enemy, statuses: StatusEffectSystem | null): void {
+  if (statuses && enemyHasStatus(from, 'bleed')) {
+    statuses.applyBleed(to, Math.max(4, from.bleedBaseDps), 3.5, from.bleedStackBonus || 0.35);
+  }
+  if (enemyHasStatus(from, 'burn')) {
+    applyBurnStack(to, Math.max(5, from.burnDps), BURN_DURATION);
+  }
+  if (enemyHasStatus(from, 'slow')) {
+    applySlowEffect(to, Math.max(2.0, from.slowTimer), Math.max(BASE_SLOW_STRENGTH, from.slowStrength));
+  }
+  if (enemyHasStatus(from, 'fracture')) {
+    // Fracture cap is 18 at max Deep Refraction (base 10 + 2 per rank x4).
+    to.fractureMarks = Math.min(18, (to.fractureMarks ?? 0) + (from.fractureMarks ?? 0));
+    to.fractureTimer = Math.max(to.fractureTimer ?? 0, from.fractureTimer ?? 0);
+  }
+  if (enemyHasStatus(from, 'refract')) {
+    to.refractTimer = Math.max(to.refractTimer ?? 0, from.refractTimer ?? 0);
+  }
+  if (enemyHasStatus(from, 'weaken')) {
+    to.weakenStacks = Math.max(to.weakenStacks, from.weakenStacks);
+    to.weakenPower = Math.max(to.weakenPower, from.weakenPower);
+    to.weakenTimer = Math.max(to.weakenTimer, from.weakenTimer);
+  }
+  if (enemyHasStatus(from, 'marked')) {
+    to.markedTimer = Math.max(to.markedTimer, from.markedTimer);
+  }
 }
 
 export class StatusEffectSystem {
@@ -224,14 +258,9 @@ export class StatusEffectSystem {
     return refreshed;
   }
 
-  /** Counts Catalyst Core conditions active on an enemy (Bleed, Burn, Slow, Airborne). */
+  /** Counts Catalyst Core conditions active on an enemy (every ailment-tagged status in the registry, plus airborne). */
   countConditions(enemy: Enemy): number {
-    let count = 0;
-    if (enemy.bleedStacks > 0 || enemy.bleedTimer > 0) count++;
-    if (enemy.burnTimer > 0) count++;
-    if (enemy.slowTimer > 0) count++;
-    if (isAirborne(enemy)) count++;
-    return count;
+    return countStatusConditions(enemy);
   }
 
   tickEnemyStatuses(
@@ -258,6 +287,7 @@ export class StatusEffectSystem {
     if (enemy.burnSpreadCooldown > 0) enemy.burnSpreadCooldown = Math.max(0, enemy.burnSpreadCooldown - dt);
     if (enemy.burnRefreshCooldown > 0) enemy.burnRefreshCooldown = Math.max(0, enemy.burnRefreshCooldown - dt);
     if (enemy.catalystCooldown > 0) enemy.catalystCooldown = Math.max(0, enemy.catalystCooldown - dt);
+    if (enemy.chimeraProcCooldown > 0) enemy.chimeraProcCooldown = Math.max(0, enemy.chimeraProcCooldown - dt);
     if (enemy.slowTimer > 0) {
       enemy.slowTimer = Math.max(0, enemy.slowTimer - dt);
       if (enemy.slowTimer <= 0) enemy.slowStrength = 0;

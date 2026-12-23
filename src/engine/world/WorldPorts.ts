@@ -54,6 +54,7 @@ export interface WorldEffectPort {
     isWallSlam?: boolean,
     isHeal?: boolean,
     critTier?: number,
+    enemyId?: number,
   ): DamageNumber;
   spawnDecal(
     x: number,
@@ -145,6 +146,7 @@ export interface ObstacleWorldPort extends WorldEffectPort {
 
 /** Narrow world surface exposed to weapon behaviors and Forge modules. */
 export interface WeaponWorld extends WorldEntityPort, WorldEffectPort, WorldStatsPort {
+  readonly ordnance: import('../../data/ordnanceItems').OrdnanceItems;
   readonly relics: import('../../data/relicItems').RelicItems;
   readonly artsScratch: Enemy[];
   pillarsBroken: number;

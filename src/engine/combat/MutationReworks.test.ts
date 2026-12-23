@@ -752,6 +752,7 @@ describe('Mutation reworks & new kit mutations', () => {
     world.reset('yumi');
     world.phase = 'PLAYING';
     world.addMutation('curtain_barrage');
+    expect(world.player.abilities[1].cooldownMax).toBeCloseTo(12, 3);
 
     expect(combat.triggerAbility(world, 1)).toBe(true);
     expect(world.player.curtainTimer).toBeCloseTo(CURTAIN_BARRAGE_DURATION, 4);
@@ -770,6 +771,7 @@ describe('Mutation reworks & new kit mutations', () => {
     expect(combat2.triggerAbility(world2, 1)).toBe(true);
     expect(world2.player.orbitalHaloTimer).toBeCloseTo(ORBITAL_HALO_DURATION, 4);
     expect(world2.player.orbitalHaloRadius).toBe(ORBITAL_HALO_RADIUS);
+    expect(world2.player.haloNodeCount).toBe(4);
     expect(collectEventTypes(world2)).toContain('orbital_halo');
     combat2.updateActiveSkillEffects(world2, 0.3);
     expect(world2.activeSkyArrowCount).toBeGreaterThan(0);
@@ -972,7 +974,7 @@ describe('Mutation reworks & new kit mutations', () => {
     world.spatialHash.rebuild(world.enemies, world.activeEnemyCount);
 
     const proj = combat.weapons.fireWeaponProjectile(world, 0, 0, 26, 0, 0)!;
-    expect(proj.ricochetLeft).toBe(20);
+    expect(proj.ricochetLeft).toBe(21);
     const fullDamage = proj.damage;
 
     proj.x = 88;
@@ -984,7 +986,7 @@ describe('Mutation reworks & new kit mutations', () => {
 
     expect(first.hp).toBeLessThan(10000);
     expect(proj.damage).toBeCloseTo(fullDamage * RICOCHET_FLETCHING_DAMAGE_KEEP, 4);
-    expect(proj.ricochetLeft).toBe(19);
+    expect(proj.ricochetLeft).toBe(20);
     expect(proj.angle).toBeCloseTo(Math.atan2(60, 70), 4);
     expect(second.hp).toBe(10000);
   });
@@ -1021,6 +1023,7 @@ describe('Mutation reworks & new kit mutations', () => {
     w1.reset('raigo');
     w1.phase = 'PLAYING';
     w1.addMutation('rocket_harpoon');
+    expect(w1.player.abilities[0].cooldownMax).toBeCloseTo(7, 3);
     const ev1: string[] = [];
     expect(c1.triggerAbility(w1, 0)).toBe(true);
     w1.events.drain((ev) => ev1.push(ev.type));
@@ -1029,11 +1032,25 @@ describe('Mutation reworks & new kit mutations', () => {
     const m1 = w1.weaponBehavior as import('../../data/weapons/thrusterMaul').ThrusterMaul;
     expect(m1.fields.some((f) => f.kind === 'harpoon' && f.life > 0)).toBe(true);
 
+    // Rocket Harpoon: hammer hits restore 2 shield and add 2 Pressure per rank.
+    const foe = spawnEnemy(w1, 60, 0, 5000);
+    w1.spatialHash.rebuild(w1.enemies, w1.activeEnemyCount);
+    w1.player.shieldHp = 0;
+    w1.player.momentum = 0;
+    c1.damage.applyDamage(w1, {
+      source: 'projectile', target: foe, baseDamage: 10, dirX: 1, dirY: 0, fromPlayer: true,
+      canCrit: false, applySourceModifiers: true, applyTargetModifiers: true,
+      triggerOnHitHooks: true, triggerOnKillHooks: false, triggerPassiveHit: false, showDamageNumber: false,
+    });
+    expect(w1.player.shieldHp).toBeCloseTo(2, 3);
+    expect(w1.player.momentum).toBeCloseTo(0.02, 5);
+
     const w2 = new World();
     const c2 = new CombatSystem();
     w2.reset('raigo');
     w2.phase = 'PLAYING';
     w2.addMutation('tether_tow');
+    w2.player.shieldHp = 0;
     const ev2: string[] = [];
     expect(c2.triggerAbility(w2, 0)).toBe(true);
     w2.events.drain((ev) => ev2.push(ev.type));
@@ -1041,6 +1058,9 @@ describe('Mutation reworks & new kit mutations', () => {
     expect(ev2).toContain('tether_whip');
     const m2 = w2.weaponBehavior as import('../../data/weapons/thrusterMaul').ThrusterMaul;
     expect(m2.getTetherAnchor().active).toBe(true);
+    // Tether Tow: using the tow restores 10 shield and adds 10 Pressure.
+    expect(w2.player.shieldHp).toBeGreaterThanOrEqual(10);
+    expect(w2.player.momentum).toBeGreaterThanOrEqual(0.1);
   });
 
   it('Furnace Conveyor deploys a directional belt and Smelting Pit enables bumper-wall mode', () => {

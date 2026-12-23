@@ -77,17 +77,30 @@ export class SpatialHash {
   }
 
   clear(): void {
-    this.bucketCounts.fill(0);
+    // Every non-zero bucket belongs to occupiedCells, so reset just those
+    // cells instead of zero-filling the whole grid on every tick.
+    for (let i = 0; i < this.occupiedCount; i++) {
+      this.bucketCounts[this.occupiedCells[i]!] = 0;
+    }
     this.occupiedCount = 0;
     this.occupiedDirty = false;
   }
 
   private cellIndexFromCoord(x: number, y: number): number {
-    const cx = Math.floor((x - GRID_MIN) / this.cellSize);
-    const cy = Math.floor((y - GRID_MIN) / this.cellSize);
+    const cx = Math.floor((x - GRID_MIN) / SPATIAL_CELL_SIZE);
+    const cy = Math.floor((y - GRID_MIN) / SPATIAL_CELL_SIZE);
     const clampedX = cx < 0 ? 0 : cx >= GRID_COLS ? GRID_COLS - 1 : cx;
     const clampedY = cy < 0 ? 0 : cy >= GRID_ROWS ? GRID_ROWS - 1 : cy;
     return clampedY * GRID_COLS + clampedX;
+  }
+
+  private ensureOccupiedSorted(): void {
+    if (this.occupiedDirty) {
+      if (this.occupiedCount > 1) {
+        sortCellRange(this.occupiedCells, 0, this.occupiedCount);
+      }
+      this.occupiedDirty = false;
+    }
   }
 
   insert(enemy: Enemy): void {
@@ -127,13 +140,50 @@ export class SpatialHash {
    */
   queryRadius(x: number, y: number, radius: number, outBuffer: Enemy[], separating?: Enemy): number {
     const scanR = radius + MAX_ENTITY_RADIUS_PAD;
-    const minCx = Math.max(0, Math.floor((x - scanR - GRID_MIN) / this.cellSize));
-    const maxCx = Math.min(GRID_COLS - 1, Math.floor((x + scanR - GRID_MIN) / this.cellSize));
-    const minCy = Math.max(0, Math.floor((y - scanR - GRID_MIN) / this.cellSize));
-    const maxCy = Math.min(GRID_ROWS - 1, Math.floor((y + scanR - GRID_MIN) / this.cellSize));
+    const minCx = Math.max(0, Math.floor((x - scanR - GRID_MIN) / SPATIAL_CELL_SIZE));
+    const maxCx = Math.min(GRID_COLS - 1, Math.floor((x + scanR - GRID_MIN) / SPATIAL_CELL_SIZE));
+    const minCy = Math.max(0, Math.floor((y - scanR - GRID_MIN) / SPATIAL_CELL_SIZE));
+    const maxCy = Math.min(GRID_ROWS - 1, Math.floor((y + scanR - GRID_MIN) / SPATIAL_CELL_SIZE));
+
+    if (minCx > maxCx || minCy > maxCy || this.occupiedCount === 0) return 0;
 
     let found = 0;
     const maxOut = outBuffer.length;
+
+    if (separating) {
+      const sepRadius = separating.radius;
+      for (let cy = minCy; cy <= maxCy; cy++) {
+        const rowOffset = cy * GRID_COLS;
+        for (let cx = minCx; cx <= maxCx; cx++) {
+          const idx = rowOffset + cx;
+          const count = this.bucketCounts[idx]!;
+          if (count === 0) continue;
+          const bucket = this.buckets[idx]!;
+          for (let i = 0; i < count; i++) {
+            const e = bucket[i]!;
+            if (e === separating || e.state !== 'alive') continue;
+            const dx = e.x - x;
+            const dy = e.y - y;
+            const d2 = dx * dx + dy * dy;
+            // Only actual overlaps count toward the six pushes consumed by PhysicsSystem.
+            if (d2 <= 0.001) continue;
+            const sepDist = sepRadius + e.radius;
+            if (d2 >= sepDist * sepDist) continue;
+            const hitR = radius + e.radius;
+            if (d2 <= hitR * hitR) {
+              if (found < maxOut) {
+                outBuffer[found] = e;
+              } else {
+                outBuffer.push(e);
+              }
+              found++;
+              if (found === 6) return found;
+            }
+          }
+        }
+      }
+      return found;
+    }
 
     for (let cy = minCy; cy <= maxCy; cy++) {
       const rowOffset = cy * GRID_COLS;
@@ -146,11 +196,8 @@ export class SpatialHash {
           const e = bucket[i]!;
           const dx = e.x - x;
           const dy = e.y - y;
-          const hitR = radius + e.radius;
           const d2 = dx * dx + dy * dy;
-          // Only actual overlaps count toward the six pushes consumed by PhysicsSystem.
-          if (separating && (e === separating || e.state !== 'alive' || d2 <= 0.001 ||
-            d2 >= (separating.radius + e.radius) ** 2)) continue;
+          const hitR = radius + e.radius;
           if (d2 <= hitR * hitR) {
             if (found < maxOut) {
               outBuffer[found] = e;
@@ -158,7 +205,6 @@ export class SpatialHash {
               outBuffer.push(e);
             }
             found++;
-            if (separating && found === 6) return found;
           }
         }
       }
@@ -177,35 +223,36 @@ export class SpatialHash {
    */
   queryNearest(x: number, y: number, maxRange: number): Enemy | null {
     const scanR = maxRange + MAX_ENTITY_RADIUS_PAD;
-    const minCx = Math.max(0, Math.floor((x - scanR - GRID_MIN) / this.cellSize));
-    const maxCx = Math.min(GRID_COLS - 1, Math.floor((x + scanR - GRID_MIN) / this.cellSize));
-    const minCy = Math.max(0, Math.floor((y - scanR - GRID_MIN) / this.cellSize));
-    const maxCy = Math.min(GRID_ROWS - 1, Math.floor((y + scanR - GRID_MIN) / this.cellSize));
+    const minCx = Math.max(0, Math.floor((x - scanR - GRID_MIN) / SPATIAL_CELL_SIZE));
+    const maxCx = Math.min(GRID_COLS - 1, Math.floor((x + scanR - GRID_MIN) / SPATIAL_CELL_SIZE));
+    const minCy = Math.max(0, Math.floor((y - scanR - GRID_MIN) / SPATIAL_CELL_SIZE));
+    const maxCy = Math.min(GRID_ROWS - 1, Math.floor((y + scanR - GRID_MIN) / SPATIAL_CELL_SIZE));
 
-    if (minCx > maxCx || minCy > maxCy) return null;
-    if (this.occupiedDirty) {
-      if (this.occupiedCount > 1) {
-        sortCellRange(this.occupiedCells, 0, this.occupiedCount);
-      }
-      this.occupiedDirty = false;
-    }
+    if (minCx > maxCx || minCy > maxCy || this.occupiedCount === 0) return null;
+    this.ensureOccupiedSorted();
 
     let best: Enemy | null = null;
     let bestDistSq = maxRange * maxRange;
+    const cells = this.occupiedCells;
+    const occupiedCount = this.occupiedCount;
+
+    // Locate the first occupied cell in the scan rectangle once, then walk
+    // rows with a monotonic cursor (same ascending cell order as per-row scans).
+    const firstRowLo = minCy * GRID_COLS + minCx;
+    let cursor = 0;
+    let hi = occupiedCount;
+    while (cursor < hi) {
+      const mid = (cursor + hi) >> 1;
+      if (cells[mid]! < firstRowLo) cursor = mid + 1;
+      else hi = mid;
+    }
 
     for (let cy = minCy; cy <= maxCy; cy++) {
       const rowLo = cy * GRID_COLS + minCx;
       const rowHi = cy * GRID_COLS + maxCx;
-      // Binary search the sorted occupied list for this row's segment.
-      let lo = 0;
-      let hi = this.occupiedCount;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (this.occupiedCells[mid]! < rowLo) lo = mid + 1;
-        else hi = mid;
-      }
-      while (lo < this.occupiedCount && this.occupiedCells[lo]! <= rowHi) {
-        const idx = this.occupiedCells[lo++]!;
+      while (cursor < occupiedCount && cells[cursor]! < rowLo) cursor++;
+      while (cursor < occupiedCount && cells[cursor]! <= rowHi) {
+        const idx = cells[cursor++]!;
         const count = this.bucketCounts[idx]!;
         const bucket = this.buckets[idx]!;
         for (let i = 0; i < count; i++) {

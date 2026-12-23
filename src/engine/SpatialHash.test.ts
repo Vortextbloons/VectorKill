@@ -47,6 +47,7 @@ function makeEnemy(id: number, x: number, y: number, radius = 15, state: Enemy['
     lastCritTier: 0,
     seismicChainDepth: 0,
     catalystCooldown: 0,
+    chimeraProcCooldown: 0,
     bleedTimer: 0,
     bleedTickTimer: 0,
     bleedBaseDps: 0,
@@ -341,5 +342,125 @@ describe('SpatialHash', () => {
     // flow through both implementations identically).
     expect(hash.queryNearest(0, 0, 200)?.id ?? null).toBe(baselineNearest(0, 0, 200)?.id ?? null);
     expect(hash.queryNearest(0, 0, 720)?.id ?? null).toBe(baselineNearest(0, 0, 720)?.id ?? null);
+  });
+
+  it('queryRadius matches the baseline rectangle scan for live and separating queries', () => {
+    let state = 0x1234567;
+    const rnd = () => {
+      state = (state * 1664525 + 1013904223) >>> 0;
+      return state / 0x100000000;
+    };
+    const enemies: Enemy[] = [];
+    for (let i = 0; i < 160; i++) {
+      enemies.push(makeEnemy(i + 1, -3300 + rnd() * 6600, -3300 + rnd() * 6600, 10 + rnd() * 38));
+    }
+    // Engineered overlaps and exclusions for the separating filter.
+    const self = enemies[0]!;
+    self.x = 0;
+    self.y = 0;
+    const dying = enemies[1]!;
+    dying.x = 5;
+    dying.y = 0;
+    const twin = enemies[2]!;
+    twin.x = 12;
+    twin.y = 0;
+
+    const CELL = 96, MIN = -3072, COLS = 64, PAD = 48;
+    const snapshotCell = (e: Enemy) => {
+      let cx = Math.floor((e.x - MIN) / CELL), cy = Math.floor((e.y - MIN) / CELL);
+      cx = cx < 0 ? 0 : cx >= COLS ? COLS - 1 : cx;
+      cy = cy < 0 ? 0 : cy >= COLS ? COLS - 1 : cy;
+      return cy * COLS + cx;
+    };
+    const buckets: Enemy[][] = Array.from({ length: COLS * COLS }, () => []);
+    for (const e of enemies) buckets[snapshotCell(e)]!.push(e);
+
+    const baselineRadius = (x: number, y: number, radius: number, separating?: Enemy): number[] => {
+      const out: Enemy[] = [];
+      const scanR = radius + PAD;
+      const minCx = Math.max(0, Math.floor((x - scanR - MIN) / CELL));
+      const maxCx = Math.min(COLS - 1, Math.floor((x + scanR - MIN) / CELL));
+      const minCy = Math.max(0, Math.floor((y - scanR - MIN) / CELL));
+      const maxCy = Math.min(COLS - 1, Math.floor((y + scanR - MIN) / CELL));
+      for (let cy = minCy; cy <= maxCy; cy++) {
+        for (let cx = minCx; cx <= maxCx; cx++) {
+          for (const e of buckets[cy * COLS + cx]!) {
+            const dx = e.x - x;
+            const dy = e.y - y;
+            const hitR = radius + e.radius;
+            const d2 = dx * dx + dy * dy;
+            if (separating && (e === separating || e.state !== 'alive' || d2 <= 0.001 ||
+              d2 >= (separating.radius + e.radius) ** 2)) continue;
+            if (d2 <= hitR * hitR) {
+              out.push(e);
+              if (separating && out.length === 6) return out.map((v) => v.id);
+            }
+          }
+        }
+      }
+      return out.map((v) => v.id);
+    };
+
+    const hash = new SpatialHash();
+    hash.rebuild(enemies, enemies.length);
+
+    // Stale snapshot: move a subset and kill another after rebuild.
+    for (let i = 3; i < enemies.length; i++) {
+      const e = enemies[i]!;
+      if (rnd() < 0.35) {
+        e.x = -3300 + rnd() * 6600;
+        e.y = -3300 + rnd() * 6600;
+      }
+    }
+    dying.state = 'dying';
+
+    const out: Enemy[] = new Array(4);
+    const ranges = [0, 18, 64, 180, 420, 900, 2200, 6000];
+    const points: Array<[number, number]> = [
+      [0, 0], [10, 0], [-3000, -3000], [3000, 3000], [0, 2800],
+    ];
+    for (let q = 0; q < 240; q++) {
+      points.push([-3200 + rnd() * 6400, -3200 + rnd() * 6400]);
+    }
+    for (let q = 0; q < points.length; q++) {
+      const [x, y] = points[q]!;
+      const radius = ranges[q % ranges.length]!;
+      const expected = baselineRadius(x, y, radius);
+      const count = hash.queryRadius(x, y, radius, out);
+      expect(out.slice(0, count).map((e) => e.id)).toEqual(expected);
+      // Separating against engine enemies reads live state; self/dying excluded.
+      const sep = enemies[q % enemies.length]!;
+      const sepCount = hash.queryRadius(sep.x, sep.y, sep.radius * 1.1, out, sep);
+      expect(out.slice(0, sepCount).map((e) => e.id)).toEqual(
+        baselineRadius(sep.x, sep.y, sep.radius * 1.1, sep),
+      );
+    }
+    // Explicit overlap query from `self`: dying neighbor is filtered live.
+    const explicit = hash.queryRadius(0, 0, self.radius * 1.1, out, self);
+    const explicitIds = out.slice(0, explicit).map((e) => e.id);
+    expect(explicitIds).toEqual(baselineRadius(0, 0, self.radius * 1.1, self));
+    expect(explicitIds).not.toContain(self.id);
+    expect(explicitIds).not.toContain(dying.id);
+    expect(explicitIds).toContain(twin.id);
+  });
+
+  it('clear resets only occupied buckets and leaves later inserts exact', () => {
+    const hash = new SpatialHash();
+    const out: Enemy[] = new Array(8);
+    const a = makeEnemy(1, -2700, -2700);
+    const b = makeEnemy(2, 2700, 2700);
+    hash.rebuild([a, b], 2);
+    expect(hash.queryRadius(-2700, -2700, 20, out)).toBe(1);
+    expect(hash.queryRadius(2700, 2700, 20, out)).toBe(1);
+
+    hash.clear();
+    expect(hash.queryRadius(-2700, -2700, 20, out)).toBe(0);
+    expect(hash.queryRadius(2700, 2700, 20, out)).toBe(0);
+    expect(hash.queryNearest(0, 0, 6000)).toBeNull();
+
+    hash.insert(makeEnemy(3, 0, 0));
+    expect(hash.queryRadius(0, 0, 20, out)).toBe(1);
+    expect(out[0]?.id).toBe(3);
+    expect(hash.queryRadius(-2700, -2700, 20, out)).toBe(0);
   });
 });

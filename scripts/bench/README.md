@@ -21,6 +21,8 @@ node scripts/bench/bench.mjs --variants baseline            # baseline only
 node scripts/bench/bench.mjs --scenes dense-late --repeats 1 --measure-steps 180 --warmup-steps 60
 node scripts/bench/bench.mjs --scenes particle-stress-unbounded   # opt-in saturation scene (not fixed-input)
 node scripts/bench/bench.mjs --scenes particle-only-balanced,particle-only-high  # opt-in controlled particle scenes
+node scripts/bench/bench.mjs --scenes swarm-320,kyoka-lenses,raigo-launch,xp-magnet-pickup,gravity-well-saturated,high-status  # opt-in feature scenes (see below)
+node scripts/bench/bench.mjs --mobile-like --scenes warm-early,dense-late  # forced coarse pointer + tier-0 low quality
 node scripts/bench/bench.mjs --require-gpu-particles ...    # + fail unless current activated GPU particles
 node scripts/bench/bench.mjs --gpu swiftshader              # software rasterizer (do not mix with hardware numbers)
 node scripts/bench/bench.mjs --keep-scratch                 # keep TEMP copies/profiles for debugging
@@ -276,6 +278,118 @@ requires the `fields` slot shape above on both builds (true at `1a6e19a`);
 a future sim-side field refactor must update `topUpControlledFields` in
 `pageProgram.mjs` — the gate fails loudly until then.
 
+## Opt-in feature scenarios (not in the default set)
+
+Exact opt-in scene names and commands (run with a baseline that contains the
+feature under test — current HEAD is the compatibility target; older baselines
+that predate Kyoka/Raigo/Prism-Lock, or a renamed field shape, fail loudly via
+`topupErrors` / the new gates instead of silently measuring zero work):
+
+```powershell
+node scripts/bench/bench.mjs --scenes swarm-320
+node scripts/bench/bench.mjs --scenes kyoka-lenses
+node scripts/bench/bench.mjs --scenes raigo-launch
+node scripts/bench/bench.mjs --scenes xp-magnet-pickup
+node scripts/bench/bench.mjs --scenes gravity-well-saturated
+node scripts/bench/bench.mjs --scenes high-status
+
+# all six together, e.g. HEAD-compatible baseline A/B:
+node scripts/bench/bench.mjs --baseline <HEAD-sha> --variants both --scenes swarm-320,kyoka-lenses,raigo-launch,xp-magnet-pickup,gravity-well-saturated,high-status --repeats 2 --measure-steps 480 --warmup-steps 120 --gpu hardware
+```
+
+- `swarm-320` (opt-in) — Kensei, no build, **320-enemy top-up floor**
+  (swarmer + every 15th brute, seeded); no projectiles/particles/decals/numbers.
+  Exact workload pin, no extra gate beyond the standard submission/tier gates.
+- `kyoka-lenses` (opt-in) — Kyoka with Prism-Lock build (`tri_chamber_volley`×2,
+  `overclocked_spool`×2, `mirror_orbit`×2, `kaleidoscope_gate`, `twin_cadence`)
+  and 140 enemies. The harness rewrites the four `world.weaponBehavior.lenses`
+  slots every frame with a fixed layout: two normal fields at ±145, one Prism
+  Dome at -145, one Mirror Orbit lens at (0,-82); the real rifle still fires
+  through them and enemies still trigger lens refraction. Gate:
+  `CONTROLLED LENSES FAILURE` if mean live lenses leave [90%,105%] of 4; a
+  missing `weaponBehavior.lenses` or changed slot shape records
+  `topupErrors.lenses` and fails the gate. Limitation: lens placement/cooldown
+  is pinned, not driven by natural E casts.
+- `raigo-launch` (opt-in) — Raigo launch build (`wrecking_ball`×2,
+  `ricochet_maul`×2, `hangfire`, `reverse_thrust`, `twin_cadence`, stress items)
+  with 180 enemies. Jet Ram (SPACE slot 0) is re-triggered every 120 measured
+  sim steps; a scenario-only cooldown reset keeps it ready before each cast.
+  Tracks `meanCounts.airborne` (alive or dying enemies above z=3 or rising).
+  Limitation: forced-ready ability cadence is a stress input, not natural
+  cooldown pacing; zero airborne emits a warning (not a gate).
+- `xp-magnet-pickup` (opt-in) — Kensei, two Gilded Magnet items, **120 XP gems
+  pinned every frame** inside the moving player's magnet range (outside pickup
+  radius), allowed to persist/attract/collect (blood orbs and chests still
+  cleared). `player.xpToNext` is pinned to 1e12 so level-up modals never open;
+  this measures magnet pull, collection, gem rendering and events, not
+  level-up/choice flow. Gates: `CONTROLLED GEM PIN FAILURE` if mean gems leave
+  [90%,105%] of 120, and `GEM PICKUP FAILURE` if `xpGained <= 0`.
+  `meanCounts.magnetizedGems` is reported (rows sample after top-up, so newly
+  spawned gems may not yet be marked magnetized).
+- `gravity-well-saturated` (opt-in) — Yumi with `gravity_well`×3, **all 128
+  `world.arts.fields` slots pinned as wells every frame** on an on-screen grid
+  around the still player (mixed fresh/growing/full/fading life values,
+  maxLife 2.6s), 140 enemies topped up in pull range. Exercises the saturated
+  O(128 × enemies) well-pull loop and renderer. Gate: `CONTROLLED FIELDS
+  FAILURE` on mean wells/anchors/charged anchors (128/0/0); slot-shape changes
+  fail via `topupErrors.fields`. Limitation: pinned well layout overwrites any
+  arrow-created wells each frame (saturation behaviour, not live generation).
+- `high-status` (opt-in) — Kensei, 160 enemies, `enemyHp` pinned to 2000 every
+  frame to keep the crowds alive. Every living enemy is pinned each frame with
+  burn (12 stacks), bleed (full stack array), slow, Refracted, 10 Fracture
+  Marks, Mark of Ruin, Enfeebling Edge weaken+stagger, Vitality Mark, tether
+  pin and (on every 4th id) stun + bounty mark; status ticking still runs
+  every sim step and emits its normal particles/DOTs. Tracks
+  `meanCounts.statusedEnemies`/`statusFields`; gate: `CONTROLLED STATUS FAILURE`
+  if mean statused enemies leave [90%,105%] of 160. Limitation: pinned status
+  overlays + pinned HP suppress deaths and status expiry, so this isolates
+  status update/render cost rather than natural proc cadence; older baselines
+  without newer status fields just ignore the extra properties.
+
+## p99 metrics
+
+`summary.json` per-repeat `simStepMs`, `renderMs`, `prepMs`, `submitMs`,
+`frameDeltaMs`, `jsPerSubmittedFrameMs`, `particleUpdateMs`,
+`particleRenderMs` include p99 alongside median/p95 (plus
+`residualMsP99`). `aggregateVariant` adds median-of-repeat `simP99Ms`,
+`prepP99Ms`, `submitP99Ms`, `renderP99Ms`, `frameP99Ms`,
+`jsPerFrameP99Ms`, `residualP99Ms`, `particleUpdateP99Ms` and
+`particleRenderP99Ms`; `summary.md` renders a dedicated
+`Tail metrics (p99, median across repeats...)` table. p99 is reported, never
+equality-gated; it is noisier than median/p95 (OS/compositor spikes, GC,
+`performance.now()` quantization on cheap calls) — read it with repeat spread
+and the totals/ms-per-sim-s columns.
+
+## Mobile-like option (`--mobile-like`)
+
+```powershell
+node scripts/bench/bench.mjs --mobile-like --scenes warm-early,dense-late --repeats 1 --measure-steps 180 --warmup-steps 60
+node scripts/bench/bench.mjs --mobile-like --baseline <HEAD-sha> --variants both --scenes warm-early
+```
+
+`--mobile-like` emulates a coarse pointer before page scripts run (the TEMP
+copy's `window.matchMedia` reports `(pointer: coarse)` / `(any-pointer: coarse)`
+true, CDP touch emulation is requested, and `Renderer.init` sees coarsePointer
+so antialias is off), and the TEMP-copy `App.svelte` shim pins RenderQuality
+**tier 0 (low)** before `Renderer.init()` on both variants: resolution 0.85,
+particle/numbers/trail caps 200/35/3, no bloom. Default runs remain tier 1
+(desktop shim) unchanged. The summary records `params.mobileLike` and the
+`Pin` column shows `pre-init shim (mobile-like low tier)` (or a runtime
+restore line after an explicit scene tier override); the verification table
+also reports `Quality res` and actual `Renderer res` / pixel ratio, and a
+renderer/canvas resolution mismatch fails the repeat. The immutable pre-init
+tier is captured once per page and restored at each scene start, so a tier 1/2
+scene (e.g. `gravity-spirit-controlled` or `particle-only-high`) never leaks
+into the next mobile-like scene. In tier 0, particle top-up floors are clamped
+to the achievable low-tier decorative ceiling (200 - 50 = 150; e.g.
+`particle-decal-heavy` runs a 150 floor instead of the impossible 330; the
+requested value stays in `targets.particlesConfigured`). Limitation: scenes
+with an explicit runtime tier pin (`particle-only-balanced`/`gravity-spirit-
+controlled` tier 1, `particle-only-high` tier 2) still override the tier after
+init, so do not combine `--mobile-like` with those controlled scenes; also do
+not compare mobile-like numbers with desktop tier-1 numbers or hardware vs
+SwiftShader runs.
+
 ## Limitations
 
 - GPU execution is asynchronous after submission: submit medians are CPU-side
@@ -292,3 +406,21 @@ a future sim-side field refactor must update `topUpControlledFields` in
 - The working tree is a moving target while other agents edit; the recorded
   `srcHash` + dirty-file list pin exactly which snapshot a run measured.
   Re-run the final command above on the integrated tree for release numbers.
+- Opt-in feature scenes (`swarm-320`, `kyoka-lenses`, `raigo-launch`,
+  `xp-magnet-pickup`, `gravity-well-saturated`, `high-status`) pin some
+  harness-only state every frame (lens slots, gems + xpToNext, all 128 field
+  slots, status fields/enemy HP, Raigo ability cooldown). They need a baseline
+  carrying the same feature fields (HEAD as of these scenarios) and are not
+  fixed-input comparisons against pre-feature baselines.
+- `--mobile-like` changes the pre-init tier to 0 and coarse-pointer state; it
+  is not comparable with desktop tier-1 runs, and explicit scene tier pins
+  still override it at runtime (see the mobile-like section above). The
+  initial pre-init pin is captured immutably and restored per scene, actual
+  renderer/canvas resolution is checked against the active scene tier on every
+  scene (mismatch fails the repeat), and tier-0 particle top-up floors are
+  clamped to the low-tier decorative ceiling (200 budget - 50 reserve = 150;
+  e.g. `particle-decal-heavy` 330 -> 150 while `targets.particlesConfigured`
+  keeps 330) so mobile-low runs do not chase an impossible floor.
+- p99 values are noisy tail statistics (GC, compositor/OS stalls,
+  `performance.now()` quantization) and are not equality-gated; use them with
+  repeat spread and totals/ms-per-sim-s.

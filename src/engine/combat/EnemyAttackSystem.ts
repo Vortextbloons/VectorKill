@@ -1003,6 +1003,7 @@ export class EnemyAttackSystem {
     world.spawnParticleBurst(b.x, b.y, 18, 12, 0xfef08a, 90, 250, 2.5, 5, 0.16, 0.36, 180, 'ember', true);
     world.spawnDecal(b.x, b.y, blastR * 0.52, 0x1a0f0a, 'scorch', 18, 0.58);
     world.events.push('brazier_explode', b.x, b.y, 18, 0, 0, fueled ? 1.3 : 1, 0xf97316);
+    world.ordnance.queueFuse(world, b.x, b.y, blastR, b.blastDamage, 0xf97316, 'brazier');
 
     const count = world.spatialHash.queryRadius(b.x, b.y, blastR, world.queryScratch);
     for (let i = 0; i < count; i++) {

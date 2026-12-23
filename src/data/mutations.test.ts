@@ -213,7 +213,7 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     MUTATION_MAP.orbital_halo!.modifyAbility!('starfall_volley', params, 5);
     expect(params.haloRadius).toBe(268);
     expect(params.haloDuration).toBeCloseTo(6.5, 5);
-    expect(params.haloNodeCount).toBe(4);
+    expect(params.haloNodeCount).toBe(6);
     expect(params.haloTickInterval).toBeCloseTo(0.18, 5);
   });
 
@@ -258,6 +258,7 @@ describe('Pruned generic mutation patterns', () => {
       spawnPrismShard: () => {},
       spawnOverkillBolt: () => {},
       applySlow: () => {},
+      applyBurn: () => {},
       markEnemy: (e, d) => calls.marked.push([e, d]),
       bounceMark: () => {},
       emitVacuumPulse: () => {},

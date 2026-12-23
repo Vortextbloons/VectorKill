@@ -278,7 +278,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
   }
 
   leaveSlipstream(x: number, y: number, radius: number, life: number, rank: number): void {
-    this.place('slipstream', x, y, life, radius, 0.14 + 0.04 * rank, 0, null, rank);
+    this.place('slipstream', x, y, life, radius, 0.15 + 0.05 * rank, 0, null, rank);
   }
 
   consumeRamShield(): number {
@@ -356,6 +356,11 @@ export class ThrusterMaul implements ForgeWeaponPort {
 
   beginTetherTow(w: WeaponWorld, angle: number, rank: number): { x: number; y: number; radius: number; sign: number } {
     const p = w.player;
+    // Tether Tow: using the tow restores shield and builds Pressure.
+    this.repair(w, 10);
+    this.addPressure(w, 10);
+    w.events.pushOnce('shield_ready', p.x, p.y);
+    w.spawnRingParticle(p.x, p.y, 18, 10, 36, gold, 0.22, true);
     const maxSearch = 280 + 35 * rank;
     let bestD = maxSearch;
     let ax = p.x + Math.cos(angle) * 125;
@@ -530,7 +535,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
     enemy.maulSlagCd = 0.22;
     const base = w.computedWeaponStats.damage;
     const r = 85 + 32 * rank;
-    const dmg = base * (0.55 + 0.4 * rank);
+    const dmg = base * (0.5 + 0.5 * rank);
     if (this.combat) {
       this.combat.dealRadialBurst(enemy.x, enemy.y, r, dmg, slagColor, -1, 180, 110);
     } else {
@@ -547,7 +552,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
     if (!rank || this.bastion <= 0) return;
     if ((x - this.bx) ** 2 + (y - this.by) ** 2 > this.radius ** 2) return;
     const base = w.computedWeaponStats.damage;
-    this.place('anvil_wave', this.bx, this.by, 0.34, this.radius, base * (0.5 + 0.35 * rank), 0, null, rank);
+    this.place('anvil_wave', this.bx, this.by, 0.34, this.radius, base * (0.5 + 0.5 * rank), 0, null, rank);
     w.spawnRingParticle(this.bx, this.by, 8, 18, this.radius * 0.65, gold, 0.28, true);
     w.spawnRingParticle(this.bx, this.by, 12, 12, this.radius * 0.38, 0xfff7cf, 0.22, true);
     w.events.pushOnce('anvil_resonance', this.bx, this.by);
@@ -602,7 +607,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
       }
       return;
     }
-    p.momentum = Math.min(1, p.momentum + (n * (1 + w.getSkillRank('r_pas_1') * 0.05)) / 100);
+    p.momentum = Math.min(1, p.momentum + (n * (1 + w.getSkillRank('r_pas_1') * 0.10)) / 100);
     if (p.momentum < 0.999999) return;
     this.hot = true;
     p.momentum = 1;
@@ -628,7 +633,13 @@ export class ThrusterMaul implements ForgeWeaponPort {
   onDamage({ world: w, enemy, damage, killed }: WeaponDamageContext): void {
     if (this.hot) {
       this.stored += damage;
-      this.bumpMeltdown(w, 0.035);
+      this.bumpMeltdown(w, 0.05);
+    }
+    // Rocket Harpoon: hammer hits restore shield and build Pressure.
+    const rocketRank = w.getMutationStacks('rocket_harpoon');
+    if (rocketRank > 0) {
+      this.repair(w, 2 * rocketRank);
+      this.addPressure(w, 2 * rocketRank);
     }
     if (killed && enemy.z > 2) this.addPressure(w, 4);
   }
@@ -653,7 +664,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
 
   reach(w: WeaponWorld): number {
     const s = w.computedWeaponStats;
-    const redlineMult = 1 + this.redlineHeat * 0.4;
+    const redlineMult = 1 + this.redlineHeat * 0.5;
     return s.range * s.area * (this.hot ? 1.3 : w.player.momentum >= 0.25 ? 1.1 : 1) * redlineMult;
   }
 
@@ -783,7 +794,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
   }
 
   spawnSiphonSpark(w: WeaponWorld, x: number, y: number, rank: number): void {
-    this.place('siphon', x, y, 4, 16, 4 * rank, 0, null, 6 * rank);
+    this.place('siphon', x, y, 4, 16, 5 * rank, 0, null, 10 * rank);
     w.spawnParticleBurst(x, y, 16, 4, slagColor, 40, 120, 2, 4, 0.12, 0.28, 80, 'spark', true);
   }
 
@@ -897,7 +908,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
         this.place('charge', e.x, e.y, 1.5, 92, stats.damage * charge * 0.85, 0, e);
       }
 
-      const hitPush = tip && homeRun ? push * (2.6 + 0.45 * homeRun) : push * (tip ? 2 : 1);
+      const hitPush = tip && homeRun ? push * (3.0 + 0.5 * homeRun) : push * (tip ? 2 : 1);
       const hitLift = tip && homeRun ? Math.min(liftBase, 85) : liftBase;
       const bonusSpike = airborne && meteorSpike ? stats.damage * (0.25 * meteorSpike) : 0;
 
@@ -986,12 +997,12 @@ export class ThrusterMaul implements ForgeWeaponPort {
 
     // Backblast Nozzle (r_wpn_1): vent a rocket backblast behind you on every swing.
     if (backblast) {
-      const br = r * (0.78 + 0.08 * backblast);
+      const br = r * (0.80 + 0.10 * backblast);
       const bdx = -dx;
       const bdy = -dy;
       const bHalf = 0.68;
-      const bDmg = stats.damage * (0.3 + 0.1 * backblast);
-      const bPush = 280 + 70 * backblast;
+      const bDmg = stats.damage * (0.4 + 0.1 * backblast);
+      const bPush = 300 + 100 * backblast;
       for (let i = 0; i < w.activeEnemyCount; i++) {
         const e = w.enemies[i]!;
         if (e.state !== 'alive' || e.spawnDelay > 0) continue;
@@ -1071,7 +1082,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
       if (meltdown) {
         const killsBefore = w.kills;
         const novaR = 285 + 115 * heat;
-        const novaDmg = base * (1.8 + 3.2 * heat) + Math.min(base * 3, storedDamage * 0.1);
+        const novaDmg = base * (2.0 + 3.0 * heat) + Math.min(base * 3, storedDamage * 0.1);
         ctx.dealRadialBurst(p.x, p.y, novaR, novaDmg, gold, -1, 620, 290);
         this.place('flame', p.x, p.y, 3, 225, base * 0.35);
         this.repair(w, 4 * (w.kills - killsBefore));
@@ -1142,7 +1153,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
         const slamR = 125 + 22 * rank;
         const slamDmg = base * (1.2 + 0.8 * rank);
         ctx.dealRadialBurst(sx, sy, slamR, slamDmg, gold, -1, 220, 290, undefined, 0.8);
-        this.repair(w, 8 + 6 * rank);
+        this.repair(w, 10 + 10 * rank);
         for (let i = 0; i < w.activeEnemyCount; i++) {
           const e = w.enemies[i]!;
           if (e.state === 'alive' && e.burnTimer > 0 && (e.x - sx) ** 2 + (e.y - sy) ** 2 <= slamR ** 2) {
@@ -1239,7 +1250,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
           const spikeRank = e.maulSpiked!;
           e.maulSpiked = 0;
           const craterR = 95 + 30 * spikeRank;
-          const craterDmg = base * (0.45 + 0.35 * spikeRank);
+          const craterDmg = base * (0.5 + 0.5 * spikeRank);
           const bounceVz = 285 + 45 * spikeRank;
           ctx.dealRadialBurst(e.x, e.y, craterR, craterDmg, gold, e.id, 130 + 25 * spikeRank, bounceVz);
           w.spawnDecal(e.x, e.y, craterR * 0.65, 0x411c09, 'scorch', 3.2, 0.56);

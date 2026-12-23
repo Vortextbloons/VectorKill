@@ -56,7 +56,7 @@ export const tempestDrawBehavior: AbilityBehavior = {
       p.judgmentX = p.x;
       p.judgmentY = p.y;
       p.judgmentRadius = radius * 1.1;
-      p.judgmentDamage = Math.round(dmg * 0.9);
+      p.judgmentDamage = Math.round(dmg * 1.0);
       world.spawnTelegraph(p.x, p.y, radius * 1.1, 0.4, 0xf43f5e, 'snare_ring');
     };
 

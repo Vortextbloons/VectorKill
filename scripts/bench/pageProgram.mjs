@@ -58,6 +58,26 @@ const STRESS_BUILD = {
     'quicksilver_charm', 'quicksilver_charm'],
 };
 
+// 128 wells = every slot of WeaponArts.fields, arranged as a dense on-screen
+// grid around the still player with mixed growth phases (3-stack life 2.6s).
+const SATURATED_WELLS = Array.from({ length: 128 }, (_, i) => {
+  const col = i % 16;
+  const row = Math.floor(i / 16);
+  const dx = Math.round((col - 7.5) * 78 + (row % 2 ? 26 : 0));
+  const dy = Math.round((row - 3.5) * 88 + ((col % 3) - 1) * 12);
+  const lives = [2.55, 2.46, 1.8, 0.9, 2.0, 1.2, 0.35, 2.46];
+  return [dx, dy, lives[(i * 3) % lives.length]];
+});
+
+// Harness-pinned Kyoka lens layout: two normal aligned fields, one Prism Dome,
+// one compact Mirror Orbit lens. Serialized as JSON in the page scene catalog.
+const KYOKA_LENS_LAYOUT = [
+  { dx: 145, dy: 0, nx: 1, ny: 0, halfWidth: 168, life: 6.2, maxLife: 6.5, isDome: false, isOrbit: false },
+  { dx: -145, dy: 0, nx: -1, ny: 0, halfWidth: 200, life: 5.1, maxLife: 5.7, isDome: true, isOrbit: false },
+  { dx: 0, dy: 150, nx: 0, ny: 1, halfWidth: 168, life: 5.8, maxLife: 6.5, isDome: false, isOrbit: false },
+  { dx: 0, dy: -82, nx: 0, ny: -1, halfWidth: 90, life: 6.0, maxLife: 7.0, isDome: false, isOrbit: true, orbitAngle: -Math.PI / 2, orbitRadius: 82 },
+];
+
 export const SCENES = {
   'warm-early': {
     character: 'kensei', seed: 0x1001, enemies: 24, projectiles: 0, particles: 0, decals: 0, numbers: 0,
@@ -153,6 +173,74 @@ export const SCENES = {
     },
     abilityEverySteps: 300,
   },
+  // ---- OPT-IN ONLY: feature-focused scenarios (not in the default set) ----
+  // 320-enemy swarm floor around Kensei with no build overhead. Exact top-up
+  // target; workload stays at 320 active enemies on both variants.
+  //   node scripts/bench/bench.mjs --scenes swarm-320
+  'swarm-320': {
+    character: 'kensei', seed: 0xa1320, enemies: 320, projectiles: 0, particles: 0, decals: 0, numbers: 0,
+    build: null, abilityEverySteps: 0,
+  },
+  // Kyoka with 4 harness-pinned Prism lenses (2 normal, 1 dome, 1 orbit) held
+  // live every frame while her Prism-Lock rifle fires through them into 140
+  // enemies. Requires the Prism-Lock lens slot shape; gated below.
+  //   node scripts/bench/bench.mjs --scenes kyoka-lenses
+  'kyoka-lenses': {
+    character: 'kyoka', seed: 0xb2420, enemies: 140, projectiles: 0, particles: 0, decals: 0, numbers: 0,
+    build: {
+      mutations: ['tri_chamber_volley', 'tri_chamber_volley', 'overclocked_spool', 'overclocked_spool',
+        'mirror_orbit', 'mirror_orbit', 'kaleidoscope_gate', 'twin_cadence'],
+      items: [...STRESS_BUILD.items],
+    },
+    abilityEverySteps: 0,
+    controlledLenses: true, lensTarget: 4, lensLayout: KYOKA_LENS_LAYOUT,
+  },
+  // Raigo launch build (hammer launches, ricochets, hangfire, reverse thrust,
+  // twin echo) with 180 enemies. Jet Ram (SPACE slot 0) is re-triggered every
+  // 120 measured sim steps; the scenario keeps the charge ready before each
+  // cast so launches recur throughout the window. Airborne count is tracked.
+  //   node scripts/bench/bench.mjs --scenes raigo-launch
+  'raigo-launch': {
+    character: 'raigo', seed: 0xc3520, enemies: 180, projectiles: 0, particles: 0, decals: 0, numbers: 0,
+    build: {
+      mutations: ['wrecking_ball', 'wrecking_ball', 'ricochet_maul', 'ricochet_maul',
+        'hangfire', 'reverse_thrust', 'twin_cadence'],
+      items: [...STRESS_BUILD.items],
+    },
+    abilityEverySteps: 120, abilitySlot: 0, freeAbilityReady: true, trackAirborne: true,
+  },
+  // XP magnet pickup: 120 gems pinned each frame inside magnet range around
+  // the moving player, two Gilded Magnets for wider pull/XP bonus. Level-up
+  // modals are suppressed by pinning xpToNext high so this measures magnet
+  // attraction + gem collection, not level-up choice flow.
+  //   node scripts/bench/bench.mjs --scenes xp-magnet-pickup
+  'xp-magnet-pickup': {
+    character: 'kensei', seed: 0xd4620, enemies: 0, projectiles: 0, particles: 0, decals: 0, numbers: 0,
+    gems: 120, allowGems: true,
+    build: { mutations: [], items: ['gilded_magnet', 'gilded_magnet'] },
+    abilityEverySteps: 0,
+  },
+  // Saturated Gravity Well: all 128 WeaponArts.fields slots pinned as wells
+  // every frame (mixed growth phases) with 140 enemies in pull range, so the
+  // O(fields x enemies) well-pull loop and renderer run at pool saturation.
+  //   node scripts/bench/bench.mjs --scenes gravity-well-saturated
+  'gravity-well-saturated': {
+    character: 'yumi', seed: 0xe5720, enemies: 140, projectiles: 0, particles: 0, decals: 0, numbers: 0,
+    build: { mutations: ['gravity_well', 'gravity_well', 'gravity_well'], items: [] },
+    abilityEverySteps: 0,
+    controlledFields: true, still: true, wellMaxLife: 2.6, anchorMaxLife: 5,
+    fieldWells: SATURATED_WELLS, fieldAnchors: [],
+  },
+  // High-status: 160 enemies held alive at high HP with burn/bleed/slow/
+  // refract/fracture/mark/vitality/weaken/pin/bounty pinned each frame plus a
+  // subset stunned. Status ticking still runs every step (and emits its
+  // normal particles); controlled status gate proves the overlays were live.
+  //   node scripts/bench/bench.mjs --scenes high-status
+  'high-status': {
+    character: 'kensei', seed: 0xf6820, enemies: 160, projectiles: 0, particles: 0, decals: 0, numbers: 0,
+    build: null, abilityEverySteps: 0,
+    enemyHp: 2000, pinStatuses: true, controlledStatuses: true, trackStatuses: true,
+  },
 };
 
 // Runs one scene repeat inside the page. cfg: { scene, repeat, warmupSteps, measureSteps, timeoutMs }.
@@ -205,6 +293,7 @@ export function runBenchScene(cfg) {
         particleUpdateSink: makeSink(16384), particleRenderSink: makeSink(16384),
         particleUpdateTotalMs: 0, particleRenderTotalMs: 0,
         particleUpdateCalls: 0, particleRenderCalls: 0,
+        initialPinCaptured: false, initialPinTier: null, initialPinCeiling: null,
         hasParticleUpdateWrap: false, hasParticleRenderWrap: false,
         particleUpdateOwner: null, particleRenderOwner: null,
       };
@@ -317,7 +406,7 @@ export function runBenchScene(cfg) {
       const out = {
         found: !!quality, pinned: false, tier: null, level: null, ceiling: null,
         bloomQuality: null, bloomFilter: null, bloomObject: null, datasetTier: null,
-        resolution: null, particlesCap: null, numbersCap: null, trailCap: null,
+        resolution: null, rendererResolution: null, particlesCap: null, numbersCap: null, trailCap: null,
         particleBudget: null, pixelRatio: null, canvasPx: null, cssPx: null, screen: null,
       };
       if (!quality) return out;
@@ -341,23 +430,55 @@ export function runBenchScene(cfg) {
         out.cssPx = cv ? [cv.clientWidth, cv.clientHeight] : null;
         out.pixelRatio = cv && cv.clientWidth ? cv.width / cv.clientWidth : null;
         out.screen = app && app.screen ? [app.screen.width, app.screen.height] : null;
+        const pr = app && app.renderer;
+        if (pr && typeof pr.resolution === 'number') out.rendererResolution = pr.resolution;
       } catch (e) { /* noop */ }
       return out;
     }
-    // Scene-requested tier (default 1). The pre-init shim pins tier 1; a
-    // scene asking for another tier (particle-only-high = tier 2) is pinned
-    // at runtime per scene — level/ceiling + sampler off, then syncQualityTier
-    // if reachable (sets particle budget + bloom), else setParticleBudget
-    // from quality.current. The capture below proves what actually applied,
-    // and a later tier-1 scene demotes the same way, so scene order is safe.
-    const sceneTier = typeof sceneCfg.tier === 'number' ? sceneCfg.tier : 1;
+    // Immutable pre-init shim pin: capture once before ANY scene-level runtime
+    // override mutates quality.level, so later scenes cannot inherit a prior
+    // scene's tier (e.g. mobile-like tier 0 -> gravity-spirit-controlled tier 1
+    // -> next scene must restore tier 0). S persists across repeats/scenes.
+    if (!S.initialPinCaptured) {
+      S.initialPinCaptured = true;
+      if (quality && quality.__vkPinned === true && typeof quality.level === 'number') {
+        S.initialPinTier = quality.level;
+        S.initialPinCeiling = typeof quality.ceiling === 'number' ? quality.ceiling : quality.level;
+      }
+    }
+    const initialPinTier = typeof S.initialPinTier === 'number' ? S.initialPinTier : null;
+    const initialPinCeiling = typeof S.initialPinCeiling === 'number' ? S.initialPinCeiling : initialPinTier;
+    const baseTier = initialPinTier !== null ? initialPinTier : 1;
+    const baseCeiling = initialPinCeiling !== null ? initialPinCeiling : baseTier;
+    const sceneTier = typeof sceneCfg.tier === 'number' ? sceneCfg.tier : baseTier;
+
+    // Force Pixi's actual renderer/canvas resolution to match the resolved
+    // quality tier (syncQualityTier only changes caps/bloom; it does not resize).
+    function applyQualityResolution() {
+      try {
+        const app = renderer.app;
+        const cv = app && app.canvas;
+        const hostEl = cv && cv.parentElement;
+        const hostW = (hostEl && hostEl.clientWidth) || (typeof window !== 'undefined' ? window.innerWidth : 0);
+        const hostH = (hostEl && hostEl.clientHeight) || (typeof window !== 'undefined' ? window.innerHeight : 0);
+        const pr = app && app.renderer;
+        if (pr && typeof pr.resize === 'function' && hostW > 0 && hostH > 0 && quality && typeof quality.resolution === 'number') {
+          pr.resize(hostW, hostH, quality.resolution);
+        }
+      } catch (e) { pageErrors.push('scene resolution apply failed: ' + String(e && e.message || e)); }
+    }
     if (quality) {
-      if (quality.__vkPinned === true && quality.level === sceneTier) {
-        pinSource = 'pre-init shim';
+      const shimPinned = quality.__vkPinned === true;
+      const restoringInitial = initialPinTier !== null && sceneTier === initialPinTier;
+      const targetCeiling = restoringInitial ? baseCeiling : sceneTier;
+      const ceilingOk = typeof quality.ceiling !== 'number' || quality.ceiling === targetCeiling;
+      if (shimPinned && quality.level === sceneTier && ceilingOk) {
+        pinSource = initialPinTier !== null && sceneTier !== initialPinTier
+          ? 'runtime scene-tier pin (already active tier ' + sceneTier + ')'
+          : (sceneTier === 0 ? 'pre-init shim (mobile-like low tier)' : 'pre-init shim');
       } else {
-        const shimPinned = quality.__vkPinned === true;
         try {
-          quality.level = sceneTier; quality.ceiling = sceneTier;
+          quality.level = sceneTier; quality.ceiling = targetCeiling;
           quality.sample = () => false;
           quality.__vkPinned = true;
           let synced = false;
@@ -368,12 +489,50 @@ export function runBenchScene(cfg) {
             try { if (quality.current && typeof world.setParticleBudget === 'function') world.setParticleBudget(quality.current.particles); }
             catch (e) { pageErrors.push('setParticleBudget fallback failed: ' + String(e && e.message || e)); }
           }
-          pinSource = 'runtime scene-tier pin (' + (synced ? 'syncQualityTier' : 'setParticleBudget fallback') + ')';
+          const mode = restoringInitial ? 'restore initial tier ' + sceneTier : 'scene-tier pin';
+          pinSource = 'runtime ' + mode + ' (' + (synced ? 'syncQualityTier' : 'setParticleBudget fallback') + ')';
           if (sceneTier === 1 && !shimPinned) pageErrors.push('quality tier pin fell back to runtime (pre-init shim missing)');
         } catch (e) { pageErrors.push('quality pin failed: ' + String(e && e.message || e)); }
       }
+      applyQualityResolution();
     }
     const qualityStart = captureQuality();
+    // Verify the actual renderer/canvas resolution (not just the mutable
+    // quality getter) matches the active scene tier on every scene.
+    if (qualityStart.found && typeof qualityStart.resolution === 'number') {
+      if (qualityStart.tier !== sceneTier) {
+        pageErrors.push('quality tier mismatch scene=' + cfg.scene + ': expected tier ' + sceneTier + ' actual ' + qualityStart.tier);
+      }
+      if (typeof qualityStart.rendererResolution === 'number' && Math.abs(qualityStart.rendererResolution - qualityStart.resolution) > 0.01) {
+        pageErrors.push('quality resolution mismatch scene=' + cfg.scene + ' tier=' + sceneTier + ': quality.resolution=' + qualityStart.resolution + ' renderer.resolution=' + qualityStart.rendererResolution);
+      }
+      if (typeof qualityStart.pixelRatio === 'number' && Math.abs(qualityStart.pixelRatio - qualityStart.resolution) > 0.02) {
+        pageErrors.push('canvas resolution mismatch scene=' + cfg.scene + ' tier=' + sceneTier + ': quality.resolution=' + qualityStart.resolution + ' canvas ratio=' + qualityStart.pixelRatio);
+      }
+    }
+
+    // On low tier 0 (mobile-like), cap top-up particle floors to the tier's
+    // achievable decorative ceiling (budget - important reserve) so default
+    // scenes like particle-decal-heavy do not chase an impossible 330 floor
+    // against a 200 budget (200 - 50 = 150). Desktop tier 1/2 floors unchanged.
+    let particleTarget = sceneCfg.particles;
+    if (sceneTier === 0 && particleTarget > 0) {
+      try {
+        let budget = typeof world.getParticleBudget === 'function' ? world.getParticleBudget() : null;
+        if (!(budget > 0) && quality && quality.current && typeof quality.current.particles === 'number') budget = quality.current.particles;
+        if (budget > 0) {
+          let reserve = null;
+          try {
+            if (world.pools && typeof world.pools.getParticleReserve === 'function') reserve = world.pools.getParticleReserve();
+          } catch (e) { /* fallback formula below */ }
+          if (!(typeof reserve === 'number' && reserve >= 0)) {
+            reserve = Math.min(96, budget, Math.max(1, Math.floor(budget * 0.25)));
+          }
+          const decorativeCeiling = Math.max(0, budget - reserve);
+          if (particleTarget > decorativeCeiling) particleTarget = decorativeCeiling;
+        }
+      } catch (e) { pageErrors.push('particle target clamp failed: ' + String(e && e.message || e)); }
+    }
     // Instanced GPU particle activation probe (generic: reads only the two
     // known fields, absent/false on builds without the GPU path). Reported
     // per repeat at scene start and end; the end value is the headline —
@@ -395,7 +554,7 @@ export function runBenchScene(cfg) {
     Math.random = simRng; // sim-side randomness (spawns, bursts, crits) becomes reproducible
 
     let spawnCounter = 0;
-    let topupErrors = { enemies: null, projectiles: null, particles: null, decals: null, numbers: null, fields: null };
+    let topupErrors = { enemies: null, projectiles: null, particles: null, decals: null, numbers: null, fields: null, gems: null, lenses: null, statuses: null, pickups: null };
     const clampMap = (v, half) => Math.max(-half + 48, Math.min(half - 48, v));
 
     function topUpEnemies(target) {
@@ -589,14 +748,212 @@ export function runBenchScene(cfg) {
       } catch (e) { topupErrors.fields = String(e && e.message || e); }
     }
 
+    // Opt-in XP magnet scene: deterministic gems planted inside magnet range
+    // around the moving player so LootSystem magnetizes and collects them.
+    function topUpGems(target) {
+      if (!target || topupErrors.gems) return;
+      try {
+        const p = world.player;
+        const magR = Math.max(80, p.magnetRadius || world.computedWeaponStats.magnetRadius || 130);
+        let guard = target * 3 + 16;
+        while (world.activeGemCount < target && guard-- > 0) {
+          const g = world.acquireGem();
+          if (!g) break;
+          const ang = benchRng() * Math.PI * 2;
+          const minR = Math.max(64, magR * 0.55);
+          const maxR = Math.max(minR + 12, magR - 12);
+          const r = minR + benchRng() * (maxR - minR);
+          g.x = p.x + Math.cos(ang) * r;
+          g.y = p.y + Math.sin(ang) * r;
+          g.z = 0; g.vx = 0; g.vy = 0; g.vz = 0;
+          const val = 1 + ((benchRng() * 3) | 0);
+          g.value = val;
+          g.tier = val >= 20 ? 3 : val >= 8 ? 2 : val >= 4 ? 1 : 0;
+          g.merged = false;
+          g.magnetized = false;
+          g.bobPhase = benchRng() * Math.PI * 2;
+        }
+      } catch (e) { topupErrors.gems = String(e && e.message || e); }
+    }
+
+    // Controlled Kyoka lens pin: rewrites the Prism-Lock lens slots every
+    // frame with a fixed player-relative layout (normal, dome, orbit). Slot
+    // shape changes fail loudly via topupErrors.lenses and the driver gate.
+    function topUpControlledLenses() {
+      if (topupErrors.lenses) return;
+      try {
+        const behavior = world.weaponBehavior;
+        const lenses = behavior && behavior.lenses;
+        if (!lenses || !lenses.length) {
+          topupErrors.lenses = 'world.weaponBehavior.lenses missing on this build';
+          return;
+        }
+        const p = world.player;
+        const layout = sceneCfg.lensLayout || [];
+        let slot = 0;
+        for (const spec of layout) {
+          const lens = lenses[slot];
+          if (!lens) { topupErrors.lenses = 'lens slot ' + slot + ' missing'; return; }
+          if (!('active' in lens) || !('x' in lens) || !('y' in lens) || !('halfWidth' in lens) ||
+              !('life' in lens) || !('maxLife' in lens) || !('nx' in lens) || !('ny' in lens)) {
+            topupErrors.lenses = 'lens slot shape changed on this build (active/x/y/halfWidth/life/maxLife/nx/ny missing)';
+            return;
+          }
+          lens.active = true;
+          lens.id = slot;
+          lens.x = p.x + spec.dx;
+          lens.y = p.y + spec.dy;
+          lens.nx = spec.nx;
+          lens.ny = spec.ny;
+          lens.tx = -spec.ny;
+          lens.ty = spec.nx;
+          lens.halfWidth = spec.halfWidth;
+          lens.life = spec.life;
+          lens.maxLife = spec.maxLife;
+          lens.flashTimer = 0.12;
+          lens.playerCooldown = 0;
+          lens.speedBoost = 0.35;
+          lens.isDome = !!spec.isDome;
+          lens.isOrbit = !!spec.isOrbit;
+          if (spec.isOrbit) {
+            lens.orbitAngle = spec.orbitAngle ?? 0;
+            lens.orbitRadius = spec.orbitRadius ?? 82;
+          }
+          slot++;
+        }
+        for (let i = slot; i < lenses.length; i++) {
+          const lens = lenses[i];
+          if (lens) { lens.active = false; lens.life = 0; }
+        }
+      } catch (e) { topupErrors.lenses = String(e && e.message || e); }
+    }
+
+    // High-status pin: re-applies a rich multi-status mix to every living
+    // enemy each frame (and pins enemy HP so status ticks stay on-screen).
+    function topUpStatuses() {
+      if (topupErrors.statuses) return;
+      try {
+        const hp = sceneCfg.enemyHp > 0 ? sceneCfg.enemyHp : 0;
+        for (let i = 0; i < world.activeEnemyCount; i++) {
+          const e = world.enemies[i];
+          if (!e || e.state !== 'alive') continue;
+          if (hp > 0) { e.maxHp = hp; e.hp = hp; }
+          e.burnTimer = 4;
+          e.burnStacks = 12;
+          e.burnDps = 4;
+          if (!(e.burnTickTimer > 0)) e.burnTickTimer = 0.5;
+          if (e.bleedDurations && e.bleedDurations.length) {
+            for (let k = 0; k < e.bleedDurations.length; k++) e.bleedDurations[k] = 4;
+            e.bleedStacks = e.bleedDurations.length;
+          } else {
+            e.bleedStacks = 5;
+          }
+          e.bleedTimer = 4;
+          e.bleedBaseDps = 4;
+          e.bleedStackBonus = 0.35;
+          if (!(e.bleedTickTimer > 0)) e.bleedTickTimer = 0.5;
+          e.slowTimer = 4;
+          e.slowStrength = 0.5;
+          e.refractTimer = 4;
+          e.refractLensCd = 0;
+          e.fractureMarks = 10;
+          e.fractureTimer = 5;
+          e.markedTimer = 4;
+          e.markedJumps = 0;
+          e.weakenTimer = 4;
+          e.weakenStacks = 3;
+          e.weakenPower = 3;
+          e.vitalityTimer = 4;
+          e.pinTimer = 4;
+          e.pinStacks = 4;
+          e.pinDamage = 4;
+          if ((e.id % 4) === 0) {
+            e.stunTimer = 0.4;
+            e.bountyTimer = 4;
+          } else {
+            e.stunTimer = 0;
+            e.bountyTimer = 0;
+          }
+        }
+      } catch (e) { topupErrors.statuses = String(e && e.message || e); }
+    }
+
+    function countLenses() {
+      const c = { lenses: 0, domeLenses: 0, orbitLenses: 0 };
+      try {
+        const lenses = world.weaponBehavior && world.weaponBehavior.lenses;
+        if (lenses) for (let i = 0; i < lenses.length; i++) {
+          const l = lenses[i];
+          if (l && l.active) { c.lenses++; if (l.isDome) c.domeLenses++; if (l.isOrbit) c.orbitLenses++; }
+        }
+      } catch (e) { /* absent lenses leave zeros */ }
+      return c;
+    }
+
+    function countStatuses() {
+      const c = { statusedEnemies: 0, statusFields: 0 };
+      try {
+        for (let i = 0; i < world.activeEnemyCount; i++) {
+          const e = world.enemies[i];
+          if (!e || e.state !== 'alive') continue;
+          let n = 0;
+          if (e.burnTimer > 0) n++;
+          if (e.bleedStacks > 0) n++;
+          if (e.slowTimer > 0) n++;
+          if ((e.refractTimer ?? 0) > 0) n++;
+          if ((e.fractureMarks ?? 0) > 0) n++;
+          if (e.markedTimer > 0) n++;
+          if (e.weakenTimer > 0) n++;
+          if (e.vitalityTimer > 0) n++;
+          if (e.stunTimer > 0) n++;
+          if (e.pinTimer > 0) n++;
+          if (e.bountyTimer > 0) n++;
+          if (n > 0) c.statusedEnemies++;
+          c.statusFields += n;
+        }
+      } catch (e) { /* absent fields leave zeros */ }
+      return c;
+    }
+
+    function countAirborne() {
+      let n = 0;
+      try {
+        for (let i = 0; i < world.activeEnemyCount; i++) {
+          const e = world.enemies[i];
+          if (e && (e.z > 3 || (e.vz || 0) > 0)) n++;
+        }
+      } catch (e) { /* absent fields leave zero */ }
+      return n;
+    }
+
+    function countMagnetizedGems() {
+      let n = 0;
+      try {
+        for (let i = 0; i < world.activeGemCount; i++) if (world.xpGems[i] && world.xpGems[i].magnetized) n++;
+      } catch (e) { /* absent gems leave zero */ }
+      return n;
+    }
+
+    function pinPickupScene() {
+      if (!sceneCfg.allowGems || topupErrors.pickups) return;
+      try {
+        const p = world.player;
+        if (p) p.xpToNext = Math.max(1e12, p.xpToNext || 0);
+      } catch (e) { topupErrors.pickups = String(e && e.message || e); }
+    }
+
     function topUpAll() {
       topUpEnemies(sceneCfg.enemies);
       topUpProjectiles(sceneCfg.projectiles);
-      if (sceneCfg.controlled) topUpControlledParticles(sceneCfg.particles);
-      else topUpParticles(sceneCfg.particles);
+      if (sceneCfg.controlled) topUpControlledParticles(particleTarget);
+      else topUpParticles(particleTarget);
       topUpDecals(sceneCfg.decals);
       topUpNumbers(sceneCfg.numbers);
       if (sceneCfg.controlledFields) topUpControlledFields();
+      if (sceneCfg.controlledLenses) topUpControlledLenses();
+      if (sceneCfg.pinStatuses) topUpStatuses();
+      if (sceneCfg.gems) topUpGems(sceneCfg.gems);
+      pinPickupScene();
     }
 
     // Scenario-only pickup suppression: XP gems / blood orbs / chests are
@@ -604,10 +961,10 @@ export function runBenchScene(cfg) {
     // phase gates that would freeze fixed sim steps. Build/progression from
     // kills still happens for combat load; pickups simply never land.
     let pickupClearError = null;
-    function clearPickups() {
+    function clearPickups(keepGems = false) {
       let n = 0;
       try {
-        while (world.activeGemCount > 0) { world.releaseGem(world.activeGemCount - 1); n++; }
+        if (!keepGems) while (world.activeGemCount > 0) { world.releaseGem(world.activeGemCount - 1); n++; }
         while (world.activeBloodOrbCount > 0) { world.releaseBloodOrb(world.activeBloodOrbCount - 1); n++; }
         while (world.activeChestCount > 0) { world.releaseChest(world.activeChestCount - 1); n++; }
       } catch (e) { if (!pickupClearError) pickupClearError = String(e && e.message || e); }
@@ -626,7 +983,7 @@ export function runBenchScene(cfg) {
         for (const id of sceneCfg.build.mutations) applied.mutations[id] = world.getMutationStacks(id);
         for (const id of sceneCfg.build.items) applied.items[id] = world.getItemStacks(id);
       }
-      clearPickups();
+      clearPickups(!!sceneCfg.allowGems);
       topUpAll();
     }
     setupScene();
@@ -658,7 +1015,19 @@ export function runBenchScene(cfg) {
         // screenshot (captured right after this resolves): controlled
         // fields restart at their pinned life/charge this frame.
         if (sceneCfg.controlledFields) topUpControlledFields();
+        if (sceneCfg.controlledLenses) topUpControlledLenses();
+        if (sceneCfg.pinStatuses) topUpStatuses();
         const finFields = countFields();
+        const finalCounts = {
+          enemies: world.activeEnemyCount, projectiles: world.activeProjectileCount,
+          particles: world.activeParticleCount, decals: world.activeDecalCount,
+          numbers: world.activeDamageNumberCount, gems: world.activeGemCount,
+          wells: finFields.wells, anchors: finFields.anchors, chargedAnchors: finFields.chargedAnchors,
+        };
+        if (sceneCfg.controlledLenses) Object.assign(finalCounts, countLenses());
+        if (sceneCfg.trackStatuses || sceneCfg.controlledStatuses) Object.assign(finalCounts, countStatuses());
+        if (sceneCfg.trackAirborne) finalCounts.airborne = countAirborne();
+        if (sceneCfg.allowGems) finalCounts.magnetizedGems = countMagnetizedGems();
         resolve({
           rows,
           simSamples: S.simSamples.slice(),
@@ -683,12 +1052,8 @@ export function runBenchScene(cfg) {
           pickupClearError,
           kills: world.kills, elapsedSeconds: world.elapsedSeconds,
           phase: world.phase,
-          finalCounts: {
-            enemies: world.activeEnemyCount, projectiles: world.activeProjectileCount,
-            particles: world.activeParticleCount, decals: world.activeDecalCount,
-            numbers: world.activeDamageNumberCount, gems: world.activeGemCount,
-            wells: finFields.wells, anchors: finFields.anchors, chargedAnchors: finFields.chargedAnchors,
-          },
+          xpGained: sceneCfg.allowGems && world.player ? (world.player.xp || 0) : null,
+          finalCounts,
         });
       }
       function onFrame(ts) {
@@ -738,14 +1103,23 @@ export function runBenchScene(cfg) {
         // Keep fixed sim steps flowing: hit-stop would otherwise eat the
         // frame's accumulator, and landed pickups would open phase gates.
         try { world.hitStopTimer = 0; } catch (e) { /* noop */ }
-        pickupsCleared += clearPickups();
+        pickupsCleared += clearPickups(!!sceneCfg.allowGems);
         if (world.player.maxHp > 0 && world.player.hp < world.player.maxHp) world.player.hp = world.player.maxHp;
         world.player.invulnTimer = 1;
 
         if (sceneCfg.abilityEverySteps > 0 && measSteps > 0 &&
             measSteps % sceneCfg.abilityEverySteps === 0 && lastAbilityStep !== measSteps) {
           lastAbilityStep = measSteps;
-          try { game.triggerAbility(1); abilityUses++; } catch (e) { pageErrors.push('ability: ' + String(e && e.message || e)); }
+          const slot = sceneCfg.abilitySlot === 0 ? 0 : 1;
+          try {
+            if (sceneCfg.freeAbilityReady && world.player.abilities && world.player.abilities[slot]) {
+              const ab = world.player.abilities[slot];
+              if (typeof ab.maxCharges === 'number') ab.charges = Math.max(1, ab.maxCharges);
+              ab.cooldownLeft = 0;
+            }
+            game.triggerAbility(slot);
+            abilityUses++;
+          } catch (e) { pageErrors.push('ability: ' + String(e && e.message || e)); }
         }
 
         topUpAll();
@@ -784,13 +1158,24 @@ export function runBenchScene(cfg) {
           prevRc = S.renderCalls; prevSub = S.submissions;
           if (delta > 0) {
             const fc = countFields();
-            rows.push({
+            const row = {
               d: delta, sim: simMs, render: S.lastRenderMs, prep: S.lastPrepMs, steps, rc, sub,
               e: world.activeEnemyCount, p: world.activeProjectileCount,
               pt: world.activeParticleCount, dec: world.activeDecalCount,
               num: world.activeDamageNumberCount, gems: world.activeGemCount,
               fw: fc.wells, fa: fc.anchors, fc: fc.chargedAnchors,
-            });
+            };
+            if (sceneCfg.controlledLenses) {
+              const lc = countLenses();
+              row.ln = lc.lenses; row.ld = lc.domeLenses; row.lo = lc.orbitLenses;
+            }
+            if (sceneCfg.trackStatuses || sceneCfg.controlledStatuses) {
+              const sc = countStatuses();
+              row.st = sc.statusedEnemies; row.sf = sc.statusFields;
+            }
+            if (sceneCfg.trackAirborne) row.air = countAirborne();
+            if (sceneCfg.allowGems) row.gm = countMagnetizedGems();
+            rows.push(row);
           }
           if (measSteps >= cfg.measureSteps) { finish(); return; }
         }
@@ -811,7 +1196,19 @@ export function runBenchScene(cfg) {
     result.gpuParticlesActive = !!result.gpuParticles.end.active;
     result.scene = cfg.scene;
     result.repeat = cfg.repeat;
-    result.targets = { enemies: sceneCfg.enemies, projectiles: sceneCfg.projectiles, particles: sceneCfg.particles, decals: sceneCfg.decals, numbers: sceneCfg.numbers, tier: sceneTier, controlled: !!sceneCfg.controlled, wells: (sceneCfg.fieldWells || []).length, anchors: (sceneCfg.fieldAnchors || []).length, chargedAnchors: (sceneCfg.fieldAnchors || []).filter((a) => a[3] > 0).length, controlledFields: !!sceneCfg.controlledFields };
+    result.targets = {
+      enemies: sceneCfg.enemies, projectiles: sceneCfg.projectiles, particles: particleTarget,
+      particlesConfigured: sceneCfg.particles,
+      decals: sceneCfg.decals, numbers: sceneCfg.numbers, gems: sceneCfg.gems || 0,
+      tier: sceneTier, controlled: !!sceneCfg.controlled,
+      wells: (sceneCfg.fieldWells || []).length, anchors: (sceneCfg.fieldAnchors || []).length,
+      chargedAnchors: (sceneCfg.fieldAnchors || []).filter((a) => a[3] > 0).length,
+      controlledFields: !!sceneCfg.controlledFields,
+      lenses: (sceneCfg.lensLayout || []).length, controlledLenses: !!sceneCfg.controlledLenses,
+      allowGems: !!sceneCfg.allowGems, pinStatuses: !!sceneCfg.pinStatuses,
+      controlledStatuses: !!sceneCfg.controlledStatuses, enemyHp: sceneCfg.enemyHp || null,
+      trackAirborne: !!sceneCfg.trackAirborne,
+    };
     result.appliedBuild = applied;
     result.topupErrors = topupErrors;
     result.pageErrors = pageErrors;

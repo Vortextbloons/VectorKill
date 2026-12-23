@@ -53,7 +53,7 @@ export function resolveMaulCollision(host: MaulCollisionHost, w: WeaponWorld, e:
     }
     e.maulLastTarget = other?.id ?? -1;
     host.addPressure(w, 5);
-    host.bumpMeltdown(w, 0.04);
+    host.bumpMeltdown(w, 0.05);
 
     // Slag Siphon (r_pas_2a): slamming an enemy into a wall, pillar, or another enemy vents a molten spark that snaps back.
     const siphon = w.getSkillRank('r_pas_2a');
@@ -66,7 +66,7 @@ export function resolveMaulCollision(host: MaulCollisionHost, w: WeaponWorld, e:
     host.detonateChargeOn(w, e, true);
 
     if (other) {
-      const bowlMult = isHomeRun ? 0.6 + 0.25 * homeRun : ball ? 0.3 + ball * 0.18 : 0.3;
+      const bowlMult = isHomeRun ? 0.75 + 0.25 * homeRun : ball ? 0.3 + ball * 0.18 : 0.3;
       host.hit(other, damage * bowlMult, dx, dy, isHomeRun ? 340 : ball ? 425 : 165, isHomeRun ? 95 : 120);
       host.detonateChargeOn(w, other, true);
       if (ball >= 3 && (e.maulChain ?? 0) < 3 && !other.maulFlight) {

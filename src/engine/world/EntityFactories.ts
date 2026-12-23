@@ -6,6 +6,7 @@ import type {
   Enemy,
   EnemyProjectile,
   GroundDecal,
+  MicroEcho,
   MirrorSilhouette,
   Particle,
   Projectile,
@@ -32,6 +33,7 @@ export const POOL_DAMAGE_NUMBERS = 120;
 export const POOL_DECALS = 96;
 export const POOL_TELEGRAPHS = 56;
 export const POOL_DELAYED_SLASHES = 40;
+export const POOL_MICRO_ECHOES = 64;
 export const MAX_PROJ_HIT_IDS = 32;
 export const PROJ_TRAIL_LENGTH = 8;
 
@@ -102,6 +104,7 @@ export function createEnemySlot(index: number): Enemy {
     lastCritTier: 0,
     seismicChainDepth: 0,
     catalystCooldown: 0,
+    chimeraProcCooldown: 0,
     skyImpactDamage: 0,
     bleedTimer: 0,
     bleedTickTimer: 0,
@@ -350,6 +353,7 @@ export function createDamageNumberSlot(): DamageNumber {
     critTier: 0,
     isHeal: false,
     isWallSlam: false,
+    enemyId: 0,
     life: 0,
     maxLife: 0.65,
     scale: 1,
@@ -481,5 +485,24 @@ export function createMirrorSilhouetteSlot(): MirrorSilhouette {
     flashTimer: 0,
     attackPoseTimer: 0,
     spawnOrder: 0,
+  };
+}
+
+export function createMicroEchoSlot(): MicroEcho {
+  return {
+    active: false,
+    id: 0,
+    x: 0,
+    y: 0,
+    z: 0,
+    dirX: 1,
+    dirY: 0,
+    targetId: 0,
+    timer: 0,
+    damage: 1,
+    procCoeff: 1,
+    critTier: 0,
+    kind: 'slash',
+    color: 0x5eead4,
   };
 }

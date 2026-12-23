@@ -1,6 +1,14 @@
-import type { ItemHookContext } from '../../data/items';
+import {
+  CHIMERA_PROC_BASE_CHANCE,
+  CHIMERA_PROC_CHILD_FACTOR,
+  CHIMERA_PROC_ICD,
+  CHIMERA_PROC_STACK_CHANCE,
+  ITEM_MAP,
+  type ItemDefinition,
+  type ItemHookContext,
+} from '../../data/items';
 import type { MutationHookContext, ShockwaveStyle } from '../../data/mutations';
-import { normalizeProcCoeff, procCritTier as effectiveProcCritTier } from '../../data/procScaling';
+import { childProcCoeff, normalizeProcCoeff, procCritTier as effectiveProcCritTier } from '../../data/procScaling';
 import type { DamageSource, Enemy, Projectile } from '../../data/types';
 import type { World } from '../world/World';
 
@@ -12,7 +20,7 @@ export interface CombatHookDelegate {
   spawnFrostBurst: (x: number, y: number, radius: number, damage: number, excludeId: number) => void;
   spawnPrismShard: (x: number, y: number, z: number, excludeId: number, damage: number, color?: number) => void;
   spawnOverkillBolt: (x: number, y: number, z: number, excludeId: number, damage: number, pierce: number) => void;
-  applySlow: (enemy: Enemy, duration: number) => void;
+  applySlow: (enemy: Enemy, duration: number, strength?: number) => void;
   markEnemy: (enemy: Enemy, duration: number) => void;
   bounceMark: (source: Enemy, dirX: number, dirY: number, duration: number) => void;
   emitVacuumPulse: (x: number, y: number, z: number, radius: number) => void;
@@ -41,6 +49,7 @@ export interface CombatHookDelegate {
   unfoldMirror: (duration: number, damageMult: number, reflectMult: number) => void;
   markBountyTarget: (duration: number) => void;
   tryPhoenixRevive: (killsToRecharge: number, reviveRatio: number, blastRadius: number, blastDamage: number) => boolean;
+  triggerThunderclap: (x: number, y: number, radius: number, damage: number) => void;
 }
 
 /**
@@ -85,8 +94,8 @@ export class CombatHooks {
   ): void => {
     this.delegate.spawnOverkillBolt(x, y, z, excludeId, damage, pierce);
   };
-  private readonly cbApplySlow = (enemy: Enemy, duration: number): void => {
-    this.delegate.applySlow(enemy, duration);
+  private readonly cbApplySlow = (enemy: Enemy, duration: number, strength?: number): void => {
+    this.delegate.applySlow(enemy, duration, strength);
   };
   private readonly cbMarkEnemy = (enemy: Enemy, duration: number): void => {
     this.delegate.markEnemy(enemy, duration);
@@ -348,6 +357,48 @@ export class CombatHooks {
   ): boolean => {
     return this.delegate.tryPhoenixRevive(killsToRecharge, reviveRatio, blastRadius, blastDamage);
   };
+  private readonly cbTriggerThunderclap = (x: number, y: number, radius: number, damage: number): void => {
+    this.delegate.triggerThunderclap(x, y, radius, damage);
+  };
+  private readonly cbNotifyItemProc = (enemy: Enemy, itemId: string): void => {
+    const w = this.currentWorld;
+    if (!w) return;
+    this.notifyItemProc(w, enemy, itemId, this.currentProcCoeff(), this.currentProcCritTier());
+  };
+  private readonly cbSpawnMicroEchoes: ItemHookContext['spawnMicroEchoes'] = (
+    enemy,
+    damage,
+    count,
+    duration,
+    procCoeff,
+    critTier,
+    kind,
+    color,
+  ) => {
+    const w = this.currentWorld;
+    if (!w) return;
+    const n = Math.max(1, Math.round(count));
+    const interval = duration / n;
+    for (let i = 0; i < n; i++) {
+      const echo = w.acquireMicroEcho();
+      if (!echo) break;
+      echo.x = enemy.x;
+      echo.y = enemy.y;
+      echo.z = enemy.z;
+      echo.dirX = enemy.x - w.player.x;
+      echo.dirY = enemy.y - w.player.y;
+      echo.targetId = enemy.id;
+      echo.timer = interval * (i + 1);
+      echo.damage = damage;
+      echo.procCoeff = procCoeff;
+      echo.critTier = critTier;
+      echo.kind = kind;
+      echo.color = color;
+    }
+    w.spawnRingParticle(enemy.x, enemy.y, enemy.z + 18, 6, 42, color, 0.2, true);
+    w.spawnParticleBurst(enemy.x, enemy.y, enemy.z + 24, 7, 0xccfbf1, 80, 220, 1.8, 3.6, 0.1, 0.22, 120, 'shard', true);
+    w.events.push('reed_split', enemy.x, enemy.y, enemy.z + 24, 0, 0, 1, color);
+  };
   private readonly itemScratch: Enemy[] = new Array<Enemy>(128);
   private readonly cbKnockbackEnemiesInRadius = (
     x: number,
@@ -408,6 +459,7 @@ export class CombatHooks {
       spawnPrismShard: this.cbSpawnPrismShard,
       spawnOverkillBolt: this.cbSpawnOverkillBolt,
       applySlow: this.cbApplySlow,
+      applyBurn: this.cbApplyBurn,
       markEnemy: this.cbMarkEnemy,
       bounceMark: this.cbBounceMark,
       emitVacuumPulse: this.cbEmitVacuumPulse,
@@ -469,6 +521,10 @@ export class CombatHooks {
       consumeStaticCharge: this.cbConsumeStaticCharge,
       emitCritSpark: this.cbEmitCritSpark,
       tryPhoenixRevive: this.cbTryPhoenixRevive,
+      notifyItemProc: this.cbNotifyItemProc,
+      spawnMicroEchoes: this.cbSpawnMicroEchoes,
+      triggerThunderclap: this.cbTriggerThunderclap,
+      isMicroEcho: false,
     }));
   }
 
@@ -527,6 +583,70 @@ export class CombatHooks {
     if (this.procDepth > 0) this.procDepth--;
   }
 
+  /**
+   * Chimera Spool: when another owned item proc fires on an enemy, roll to bridge
+   * into a different owned proc item on that same target (short per-target ICD).
+   */
+  notifyItemProc(
+    world: World,
+    enemy: Enemy,
+    sourceItemId: string,
+    procCoeff?: number,
+    critTier = 0,
+  ): void {
+    const chimeraStacks = world.getItemStacks('chimera_spool');
+    if (chimeraStacks <= 0 || enemy.chimeraProcCooldown > 0) return;
+    const chance = Math.min(1, CHIMERA_PROC_BASE_CHANCE + (chimeraStacks - 1) * CHIMERA_PROC_STACK_CHANCE);
+    if (Math.random() >= chance) return;
+
+    // Reservoir-sample ownership so this stays allocation-free if multiple items are eligible.
+    let chosen: ItemDefinition | null = null;
+    let count = 0;
+    for (let i = 0; i < world.activeItems.length; i++) {
+      const owned = world.activeItems[i]!;
+      if (owned.id === sourceItemId || owned.id === 'chimera_spool' || owned.stacks <= 0) continue;
+      const def = ITEM_MAP[owned.id];
+      if (!def || !def.fireProc) continue;
+      count++;
+      if (count === 1 || Math.random() * count < 1) chosen = def;
+    }
+    if (!chosen) return;
+
+    const targetDef = chosen;
+    const stacks = world.getItemStacks(targetDef.id);
+    const coeff = childProcCoeff(procCoeff ?? this.currentProcCoeff(), CHIMERA_PROC_CHILD_FACTOR);
+    const parsed = Number.parseInt(targetDef.accentColor.slice(1), 16);
+    const color = Number.isFinite(parsed) ? parsed : 0xfbbf24;
+    enemy.chimeraProcCooldown = CHIMERA_PROC_ICD;
+
+    const prevWorld = this.currentWorld;
+    this.currentWorld = world;
+    try {
+      world.events.push('chimera_bridge', enemy.x, enemy.y, enemy.z + 24, 0, 0, 1, color);
+      world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 12, 10, 52, color, 0.24, true);
+      world.spawnLightningBolt(world.player.x, world.player.y, 26, enemy.x, enemy.y, enemy.z + 24, color, 0.16);
+      world.spawnParticleBurst(enemy.x, enemy.y, enemy.z + 24, 8, color, 70, 210, 2, 4, 0.14, 0.3, 120, 'spark', true);
+      this.pushProc(coeff, critTier);
+      const ctx = this.acquireItemCtx(
+        world,
+        stacks,
+        critTier,
+        world.computedWeaponStats.damage,
+        'projectile',
+        0,
+        coeff,
+      );
+      try {
+        targetDef.fireProc!(enemy, ctx);
+      } finally {
+        this.releaseItemCtx();
+        this.popProc();
+      }
+    } finally {
+      this.currentWorld = prevWorld;
+    }
+  }
+
   private acquireMutCtx(
     world: World,
     stacks: number,
@@ -580,10 +700,12 @@ export class CombatHooks {
     damageSource: DamageSource,
     killDepth: number,
     procCoeff = 1,
+    isMicroEcho = false,
   ): ItemHookContext {
     const idx = Math.min(MAX_HOOK_DEPTH - 1, this.itemDepth++);
     const ctx = this.itemContexts[idx]!;
     ctx.stacks = stacks;
+    ctx.isMicroEcho = isMicroEcho;
     ctx.attackCounter = world.player.attackCounter;
     ctx.critTier = critTier;
     ctx.isCrit = critTier > 0;
@@ -740,6 +862,7 @@ export class CombatHooks {
     hitDirX = 1,
     hitDirY = 0,
     procCoeff = 1,
+    isMicroEcho = false,
   ): void {
     const mutHooks = world.statResolver.mutationOnHitHooks;
     const itemHooks = world.statResolver.itemOnHitHooks;
@@ -761,7 +884,7 @@ export class CombatHooks {
       }
       for (let i = 0; i < itemHooks.length; i++) {
         const entry = itemHooks[i]!;
-        const ctx = this.acquireItemCtx(world, entry.stacks, critTier, damageDealt, 'projectile', 0, procCoeff);
+        const ctx = this.acquireItemCtx(world, entry.stacks, critTier, damageDealt, 'projectile', 0, procCoeff, isMicroEcho);
         try {
           const result = entry.def.onHit!(proj, enemy, ctx);
           if (result.overrideKnockbackXY !== undefined) outKb.xy = result.overrideKnockbackXY;

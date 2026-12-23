@@ -47,7 +47,7 @@ export function batSlagOrbs(host: MaulBattingHost, w: WeaponWorld, angle: number
         f.y,
         0.95,
         26,
-        base * (0.65 + 0.25 * smelter),
+        base * (0.75 + 0.25 * smelter),
         angle + spread,
         null,
         3,
@@ -73,7 +73,7 @@ export function batBoilingEmbers(host: MaulBattingHost, w: WeaponWorld, angle: n
     if (d > r + ep.radius + 18) continue;
     if (d > 8 && u * dx + v * dy < d * Math.cos(Math.min(Math.PI, half + 0.25))) continue;
     const outAngle = Math.atan2(v || dy, u || dx);
-    host.place('ember', ep.x, ep.y, 0.85, blastR, base * (0.9 + 0.35 * boil), outAngle, null, ep.damage);
+    host.place('ember', ep.x, ep.y, 0.85, blastR, base * (1.0 + 0.5 * boil), outAngle, null, ep.damage);
     w.spawnParticleBurst(ep.x, ep.y, ep.z, 8, gold, 80, 220, 2, 5, 0.14, 0.3, 120, 'ember', true);
     w.events.pushOnce('edge_reflect', ep.x, ep.y);
     w.releaseEnemyProjectile(i);

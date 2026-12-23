@@ -216,7 +216,26 @@ export type SimEventType =
   | 'thunderdome_zap'
   | 'zero_g_drop'
   | 'hunters_compass'
-  | 'jade_ward_shatter';
+  | 'jade_ward_shatter'
+  | 'reed_split'
+  | 'reed_echo'
+  | 'chimera_bridge'
+  | 'wax_bomb_stick'
+  | 'wax_bomb_pop'
+  | 'paper_dart_fire'
+  | 'paper_dart_hit'
+  | 'banner_plant'
+  | 'sawblade_launch'
+  | 'sawblade_grind'
+  | 'sawblade_catch'
+  | 'turret_drop'
+  | 'turret_chime'
+  | 'spring_snap'
+  | 'mortar_whistle'
+  | 'mortar_boom'
+  | 'powder_splash'
+  | 'powder_fuse_light'
+  | 'powder_fuse_boom';
 
 export interface SimEvent {
   type: SimEventType;

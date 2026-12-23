@@ -100,6 +100,18 @@ describe('Relic item interactions', () => {
     expect(w.computedWeaponStats.damage).toBeCloseTo(damage);
   });
 
+  it('Ailment Ledger counts Fracture Marks and Refracted as ailments', () => {
+    const w = run('mercury_compass', 'ailment_ledger');
+    const { damage, cooldown } = w.computedWeaponStats;
+    const e = enemy(w);
+    e.fractureMarks = 4;
+    e.refractTimer = 2;
+    w.relics.update(w, 0.01);
+    // 2 ailments (fracture presence + refract presence): +1% damage and +3% cooldown rate each.
+    expect(w.computedWeaponStats.damage).toBeCloseTo(damage * 1.02);
+    expect(w.computedWeaponStats.cooldown).toBeCloseTo(cooldown / 1.06);
+  });
+
   it('uses combined shield and health, distinct types and all damage including ticks', () => {
     const w = run('jade_ward');
     const base = w.computedWeaponStats.damage;
@@ -111,7 +123,7 @@ describe('Relic item interactions', () => {
     expect(w.player.abilities[1].cooldownMax).toBeCloseTo(cd / 1.09);
     const e = enemy(w);
     const req = createDamageRequest('statusTick', { source: 'dot', target: e, baseDamage: 100, dirX: 1, dirY: 0 });
-    expect(new CombatSystem().damage.applyDamage(w, req).finalDamage).toBe(136);
+    expect(new CombatSystem().damage.applyDamage(w, req).finalDamage).toBe(145);
   });
 
   it('arcs on gem four, drops a mini-gem per kill and feeds a free targeted echo', () => {

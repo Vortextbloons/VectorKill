@@ -57,6 +57,24 @@ import {
   playTriadLock,
 } from './audio/PrismSfx';
 import { playAbilityReady, playAegisOverflow, playBrazierExplode, playCrimsonPrice, playFlowState, playLightning, playMomentumCashout, playShrineActivate, playShrineCharge, playSkybreakerSlam, playStarfall, playStoredKinetic, playStormAegisPulse, playVacuumPulse, playVelocityEdge, playWindstreamBoost, playZoneEnter } from './audio/WorldSfx';
+import {
+  playBannerPlant,
+  playMortarBoom,
+  playMortarWhistle,
+  playPaperDartFire,
+  playPaperDartHit,
+  playPowderFuseBoom,
+  playPowderFuseLight,
+  playPowderSplash,
+  playSawbladeCatch,
+  playSawbladeGrind,
+  playSawbladeLaunch,
+  playSpringSnap,
+  playTurretChime,
+  playTurretDrop,
+  playWaxBombPop,
+  playWaxBombStick,
+} from './audio/OrdnanceSfx';
 
 /**
  * Public audio facade: owns the shared Web Audio core and routes SimEvents
@@ -1023,6 +1041,72 @@ export class AudioManager {
       break;
     case 'zone_enter':
       playZoneEnter(this.core);
+      break;
+    case 'reed_split':
+      if (!this.core.canPlay(ev.type, 60)) break;
+      this.core.tone(980, 1480, 0, 0.08, 0.075, 'triangle');
+      this.core.tone(1480, 1970, 0.045, 0.12, 0.045);
+      this.core.noiseSweep(5800, 1900, 0.07, 0.055);
+      break;
+    case 'reed_echo':
+      if (!this.core.canPlay(ev.type, 42)) break;
+      this.core.tone(1240, 1880, 0, 0.055, 0.065, 'triangle');
+      this.core.tone(1880, 2480, 0.03, 0.07, 0.034);
+      this.core.noiseSweep(6800, 2400, 0.045, 0.04);
+      break;
+    case 'chimera_bridge':
+      if (!this.core.canPlay(ev.type, 48)) break;
+      this.core.noiseSweep(7400, 820, 0.055, 0.085);
+      this.core.tone(310, 780, 0, 0.14, 0.11, 'triangle');
+      this.core.tone(780, 1175, 0.05, 0.16, 0.06);
+      break;
+    case 'wax_bomb_stick':
+      playWaxBombStick(this.core);
+      break;
+    case 'wax_bomb_pop':
+      playWaxBombPop(this.core);
+      break;
+    case 'paper_dart_fire':
+      playPaperDartFire(this.core);
+      break;
+    case 'paper_dart_hit':
+      playPaperDartHit(this.core);
+      break;
+    case 'banner_plant':
+      playBannerPlant(this.core);
+      break;
+    case 'sawblade_launch':
+      playSawbladeLaunch(this.core);
+      break;
+    case 'sawblade_grind':
+      playSawbladeGrind(this.core);
+      break;
+    case 'sawblade_catch':
+      playSawbladeCatch(this.core);
+      break;
+    case 'turret_drop':
+      playTurretDrop(this.core);
+      break;
+    case 'turret_chime':
+      playTurretChime(this.core);
+      break;
+    case 'spring_snap':
+      playSpringSnap(this.core);
+      break;
+    case 'mortar_whistle':
+      playMortarWhistle(this.core);
+      break;
+    case 'mortar_boom':
+      playMortarBoom(this.core);
+      break;
+    case 'powder_splash':
+      playPowderSplash(this.core);
+      break;
+    case 'powder_fuse_light':
+      playPowderFuseLight(this.core);
+      break;
+    case 'powder_fuse_boom':
+      playPowderFuseBoom(this.core);
       break;
     default: {
       const exhaustive: never = ev.type;

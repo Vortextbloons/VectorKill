@@ -23,22 +23,22 @@ export function resolveMaulBlock(host: MaulBlockHost, ctx: WeaponBlockContext): 
   host.ramShield = Math.max(0, host.ramShield - amount);
   if (host.hot) {
     host.stored += amount;
-    host.bumpMeltdown(w, 0.08);
+    host.bumpMeltdown(w, 0.10);
   }
 
-  // Redline Valve (r_pas_2b): on shield break, dump up to 40 Pressure for emergency shield & delete nearby enemy shots.
+  // Redline Valve (r_pas_2b): on shield break, dump up to 50 Pressure for emergency shield & delete nearby enemy shots.
   const valve = broken && !host.redlineLock ? w.getSkillRank('r_pas_2b') : 0;
   if (valve && (p.momentum > 0 || host.hot)) {
     host.redlineLock = true;
     const available = host.hot ? Math.max(0.4, p.momentum) : p.momentum;
-    const dump = Math.min(0.4, available);
+    const dump = Math.min(0.5, available);
     if (dump > 0.001) {
       if (!host.hot) {
         p.momentum = Math.max(0, p.momentum - dump);
       } else if (!w.hasSkill('r_pas_key')) {
         p.passiveOverdriveTimer = Math.max(0.1, p.passiveOverdriveTimer - w.passiveParams.decayTime * dump);
       }
-      const forged = Math.round(dump * 100 * (0.65 + 0.35 * valve));
+      const forged = Math.round(dump * 100 * (0.5 + 0.5 * valve));
       p.shieldHp = Math.min(p.shieldMax, p.shieldHp + forged);
       const clearR = 180 + 55 * valve;
       const rSq = clearR * clearR;
@@ -70,7 +70,7 @@ export function resolveMaulBlock(host: MaulBlockHost, ctx: WeaponBlockContext): 
     const steamR = 95 + 15 * hull;
     const sx = p.x - (dx * 32) / len;
     const sy = p.y - (dy * 32) / len;
-    dealRadialBurst(sx, sy, steamR, base * (0.2 * hull), steamColor, -1, 280 + 70 * hull, 90);
+    dealRadialBurst(sx, sy, steamR, base * (0.25 * hull), steamColor, -1, 300 + 100 * hull, 90);
     w.spawnParticleBurst(sx, sy, 22, 10, steamColor, 70, 210, 3, 6, 0.18, 0.36, -60, 'dust', true);
     w.events.pushOnce('forge_vent', p.x, p.y);
   }

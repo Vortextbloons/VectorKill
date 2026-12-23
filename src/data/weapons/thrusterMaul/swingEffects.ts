@@ -44,7 +44,7 @@ export function applySwingEffects(
   // Molten Wake (r_wpn_2b): leave a burning slag arc on the ground that slows enemies.
   if (moltenWake && !echo) {
     const slagCount = slam ? 6 : 4;
-    const slagR = r * (0.24 + 0.06 * moltenWake);
+    const slagR = r * (0.30 + 0.10 * moltenWake);
     const slagLife = 2.6 + 0.65 * moltenWake;
     for (let j = 0; j < slagCount; j++) {
       const frac = (j / (slagCount - 1)) * 2 - 1;
@@ -93,7 +93,7 @@ export function applySwingEffects(
     }
     w.spawnDecal(p.x, p.y, r * 1.15, 0x461908, 'scorch', 4.5, 0.68);
     w.spawnRingParticle(p.x, p.y, 12, 18, r * 1.4, gold, 0.38, true);
-    host.place('blast', p.x, p.y, 0.32, r * 1.4, stats.damage * 1.5);
+    host.place('blast', p.x, p.y, 0.32, r * 1.4, stats.damage * 2.0);
     w.events.pushOnce('maul_crash', p.x, p.y);
   }
 }

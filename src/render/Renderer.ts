@@ -34,6 +34,7 @@ import {
   type PlayerPoseSnapshot,
 } from './StickmanRig';
 import { VfxRenderer } from './VfxRenderer';
+import { OrdnanceRenderer } from './OrdnanceRenderer';
 import { MutationAuraRenderer } from './MutationAuraRenderer';
 import { getMutationDefinition } from '../data/mutations';
 import { MUTATION_SIGILS } from '../data/mutationVisuals';
@@ -123,6 +124,7 @@ export class Renderer implements GameRenderHost {
 
   private mapRenderer!: MapRenderer;
   private vfx!: VfxRenderer;
+  private ordnanceRenderer!: OrdnanceRenderer;
   private aura!: MutationAuraRenderer;
   private damageTextPool!: DamageTextPool;
 
@@ -269,6 +271,7 @@ export class Renderer implements GameRenderHost {
       gpuBackend &&
       new URLSearchParams(globalThis.location?.search ?? '').get('gpuParticles') !== '0';
     this.vfx = new VfxRenderer(this.decalLayer, this.vfxLayer, this.textures, this.view, gpuParticles);
+    this.ordnanceRenderer = new OrdnanceRenderer(this.entityLayer, this.vfxLayer);
     world.gpuParticles = this.vfx.gpuParticlesActive;
     this.aura = new MutationAuraRenderer(this.vfxLayer);
     this.titleFxG.blendMode = 'add';
@@ -443,6 +446,7 @@ export class Renderer implements GameRenderHost {
     this.renderBloodOrbs(world);
     this.renderStormCoils(world);
     this.renderTravelItems(world);
+    this.ordnanceRenderer.render(world, this.timeSec, this.view);
     this.renderTimeGhosts(world);
     this.renderMirrors(world);
     this.renderChests(world);
@@ -856,6 +860,7 @@ export class Renderer implements GameRenderHost {
     }
 
     // Storm Coil shadows
+    this.ordnanceRenderer.renderShadows(world, g, this.view);
     for (let i = 0; i < world.activeStormCoilCount; i++) {
       const c = world.stormCoils[i]!;
       if (!c.active) continue;

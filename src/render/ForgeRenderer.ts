@@ -6,16 +6,38 @@ import { circleVisible, segmentVisible } from './ViewCull';
 
 const orange = 0xff741b, gold = 0xffd166, iron = 0x141d2b, slag = 0xff5a1f, redline = 0xff5252;
 
+const DETAIL_FULL = 2;
+const DETAIL_COMPACT = 1;
+const DETAIL_MINIMAL = 0;
+
+// 36-step unit circle for Bastion ring ticks (rotated by one base cos/sin).
+const RING_STEPS = 36;
+const RING_COS = new Float32Array(RING_STEPS);
+const RING_SIN = new Float32Array(RING_STEPS);
+for (let i = 0; i < RING_STEPS; i++) {
+  const a = (i * Math.PI) / 18;
+  RING_COS[i] = Math.cos(a);
+  RING_SIN[i] = Math.sin(a);
+}
+
 export function drawMaul(g: Graphics, x: number, y: number, angle: number, side: number,
   thrust: number, heat: number, t: number, length = 31) {
+  drawMaulDetailed(g, x, y, angle, side, thrust, heat, t, length, DETAIL_FULL);
+}
+
+function drawMaulDetailed(g: Graphics, x: number, y: number, angle: number, side: number,
+  thrust: number, heat: number, t: number, length: number, detail: number) {
   const u = Math.cos(angle), v = Math.sin(angle);
   const hx = x + u * length, hy = y + v * length;
   const nx = -v * side, ny = u * side;
   const glow = heat >= 1 ? 0xfff7d3 : heat >= 0.75 ? gold : orange;
   g.moveTo(x - 16*u, y - 16*v).lineTo(hx, hy).stroke({ width: 6, color: iron, cap: 'round' });
   g.moveTo(x - 16*u, y - 16*v).lineTo(hx, hy).stroke({ width: 2.6, color: 0x94a3b8 });
-  for (let i = 5; i < length - 8; i += 6) {
-    g.moveTo(x + i*u, y + i*v).lineTo(x + (i+3)*u, y + (i+3)*v).stroke({ width: 5, color: 0x263548 });
+  if (detail > DETAIL_MINIMAL) {
+    const gripStep = detail === DETAIL_FULL ? 6 : 12;
+    for (let i = 5; i < length - 8; i += gripStep) {
+      g.moveTo(x + i*u, y + i*v).lineTo(x + (i+3)*u, y + (i+3)*v).stroke({ width: 5, color: 0x263548 });
+    }
   }
   const tail = 15 + (thrust * 34 + heat * 7) * (0.9 + 0.1 * Math.sin(t * 65));
   g.moveTo(hx - nx*11 + u*6, hy - ny*11 + v*6)
@@ -26,17 +48,21 @@ export function drawMaul(g: Graphics, x: number, y: number, angle: number, side:
   // Layer transverse strokes so the anvil, striking face and nozzle rotate as one piece.
   g.moveTo(hx - nx*13, hy - ny*13).lineTo(hx + nx*13, hy + ny*13).stroke({ width: 19, color: iron });
   g.moveTo(hx - nx*10, hy - ny*10).lineTo(hx + nx*9, hy + ny*9).stroke({ width: 15, color: 0x52637a });
-  g.moveTo(hx - nx*8 + u*6, hy - ny*8 + v*6).lineTo(hx + nx*8 + u*6, hy + ny*8 + v*6)
-    .stroke({ width: 2, color: 0xb9cad8 });
+  if (detail > DETAIL_MINIMAL) {
+    g.moveTo(hx - nx*8 + u*6, hy - ny*8 + v*6).lineTo(hx + nx*8 + u*6, hy + ny*8 + v*6)
+      .stroke({ width: 2, color: 0xb9cad8 });
+  }
   for (let i = -1; i <= 1; i += 2) {
     const a = hx + nx * 12 * i, b = hy + ny * 12 * i;
-    g.moveTo(a - u*11, b - v*11).lineTo(a + u*11, b + v*11).stroke({ width: 6, color: iron });
+    if (detail === DETAIL_FULL) {
+      g.moveTo(a - u*11, b - v*11).lineTo(a + u*11, b + v*11).stroke({ width: 6, color: iron });
+    }
     g.moveTo(a - u*9, b - v*9).lineTo(a + u*9, b + v*9).stroke({ width: 2.8, color: glow });
   }
-  g.circle(hx, hy, 10 + heat*6).fill({ color: orange, alpha: 0.21 });
+  if (detail > DETAIL_MINIMAL) g.circle(hx, hy, 10 + heat*6).fill({ color: orange, alpha: 0.21 });
   g.circle(hx, hy, 6).fill(iron).stroke({ width: 1.5, color: glow });
   g.circle(hx, hy, 3.6).fill(glow);
-  g.circle(hx, hy, 1.8).fill(0xfff8df);
+  if (detail > DETAIL_MINIMAL) g.circle(hx, hy, 1.8).fill(0xfff8df);
 }
 
 export function drawForge(g: Graphics, w: World, view?: ViewBounds) {
@@ -44,6 +70,12 @@ export function drawForge(g: Graphics, w: World, view?: ViewBounds) {
   if (!(m instanceof ThrusterMaul)) return;
   const t = w.elapsedSeconds;
   const p = w.player;
+  let activeFields = 0;
+  for (let i = 0; i < m.fields.length; i++) if (m.fields[i]!.life > 0) activeFields++;
+  // Density-adaptive decoration: swipe/pool telegraphs stay complete, while
+  // hatching, glow layers, and ornamental ticks thin out under heavy load.
+  const density = activeFields + w.activeEnemyCount;
+  const detail = density > 80 ? DETAIL_MINIMAL : density > 24 ? DETAIL_COMPACT : DETAIL_FULL;
   const px = (p.x - p.y) * ISO_SCALE_X, py = (p.x + p.y) * ISO_SCALE_Y;
   // Meltdown Redline & Overpressure pulsing heat aura around Raigo
   const auraHeat = Math.max(m.currentRedlineHeat, m.currentOverpressure);
@@ -53,7 +85,9 @@ export function drawForge(g: Graphics, w: World, view?: ViewBounds) {
     const ar = (34 + h * 28) * pulse;
     if (!view || circleVisible(view, px, py, ar + 10)) {
       g.ellipse(px, py, ar, ar * 0.5).stroke({ width: 2 + h * 2.5, color: m.currentOverpressure > m.currentRedlineHeat ? gold : redline, alpha: 0.4 + h * 0.45 });
-      g.ellipse(px, py, ar * 0.72, ar * 0.36).stroke({ width: 1.5, color: 0xfff5cc, alpha: 0.25 + h * 0.4 });
+      if (detail > DETAIL_MINIMAL) {
+        g.ellipse(px, py, ar * 0.72, ar * 0.36).stroke({ width: 1.5, color: 0xfff5cc, alpha: 0.25 + h * 0.4 });
+      }
     }
   }
   // Tether Tow glowing steel cable linking Raigo to the anchor pillar/point
@@ -64,8 +98,10 @@ export function drawForge(g: Graphics, w: World, view?: ViewBounds) {
     if (!view || segmentVisible(view, ax, ay - 22, px, py - 22, 40)) {
       g.moveTo(ax, ay - 22).lineTo(px, py - 22).stroke({ width: 7, color: orange, alpha: 0.42, cap: 'round' });
       g.moveTo(ax, ay - 22).lineTo(px, py - 22).stroke({ width: 2.5, color: 0xfff6d2, alpha: 0.95, cap: 'round' });
-      g.ellipse(ax, ay, 18, 9).stroke({ width: 2.5, color: gold, alpha: 0.9 });
-      g.circle(ax, ay - 22, 8).fill(gold).stroke({ width: 2, color: iron });
+      if (!view || circleVisible(view, ax, ay - 12, 32)) {
+        g.ellipse(ax, ay, 18, 9).stroke({ width: 2.5, color: gold, alpha: 0.9 });
+        g.circle(ax, ay - 22, 8).fill(gold).stroke({ width: 2, color: iron });
+      }
     }
   }
   // Home Run & Ricochet Maul batted enemy comet trails
@@ -73,8 +109,9 @@ export function drawForge(g: Graphics, w: World, view?: ViewBounds) {
     const e = w.enemies[i]!;
     const bounces = e.maulBounces ?? 0;
     if ((!e.maulHomeRun && bounces <= 0) || (e.state === 'dying' && e.bounced)) continue;
-    const spd = Math.hypot(e.vx, e.vy);
-    if (spd < 100) continue;
+    const spdSq = e.vx * e.vx + e.vy * e.vy;
+    if (spdSq < 10000) continue;
+    const spd = Math.sqrt(spdSq);
     const ex = (e.x - e.y) * ISO_SCALE_X, ey = (e.x + e.y) * ISO_SCALE_Y - e.z - 16;
     const ux = ((e.vx - e.vy) / spd) * ISO_SCALE_X;
     const uy = ((e.vx + e.vy) / spd) * ISO_SCALE_Y;
@@ -82,7 +119,9 @@ export function drawForge(g: Graphics, w: World, view?: ViewBounds) {
     const tailLen = 36 + Math.min(28, bounces * 8);
     if (view && !segmentVisible(view, ex, ey, ex - ux * tailLen, ey - uy * tailLen, 16) &&
       !circleVisible(view, ex, ey, e.radius + 10)) continue;
-    g.moveTo(ex, ey).lineTo(ex - ux * tailLen, ey - uy * tailLen).stroke({ width: 7, color: trailCol, alpha: 0.48, cap: 'round' });
+    if (detail > DETAIL_MINIMAL) {
+      g.moveTo(ex, ey).lineTo(ex - ux * tailLen, ey - uy * tailLen).stroke({ width: 7, color: trailCol, alpha: 0.48, cap: 'round' });
+    }
     g.moveTo(ex, ey).lineTo(ex - ux * (tailLen * 0.6), ey - uy * (tailLen * 0.6)).stroke({ width: 3, color: 0xfff4c4, alpha: 0.88, cap: 'round' });
     g.ellipse(ex, ey, e.radius * 0.95, e.radius * 0.58).stroke({ width: 2, color: gold, alpha: 0.8 });
   }
@@ -145,9 +184,11 @@ export function drawForge(g: Graphics, w: World, view?: ViewBounds) {
         .stroke({ width: 10, color: orange, alpha: pulse * 0.41, cap: 'round' });
       g.moveTo(sx, sy).lineTo(sx - u * length * 0.73, sy - v * length * 0.73)
         .stroke({ width: 3, color: gold, alpha: pulse, cap: 'round' });
-      const ax = sx + u * 57, ay = sy + v * 57 + 17;
-      g.moveTo(ax, ay).lineTo(ax - u * 17 - sign * (dx + dy) * 10, ay - v * 17 + sign * (dx - dy) * 5)
-        .stroke({ width: 2.5, color: gold, alpha: pulse });
+      if (detail > DETAIL_MINIMAL) {
+        const ax = sx + u * 57, ay = sy + v * 57 + 17;
+        g.moveTo(ax, ay).lineTo(ax - u * 17 - sign * (dx + dy) * 10, ay - v * 17 + sign * (dx - dy) * 5)
+          .stroke({ width: 2.5, color: gold, alpha: pulse });
+      }
     }
     }
     for (let i = 0; i < w.activeEnemyCount; i++) {
@@ -179,16 +220,26 @@ export function drawForge(g: Graphics, w: World, view?: ViewBounds) {
     g.ellipse(x, y, r, h).stroke({ color: gold, width: isPit ? 3.5 : 2.2, alpha: 0.94 * a });
     g.ellipse(x, y, r*0.91, h*0.91).stroke({ color: orange, width: 1, alpha: 0.8*a });
     const thunder = w.hasSkill('r_ab2_2a') || isPit;
-    for (let i = 0; i < 36; i++) {
-      const angle = i * Math.PI / 18 + t*0.36;
-      const u = Math.cos(angle)*r, v = Math.sin(angle)*h, big = i%3 === 0;
+    const tickCount = detail === DETAIL_FULL ? RING_STEPS : detail === DETAIL_COMPACT ? 18 : 12;
+    const tickStride = RING_STEPS / tickCount;
+    const rotBase = t * 0.36;
+    const rotCos = Math.cos(rotBase);
+    const rotSin = Math.sin(rotBase);
+    for (let i = 0; i < tickCount; i++) {
+      const idx = i * tickStride;
+      const c = RING_COS[idx]!, s = RING_SIN[idx]!;
+      const u = (rotCos * c - rotSin * s) * r;
+      const v = (rotSin * c + rotCos * s) * h;
+      const big = i % 3 === 0;
       const inner = big ? 0.83 : 0.94;
       g.moveTo(x + u*inner, y + v*inner).lineTo(x + u, y + v)
         .stroke({ width: big ? 4 : 1.5, color: big ? gold : orange, alpha: a });
       if (big) {
-        g.moveTo(x + u*0.8, y + v*0.8).lineTo(x + u*0.63 - v*0.1, y + v*0.63 + u*0.025)
-          .lineTo(x + u*0.51, y + v*0.51).stroke({ width: 1.5, color: orange, alpha: a*0.6 });
-        const z = (thunder ? 32 : 13) + 9*Math.sin(i + t*6);
+        if (detail > DETAIL_MINIMAL) {
+          g.moveTo(x + u*0.8, y + v*0.8).lineTo(x + u*0.63 - v*0.1, y + v*0.63 + u*0.025)
+            .lineTo(x + u*0.51, y + v*0.51).stroke({ width: 1.5, color: orange, alpha: a*0.6 });
+        }
+        const z = (thunder ? 32 : 13) + 9*Math.sin(idx + t*6);
         g.moveTo(x + u, y + v).lineTo(x + u, y + v - z).stroke({ width: thunder ? 3.4 : 3, color: thunder ? gold : orange, alpha: a*(thunder ? 0.72 : 0.5) });
       }
     }
@@ -224,8 +275,10 @@ export function drawForge(g: Graphics, w: World, view?: ViewBounds) {
       // Glowing molten cracks & cap
       g.moveTo(x - r * 0.2, y - h * 0.1).lineTo(x + r * 0.08, y - h * 0.52).lineTo(x - r * 0.18, y - h * 0.88)
         .stroke({ width: 2.6, color: gold, alpha: 0.92 * fade });
-      g.moveTo(x + r * 0.35, y - h * 0.15).lineTo(x + r * 0.12, y - h * 0.6)
-        .stroke({ width: 2, color: slag, alpha: 0.85 * fade });
+      if (detail > DETAIL_MINIMAL) {
+        g.moveTo(x + r * 0.35, y - h * 0.15).lineTo(x + r * 0.12, y - h * 0.6)
+          .stroke({ width: 2, color: slag, alpha: 0.85 * fade });
+      }
       g.ellipse(x, y - h, r * 0.52, r * 0.24).fill({ color: slag, alpha: 0.9 * fade }).stroke({ width: 1.6, color: 0xfff5cc, alpha: fade });
       continue;
     }
@@ -236,9 +289,11 @@ export function drawForge(g: Graphics, w: World, view?: ViewBounds) {
       if (!view || segmentVisible(view, px, py - z, x, y - z, 90)) {
         g.moveTo(px, py - z).lineTo(x, y - z).stroke({ width: isHarpoon ? 6 : 5, color: orange, alpha: 0.38, cap: 'round' });
         g.moveTo(px, py - z).lineTo(x, y - z).stroke({ width: 2, color: 0xfff4c4, alpha: 0.9, cap: 'round' });
-        g.ellipse(x, y, 18, 9).fill({ color: iron, alpha: 0.4 });
-        const spin = f.kind === 'thrown_maul' ? t * 26 : f.angle;
-        drawMaul(g, x, y - z, spin, 1, 1, 1, t, isHarpoon ? 36 : 30);
+        if (!view || circleVisible(view, x, y - z, 60)) {
+          g.ellipse(x, y, 18, 9).fill({ color: iron, alpha: 0.4 });
+          const spin = f.kind === 'thrown_maul' ? t * 26 : f.angle;
+          drawMaulDetailed(g, x, y - z, spin, 1, 1, 1, t, isHarpoon ? 36 : 30, detail);
+        }
       }
       continue;
     }
@@ -247,27 +302,28 @@ export function drawForge(g: Graphics, w: World, view?: ViewBounds) {
       const nx = -dy, ny = dx;
       const hl = f.radius, hw = f.aux;
       const fade = Math.min(1, u * 4);
-      const pt = (a: number, b: number) => {
-        const wx = f.x + dx * a + nx * b;
-        const wy = f.y + dy * a + ny * b;
-        return [(wx - wy) * ISO_SCALE_X, (wx + wy) * ISO_SCALE_Y] as const;
-      };
-      const [c0x, c0y] = pt(-hl, -hw);
-      const [c1x, c1y] = pt(hl, -hw);
-      const [c2x, c2y] = pt(hl, hw);
-      const [c3x, c3y] = pt(-hl, hw);
+      // Project the field's local axes once; corners/chevrons stay allocation-free.
+      const ox = x, oy = y;
+      const ax = (dx - dy) * ISO_SCALE_X, ay = (dx + dy) * ISO_SCALE_Y;
+      const bx = (nx - ny) * ISO_SCALE_X, by = (nx + ny) * ISO_SCALE_Y;
+      const c0x = ox - hl * ax - hw * bx, c0y = oy - hl * ay - hw * by;
+      const c1x = ox + hl * ax - hw * bx, c1y = oy + hl * ay - hw * by;
+      const c2x = ox + hl * ax + hw * bx, c2y = oy + hl * ay + hw * by;
+      const c3x = ox - hl * ax + hw * bx, c3y = oy - hl * ay + hw * by;
       g.moveTo(c0x, c0y).lineTo(c1x, c1y).lineTo(c2x, c2y).lineTo(c3x, c3y).closePath()
         .fill({ color: 0x26140c, alpha: 0.55 * fade })
         .stroke({ width: 3, color: gold, alpha: 0.9 * fade });
       // Scrolling directional chevrons inside the magnetic belt
-      const count = 6;
+      const count = detail === DETAIL_FULL ? 6 : detail === DETAIL_COMPACT ? 4 : 2;
+      const side = hw * 0.62;
       for (let c = 0; c < count; c++) {
         const frac = (((c / count) + t * 0.85) % 1) * 2 - 1;
         const along = frac * hl * 0.9;
-        const [lx, ly] = pt(along - 18, -hw * 0.62);
-        const [mx, my] = pt(along + 16, 0);
-        const [rx, ry] = pt(along - 18, hw * 0.62);
-        g.moveTo(lx, ly).lineTo(mx, my).lineTo(rx, ry)
+        const left = along - 18;
+        const mid = along + 16;
+        g.moveTo(ox + left * ax - side * bx, oy + left * ay - side * by)
+          .lineTo(ox + mid * ax, oy + mid * ay)
+          .lineTo(ox + left * ax + side * bx, oy + left * ay + side * by)
           .stroke({ width: 3, color: c % 2 === 0 ? gold : orange, alpha: 0.78 * fade });
       }
       continue;
@@ -277,7 +333,8 @@ export function drawForge(g: Graphics, w: World, view?: ViewBounds) {
       const fade = Math.min(1, u * 3);
       g.ellipse(x, y, r, r * 0.5).fill({ color: 0x3b1206, alpha: 0.48 * fade }).stroke({ width: 1.8, color: slag, alpha: 0.72 * fade });
       // Cracked molten magma veins across the pool.
-      for (let v = 0; v < 4; v++) {
+      const veins = detail === DETAIL_FULL ? 4 : detail === DETAIL_COMPACT ? 3 : 2;
+      for (let v = 0; v < veins; v++) {
         const a = f.angle + v * 1.57 + 0.3;
         g.moveTo(x, y)
           .lineTo(x + Math.cos(a) * r * 0.42, y + Math.sin(a) * r * 0.21)
@@ -293,8 +350,9 @@ export function drawForge(g: Graphics, w: World, view?: ViewBounds) {
       const fade = Math.min(1, u * 3);
       g.ellipse(x, y, r, r * 0.5).fill({ color: orange, alpha: 0.18 * fade }).stroke({ width: 1.6, color: gold, alpha: 0.42 * fade });
       // Directional rocket-exhaust chevron streaks along the slipstream.
-      for (let c = -1; c <= 1; c++) {
-        const cx = x + c * r * 0.38;
+      const chevrons = detail === DETAIL_FULL ? 3 : detail === DETAIL_COMPACT ? 2 : 1;
+      for (let c = 0; c < chevrons; c++) {
+        const cx = x + (c - (chevrons - 1) * 0.5) * r * 0.38;
         g.moveTo(cx - 6, y - 5).lineTo(cx + 5, y).lineTo(cx - 6, y + 5)
           .stroke({ width: 2.2, color: gold, alpha: 0.62 * fade, cap: 'round', join: 'round' });
       }
@@ -303,7 +361,7 @@ export function drawForge(g: Graphics, w: World, view?: ViewBounds) {
     if (f.kind === 'slag_orb') {
       const z = 24 + 5 * Math.sin(t * 6 + i);
       g.ellipse(x, y, 12, 6).fill({ color: iron, alpha: 0.42 });
-      g.circle(x, y - z, 15).fill({ color: slag, alpha: 0.26 });
+      if (detail > DETAIL_MINIMAL) g.circle(x, y - z, 15).fill({ color: slag, alpha: 0.26 });
       g.circle(x, y - z, 10).stroke({ width: 1.8, color: gold, alpha: 0.85 });
       g.circle(x, y - z, 6.5).fill(slag).stroke({ width: 1.4, color: 0xfff5cc });
       continue;
@@ -313,7 +371,9 @@ export function drawForge(g: Graphics, w: World, view?: ViewBounds) {
       const a = Math.cos(f.angle), b = Math.sin(f.angle);
       const len = f.kind === 'shrapnel' ? 30 : 24;
       const col = f.kind === 'shrapnel' ? slag : gold;
-      g.moveTo(x, y - z).lineTo(x - (a - b) * len, y - z - (a + b) * (len * 0.5)).stroke({ color: orange, width: 6, alpha: 0.68, cap: 'round' });
+      if (detail > DETAIL_MINIMAL) {
+        g.moveTo(x, y - z).lineTo(x - (a - b) * len, y - z - (a + b) * (len * 0.5)).stroke({ color: orange, width: 6, alpha: 0.68, cap: 'round' });
+      }
       g.moveTo(x, y - z).lineTo(x - (a - b) * len * 0.55, y - z - (a + b) * (len * 0.275)).stroke({ color: 0xfff6d2, width: 3, cap: 'round' });
       g.circle(x, y - z, f.kind === 'ember' ? 7 : 5).fill(col).stroke({ color: 0xfff9e4, width: 1.4 });
       continue;
@@ -326,7 +386,7 @@ export function drawForge(g: Graphics, w: World, view?: ViewBounds) {
     }
     if (f.kind === 'siphon') {
       const z = 18 + 6 * Math.sin(t * 14 + i);
-      g.circle(x, y - z, 11).fill({ color: slag, alpha: 0.3 });
+      if (detail > DETAIL_MINIMAL) g.circle(x, y - z, 11).fill({ color: slag, alpha: 0.3 });
       g.circle(x, y - z, 5.5).fill(gold).stroke({ color: 0xfff8df, width: 1.5 });
       continue;
     }
@@ -343,7 +403,7 @@ export function drawForge(g: Graphics, w: World, view?: ViewBounds) {
       g.ellipse(x, y, f.radius*u, f.radius*u/2).stroke({ width: 2, color: gold, alpha: 0.75 });
     }
     const color = f.kind === 'scrap' ? 0x5eead4 : orange;
-    g.circle(x, y-z, 10).fill({ color, alpha: 0.25 });
+    if (detail > DETAIL_MINIMAL) g.circle(x, y-z, 10).fill({ color, alpha: 0.25 });
     g.circle(x, y-z, 4.5).fill(color).stroke({ color: 0xfff9e4, width: 1.4 });
   }
 }

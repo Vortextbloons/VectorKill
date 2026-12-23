@@ -293,10 +293,10 @@ export class StatResolver {
       this.finalStats.damage *= 1.4;
     }
     if (player.riposteBuffTimer > 0) {
-      this.finalStats.cooldown /= 1.3 + Math.max(0, this.skillMechanics.riposteParryRank - 1) * 0.1;
+      this.finalStats.cooldown /= 1.4 + Math.max(0, this.skillMechanics.riposteParryRank - 1) * 0.1;
     }
     if (player.skirmisherBuffTimer > 0) {
-      this.finalStats.moveSpeedMult *= 1.2 + Math.max(0, this.skillMechanics.skirmisherEyeRank - 1) * 0.04;
+      this.finalStats.moveSpeedMult *= 1.2 + Math.max(0, this.skillMechanics.skirmisherEyeRank - 1) * 0.05;
     }
     if (player.adrenalineTimer > 0) {
       this.finalStats.cooldown /= player.adrenalineAtkMult ?? 1.25;
@@ -305,13 +305,13 @@ export class StatResolver {
     }
 
     // Velocity Edge: slash damage, crit chance, and slash width scale with the
-    // current move-speed bonus (+1% damage, +1.5% crit, +2% width per +1% speed).
+    // current move-speed bonus (+2% damage, +2% crit, +3% width per +1% speed).
     if (this.skillMechanics.velocityEdge && this.passiveBonuses.moveSpeedBonus > 0) {
       const speedBonus = this.passiveBonuses.moveSpeedBonus;
       const rankScale = 0.75 + 0.25 * this.skillMechanics.velocityEdgeRank;
-      this.finalStats.damage *= 1 + Math.min(0.3, speedBonus * rankScale);
-      this.finalStats.critChance += 1.5 * speedBonus * rankScale;
-      this.finalStats.area *= 1 + Math.min(0.6, 2 * speedBonus * rankScale);
+      this.finalStats.damage *= 1 + Math.min(0.5, 2 * speedBonus * rankScale);
+      this.finalStats.critChance += 2 * speedBonus * rankScale;
+      this.finalStats.area *= 1 + Math.min(1.0, 3 * speedBonus * rankScale);
     }
 
     // Phoenix Ember active aura: +20% attack speed per stack while revive is ready
@@ -353,7 +353,7 @@ export class StatResolver {
     // Crimson Price: after the sacrifice, +1% all-source damage per 1% missing HP for 4s.
     if (this.skillMechanics.crimsonPrice && player.crimsonPriceTimer > 0) {
       const missing = 1 - player.hp / Math.max(1, player.maxHp);
-      const rankScale = 0.8 + 0.2 * this.skillMechanics.crimsonPriceRank;
+      const rankScale = 0.5 + 0.5 * this.skillMechanics.crimsonPriceRank;
       this.finalStats.damage *= 1 + Math.min(1, missing * rankScale);
     }
 
@@ -370,7 +370,7 @@ export class StatResolver {
 
     // Meltdown Redline heat steadily boosts swing speed while engaged in Overdrive
     if (player.redlineHeat > 0) {
-      this.finalStats.cooldown = Math.max(0.1, this.finalStats.cooldown / (1 + player.redlineHeat * 0.45));
+      this.finalStats.cooldown = Math.max(0.1, this.finalStats.cooldown / (1 + player.redlineHeat * 0.5));
     }
 
     const slipstreamMult = player.slipstreamTimer > 0 ? (player.slipstreamPower ?? 1.55) : 1;

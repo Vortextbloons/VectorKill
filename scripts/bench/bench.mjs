@@ -29,9 +29,12 @@
 //   node scripts/bench/bench.mjs [--baseline <sha>] [--variants both|baseline|current]
 //     [--scenes warm-early,dense-late,...] [--repeats 2] [--measure-steps 480]
 //     [--warmup-steps 120] [--gpu hardware|swiftshader] [--chrome <path-or-name>]
-//     [--out <dir>] [--scratch <dir>] [--keep-scratch] [--require-gpu-particles]
+//     [--mobile-like] [--out <dir>] [--scratch <dir>] [--keep-scratch]
+//     [--require-gpu-particles]
 //   --require-gpu-particles: exit 1 unless the current variant actually
 //     activated instanced GPU particles (vfx dustGpu && sparkGpu) at runtime.
+//   --mobile-like: force coarse-pointer emulation + low RenderQuality tier 0
+//     pre-init on both variants (and coarse matchMedia in the page).
 //   Env: VK_CHROME=<path to chrome.exe/msedge.exe>
 //
 // Exit code: 0 if every requested variant/scene ran with no page errors, else 1.
@@ -60,7 +63,7 @@ function parseArgs(argv) {
     scenes: ['warm-early', 'dense-late', 'projectile-heavy', 'particle-decal-heavy'],
     repeats: 2, measureSteps: 480, warmupSteps: 120, gpu: 'hardware',
     chrome: process.env.VK_CHROME || null, out: null, scratch: null, keepScratch: false,
-    requireGpuParticles: false,
+    requireGpuParticles: false, mobileLike: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -80,6 +83,7 @@ function parseArgs(argv) {
       case '--scratch': o.scratch = val(); break;
       case '--keep-scratch': o.keepScratch = true; break;
       case '--require-gpu-particles': o.requireGpuParticles = true; break;
+      case '--mobile-like': o.mobileLike = true; break;
       case '-h': case '--help':
         console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('Usage:')[1].split('Exit code:')[0]);
         process.exit(0); break;
@@ -196,6 +200,7 @@ function summarizeRepeat(res) {
     particleCountMin: pCounts.length ? Math.min(...pCounts) : null,
     particleCountMax: pCounts.length ? Math.max(...pCounts) : null,
     residualMsMedian: r3((stats(residual) || {}).median), residualMsP95: r3((stats(residual) || {}).p95),
+    residualMsP99: r3((stats(residual) || {}).p99),
     stepsPerFrame: r3(stepsPerFrame),
     effectiveFps: frameSt && frameSt.mean > 0 ? r3(1000 / frameSt.mean) : null,
     counters: {
@@ -213,10 +218,18 @@ function summarizeRepeat(res) {
       wells: rows.some((r) => typeof r.fw === 'number') ? r3(avg('fw')) : null,
       anchors: rows.some((r) => typeof r.fa === 'number') ? r3(avg('fa')) : null,
       chargedAnchors: rows.some((r) => typeof r.fc === 'number') ? r3(avg('fc')) : null,
+      lenses: rows.some((r) => typeof r.ln === 'number') ? r3(avg('ln')) : null,
+      domeLenses: rows.some((r) => typeof r.ld === 'number') ? r3(avg('ld')) : null,
+      orbitLenses: rows.some((r) => typeof r.lo === 'number') ? r3(avg('lo')) : null,
+      magnetizedGems: rows.some((r) => typeof r.gm === 'number') ? r3(avg('gm')) : null,
+      statusedEnemies: rows.some((r) => typeof r.st === 'number') ? r3(avg('st')) : null,
+      statusFields: rows.some((r) => typeof r.sf === 'number') ? r3(avg('sf')) : null,
+      airborne: rows.some((r) => typeof r.air === 'number') ? r3(avg('air')) : null,
     },
     targets: res.targets, finalCounts: res.finalCounts,
     kills: res.kills, elapsedSeconds: r3(res.elapsedSeconds), wallMs: Math.round(res.wallMs),
     autoPicks: res.autoPicks, autoSkillCloses: res.autoSkillCloses ?? null, abilityUses: res.abilityUses, phase: res.phase,
+    xpGained: res.xpGained !== null && res.xpGained !== undefined ? r3(res.xpGained) : null,
     pickupsCleared: res.pickupsCleared ?? null, pickupClearError: res.pickupClearError ?? null, warmupRestarts: res.warmupRestarts ?? null,
     quality: res.quality, qualityPinSource: res.qualityPinSource, instrumentedStep: res.instrumentedStep,
     gpuParticles: res.gpuParticles || null,
@@ -362,7 +375,7 @@ class Cdp {
 }
 
 // ---------------------------------------------------------------- variant preparation (TEMP copies only)
-function patchAppSvelte(dir) {
+function patchAppSvelte(dir, opts = {}) {
   const file = join(dir, 'src', 'App.svelte');
   let src = readFileSync(file, 'utf8');
   const anchor = 'const renderer = new Renderer();';
@@ -375,14 +388,15 @@ function patchAppSvelte(dir) {
   const expose = hasEnemies
     ? "(window as unknown as { __vkBench?: unknown }).__vkBench = { game, renderer, getEnemyArchetype };"
     : "(window as unknown as { __vkBench?: unknown }).__vkBench = { game, renderer };";
-  // Force the SAME quality tier (1 = balanced: no bloom, 450 particles caps)
-  // BEFORE Renderer.init() runs, on both versions. This line sits right after
-  // `new Renderer()` and before the init() call in App.svelte. Wrapping
-  // quality.init makes the pin survive init() itself (baseline init would
-  // otherwise select tier 2 on desktop, creating bloom + 2x resolution).
+  // Force the SAME quality tier BEFORE Renderer.init() runs, on both versions:
+  // tier 1 desktop default (balanced: no bloom, 450 caps), or tier 0 with
+  // --mobile-like (low: 0.85 resolution, 200/35 caps, plus coarse pointer).
+  // Wrapping quality.init makes the pin survive init() itself (baseline init
+  // would otherwise select tier 2 on desktop, creating bloom + 2x resolution).
+  const pinTier = opts.mobileLike ? 0 : 1;
   const tierPin = [
     "try { const q = (renderer as unknown as { quality?: { init: (t: boolean) => void; level: number; ceiling: number; sample: (dt: number) => boolean } }).quality;",
-    "if (q) { const origInit = q.init.bind(q); q.init = (touch: boolean) => { origInit(touch); q.level = 1; q.ceiling = 1; }; q.level = 1; q.ceiling = 1; q.sample = () => false; (q as unknown as { __vkPinned?: boolean }).__vkPinned = true; } } catch { /* quality pin unavailable; page verification will flag it */ }",
+    "if (q) { const origInit = q.init.bind(q); q.init = (touch: boolean) => { origInit(touch); q.level = " + pinTier + "; q.ceiling = " + pinTier + "; }; q.level = " + pinTier + "; q.ceiling = " + pinTier + "; q.sample = () => false; (q as unknown as { __vkPinned?: boolean }).__vkPinned = true; } } catch { /* quality pin unavailable; page verification will flag it */ }",
   ].join('\n    ');
   src = src.replace(anchor, anchor + '\n    ' + expose + '\n    ' + tierPin);
   writeFileSync(file, src);
@@ -441,7 +455,7 @@ function buildVariant(dir, label) {
 }
 
 // ---------------------------------------------------------------- browser run
-async function runVariantInBrowser({ name, distDir, chromePath, gpu, scenes, repeats, warmupSteps, measureSteps, scratch, outDir }) {
+async function runVariantInBrowser({ name, distDir, chromePath, gpu, scenes, repeats, warmupSteps, measureSteps, scratch, outDir, mobileLike }) {
   const port = await freePort();
   const profile = join(scratch, 'chrome-profile-' + name);
   mkdirSync(profile, { recursive: true });
@@ -490,6 +504,47 @@ async function runVariantInBrowser({ name, distDir, chromePath, gpu, scenes, rep
     await cdp.send('Page.enable');
     await cdp.send('Runtime.enable');
     await cdp.send('Log.enable');
+    if (mobileLike) {
+      // Forced coarse-pointer emulation before app scripts evaluate, so
+      // Renderer.init sees matchMedia('(pointer: coarse)').matches === true
+      // (antialias off + touch quality init) just like a touch device.
+      try {
+        await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+          source: `(() => {
+            const orig = window.matchMedia ? window.matchMedia.bind(window) : null;
+            if (!orig) return;
+            window.matchMedia = (query) => {
+              const q = String(query || '');
+              const isCoarse = /\\(\\s*(any-)?pointer\\s*:\\s*coarse\\s*\\)/i.test(q);
+              const isFine = /\\(\\s*(any-)?pointer\\s*:\\s*fine\\s*\\)/i.test(q);
+              if (!isCoarse && !isFine) return orig(query);
+              const list = orig(query);
+              try {
+                return new Proxy(list, {
+                  get(target, prop) {
+                    if (prop === 'matches') return isCoarse;
+                    const v = target[prop];
+                    return typeof v === 'function' ? v.bind(target) : v;
+                  },
+                });
+              } catch (e) { return list; }
+            };
+          })();`,
+        });
+      } catch (e) {
+        pageErrors.push('mobile-like matchMedia emulation failed: ' + String(e && e.message || e));
+      }
+      try {
+        await cdp.send('Emulation.setEmulatedMedia', {
+          features: [
+            { name: 'pointer', value: 'coarse' },
+            { name: 'any-pointer', value: 'coarse' },
+            { name: 'hover', value: 'none' },
+          ],
+        });
+      } catch { /* CSS media override optional; JS matchMedia override above applies */ }
+      try { await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 }); } catch { /* optional */ }
+    }
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
     await cdp.send('Page.navigate', { url: 'http://127.0.0.1:' + server.port + '/' });
 
@@ -562,19 +617,26 @@ function aggregateVariant(reps) {
       repeatsOk: g.repeats.length, errors: g.errors,
       frameMedianMs: medOf((r) => r.frameDeltaMs && r.frameDeltaMs.median),
       frameP95Ms: medOf((r) => r.frameDeltaMs && r.frameDeltaMs.p95),
+      frameP99Ms: medOf((r) => r.frameDeltaMs && r.frameDeltaMs.p99),
       simMedianMs: medOf((r) => r.simStepMs && r.simStepMs.median),
       simP95Ms: medOf((r) => r.simStepMs && r.simStepMs.p95),
+      simP99Ms: medOf((r) => r.simStepMs && r.simStepMs.p99),
       renderMedianMs: medOf((r) => r.renderMs && r.renderMs.median),
       renderP95Ms: medOf((r) => r.renderMs && r.renderMs.p95),
+      renderP99Ms: medOf((r) => r.renderMs && r.renderMs.p99),
       prepMedianMs: medOf((r) => r.prepMs && r.prepMs.median),
       prepP95Ms: medOf((r) => r.prepMs && r.prepMs.p95),
+      prepP99Ms: medOf((r) => r.prepMs && r.prepMs.p99),
       submitMedianMs: medOf((r) => r.submitMs && r.submitMs.median),
       submitP95Ms: medOf((r) => r.submitMs && r.submitMs.p95),
+      submitP99Ms: medOf((r) => r.submitMs && r.submitMs.p99),
       jsPerSimSecondMs: medOf((r) => r.jsPerSimSecondMs),
       particleUpdateMedianMs: medOf((r) => r.particleUpdateMs && r.particleUpdateMs.median),
       particleUpdateP95Ms: medOf((r) => r.particleUpdateMs && r.particleUpdateMs.p95),
+      particleUpdateP99Ms: medOf((r) => r.particleUpdateMs && r.particleUpdateMs.p99),
       particleRenderMedianMs: medOf((r) => r.particleRenderMs && r.particleRenderMs.median),
       particleRenderP95Ms: medOf((r) => r.particleRenderMs && r.particleRenderMs.p95),
+      particleRenderP99Ms: medOf((r) => r.particleRenderMs && r.particleRenderMs.p99),
       particleUpdatePerSimSecondMs: medOf((r) => r.particleUpdatePerSimSecondMs),
       particleRenderPerSimSecondMs: medOf((r) => r.particleRenderPerSimSecondMs),
       particleUpdateTotalMs: medOf((r) => r.particleUpdateTotalMs),
@@ -585,6 +647,8 @@ function aggregateVariant(reps) {
       gpuParticles: g.repeats[0] ? g.repeats[0].gpuParticles : null,
       gpuParticlesActive: g.repeats.length ? g.repeats.every((r) => r.gpuParticlesActive === true) : null,
       jsPerFrameMedianMs: medOf((r) => r.jsPerSubmittedFrameMs && r.jsPerSubmittedFrameMs.median),
+      jsPerFrameP95Ms: medOf((r) => r.jsPerSubmittedFrameMs && r.jsPerSubmittedFrameMs.p95),
+      jsPerFrameP99Ms: medOf((r) => r.jsPerSubmittedFrameMs && r.jsPerSubmittedFrameMs.p99),
       counters: {
         submissionsPerRenderCall: medOf((r) => r.counters && r.counters.submissionsPerRenderCall),
         submissionsPerGameFrame: medOf((r) => r.counters && r.counters.submissionsPerGameFrame),
@@ -595,13 +659,23 @@ function aggregateVariant(reps) {
       },
       verification: g.repeats[0] ? g.repeats[0].quality : null,
       residualMedianMs: medOf((r) => r.residualMsMedian),
+      residualP95Ms: medOf((r) => r.residualMsP95),
+      residualP99Ms: medOf((r) => r.residualMsP99),
       effectiveFps: medOf((r) => r.effectiveFps),
+      xpGained: medOf((r) => r.xpGained),
       meanCounts: {
         enemies: medOf((r) => r.meanCounts.enemies), projectiles: medOf((r) => r.meanCounts.projectiles),
         particles: medOf((r) => r.meanCounts.particles), decals: medOf((r) => r.meanCounts.decals),
         numbers: medOf((r) => r.meanCounts.numbers), gems: medOf((r) => r.meanCounts.gems),
         wells: medOf((r) => r.meanCounts.wells), anchors: medOf((r) => r.meanCounts.anchors),
         chargedAnchors: medOf((r) => r.meanCounts.chargedAnchors),
+        lenses: medOf((r) => r.meanCounts.lenses),
+        domeLenses: medOf((r) => r.meanCounts.domeLenses),
+        orbitLenses: medOf((r) => r.meanCounts.orbitLenses),
+        magnetizedGems: medOf((r) => r.meanCounts.magnetizedGems),
+        statusedEnemies: medOf((r) => r.meanCounts.statusedEnemies),
+        statusFields: medOf((r) => r.meanCounts.statusFields),
+        airborne: medOf((r) => r.meanCounts.airborne),
       },
       targets: g.repeats[0] ? g.repeats[0].targets : null,
       quality: g.repeats.map((r) => r.quality),
@@ -634,8 +708,12 @@ function buildMarkdown(S) {
   L.push('- Machine: ' + S.machine.cpu + ' (' + S.machine.cpus + ' threads), ' + S.machine.memGb + ' GB RAM, ' + S.machine.platform + ', Node ' + S.machine.node);
   L.push('- Instanced GPU particles active (vfx `dustGpu && sparkGpu` at scene end): ' + ['baseline', 'current'].map((n) => { const v = S.variants[n]; return n + '=' + (v && !v.error ? String(!!v.gpuParticlesActive) : '?'); }).join(', ') + (S.params.requireGpuParticles ? ' (required for current)' : '') + '. Per-repeat start/end detail in `gpuParticles` (summary.json); absent/false on builds without the GPU path.');
   L.push('- Viewport: 1280x720 @1x. Warmup ' + S.params.warmupSteps + ' sim steps, measured ' + S.params.measureSteps + ' sim steps/scene, repeats ' + S.params.repeats + '.');
-  L.push('- Quality pinned per scene on both versions: tier 1 (balanced) via the TEMP-copy shim BEFORE Renderer.init by default (sample() disabled), with opt-in controlled scenes able to override at runtime (particle-only-high pins tier 2 via syncQualityTier/budget fallback); verified per repeat below (tier, bloom filter/object, dataset tier, resolution/pixel ratio, particle & number caps, particle budget — see the Pin column).');
+  const pinSummary = S.params.mobileLike
+    ? 'tier 0 (low, mobile-like: coarse-pointer + low caps) via the TEMP-copy shim BEFORE Renderer.init by default (sample() disabled), with opt-in controlled scenes able to override at runtime (particle-only-high pins tier 2 via syncQualityTier/budget fallback)'
+    : 'tier 1 (balanced) via the TEMP-copy shim BEFORE Renderer.init by default (sample() disabled), with opt-in controlled scenes able to override at runtime (particle-only-high pins tier 2 via syncQualityTier/budget fallback)';
+  L.push('- Quality pinned per scene on both versions: ' + pinSummary + '; verified per repeat below (tier, bloom filter/object, dataset tier, resolution/pixel ratio, particle & number caps, particle budget — see the Pin column).');
   L.push('- Timings are separated into simulation step, scene PREP (Renderer.render minus Pixi submission), and Pixi SUBMISSION (app.render). JS/sim-second normalizes total JS by simulated time so render-skipped frames are never credited as speedups.');
+  if (S.params.mobileLike) L.push('- Mobile-like mode (`--mobile-like`): forced coarse-pointer emulation (matchMedia pointer:coarse + touch emulation) and pre-init RenderQuality tier 0 (low: 0.85 resolution, 200 particle / 35 number / 3 trail caps, antialias off) on both variants. Scenes with an explicit tier pin (e.g. particle-only-balanced tier 1, particle-only-high tier 2, gravity-spirit-controlled tier 1) still runtime-override that tier; see the Tier/Pin columns for what actually applied.');
   L.push('');
   const wanted = S.params.variants || ['baseline', 'current'];
   L.push('## Headline (median across repeats; Δ = current vs baseline, negative = faster)');
@@ -654,6 +732,22 @@ function buildMarkdown(S) {
     const c = S.variants.current && S.variants.current.aggregate && S.variants.current.aggregate[scene];
     if (b && c && b.repeatsOk && c.repeatsOk) {
       L.push('| **Δ ' + scene + '** | current-base | sim ' + pctText(b.simMedianMs, c.simMedianMs) + ' | | prep ' + pctText(b.prepMedianMs, c.prepMedianMs) + ' | | submit ' + pctText(b.submitMedianMs, c.submitMedianMs) + ' | | JS/sim-s ' + pctText(b.jsPerSimSecondMs, c.jsPerSimSecondMs) + ' | frame ' + pctText(b.frameMedianMs, c.frameMedianMs) + ' | | |');
+    }
+  }
+  L.push('');
+  // p99 tail metrics: per-repeat p99 values are aggregated by taking the
+  // median of repeat p99s (same convention as p95 columns above).
+  L.push('## Tail metrics (p99, median across repeats; ms per step/call/frame)');
+  L.push('');
+  L.push('| Scene | Variant | Sim p99 | Prep p99 | Submit p99 | Render p99 | Frame p99 | JS/frame p99 | Residual p99 | Particle update p99 | Particle render p99 |');
+  L.push('|---|---|---|---|---|---|---|---|---|---|---|');
+  for (const scene of S.params.scenes) {
+    for (const name of wanted) {
+      const v = S.variants[name];
+      const a = v && !v.error && v.aggregate[scene];
+      if (!a || !a.repeatsOk) continue;
+      L.push(['| ' + scene, name, a.simP99Ms, a.prepP99Ms, a.submitP99Ms, a.renderP99Ms, a.frameP99Ms, a.jsPerFrameP99Ms,
+        a.residualP99Ms, a.particleUpdateP99Ms, a.particleRenderP99Ms + ' |'].join(' | '));
     }
   }
   L.push('');
@@ -685,8 +779,8 @@ function buildMarkdown(S) {
   }
   L.push('## Tier / workload verification (first repeat, start-of-scene capture)');
   L.push('');
-  L.push('| Scene | Variant | Tier | Pin | Bloom (filter/obj/quality) | Pixel ratio | Canvas px | Particles cap | Particle budget | Numbers cap | Submissions / render call | Submissions / game frame | Skipped render % |');
-  L.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+  L.push('| Scene | Variant | Tier | Pin | Bloom (filter/obj/quality) | Pixel ratio | Quality res | Renderer res | Canvas px | Particles cap | Particle budget | Numbers cap | Submissions / render call | Submissions / game frame | Skipped render % |');
+  L.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
   for (const scene of S.params.scenes) {
     for (const name of wanted) {
       const v = S.variants[name];
@@ -694,22 +788,22 @@ function buildMarkdown(S) {
       if (!a || !a.repeatsOk || !a.verification) continue;
       const q = a.verification.start || {};
       const bloom = [q.bloomFilter, q.bloomObject, q.bloomQuality].map((x) => (x === null || x === undefined ? '?' : x)).join('/');
-      L.push(['| ' + scene, name, q.tier, a.verification.pinSource || '?', bloom, q.pixelRatio, (q.canvasPx || []).join('x'), q.particlesCap, q.particleBudget, q.numbersCap,
+      L.push(['| ' + scene, name, q.tier, a.verification.pinSource || '?', bloom, q.pixelRatio, q.resolution, q.rendererResolution, (q.canvasPx || []).join('x'), q.particlesCap, q.particleBudget, q.numbersCap,
         a.counters.submissionsPerRenderCall, a.counters.submissionsPerGameFrame, a.counters.skippedPct + ' |'].join(' | '));
     }
   }
   L.push('');
   L.push('## Workload comparability (mean active counts during measurement)');
   L.push('');
-  L.push('| Scene | Variant | Enemies | Projectiles | Particles | Decals | Numbers | Gems | Wells | Anchors | Charged anchors | Kills med |');
-  L.push('|---|---|---|---|---|---|---|---|---|---|---|---|');
+  L.push('| Scene | Variant | Enemies | Projectiles | Particles | Decals | Numbers | Gems | Magnetized gems | Wells | Anchors | Charged anchors | Lenses | Statused enemies | Airborne | Kills med |');
+  L.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
   for (const scene of S.params.scenes) {
     for (const name of ['baseline', 'current']) {
       const v = S.variants[name];
       const a = v && !v.error && v.aggregate[scene];
       if (!a || !a.repeatsOk) continue;
       const m = a.meanCounts;
-      L.push(['| ' + scene, name, m.enemies, m.projectiles, m.particles, m.decals, m.numbers, m.gems, m.wells, m.anchors, m.chargedAnchors, a.killsMedian + ' |'].join(' | '));
+      L.push(['| ' + scene, name, m.enemies, m.projectiles, m.particles, m.decals, m.numbers, m.gems, m.magnetizedGems, m.wells, m.anchors, m.chargedAnchors, m.lenses, m.statusedEnemies, m.airborne, a.killsMedian + ' |'].join(' | '));
     }
   }
   L.push('');
@@ -738,6 +832,9 @@ function buildMarkdown(S) {
   L.push('- Actual GPU execution is asynchronous after submission; with a real GPU (see WebGL line) submit medians measure CPU-side submission, and GPU saturation shows up indirectly as frame-delta/residual growth if the pipeline back-pressures. With `--gpu swiftshader` rasterization runs on CPU threads instead — do not compare those numbers against hardware-GPU runs.');
   L.push('- Sim steps are capped at 4/frame by the game, so very slow frames dilate sim time but not measured step cost. Scenes measure a fixed number of sim steps, not wall frames.');
   L.push('- Scenes freeze WaveDirector.update and top entities up to fixed targets every frame from a seeded RNG (Math.random replaced per scene; note newer builds also moved cosmetic jitter to private RNG streams), pin RenderQuality per scene (tier 1 pre-init shim by default with sampler disabled; opt-in particle-only-high overrides to tier 2 at runtime — see the Pin column), auto-pick level-up choices[0], close skill-tree/sheet gates, clear hit-stop every frame, remove XP gems/blood orbs/chests before pickup, and hold invulnerability (all scenario-only) — so sim steps keep flowing and workloads stay comparable even if frame rates differ. Particle-decal-heavy tops particles up to a 330 floor only (burst top-up may overshoot and combat-emitted particles add more; see measured means in the workload table) — it is NOT an exact pin; the controlled particle-only scenes are the exact pins (340 at tier 1, 800 at tier 2 via the runtime override). Particle budgets/caps are whatever the pinned tier sets on each build (verification table, per variant/scene) — never assume a fixed pairing by variant name: 900-vs-450 belonged to the historic 6858-ticker-baseline comparison, whereas post-f67d7b3 baselines run the same budget system as current at the same pinned tier. The opt-in particle-stress-unbounded scene (850) is saturation-only and NOT a fixed-input comparison. Workload count divergence >15% is flagged in Warnings.');
+  L.push('- p99 columns are the median of per-repeat p99 samples (same aggregation as p95). p99 is a tail indicator: it is more sensitive to one-off GC/compositor/OS stalls and to performance.now() quantization than medians/p95, and per-call particle p99s can quantize at sub-0.1ms scales; use the totals/ms-per-sim-s and repeat spread alongside it. p99 is reported, never equality-gated.');
+  L.push('- Opt-in feature scenarios (not in defaults): `swarm-320` (Kensei, 320-enemy floor), `kyoka-lenses` (Kyoka, 4 pinned Prism lenses: normal/dome/orbit), `raigo-launch` (Raigo launch build, Jet Ram slot 0 re-triggered every 120 measured steps, 180 enemies), `xp-magnet-pickup` (120 gems pinned inside magnet range, xpToNext held high so level-up modals never open), `gravity-well-saturated` (all 128 WeaponArts field slots pinned as wells, 140 enemies), `high-status` (160 high-HP enemies with pinned multi-status overlays/ticks). Scenario-only pins/guards are documented in scripts/bench/README.md; use a HEAD-compatible baseline carrying the feature under test.');
+  L.push('- `--mobile-like` forces coarse pointer + tier 0 low quality before init; do not mix with hardware-GPU desktop numbers, and note explicit scene tier pins still override the tier after init.');
   L.push('- Screenshots per scene (first repeat) are in `shots/` next to this file when capture succeeded.');
   L.push('');
   L.push('## Reproduce');
@@ -779,9 +876,9 @@ async function main() {
     current: { head, dirtyFiles, srcHash: hashSourceTree() },
     chromePath, chromeVersion: null, gpuMode: opts.gpu, gpu: null,
     machine: { cpu: (cpus()[0] || {}).model || 'unknown', cpus: cpus().length, memGb: Math.round(totalmem() / 1073741824), platform, node: process.version },
-    params: { scenes: opts.scenes, repeats: opts.repeats, warmupSteps: opts.warmupSteps, measureSteps: opts.measureSteps, variants: opts.variants === 'both' ? ['baseline', 'current'] : [opts.variants], requireGpuParticles: !!opts.requireGpuParticles },
+    params: { scenes: opts.scenes, repeats: opts.repeats, warmupSteps: opts.warmupSteps, measureSteps: opts.measureSteps, variants: opts.variants === 'both' ? ['baseline', 'current'] : [opts.variants], requireGpuParticles: !!opts.requireGpuParticles, mobileLike: !!opts.mobileLike },
     variants: {}, warnings: [],
-    reproduceCommand: 'node scripts/bench/bench.mjs --baseline ' + opts.baseline + ' --variants ' + opts.variants + ' --scenes ' + opts.scenes.join(',') + ' --repeats ' + opts.repeats + ' --measure-steps ' + opts.measureSteps + ' --warmup-steps ' + opts.warmupSteps + ' --gpu ' + opts.gpu + (opts.requireGpuParticles ? ' --require-gpu-particles' : ''),
+    reproduceCommand: 'node scripts/bench/bench.mjs --baseline ' + opts.baseline + ' --variants ' + opts.variants + ' --scenes ' + opts.scenes.join(',') + ' --repeats ' + opts.repeats + ' --measure-steps ' + opts.measureSteps + ' --warmup-steps ' + opts.warmupSteps + ' --gpu ' + opts.gpu + (opts.mobileLike ? ' --mobile-like' : '') + (opts.requireGpuParticles ? ' --require-gpu-particles' : ''),
   };
 
   let failed = false;
@@ -792,14 +889,14 @@ async function main() {
       let dir, prepInfo = {};
       if (name === 'baseline') { dir = await prepareBaseline(scratch, opts.baseline); }
       else { const p = prepareCurrent(scratch); dir = p.dir; prepInfo.copiedFiles = p.files; }
-      const patch = patchAppSvelte(dir);
+      const patch = patchAppSvelte(dir, { mobileLike: opts.mobileLike });
       const deps = installDeps(dir, name);
       const build = buildVariant(dir, name);
       console.log('[' + name + '] shim ok (' + patch.patchedSha16 + '), deps: ' + deps.method + ' (' + deps.ms + 'ms), build ' + build.ms + 'ms');
       const run = await runVariantInBrowser({
         name, distDir: join(dir, 'dist'), chromePath, gpu: opts.gpu,
         scenes: opts.scenes, repeats: opts.repeats, warmupSteps: opts.warmupSteps,
-        measureSteps: opts.measureSteps, scratch, outDir,
+        measureSteps: opts.measureSteps, scratch, outDir, mobileLike: opts.mobileLike,
       });
       summary.chromeVersion = summary.chromeVersion || run.chromeVersion;
       summary.gpu = summary.gpu || run.gpu;
@@ -883,7 +980,35 @@ async function main() {
             chkF('anchors', mcF.anchors, tgF.anchors);
             chkF('chargedAnchors', mcF.chargedAnchors, tgF.chargedAnchors);
           }
-          for (const k of ['enemies', 'projectiles', 'particles', 'decals']) {
+          if ((r.targets || {}).controlledLenses) {
+            const tgL = r.targets, meanL = r.meanCounts && r.meanCounts.lenses;
+            if (!(meanL >= tgL.lenses * 0.9 && meanL <= tgL.lenses * 1.05)) {
+              failed = true;
+              summary.warnings.push('CONTROLLED LENSES FAILURE ' + name + ' ' + r.scene + ' r' + r.repeat + ': mean lenses=' + meanL + ' outside [90%,105%] of target ' + tgL.lenses + ' (lenses inactive or lens slot shape changed? topupErrors.lenses=' + (((r.topupErrors || {}).lenses) || 'none') + ')');
+            }
+          }
+          if ((r.targets || {}).controlledStatuses) {
+            const tgS = r.targets, meanS = r.meanCounts && r.meanCounts.statusedEnemies;
+            if (!(meanS >= tgS.enemies * 0.9 && meanS <= tgS.enemies * 1.05)) {
+              failed = true;
+              summary.warnings.push('CONTROLLED STATUS FAILURE ' + name + ' ' + r.scene + ' r' + r.repeat + ': mean statused enemies=' + meanS + ' outside [90%,105%] of target ' + tgS.enemies + ' (status pin failed? topupErrors.statuses=' + (((r.topupErrors || {}).statuses) || 'none') + ')');
+            }
+          }
+          if ((r.targets || {}).allowGems) {
+            const tgG = r.targets, meanG = r.meanCounts && r.meanCounts.gems;
+            if (!(meanG >= tgG.gems * 0.9 && meanG <= tgG.gems * 1.05)) {
+              failed = true;
+              summary.warnings.push('CONTROLLED GEM PIN FAILURE ' + name + ' ' + r.scene + ' r' + r.repeat + ': mean gems=' + meanG + ' outside [90%,105%] of target ' + tgG.gems + ' (topupErrors.gems=' + (((r.topupErrors || {}).gems) || 'none') + ')');
+            }
+            if (!(r.xpGained > 0)) {
+              failed = true;
+              summary.warnings.push('GEM PICKUP FAILURE ' + name + ' ' + r.scene + ' r' + r.repeat + ': xpGained=' + r.xpGained + ' (no gems collected? topupErrors.pickups=' + (((r.topupErrors || {}).pickups) || 'none') + ')');
+            }
+          }
+          if ((r.targets || {}).trackAirborne && r.meanCounts && r.meanCounts.airborne === 0) {
+            summary.warnings.push(name + ' ' + r.scene + ' r' + r.repeat + ': mean airborne enemies=0 (Raigo launch did not catch anything airborne this repeat)');
+          }
+          for (const k of ['enemies', 'projectiles', 'particles', 'decals', 'gems']) {
             const target = (r.targets || {})[k], mean = (r.meanCounts || {})[k];
             if (target > 0 && mean < target * 0.8) summary.warnings.push(name + ' ' + r.scene + ' r' + r.repeat + ': mean ' + k + '=' + mean + ' below 80% of target ' + target);
           }
@@ -915,7 +1040,7 @@ async function main() {
     for (const scene of opts.scenes) {
       const b = summary.variants.baseline.aggregate[scene], c = summary.variants.current.aggregate[scene];
       if (!b || !c || !b.repeatsOk || !c.repeatsOk) continue;
-      for (const k of ['enemies', 'projectiles', 'particles', 'decals', 'numbers', 'wells', 'anchors', 'chargedAnchors']) {
+      for (const k of ['enemies', 'projectiles', 'particles', 'decals', 'numbers', 'wells', 'anchors', 'chargedAnchors', 'gems', 'lenses', 'statusedEnemies']) {
         const bv = b.meanCounts[k], cv = c.meanCounts[k];
         if (bv && cv && Math.abs(cv - bv) > 0.15 * Math.max(bv, cv)) summary.warnings.push('workload divergence ' + scene + ': mean ' + k + ' baseline=' + bv + ' current=' + cv + ' (>15%)');
       }

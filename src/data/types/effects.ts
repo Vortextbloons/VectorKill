@@ -1,4 +1,5 @@
 import type { Enemy, EnemyDeathKind } from './enemy';
+import type { WeaponKind } from './weapon';
 
 export type DamageSource =
   | 'projectile'
@@ -59,6 +60,8 @@ export interface DamageRequest {
   emitHitVfx?: boolean;
   emitHitEvent?: boolean;
   forceCritDisplay?: boolean;
+  /** Split-Reed Whistle micro-echo: rolls procs but cannot fracture into more echoes. */
+  isMicroEcho?: boolean;
 }
 
 export interface DamageResult {
@@ -113,6 +116,8 @@ export interface DamageNumber {
   critTier: number;
   isHeal: boolean;
   isWallSlam: boolean;
+  /** Enemy id for short-window ordinary-hit merging; 0 = unowned (never merged). */
+  enemyId: number;
   life: number;
   maxLife: number;
   scale: number;
@@ -216,4 +221,22 @@ export interface MirrorSilhouette {
   flashTimer: number;
   attackPoseTimer: number;
   spawnOrder: number;
+}
+
+/** Pooled delayed micro-echo spawned by Split-Reed Whistle. */
+export interface MicroEcho {
+  active: boolean;
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  dirX: number;
+  dirY: number;
+  targetId: number;
+  timer: number;
+  damage: number;
+  procCoeff: number;
+  critTier: number;
+  kind: WeaponKind;
+  color: number;
 }

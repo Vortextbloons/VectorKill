@@ -1,5 +1,6 @@
 import { pickWeighted } from './weightedRoll';
-import { canProc, critProcScale, isAirborne } from './procScaling';
+import { canProc, childProcCoeff, critProcScale, isAirborne } from './procScaling';
+import { enemyHasTag, extendAilments } from './statusEffects';
 import type {
   ActiveUpgrade,
   ChestSource,
@@ -8,6 +9,7 @@ import type {
   HudChoice,
   ItemRarity,
   Projectile,
+  WeaponKind,
   WeaponStats,
   WeaponTag,
 } from './types';
@@ -177,6 +179,18 @@ export const BOUNTY_BASE_INTERVAL = 10;
 export const BOUNTY_STACK_INTERVAL_CUT = 1.5;
 export const BOUNTY_MIN_INTERVAL = 5;
 
+export const SPLIT_REED_THRESHOLD = 1.5;
+export const SPLIT_REED_ECHO_COUNT = 3;
+export const SPLIT_REED_ECHO_DURATION = 0.45;
+export const SPLIT_REED_BASE_RATIO = 0.25;
+export const SPLIT_REED_STACK_RATIO = 0.15;
+export const SPLIT_REED_ECHO_PROC_FACTOR = 0.5;
+
+export const CHIMERA_PROC_BASE_CHANCE = 0.25;
+export const CHIMERA_PROC_STACK_CHANCE = 0.15;
+export const CHIMERA_PROC_ICD = 0.4;
+export const CHIMERA_PROC_CHILD_FACTOR = 0.6;
+
 export interface ItemHookContext {
   stacks: number;
   attackCounter: number;
@@ -234,6 +248,23 @@ export interface ItemHookContext {
   consumeStaticCharge: () => boolean;
   emitCritSpark: (x: number, y: number, z: number) => void;
   tryPhoenixRevive: (killsToRecharge: number, reviveRatio: number, blastRadius: number, blastDamage: number) => boolean;
+  /** Reports that an item proc just triggered on `enemy` (Chimera Spool listens to this). */
+  notifyItemProc: (enemy: Enemy, itemId: string) => void;
+  /** Queues the delayed Split-Reed Whistle micro-echoes for one triggering hit. */
+  spawnMicroEchoes: (
+    enemy: Enemy,
+    damage: number,
+    count: number,
+    duration: number,
+    procCoeff: number,
+    critTier: number,
+    kind: WeaponKind,
+    color: number,
+  ) => void;
+  /** Fires a one-shot thunderclap burst centered on a target (Storm Coil bridge proc). */
+  triggerThunderclap: (x: number, y: number, radius: number, damage: number) => void;
+  /** True while the triggering hit is one of Split-Reed Whistle's echoes. */
+  isMicroEcho: boolean;
 }
 
 export interface ItemDefinition {
@@ -247,6 +278,10 @@ export interface ItemDefinition {
   tags: WeaponTag[];
   accentColor: string;
   hasRevive?: boolean;
+  /** Chimera Spool bridge family: a discrete proc this item can trigger on an enemy. */
+  procKind?: 'lightning' | 'bleed' | 'burn' | 'shatter' | 'thunderclap';
+  /** Fires this item's triggered effect directly on a target when bridged by Chimera Spool. */
+  fireProc?: (enemy: Enemy, ctx: ItemHookContext) => void;
   modifyStatsFlat?: (stats: WeaponStats, stacks: number) => void;
   modifyStatsMult?: (stats: WeaponStats, stacks: number) => void;
   getTargetDamageMult?: (enemy: Enemy, stacks: number) => number;
@@ -291,6 +326,11 @@ export const ITEM_REGISTRY = {
     id: 'static_loom', name: "Static Loom", rarity: 'rare',
     description: "Every 4 experience gems send lightning for 60% weapon damage to 2 enemies (+20% and 1 target per extra stack). Each kill drops a mini-gem.",
     maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#67e8f9',
+    procKind: 'lightning',
+    fireProc: (enemy, ctx) => {
+      const dmg = Math.max(12, Math.round(ctx.weaponDamage * (0.6 + (ctx.stacks - 1) * 0.2)));
+      ctx.triggerChainLightning(enemy.x, enemy.y, enemy.z + 22, -1, dmg, 1 + ctx.stacks);
+    },
   },
   mercury_compass: {
     id: 'mercury_compass', name: "Mercury Compass", rarity: 'common',
@@ -304,7 +344,7 @@ export const ITEM_REGISTRY = {
   },
   collectors_rack: {
     id: 'collectors_rack', name: "Collector's Rack", rarity: 'rare',
-    description: "Each distinct item you own grants +8% all damage (+4% per extra stack) and +3% ability haste.",
+    description: "Each distinct item you own grants +10% all damage (+5% per extra stack) and +3% ability haste.",
     maxStacks: 999, infinite: true, tags: ['item'], accentColor: '#fdba74',
   },
   ailment_ledger: {
@@ -513,6 +553,7 @@ export const ITEM_REGISTRY = {
     infinite: true,
     tags: ['item', 'lightning', 'crit'],
     accentColor: '#38bdf8',
+    procKind: 'lightning',
     onHit: (_proj, enemy, ctx) => {
       if (!ctx.isCrit) return {};
       // Crit tiers fork the storm: tier 2 = 2x jumps and +50% damage, tier 3 = 3x jumps...
@@ -520,7 +561,15 @@ export const ITEM_REGISTRY = {
       const bounces = (1 + ctx.stacks) * scale;
       const dmg = Math.max(8, Math.round(ctx.damageDealt * (CHAIN_BASE_DMG + (ctx.stacks - 1) * CHAIN_STACK_DMG) * (1 + 0.5 * (scale - 1))));
       ctx.triggerChainLightning(enemy.x, enemy.y, enemy.z + 22, enemy.id, dmg, bounces);
+      ctx.notifyItemProc(enemy, 'chain_spark');
       return {};
+    },
+    fireProc: (enemy, ctx) => {
+      const base = Math.max(1, ctx.damageDealt || ctx.weaponDamage);
+      const scale = critProcScale(ctx.procCritTier);
+      const bounces = (1 + ctx.stacks) * scale;
+      const dmg = Math.max(8, Math.round(base * (CHAIN_BASE_DMG + (ctx.stacks - 1) * CHAIN_STACK_DMG) * (1 + 0.5 * (scale - 1))));
+      ctx.triggerChainLightning(enemy.x, enemy.y, enemy.z + 22, -1, dmg, bounces);
     },
   },
   crimson_needle: {
@@ -532,12 +581,20 @@ export const ITEM_REGISTRY = {
     infinite: true,
     tags: ['item', 'bleed'],
     accentColor: '#38bdf8',
+    procKind: 'bleed',
     onHit: (proj, enemy, ctx) => {
       const dps = Math.max(4, proj.damage * (BLEED_BASE_DPS + (ctx.stacks - 1) * BLEED_STACK_DPS) * ctx.procCoeff);
       // Higher crit tiers tear twice (tier 2 = two bleed stacks, tier 3 = three...).
       const stacks = critProcScale(ctx.procCritTier);
       for (let i = 0; i < stacks; i++) ctx.applyBleed(enemy, dps, BLEED_DURATION, BLEED_PER_STACK_BONUS);
+      ctx.notifyItemProc(enemy, 'crimson_needle');
       return {};
+    },
+    fireProc: (enemy, ctx) => {
+      const base = Math.max(1, ctx.damageDealt || ctx.weaponDamage);
+      const dps = Math.max(4, base * (BLEED_BASE_DPS + (ctx.stacks - 1) * BLEED_STACK_DPS) * ctx.procCoeff);
+      const stacks = critProcScale(ctx.procCritTier);
+      for (let i = 0; i < stacks; i++) ctx.applyBleed(enemy, dps, BLEED_DURATION, BLEED_PER_STACK_BONUS);
     },
   },
   static_anklet: {
@@ -549,6 +606,7 @@ export const ITEM_REGISTRY = {
     infinite: true,
     tags: ['item', 'lightning'],
     accentColor: '#38bdf8',
+    procKind: 'lightning',
     modifyStatsMult: (stats, stacks) => {
       stats.moveSpeedMult *= 1 + stacks * STATIC_SPEED;
     },
@@ -563,7 +621,15 @@ export const ITEM_REGISTRY = {
       const dmg = Math.max(20, Math.round(proj.damage * (STATIC_BASE_DMG + (ctx.stacks - 1) * STATIC_STACK_DMG) * (1 + 0.25 * (scale - 1))));
       const rad = (STATIC_BASE_RADIUS + (ctx.stacks - 1) * STATIC_STACK_RADIUS) * (1 + 0.15 * (scale - 1));
       ctx.triggerStaticShock(enemy.x, enemy.y, rad, dmg);
+      ctx.notifyItemProc(enemy, 'static_anklet');
       return {};
+    },
+    fireProc: (enemy, ctx) => {
+      const base = Math.max(1, ctx.damageDealt || ctx.weaponDamage);
+      const scale = critProcScale(ctx.procCritTier);
+      const dmg = Math.max(20, Math.round(base * (STATIC_BASE_DMG + (ctx.stacks - 1) * STATIC_STACK_DMG) * (1 + 0.25 * (scale - 1))));
+      const rad = (STATIC_BASE_RADIUS + (ctx.stacks - 1) * STATIC_STACK_RADIUS) * (1 + 0.15 * (scale - 1));
+      ctx.triggerStaticShock(enemy.x, enemy.y, rad, dmg);
     },
   },
   shatter_gauntlet: {
@@ -575,6 +641,7 @@ export const ITEM_REGISTRY = {
     infinite: true,
     tags: ['item', 'ember'],
     accentColor: '#38bdf8',
+    procKind: 'shatter',
     onKill: (proj, enemy, ctx) => {
       // The proc coefficient ends recursion naturally: this burst carries
       // procCoeff x 0.6, so chains that fall below the floor simply fizzle.
@@ -584,6 +651,14 @@ export const ITEM_REGISTRY = {
       const baseDmg = proj ? proj.damage : ctx.weaponDamage;
       const dmg = Math.max(10, Math.round(baseDmg * (SHATTER_BASE_DMG + (ctx.stacks - 1) * SHATTER_STACK_DMG) * (1 + 0.25 * (scale - 1))));
       ctx.triggerShatterExplosion(enemy.x, enemy.y, rad, dmg, enemy.id, 'shrapnel');
+      ctx.notifyItemProc(enemy, 'shatter_gauntlet');
+    },
+    fireProc: (enemy, ctx) => {
+      const scale = critProcScale(ctx.procCritTier);
+      const rad = (SHATTER_BASE_RADIUS + (ctx.stacks - 1) * SHATTER_STACK_RADIUS) * (1 + 0.15 * (scale - 1));
+      const base = Math.max(1, ctx.damageDealt || ctx.weaponDamage);
+      const dmg = Math.max(10, Math.round(base * (SHATTER_BASE_DMG + (ctx.stacks - 1) * SHATTER_STACK_DMG) * (1 + 0.25 * (scale - 1))));
+      ctx.triggerShatterExplosion(enemy.x, enemy.y, rad, dmg, -1, 'shrapnel');
     },
   },
   vampiric_knot: {
@@ -711,6 +786,7 @@ export const ITEM_REGISTRY = {
     tags: ['item', 'defense', 'ember'],
     accentColor: '#fbbf24',
     hasRevive: true,
+    procKind: 'burn',
     modifyStatsFlat: (stats, stacks) => {
       stats.maxHpBonus += stacks * PHOENIX_HP_BONUS;
     },
@@ -719,7 +795,15 @@ export const ITEM_REGISTRY = {
       const burnDps = Math.max(4, ctx.damageDealt * PHOENIX_BURN_CONVERT * (1 + (ctx.stacks - 1) * 0.25));
       const burnStacks = critProcScale(ctx.procCritTier);
       for (let i = 0; i < burnStacks; i++) ctx.applyBurn(enemy, burnDps, Math.min(6, 3 + (ctx.stacks - 1) * 0.5));
+      ctx.notifyItemProc(enemy, 'phoenix_ember');
       return {};
+    },
+    fireProc: (enemy, ctx) => {
+      if (!ctx.isPhoenixReady()) return;
+      const base = Math.max(1, ctx.damageDealt || ctx.weaponDamage);
+      const burnDps = Math.max(4, base * PHOENIX_BURN_CONVERT * (1 + (ctx.stacks - 1) * 0.25));
+      const burnStacks = critProcScale(ctx.procCritTier);
+      for (let i = 0; i < burnStacks; i++) ctx.applyBurn(enemy, burnDps, Math.min(6, 3 + (ctx.stacks - 1) * 0.5));
     },
     onFatalDamage: (ctx) => {
       const killsNeeded = Math.max(PHOENIX_MIN_KILLS, PHOENIX_BASE_KILLS - (ctx.stacks - 1) * PHOENIX_STACK_KILLS_CUT);
@@ -731,12 +815,18 @@ export const ITEM_REGISTRY = {
   catalyst_core: {
     id: 'catalyst_core',
     name: 'Catalyst Core',
-    description: `When an enemy has at least ${CATALYST_MIN_CONDITIONS} of these effects at once, it explodes. The effects are bleeding, burning, slowed down, and being launched into the air. The explosion damages nearby enemies and passes all of those effects on to them. The same enemy cannot explode again for ${CATALYST_COOLDOWN} seconds.`,
+    description: `When an enemy has at least ${CATALYST_MIN_CONDITIONS} of these effects at once, it explodes. The effects are bleeding, burning, slowed down, pinned, fractured, refracted, weakened, marked, and being launched into the air. The explosion damages nearby enemies and passes those effects on to them. The same enemy cannot explode again for ${CATALYST_COOLDOWN} seconds.`,
     rarity: 'legendary',
     maxStacks: 999,
     infinite: true,
     tags: ['item', 'ember', 'bleed', 'launch'],
     accentColor: '#fbbf24',
+    procKind: 'shatter',
+    fireProc: (enemy, ctx) => {
+      const rad = CATALYST_BASE_RADIUS + (ctx.stacks - 1) * CATALYST_STACK_RADIUS;
+      const dmg = Math.max(28, Math.round(ctx.weaponDamage * (CATALYST_BASE_DMG_MULT + (ctx.stacks - 1) * CATALYST_STACK_DMG_MULT)));
+      ctx.triggerShatterExplosion(enemy.x, enemy.y, rad, dmg, -1, 'shrapnel');
+    },
   },
 
   // ---- NEW SUBTLE COMBO ITEMS (5) ----
@@ -761,7 +851,7 @@ export const ITEM_REGISTRY = {
     tags: ['item', 'crit'],
     accentColor: '#94a3b8',
     getTargetDamageMult: (enemy, stacks) => {
-      if (enemy.slowTimer > 0 || enemy.pinStacks > 0 || enemy.bleedTimer > 0 || enemy.burnTimer > 0) {
+      if (enemyHasTag(enemy, 'ailment')) {
         return 1 + COMPASS_BONUS * stacks;
       }
       return 1;
@@ -770,9 +860,7 @@ export const ITEM_REGISTRY = {
       // Compass feeding: hitting an ailed enemy extends its ailments, scaling with stacks.
       const extend = Math.min(2, (ctx.stacks - 1) * 0.15);
       if (extend <= 0) return {};
-      if (enemy.slowTimer > 0) enemy.slowTimer += extend;
-      if (enemy.burnTimer > 0) enemy.burnTimer += extend;
-      if (enemy.bleedTimer > 0) enemy.bleedTimer += extend;
+      extendAilments(enemy, extend);
       return {};
     },
   },
@@ -785,11 +873,19 @@ export const ITEM_REGISTRY = {
     infinite: true,
     tags: ['item', 'ember'],
     accentColor: '#38bdf8',
+    procKind: 'burn',
     onHit: (proj, enemy, ctx) => {
       const dps = Math.max(6, proj.damage * (WILDFIRE_BASE_DPS + (ctx.stacks - 1) * WILDFIRE_STACK_DPS) * ctx.procCoeff);
       const burnStacks = critProcScale(ctx.procCritTier);
       for (let i = 0; i < burnStacks; i++) ctx.applyBurn(enemy, dps, Math.min(6, BURN_DURATION + (ctx.stacks - 1) * 0.25));
+      ctx.notifyItemProc(enemy, 'ashen_talisman');
       return {};
+    },
+    fireProc: (enemy, ctx) => {
+      const base = Math.max(1, ctx.damageDealt || ctx.weaponDamage);
+      const dps = Math.max(6, base * (WILDFIRE_BASE_DPS + (ctx.stacks - 1) * WILDFIRE_STACK_DPS) * ctx.procCoeff);
+      const burnStacks = critProcScale(ctx.procCritTier);
+      for (let i = 0; i < burnStacks; i++) ctx.applyBurn(enemy, dps, Math.min(6, BURN_DURATION + (ctx.stacks - 1) * 0.25));
     },
     onEnemyLaunch: (enemy, _baseDamage, ctx) => {
       if (enemy.burnTimer > 0) {
@@ -814,10 +910,16 @@ export const ITEM_REGISTRY = {
     infinite: true,
     tags: ['item', 'lightning', 'ability'],
     accentColor: '#38bdf8',
+    procKind: 'thunderclap',
     onAbilityCast: (_slot, ctx) => {
       const dmg = Math.max(26, Math.round(ctx.weaponDamage * (STORM_COIL_BASE_DMG + (ctx.stacks - 1) * STORM_COIL_STACK_DMG)));
       const rad = STORM_COIL_BASE_RADIUS + (ctx.stacks - 1) * STORM_COIL_STACK_RADIUS;
       ctx.plantStormCoil(ctx.playerX, ctx.playerY, STORM_COIL_DURATION, STORM_COIL_MAX_ACTIVE, rad, dmg);
+    },
+    fireProc: (enemy, ctx) => {
+      const dmg = Math.max(26, Math.round(ctx.weaponDamage * (STORM_COIL_BASE_DMG + (ctx.stacks - 1) * STORM_COIL_STACK_DMG)));
+      const rad = STORM_COIL_BASE_RADIUS + (ctx.stacks - 1) * STORM_COIL_STACK_RADIUS;
+      ctx.triggerThunderclap(enemy.x, enemy.y, rad, dmg);
     },
   },
   rift_pendulum: {
@@ -938,6 +1040,133 @@ export const ITEM_REGISTRY = {
         ctx.markBountyTarget(interval);
       }
     },
+  },
+
+  // ---- PROC SYNERGY ITEMS ----
+  split_reed_whistle: {
+    id: 'split_reed_whistle',
+    name: 'Split-Reed Whistle',
+    description: `Any hit that deals more than ${pct(SPLIT_REED_THRESHOLD)} of your weapon damage, or any critical hit, fractures into ${SPLIT_REED_ECHO_COUNT} rapid echoes over ${SPLIT_REED_ECHO_DURATION} seconds. Each echo deals ${pct(SPLIT_REED_BASE_RATIO)} of the hit's damage, plus ${pct(SPLIT_REED_STACK_RATIO)} more per extra stack, and can trigger your other item effects again.`,
+    rarity: 'rare',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['item', 'echo'],
+    accentColor: '#2dd4bf',
+    onHit: (proj, enemy, ctx) => {
+      if (ctx.isMicroEcho) return {};
+      if (!ctx.isCrit && ctx.damageDealt <= ctx.weaponDamage * SPLIT_REED_THRESHOLD) return {};
+      const ratio = SPLIT_REED_BASE_RATIO + (ctx.stacks - 1) * SPLIT_REED_STACK_RATIO;
+      const echoDamage = Math.max(1, ctx.damageDealt * ratio);
+      const echoCoeff = childProcCoeff(ctx.procCoeff, SPLIT_REED_ECHO_PROC_FACTOR);
+      ctx.spawnMicroEchoes(
+        enemy,
+        echoDamage,
+        SPLIT_REED_ECHO_COUNT,
+        SPLIT_REED_ECHO_DURATION,
+        echoCoeff,
+        ctx.critTier,
+        proj.kind,
+        0x5eead4,
+      );
+      return {};
+    },
+  },
+  chimera_spool: {
+    id: 'chimera_spool',
+    name: 'Chimera Spool',
+    description: `Whenever one of your items triggers an effect on an enemy, there is a ${pct(CHIMERA_PROC_BASE_CHANCE)} chance, plus ${pct(CHIMERA_PROC_STACK_CHANCE)} more per extra stack, to trigger a different effect item you own on that same enemy. An enemy can only be hit by this bridge once every ${CHIMERA_PROC_ICD} seconds.`,
+    rarity: 'legendary',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['item', 'lightning', 'bleed', 'ember'],
+    accentColor: '#fbbf24',
+  },
+
+  // ---- ORDNANCE & DEPLOYABLES (8) ----
+  wax_seal_bomb: {
+    id: 'wax_seal_bomb',
+    name: 'Wax-Seal Bomb',
+    description: 'Your hits have a 5% chance (+5% per extra stack) to stick a sputtering ember bomb to the enemy. After 1.5 seconds it bursts in a tight area for 120% weapon damage with light knockback.',
+    rarity: 'common',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['item', 'ember'],
+    accentColor: '#f97316',
+    procKind: 'shatter',
+    fireProc: (enemy, ctx) => {
+      const dmg = Math.max(8, Math.round(ctx.weaponDamage * 1.2));
+      ctx.triggerShatterExplosion(enemy.x, enemy.y, 88, dmg, -1, 'ember_burst');
+    },
+  },
+  paper_dart: {
+    id: 'paper_dart',
+    name: 'Paper Dart',
+    description: 'Your hits have a 10% chance (+5% per extra stack) to launch a homing folded dart at a nearby enemy for 150% weapon damage (+50% per extra stack).',
+    rarity: 'common',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['item'],
+    accentColor: '#e2e8f0',
+  },
+  tattered_banner: {
+    id: 'tattered_banner',
+    name: 'Tattered Banner',
+    description: 'Every 25 kills (-3 per extra stack, minimum 12), plant a battle banner on the spot for 8 seconds. Fighting inside its ring grants +20% attack speed, move speed, and damage (+10% per extra stack).',
+    rarity: 'common',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['item'],
+    accentColor: '#dc2626',
+  },
+  iron_sawblade: {
+    id: 'iron_sawblade',
+    name: 'Iron Sawblade',
+    description: 'Every 8th attack (-1 per extra stack, minimum 4) flings a spinning sawblade that pierces through the wave, hovers and grinds at max range for 1.5 seconds, then zips back to you. Grinding hits can trigger your other item effects.',
+    rarity: 'rare',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['item', 'bleed'],
+    accentColor: '#94a3b8',
+  },
+  brass_chime_turret: {
+    id: 'brass_chime_turret',
+    name: 'Brass Chime-Turret',
+    description: 'Every 20 seconds (-2 seconds per extra stack, minimum 10 seconds), drop a stationary bell turret (up to 2 active) for 10 seconds. It rapidly fires low-damage, high-knockback chimes that shove nearby enemies into walls and pillars.',
+    rarity: 'rare',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['item', 'launch'],
+    accentColor: '#f59e0b',
+  },
+  spring_trap_nail: {
+    id: 'spring_trap_nail',
+    name: 'Spring-Trap Nail',
+    description: 'Your hits have a 10% chance (+5% per extra stack) to snap a hidden spring under the enemy, immediately bouncing them upward and backward into their neighbors.',
+    rarity: 'rare',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['item', 'launch'],
+    accentColor: '#2dd4bf',
+  },
+  sky_mortar_seal: {
+    id: 'sky_mortar_seal',
+    name: 'Sky-Mortar Seal',
+    description: 'Your hits have a 10% chance (+5% per extra stack) to call down a falling mortar shell 0.6 seconds later. It deals heavy area damage (400% weapon damage, +150% per extra stack), leaves dark ground, and launches every enemy in the crater.',
+    rarity: 'legendary',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['item', 'ember', 'launch'],
+    accentColor: '#fbbf24',
+  },
+  powder_keg_core: {
+    id: 'powder_keg_core',
+    name: 'Powder-Keg Core',
+    description: 'All of your attacks deal +35% splash damage (+20% per extra stack) in a small radius. Any explosion leaves a 1.5 second fuse that blows up a second time, including Wax-Seal Bomb, Shatter Gauntlet, braziers, and Detonator Shards.',
+    rarity: 'legendary',
+    maxStacks: 999,
+    infinite: true,
+    tags: ['item', 'ember'],
+    accentColor: '#ef4444',
   },
 } as const satisfies Record<string, ItemDefinition>;
 

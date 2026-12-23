@@ -1,5 +1,12 @@
 import type { DamageNumber, GroundDecal, Particle, Telegraph } from '../../data/types';
 import type { EntityPools, ParticlePriority } from './EntityPools';
+import {
+  DAMAGE_NUMBER_AGGREGATION_THRESHOLD,
+  isDamageNumberMergeable,
+} from './DamageNumberRules';
+
+const MERGE_CACHE_SIZE = 256;
+const MERGE_CACHE_MASK = MERGE_CACHE_SIZE - 1;
 
 /** Kinds the cut-line renderer always draws; decorative bursts may not starve them. */
 function priorityForKind(kind: Particle['kind']): ParticlePriority {
@@ -11,11 +18,17 @@ export class EffectSpawner {
   // burst sampling draw from here, never Math.random, so particle counts and
   // quality-budget rejections cannot shift shared gameplay rolls (crits, procs).
   private cosmeticState = 0x2545f491;
+  // Direct-mapped enemyId -> live ordinary number for short-window merging; entries are
+  // validated against current slot state so pool release/swap/reset can never merge stale slots.
+  private readonly mergeKeys = new Int32Array(MERGE_CACHE_SIZE);
+  private readonly mergeSlots: (DamageNumber | null)[] = new Array<DamageNumber | null>(MERGE_CACHE_SIZE).fill(null);
 
   constructor(private readonly pools: EntityPools) {}
 
   reset(): void {
     this.cosmeticState = 0x2545f491;
+    this.mergeKeys.fill(0);
+    this.mergeSlots.fill(null);
   }
 
   private nextCosmetic(): number {
@@ -34,7 +47,18 @@ export class EffectSpawner {
     isWallSlam = false,
     isHeal = false,
     critTier = 0,
+    enemyId = 0,
   ): DamageNumber {
+    const ownerId = enemyId > 0 ? Math.floor(enemyId) : 0;
+    const roundedValue = Math.max(1, Math.round(value));
+    const ordinary = ownerId > 0 && !isCrit && !isWallSlam && !isHeal;
+    if (ordinary && this.pools.activeDamageNumberCount >= DAMAGE_NUMBER_AGGREGATION_THRESHOLD) {
+      const existing = this.findMergeTarget(ownerId);
+      if (existing) {
+        existing.value += roundedValue;
+        return existing;
+      }
+    }
     const slot = this.pools.acquireDamageNumber();
     const tier = Math.max(0, Math.round(critTier));
     slot.x = x + (this.nextCosmetic() - 0.5) * 18;
@@ -43,17 +67,37 @@ export class EffectSpawner {
     slot.vx = (this.nextCosmetic() - 0.5) * 90;
     slot.vy = (this.nextCosmetic() - 0.5) * 60;
     slot.vz = isCrit ? 190 + 22 * Math.min(tier, 6) : 145;
-    slot.value = Math.max(1, Math.round(value));
+    slot.value = roundedValue;
     slot.isCrit = isCrit;
     slot.critTier = tier;
     slot.isWallSlam = isWallSlam;
     slot.isHeal = isHeal;
+    slot.enemyId = ownerId;
     // Higher tiers pop harder and linger a touch longer; growth is capped so
     // stacked-tier numbers stay readable instead of swallowing the screen.
     slot.life = isCrit ? 0.82 + 0.04 * Math.min(tier, 6) : 0.62;
     slot.maxLife = slot.life;
     slot.scale = isCrit ? 1.35 + 0.16 * Math.min(tier, 6) : isWallSlam ? 1.2 : 1.0;
+    if (ordinary) this.storeMergeTarget(ownerId, slot);
     return slot;
+  }
+
+  private findMergeTarget(enemyId: number): DamageNumber | null {
+    const idx = Math.imul(enemyId, 0x9e3779b1) & MERGE_CACHE_MASK;
+    if (this.mergeKeys[idx] !== enemyId) return null;
+    const slot = this.mergeSlots[idx] ?? null;
+    if (!slot || !isDamageNumberMergeable(slot, enemyId)) {
+      this.mergeKeys[idx] = 0;
+      this.mergeSlots[idx] = null;
+      return null;
+    }
+    return slot;
+  }
+
+  private storeMergeTarget(enemyId: number, slot: DamageNumber): void {
+    const idx = Math.imul(enemyId, 0x9e3779b1) & MERGE_CACHE_MASK;
+    this.mergeKeys[idx] = enemyId;
+    this.mergeSlots[idx] = slot;
   }
 
   spawnDecal(

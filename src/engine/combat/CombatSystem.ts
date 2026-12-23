@@ -1,9 +1,10 @@
-import type { DamageSource, Enemy, EnemyDeathKind, Projectile, StormCoil, TimeGhost } from '../../data/types';
+import type { DamageRequest, DamageSource, Enemy, EnemyDeathKind, MicroEcho, Projectile, StormCoil, TimeGhost } from '../../data/types';
 import { SOURCE_PROC_COEFF, childProcCoeff } from '../../data/procScaling';
 import type { World } from '../world/World';
+import { createProjectileSlot } from '../world/EntityFactories';
 import { AbilitySystem } from './AbilitySystem';
 import { CombatHooks } from './CombatHooks';
-import { createDamageRequest } from './DamagePolicies';
+import { applyDamagePolicyInto, createDamageRequest } from './DamagePolicies';
 import { DamageSystem } from './DamageSystem';
 import { DeathSystem } from './DeathSystem';
 import { EnemyAttackSystem } from './EnemyAttackSystem';
@@ -26,6 +27,14 @@ export class CombatSystem {
   readonly enemyAttacks: EnemyAttackSystem;
 
   private activeWorld: World | null = null;
+  private readonly echoProj: Projectile = createProjectileSlot(-1);
+  private readonly echoReq: DamageRequest = createDamageRequest('secondaryEffect', {
+    source: 'projectile',
+    target: null!,
+    baseDamage: 0,
+    dirX: 0,
+    dirY: 0,
+  });
 
   constructor() {
     this.deaths = new DeathSystem(this.hooks);
@@ -74,8 +83,8 @@ export class CombatSystem {
         const w = this.resolveWorld();
         if (w) this.weapons.spawnOverkillBolt(w, x, y, z, excludeId, damage, pierce, childProcCoeff(this.hooks.currentProcCoeff(), 0.5));
       },
-      applySlow: (enemy, duration) => {
-        applySlowEffect(enemy, duration);
+      applySlow: (enemy, duration, strength) => {
+        applySlowEffect(enemy, duration, strength);
       },
       markEnemy: (enemy, duration) => this.statuses.markEnemy(enemy, duration),
       bounceMark: (source, dirX, dirY, duration) => {
@@ -388,6 +397,32 @@ export class CombatSystem {
         const w = this.resolveWorld();
         return w ? this.damage.tryPhoenixRevive(w, killsToRecharge, reviveRatio, blastRadius, blastDamage) : false;
       },
+      triggerThunderclap: (x, y, radius, damage) => {
+        const w = this.resolveWorld();
+        if (!w) return;
+        w.spawnLightningBolt(x, y, 260, x, y, 48, 0x38bdf8, 0.2);
+        w.spawnRingParticle(x, y, 10, 12, radius, 0x38bdf8, 0.32, true);
+        w.spawnRingParticle(x, y, 14, 8, radius * 0.58, 0xe0f2fe, 0.22, true);
+        w.spawnParticleBurst(x, y, 42, 14, 0x7dd3fc, 95, 290, 2, 4.8, 0.16, 0.34, 130, 'spark', true);
+        w.spawnDecal(x, y, radius * 0.35, 0x0c192c, 'scorch', 6, 0.35);
+        w.addShake(4.2, 0, -1);
+        w.events.push('coil_thunderclap', x, y, 24, 0, 0, 1.2, 0x38bdf8);
+        this.damage.dealRadialBurst(
+          w,
+          x,
+          y,
+          radius,
+          damage,
+          0x38bdf8,
+          -1,
+          220,
+          145,
+          true,
+          'chain_lightning',
+          childProcCoeff(this.hooks.currentProcCoeff(), SOURCE_PROC_COEFF.chain_lightning),
+          this.hooks.currentProcCritTier(),
+        );
+      },
     });
   }
 
@@ -518,6 +553,12 @@ export class CombatSystem {
       world.spawnDecal(coil.x, coil.y, coil.blastRadius * 0.35, 0x0c192c, 'scorch', 6, 0.35);
       world.addShake(4.2, 0, -1);
       world.events.push('coil_thunderclap', coil.x, coil.y, 24, 0, 0, 1.2, 0x38bdf8);
+      const chimeraCount = world.spatialHash.queryRadius(coil.x, coil.y, coil.blastRadius, world.queryScratch);
+      for (let k = 0; k < chimeraCount; k++) {
+        const e = world.queryScratch[k]!;
+        if (e.state !== 'alive' || e.spawnDelay > 0) continue;
+        this.hooks.notifyItemProc(world, e, 'storm_coil', thunderCoeff, parentCritTier);
+      }
       this.damage.dealRadialBurst(world, coil.x, coil.y, coil.blastRadius, coil.damage, 0x38bdf8, -1, 220, 145, true, 'chain_lightning', thunderCoeff, parentCritTier);
 
       for (let i = 0; i < world.activeStormCoilCount; i++) {
@@ -827,8 +868,97 @@ export class CombatSystem {
     });
   }
 
-  /** Ticks persistent item entities (Storm Coils, Time Ghosts, Mirror Silhouettes). */
+  private executeMicroEcho(world: World, echo: MicroEcho): void {
+    let target: Enemy | null = null;
+    for (let i = 0; i < world.activeEnemyCount; i++) {
+      const e = world.enemies[i]!;
+      if (e.id !== echo.targetId) continue;
+      if (e.state === 'alive' && e.spawnDelay <= 0) target = e;
+      break;
+    }
+    if (!target) {
+      const near = world.spatialHash.queryNearest(echo.x, echo.y, 240);
+      if (near && near.state === 'alive' && near.spawnDelay <= 0) target = near;
+    }
+    if (!target) return;
+
+    let dx = echo.dirX;
+    let dy = echo.dirY;
+    const len = Math.hypot(dx, dy);
+    if (!Number.isFinite(len) || len < 0.0001) {
+      dx = 1;
+      dy = 0;
+    } else {
+      dx /= len;
+      dy /= len;
+    }
+
+    const proj = this.echoProj;
+    proj.id = echo.id;
+    proj.active = true;
+    proj.x = echo.x;
+    proj.y = echo.y;
+    proj.z = echo.z + 20;
+    proj.kind = echo.kind;
+    proj.damage = echo.damage;
+    proj.color = echo.color;
+    proj.coreColor = 0xccfbf1;
+    proj.procCoeff = echo.procCoeff;
+    proj.critChance = 0;
+    proj.critMultiplier = 1;
+    proj.tags.length = 0;
+
+    world.spawnSlashLine(target.x, target.y, target.z + 24, Math.atan2(dy, dx) + 0.5, 20, echo.color, 0.12);
+    world.spawnRingParticle(target.x, target.y, target.z + 18, 4, 20, echo.color, 0.16, true);
+    world.spawnParticleBurst(target.x, target.y, target.z + 22, 4, 0xccfbf1, 55, 160, 1.6, 3.2, 0.1, 0.22, 80, 'spark', true);
+    world.events.push('reed_echo', target.x, target.y, target.z + 24, dx, dy, 1, echo.color);
+
+    this.withWorld(world, () => {
+      this.damage.applyDamage(
+        world,
+        applyDamagePolicyInto(this.echoReq, 'secondaryEffect', {
+          source: 'projectile',
+          target: target!,
+          baseDamage: echo.damage,
+          dirX: dx,
+          dirY: dy,
+          canCrit: false,
+          applySourceModifiers: false,
+          applyTargetModifiers: true,
+          triggerOnHitHooks: true,
+          triggerOnKillHooks: true,
+          triggerPassiveHit: false,
+          showDamageNumber: true,
+          procCoeff: echo.procCoeff,
+          inheritedCritTier: echo.critTier || undefined,
+          knockbackXY: 45,
+          knockbackZ: 20,
+          color: echo.color,
+          coreColor: 0xccfbf1,
+          emitHitVfx: true,
+          emitHitEvent: true,
+          isMicroEcho: true,
+        }),
+        proj,
+      );
+    });
+  }
+
+  /** Ticks persistent item entities (Storm Coils, Time Ghosts, Mirror Silhouettes, Micro-Echoes, Ordnance). */
   updateItemEntities(world: World, dt: number): void {
+    world.ordnance.update(world, dt, this.damage, this.hooks);
+    let ei = 0;
+    while (ei < world.activeMicroEchoCount) {
+      const echo = world.microEchoes[ei]!;
+      echo.timer -= dt;
+      if (echo.timer > 0) {
+        ei++;
+        continue;
+      }
+      this.executeMicroEcho(world, echo);
+      world.releaseMicroEcho(ei);
+    }
+
     let ci = 0;
     while (ci < world.activeStormCoilCount) {
       const c = world.stormCoils[ci]!;

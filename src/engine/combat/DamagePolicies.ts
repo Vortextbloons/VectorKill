@@ -154,6 +154,7 @@ export function applyDamagePolicyInto(
   out.emitHitVfx = init.emitHitVfx;
   out.emitHitEvent = init.emitHitEvent;
   out.forceCritDisplay = init.forceCritDisplay;
+  out.isMicroEcho = init.isMicroEcho;
   return out;
 }
 

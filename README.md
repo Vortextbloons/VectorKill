@@ -78,6 +78,19 @@ Each fighter carries **one signature weapon** and a passive that rewards a plays
 
 **Playstyle:** plant yourself in the crowd, bat bodies into bodies, and convert every collision into shield and damage. You are the wall the swarm breaks on.
 
+### Kyoka — Prism-Lock Alchemist 🟣
+
+> *"A rapid-fire tactician who cycles between three crystal ammo modes and plants floating prism gems whose fields bend shots, slow enemies, and ignite chain effects."*
+
+| | |
+|---|---|
+| **Weapon** | **Prism-Lock Rifle** — a rapid hard-light rifle with a 30-shard magazine and 3 switchable ammo modes: **Primer** stacks Fracture Marks (bonus damage, crit chance, and proc odds), **Detonator** bursts in a crystal splash, and **Lance** pierces lines with higher crit chance |
+| **Passive — Prism Chamber** | Emptying the clip triggers a 1.2s crystal reload; Fracture Marks on an enemy amplify all of your hits against it |
+| **Ability 1 — Prism Shift `SPACE`** | Snap to the next ammo mode and refill the full magazine instantly |
+| **Ability 2 — Prism Gem `E`** | Plant a floating prism gem for 6.5s — your shots passing through its field pierce more, grow, speed up, and gain crit/proc odds; enemies inside become Refracted, enemy shots bend away, and stepping in grants a speed burst |
+
+**Playstyle:** rotate ammo modes deliberately, seed Fracture Marks before switching to Detonator or Lance, and keep a prism gem between you and the swarm.
+
 ---
 
 ## 🏯 The arena — Grand Obsidian Compound
@@ -149,8 +162,8 @@ And every run, the compound sends its bosses:
 No two runs play the same. Three systems shape your build:
 
 - **Mutations** — equip up to **5** that completely change how your signature weapon behaves: ricochets, echoes, orbiting blades, gravity wells, boomerang arcs, marks that jump between enemies… Mutations stack and argue with each other in fun ways.
-- **Items from chests** — drops roll three rarities (silver, rare blue, legendary gold) and stack. Whetstones, voltaic batteries, phoenix embers, reaper's bells — small passives that quietly warp a run. Ten of the 50 items are *travel items* (Traveler's Gourd, Straw Decoy, Sanctuary Bell, Zero-G Biwa…) with their own little physics: decoys that blink you away, domes that freeze enemy shots, debts that spread damage over time. Twelve more are *relic items* (Silk Bobbin, Gambler's Dice, Alchemist's Flask…) that track gems, kills, chests, and dice rolls.
-- **Skill Trees** — spend skill points across branching trees: **Ronin Mastery** (Kinetic Slash, Momentum, Gale Step, Tempest Draw) for Kensei; **Warden Mastery** (Spirit Bow, Keen Sight, Piercing Dawn, Starfall Volley) for Yumi; **Forge Mastery** (Thruster Maul, Furnace Pressure, Jet Ram, Forge Bastion) for Raigo. Press `T` in-game to plan your next points.
+- **Items from chests** — drops roll three rarities (silver, rare blue, legendary gold) and stack. Whetstones, voltaic batteries, phoenix embers, reaper's bells — small passives that quietly warp a run. Thirty of the 52 items are hook items, including the proc-chaining **Split-Reed Whistle** and **Chimera Spool**. Ten are *travel items* (Traveler's Gourd, Straw Decoy, Sanctuary Bell, Zero-G Biwa…) with their own little physics: decoys that blink you away, domes that freeze enemy shots, debts that spread damage over time. Twelve more are *relic items* (Silk Bobbin, Gambler's Dice, Alchemist's Flask…) that track gems, kills, chests, and dice rolls.
+- **Skill Trees** — spend skill points across branching trees: **Ronin Mastery** (Kinetic Slash, Momentum, Gale Step, Tempest Draw) for Kensei; **Warden Mastery** (Spirit Bow, Keen Sight, Piercing Dawn, Starfall Volley) for Yumi; **Forge Mastery** (Thruster Maul, Furnace Pressure, Jet Ram, Forge Bastion) for Raigo; **Prism Alchemy** (Prism-Lock Rifle, Prism Chamber, Prism Shift, Prism Gem) for Kyoka. Press `T` in-game to plan your next points.
 
 Your character sheet (`C`) shows everything your build has become.
 
@@ -229,14 +242,14 @@ pnpm preview    # preview the production build
 
 Pushing to `main` deploys `dist/` to GitHub Pages via GitHub Actions (`.github/workflows/deploy.yml`). Typecheck and the gameplay test suite are deploy gates; the stress profile runs as a non-blocking informational step.
 
-Developer documentation lives in the local `docs/` folder (gitignored; start with `docs/README.md`, then `docs/02-architecture/01-how-it-fits-together.md`, `04-game-loop.md`, and `03-damage-pipeline.md` covering architecture, game loop, damage pipeline, content recipes, performance rules, and CI). `pnpm docs:combine` regenerates the single-file `docs/all.md` bundle from them. Renderer/performance benchmarking lives in `scripts/bench/` (see `scripts/bench/README.md`).
+Developer documentation lives in the local `docs/` folder (gitignored; start with `docs/README.md`, then `docs/02-architecture/01-how-it-fits-together.md`, `04-game-loop.md`, and `03-damage-pipeline.md` covering architecture, game loop, damage pipeline, content recipes, performance rules, and CI; the Kyoka/Prism-Lock kit is in `docs/01-gameplay/prism-lock-and-kyoka.md`). `pnpm docs:combine` regenerates the single-file `docs/all.md` bundle from them. Renderer/performance benchmarking lives in `scripts/bench/` (see `scripts/bench/README.md`).
 
 ### Architecture
 
 - **`src/engine/`** — simulation only: game loop, combat systems (weapons, projectiles, damage pipelines/policies, upgrade mechanics, status effects, abilities, enemy attacks, death/loot), spatial hashing, split physics modules (`engine/physics/`), wave direction, run flow, and category-based audio synthesis (`engine/audio/`). No rendering imports.
 - **`src/engine/world/`** — world state, entity pools, factories, player/run/progression state, and stat resolution. Projectiles, enemies, particles, XP gems, and damage numbers are pooled — hot paths avoid per-frame allocations.
-- **`src/render/`** — PixiJS presentation: isometric projection (`(x, y, z)` world → depth-sorted screen), procedural stickman rigs, map/enemy rendering, VFX batching, optional GPU-instanced decorative particles, adaptive quality tiers, and damage-text pools. Airborne entities always project a shadow at `z = 0`.
-- **`src/data/`** — data-driven registries for characters, weapons, weapon behaviors, mutations, items, enemies, skill trees, abilities, passives, buffs, weapon arts, visual synergies, and the map. Combat behavior is extended through weapon lifecycle hooks (`modifyStats`, `onFire`, `onUpdate`, `onHit`, `onKill`, `onExpire`) rather than character-specific branches in core systems. Stateful data runtimes live in `weaponArts.ts`, `travelItems.ts`, `relicItems.ts`, and `weapons/thrusterMaul/`.
+- **`src/render/`** — PixiJS presentation: isometric projection (`(x, y, z)` world → depth-sorted screen), procedural stickman rigs, map/enemy rendering, VFX batching, optional GPU-instanced decorative particles, adaptive quality tiers, damage-number glyph atlas batching (`GlyphMeshBatch.ts` / `DamageGlyphText.ts`), and weapon renderers (`ForgeRenderer.ts`, `PrismRenderer.ts`). Airborne entities always project a shadow at `z = 0`.
+- **`src/data/`** — data-driven registries for characters, weapons, weapon behaviors, mutations, items, enemies, skill trees, abilities, passives, buffs, weapon arts, visual synergies, the unified status-effect registry (`statusEffects.ts`), and the map. Combat behavior is extended through weapon lifecycle hooks (`modifyStats`, `onFire`, `onUpdate`, `onHit`, `onKill`, `onExpire`) rather than character-specific branches in core systems. Stateful data runtimes live in `weaponArts.ts`, `travelItems.ts`, `relicItems.ts`, `weapons/thrusterMaul/`, and `weapons/prismLock/`.
 - **`src/state/`** — Svelte 5 reactive snapshots. UI components read state and dispatch intents (pause, pick upgrade, select character); no frame-loop logic lives in components.
 - **`src/ui/`** — Svelte screens and HUD: title, character select, level-up, pause, game-over with end-run stats, skill tree, character sheet, minimap, timers/buffs/boss bar, touch controls.
 
@@ -244,11 +257,11 @@ Developer documentation lives in the local `docs/` folder (gitignored; start wit
 
 Everything gameplay-facing lives in `src/data/` and is sanity-checked by `validateRegistries` tests:
 
-- `characters.ts` — Kensei (Kinetic Slash), Yumi (Spirit Bow), and Raigo (Thruster Maul), each with a passive and two abilities
+- `characters.ts` — Kensei (Kinetic Slash), Yumi (Spirit Bow), Raigo (Thruster Maul), and Kyoka (Prism-Lock Rifle), each with a passive and two abilities
 - `enemies.ts` — 15 regular archetypes (incl. nine specialists: Pouncer, Gunslinger, Deadeye, Orb Weaver, War Drummer, Gravity Monk, Void Summoner, Nullifier, Juggernaut), 9 elite affixes (Greater Elites roll two after 4 minutes), 2 multi-phase bosses (Iron Magistrate, Storm Regent)
 - `maps.ts` — the Grand Obsidian Compound: 9 zones, 36 pillars, 4 torii gates, 4 shrines, 8 slipstream pads, 12 explosive braziers
-- `mutations.ts` (54), `items.ts` (50: 28 hook items, 10 travel items, 12 relic items), `skillTrees.ts`, `statResolution.ts` — progression content and stat resolution
-- `weapons/thrusterMaul/` — focused modules for Raigo's Forge weapon behavior
+- `mutations.ts` (69), `items.ts` (52: 30 hook items, 10 travel items, 12 relic items), `skillTrees.ts` (4 trees × 20 nodes), `statResolution.ts`, `statusEffects.ts` — progression content, status tag/extend queries, and stat resolution
+- `weapons/thrusterMaul/`, `weapons/prismLock/` — focused modules for Raigo's Forge weapon and Kyoka's Prism-Lock Rifle behaviors
 - `weaponArts.ts`, `travelItems.ts`, `relicItems.ts`, `procScaling.ts`, `visualSynergies.ts`, `buffs.ts`, `passiveHud.ts` — emergent projectile fields, stateful travel/relic item runtimes, proc-coefficient/crit-tier scaling, presentational visual resonances, and HUD presentation registries
 - `abilities/`, `passives/` — per-character ability and passive definitions
 

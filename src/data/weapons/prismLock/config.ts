@@ -11,7 +11,7 @@ export const PRISM_BASE_RELOAD = 1.2;
 export const PRISM_FRACTURE_DURATION = 5.0;
 export const PRISM_FRACTURE_BASE_CAP = 10;
 export const PRISM_FRACTURE_DMG_PER_STACK = 0.05;
-export const PRISM_FRACTURE_CRIT_PER_STACK = 0.035;
+export const PRISM_FRACTURE_CRIT_PER_STACK = 0.05;
 export const PRISM_FRACTURE_PROC_PER_STACK = 0.05;
 
 export const PRISM_REFRACT_DURATION = 3.5;
@@ -20,8 +20,8 @@ export const PRISM_REFRACT_KB_MULT = 1.45;
 export const PRISM_REFRACT_SHOT_SPEED = 0.65;
 
 export const PRISM_DETONATOR_BASE_RADIUS = 68;
-/** Prism Gem field radius: 150 * sqrt(1.25) ≈ 168 for ~25% more field area. */
-export const PRISM_LENS_BASE_HALF_WIDTH = 168;
+/** Prism Gem field radius: 168 * 1.2 ≈ 202 (+20% over the previous 168). */
+export const PRISM_LENS_BASE_HALF_WIDTH = 202;
 export const PRISM_LENS_BASE_DURATION = 6.5;
 export const PRISM_LENS_BASE_MAX = 2;
 export const PRISM_LENS_PLACE_DIST = 155;
