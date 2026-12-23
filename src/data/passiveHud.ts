@@ -4,7 +4,7 @@ import type { PassiveBehaviorId, PassiveHudSpec } from './types';
  * HUD presentation for each character's signature passive. Content lives here so the
  * HUD never branches on character ids; adding a passive is one registry entry.
  */
-export const PASSIVE_HUD_SPECS = {
+const PASSIVE_HUD_SPECS = {
   momentum: {
     title: 'Momentum',
     activeTitle: 'Flow State',

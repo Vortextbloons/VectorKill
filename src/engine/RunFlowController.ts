@@ -7,7 +7,7 @@ import type { World } from './world/World';
 
 const LEVEL_UP_INPUT_GUARD_SEC = 0.25;
 // Chests drop a single item — no choice to make, take what you opened.
-export const CHEST_ITEM_COUNT = 1;
+const CHEST_ITEM_COUNT = 1;
 // Chest loot sits sealed for a short beat after the burst, then flips itself face-up card by card.
 const CHEST_SEAL_HOLD_SEC = 0.45;
 const CHEST_REVEAL_FIRST_SEC = 0.14;
@@ -15,7 +15,7 @@ const CHEST_REVEAL_INTERVAL_SEC = 0.17;
 // Investing the last spendable point auto-closes the skill tree after the node's invest flourish plays.
 export const SKILL_TREE_AUTO_CLOSE_SEC = 0.48;
 
-export interface RunFlowHost {
+interface RunFlowHost {
   readonly world: World;
   unlockAudio(): void;
   drainAudio(): void;

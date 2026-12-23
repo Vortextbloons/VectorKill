@@ -12,7 +12,7 @@ export type EliteModifierId =
 
 export type EnemyDeathKind = 'launch' | 'bisect' | 'shatter';
 
-export interface EnemyMovementBehavior {
+interface EnemyMovementBehavior {
   kind: 'chase' | 'skirmish' | 'flank';
   preferredRange?: number;
   /** Angular spread (radians) applied to each pursuer's heading so packs surround instead of stacking. */
@@ -73,7 +73,7 @@ export interface EnemyAttackBehavior {
   fieldDuration?: number;
 }
 
-export interface EnemyAppearanceProfile {
+interface EnemyAppearanceProfile {
   bodyColor: number;
   accentColor: number;
   outlineColor: number;
@@ -87,7 +87,7 @@ export interface EnemyAppearanceProfile {
   showHpBarWhenDamaged?: boolean;
 }
 
-export interface EnemySpawnProfile {
+interface EnemySpawnProfile {
   cost: number;
   maxActive?: number;
   minMinutes: number;
@@ -97,12 +97,12 @@ export interface EnemySpawnProfile {
   weightRampCap: number;
 }
 
-export interface EnemyDeathProfile {
+interface EnemyDeathProfile {
   preferredKind: EnemyDeathKind;
   baseDuration: number;
 }
 
-export interface EnemyLootProfile {
+interface EnemyLootProfile {
   xpValue: number;
 }
 
@@ -130,7 +130,7 @@ export interface BossEncounter {
   phases: readonly BossPhase[];
 }
 
-export interface BossPhase {
+interface BossPhase {
   name: string;
   healthThreshold: number;
   attacks: readonly EnemyAttackBehavior[];

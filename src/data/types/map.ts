@@ -40,7 +40,7 @@ export interface ToriiGateConfig {
   accentColor: number;
 }
 
-export interface ShrineConfig {
+interface ShrineConfig {
   id: string;
   name: string;
   kind: ShrineKind;
@@ -53,7 +53,7 @@ export interface ShrineConfig {
   accentHex: string;
 }
 
-export interface WindstreamConfig {
+interface WindstreamConfig {
   id: number;
   x: number;
   y: number;
@@ -63,7 +63,7 @@ export interface WindstreamConfig {
   color: number;
 }
 
-export interface BrazierConfig {
+interface BrazierConfig {
   id: number;
   x: number;
   y: number;
@@ -74,14 +74,14 @@ export interface BrazierConfig {
   respawnTime: number;
 }
 
-export interface WaterPoolConfig {
+interface WaterPoolConfig {
   x: number;
   y: number;
   halfW: number;
   halfH: number;
 }
 
-export interface MagmaChannelConfig {
+interface MagmaChannelConfig {
   x1: number;
   y1: number;
   x2: number;

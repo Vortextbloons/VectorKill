@@ -2,7 +2,7 @@ import type { World } from './world/World';
 
 export const BEST_SCORES_STORAGE_KEY = 'vectorkill_best_v1';
 
-export interface BestScores {
+interface BestScores {
   time: number;
   kills: number;
 }

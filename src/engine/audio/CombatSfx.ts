@@ -12,78 +12,50 @@ export function playArrowShot(core: AudioCore, isEcho = false): void {
 
 export function playDash(core: AudioCore): void {
   if (!core.canPlay('dash', 80)) return;
-  const ctx = core.ctx!;
-  const out = core.compressor!;
-  const t = ctx.currentTime;
   // Sub impulse kick underneath the air-split whoosh
   core.tone(190, 62, 0, 0.14, 0.18, 'triangle');
   core.tone(720, 260, 0.01, 0.09, 0.065, 'sine');
-  if (core.noiseBuffer) {
-    const src = ctx.createBufferSource();
-    src.buffer = core.noiseBuffer;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.Q.value = 1.4;
-    filter.frequency.setValueAtTime(520, t);
-    filter.frequency.exponentialRampToValueAtTime(3100, t + 0.065);
-    filter.frequency.exponentialRampToValueAtTime(360, t + 0.22);
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.001, t);
-    gain.gain.linearRampToValueAtTime(0.3, t + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
-    src.connect(filter);
-    filter.connect(gain);
-    gain.connect(out);
-    src.start(t);
-    src.stop(t + 0.25);
-    core.trackVoice(0.25);
-  }
+  core.noiseVoice({
+    f0: 520,
+    f1: 3100,
+    f1At: 0.065,
+    f2: 360,
+    f2At: 0.22,
+    q: 1.4,
+    dur: 0.24,
+    vol: 0.3,
+    attack: 0.02,
+    stop: 0.25,
+    track: 0.25,
+  });
 }
 
 export function playSlash(core: AudioCore, isEcho = false): void {
   if (!core.canPlay(isEcho ? 'slash_echo' : 'slash', 45)) return;
-  const ctx = core.ctx!;
-  const out = core.compressor!;
-  const t = ctx.currentTime;
   const parity = core.slashParity;
   core.slashParity = 1 - parity;
   const pitchMult = parity === 0 ? 1.0 : 1.14;
-
-  if (core.noiseBuffer) {
-    const src = ctx.createBufferSource();
-    src.buffer = core.noiseBuffer;
-
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.Q.value = isEcho ? 2.2 : 1.5;
-    filter.frequency.setValueAtTime((isEcho ? 1350 : 1800) * pitchMult, t);
-    filter.frequency.exponentialRampToValueAtTime((isEcho ? 310 : 400) * pitchMult, t + 0.095);
-
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.001, t);
-    gain.gain.linearRampToValueAtTime(isEcho ? 0.2 : 0.34, t + 0.012);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
-
-    src.connect(filter);
-    filter.connect(gain);
-    gain.connect(out);
-    src.start(t);
-    src.stop(t + 0.12);
-    core.trackVoice(0.12);
-  }
-
-  const osc = ctx.createOscillator();
-  const g = ctx.createGain();
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(isEcho ? 185 : 220, t);
-  osc.frequency.exponentialRampToValueAtTime(75, t + 0.085);
-  g.gain.setValueAtTime(isEcho ? 0.09 : 0.16, t);
-  g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
-  osc.connect(g);
-  g.connect(out);
-  osc.start(t);
-  osc.stop(t + 0.095);
-  core.trackVoice(0.095);
+  core.noiseVoice({
+    f0: (isEcho ? 1350 : 1800) * pitchMult,
+    f1: (isEcho ? 310 : 400) * pitchMult,
+    f1At: 0.095,
+    q: isEcho ? 2.2 : 1.5,
+    dur: 0.11,
+    vol: isEcho ? 0.2 : 0.34,
+    attack: 0.012,
+    stop: 0.12,
+    track: 0.12,
+  });
+  core.toneVoice({
+    f0: isEcho ? 185 : 220,
+    f1: 75,
+    f1At: 0.085,
+    dur: 0.09,
+    vol: isEcho ? 0.09 : 0.16,
+    attack: 0,
+    stop: 0.095,
+    track: 0.095,
+  });
 }
 
 export function playHit(core: AudioCore): void {
@@ -97,9 +69,6 @@ export function playHit(core: AudioCore): void {
 
 export function playCritOrBreak(core: AudioCore, critTier = 1): void {
   if (!core.canPlay('crit', 45)) return;
-  const ctx = core.ctx!;
-  const out = core.compressor!;
-  const t = ctx.currentTime;
   const tierPop = Math.max(0, Math.min(Math.round(critTier) - 1, 8));
   const pitch = 1 + 0.09 * tierPop;
 
@@ -113,18 +82,17 @@ export function playCritOrBreak(core: AudioCore, critTier = 1): void {
     ...(critTier >= 3 ? [2360 * pitch] : []),
   ];
   for (let i = 0; i < freqs.length; i++) {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = i === 0 ? 'square' : 'sine';
-    osc.frequency.setValueAtTime(freqs[i]! * (0.96 + audioRandom() * 0.08), t);
-    osc.frequency.exponentialRampToValueAtTime(freqs[i]! * 0.82, t + 0.17);
-    gain.gain.setValueAtTime(i === 0 ? 0.075 : 0.115, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.185);
-    osc.connect(gain);
-    gain.connect(out);
-    osc.start(t);
-    osc.stop(t + 0.195);
-    core.trackVoice(0.195);
+    core.toneVoice({
+      type: i === 0 ? 'square' : 'sine',
+      f0: freqs[i]! * (0.96 + audioRandom() * 0.08),
+      f1: freqs[i]! * 0.82,
+      f1At: 0.17,
+      dur: 0.185,
+      vol: i === 0 ? 0.075 : 0.115,
+      attack: 0,
+      stop: 0.195,
+      track: 0.195,
+    });
   }
 
   core.noiseSweep(5200, 1400, 0.065, 0.21, 'highpass', 0.9);
@@ -227,39 +195,19 @@ export function playEnemyShoot(core: AudioCore): void {
 
 export function playPlayerHurt(core: AudioCore): void {
   if (!core.canPlay('hurt', 120)) return;
-  const ctx = core.ctx!;
-  const out = core.compressor!;
-  const t = ctx.currentTime;
-
-  const saw = ctx.createOscillator();
-  const filter = ctx.createBiquadFilter();
-  const sg = ctx.createGain();
-  saw.type = 'sawtooth';
-  saw.frequency.setValueAtTime(165, t);
-  saw.frequency.exponentialRampToValueAtTime(52, t + 0.22);
-  filter.type = 'lowpass';
-  filter.frequency.value = 620;
-  sg.gain.setValueAtTime(0.24, t);
-  sg.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
-  saw.connect(filter);
-  filter.connect(sg);
-  sg.connect(out);
-  saw.start(t);
-  saw.stop(t + 0.25);
-  core.trackVoice(0.25);
-
-  const sub = ctx.createOscillator();
-  const bg = ctx.createGain();
-  sub.type = 'sine';
-  sub.frequency.setValueAtTime(102, t);
-  sub.frequency.exponentialRampToValueAtTime(30, t + 0.24);
-  bg.gain.setValueAtTime(0.36, t);
-  bg.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
-  sub.connect(bg);
-  bg.connect(out);
-  sub.start(t);
-  sub.stop(t + 0.28);
-  core.trackVoice(0.28);
+  core.toneVoice({
+    type: 'sawtooth',
+    f0: 165,
+    f1: 52,
+    f1At: 0.22,
+    dur: 0.24,
+    vol: 0.24,
+    attack: 0,
+    stop: 0.25,
+    track: 0.25,
+    filter: { type: 'lowpass', f0: 620 },
+  });
+  core.toneVoice({ f0: 102, f1: 30, f1At: 0.24, dur: 0.26, vol: 0.36, attack: 0, stop: 0.28, track: 0.28 });
 
   // Sharp crunch transient so taking a hit breaks through dense combat audio
   core.noiseSweep(4400, 620, 0.11, 0.24, 'bandpass', 1.1);

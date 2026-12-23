@@ -6,7 +6,7 @@ import type { UpgradeMechanics } from './UpgradeMechanics';
 
 const PLAYER_SHOVE_IMPULSE = 560;
 
-export type RadialBurstDelegate = (
+type RadialBurstDelegate = (
   world: World,
   x: number,
   y: number,

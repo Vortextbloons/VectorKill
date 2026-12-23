@@ -250,7 +250,7 @@ export class LootSystem {
       if (distSq <= pickRSq || cranePickup) {
         world.travel.collect(world);
         let baseXp = g.value;
-        const xpGainHooks = world.statResolver.itemModifyXpGainHooks;
+        const xpGainHooks = world.statResolver.itemHookBuckets.xpGain.hooks;
         for (let hi = 0; hi < xpGainHooks.length; hi++) {
           const entry = xpGainHooks[hi]!;
           baseXp = entry.def.modifyXpGain?.(baseXp, entry.stacks) ?? baseXp;
@@ -367,7 +367,7 @@ export class LootSystem {
           }
         } else {
           let bloodCap = BLOOD_OVERCHARGE_MAX_STACKS;
-          const capHooks = world.statResolver.itemModifyBloodOverchargeCapHooks;
+          const capHooks = world.statResolver.itemHookBuckets.bloodOverchargeCap.hooks;
           for (let hi = 0; hi < capHooks.length; hi++) {
             const entry = capHooks[hi]!;
             bloodCap = entry.def.modifyBloodOverchargeCap?.(bloodCap, entry.stacks) ?? bloodCap;

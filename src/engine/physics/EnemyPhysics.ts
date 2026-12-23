@@ -93,9 +93,9 @@ export function updateEnemies(world: World, dt: number, callbacks: PhysicsCallba
   const hangGravityDt = GRAVITY_Z * HANG_TIME_GRAVITY_MULT * dt;
   obstacleIndex.ensureCurrent(world.pillars, world.braziers);
 
-  const hasWallSlamItem = world.statResolver.itemOnWallSlamImpactHooks.length > 0;
+  const hasWallSlamItem = world.statResolver.itemHookBuckets.wallSlamImpact.hooks.length > 0;
   let ricochetBonus = 0;
-  const wallSlamBonusHooks = world.statResolver.itemWallSlamBonusHooks;
+  const wallSlamBonusHooks = world.statResolver.itemHookBuckets.wallSlamBonus.hooks;
   for (let hi = 0; hi < wallSlamBonusHooks.length; hi++) {
     const entry = wallSlamBonusHooks[hi]!;
     ricochetBonus += entry.def.wallSlamBonus?.(world.computedWeaponStats.damage, entry.stacks) ?? 0;

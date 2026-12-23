@@ -31,7 +31,7 @@ export type MutationSigilShape =
   | 'pulse'
   | 'wall';
 
-export interface MutationSigilVisual {
+interface MutationSigilVisual {
   shape: MutationSigilShape;
   color: number;
 }
@@ -124,8 +124,4 @@ for (const def of MUTATIONS) {
     shape: SHAPES[def.id] ?? fallbackShape(def),
     color: hexColor(def.accentColor),
   };
-}
-
-export function getMutationSigil(id: string): MutationSigilVisual | undefined {
-  return MUTATION_SIGILS[id];
 }

@@ -3,26 +3,14 @@ import { damagePillar } from '../../../engine/physics/WorldObstacles';
 import type { Enemy, PillarState, Projectile } from '../../types';
 import type { WeaponCombatPort } from '../../weaponBehavior';
 import { RICOCHET_MAUL_DAMAGE_KEEP } from '../../mutations';
-import { fire, gold } from './config';
+import { fire, gold, type ForgeHitter, type ForgePlacer } from './config';
 
-export interface MaulCollisionHost {
+interface MaulCollisionHost extends ForgePlacer, ForgeHitter {
   readonly combat: WeaponCombatPort | null;
   addPressure(w: WeaponWorld, amount: number): void;
   bumpMeltdown(w: WeaponWorld, heatGain: number): void;
   spawnSiphonSpark(w: WeaponWorld, x: number, y: number, rank: number): void;
   detonateChargeOn(w: WeaponWorld, e: Enemy, spread: boolean): boolean;
-  hit(e: Enemy, amount: number, dx: number, dy: number, push: number, lift: number, q?: Projectile | null): boolean;
-  place(
-    kind: 'blast',
-    x: number,
-    y: number,
-    life: number,
-    radius: number,
-    damage: number,
-    angle?: number,
-    target?: Enemy | null,
-    aux?: number,
-  ): void;
 }
 
 export function resolveMaulCollision(

@@ -1,9 +1,9 @@
 import type { WeaponWorld } from '../../../engine/world/WorldPorts';
 import { applyBurnStack } from '../../../engine/combat/StatusEffectSystem';
 import type { Enemy, Projectile } from '../../types';
-import { gold, slagColor, type ForgeFieldKind } from './config';
+import { gold, slagColor, type ForgeHitter, type ForgePlacer } from './config';
 
-export interface BastionHost {
+interface BastionHost extends ForgePlacer, ForgeHitter {
   bx: number;
   by: number;
   radius: number;
@@ -14,18 +14,6 @@ export interface BastionHost {
   reach(w: WeaponWorld): number;
   shotSpeed(x: number, y: number): number;
   repair(w: WeaponWorld, n: number): void;
-  place(
-    kind: ForgeFieldKind,
-    x: number,
-    y: number,
-    life: number,
-    radius: number,
-    damage: number,
-    angle?: number,
-    target?: Enemy | null,
-    aux?: number,
-  ): void;
-  hit(e: Enemy, amount: number, dx: number, dy: number, push: number, lift: number, q?: Projectile | null): boolean;
   detonateChargeOn(w: WeaponWorld, e: Enemy, spread: boolean): boolean;
   spawnSiphonSpark(w: WeaponWorld, x: number, y: number, rank: number): void;
 }

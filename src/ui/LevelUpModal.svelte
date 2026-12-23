@@ -2,6 +2,7 @@
   import { Dna, Gift } from '@lucide/svelte';
   import { RARITY_COLORS } from '../data/items';
   import { MAX_EQUIPPED_MUTATIONS } from '../data/mutations';
+  import type { HudChoice } from '../data/types';
   import { hudStore } from '../state/hudStore.svelte';
   import LootDisplay from './LootDisplay.svelte';
   import UpgradeIcon from './UpgradeIcon.svelte';
@@ -156,6 +157,39 @@
       style:background-image={`radial-gradient(ellipse 80% 60% at 50% 0%, ${headerAccent}12, transparent 70%), linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px)`}
       style:background-size="auto, 20px 20px, 20px 20px"
     >
+      {#snippet rankBadge(choice: HudChoice, hero: boolean)}
+        {#if choice.infinite}
+          <span
+            class="vk-chamfer-sm border font-mono font-black tabular-nums {hero
+              ? 'px-2.5 py-1 text-[11px]'
+              : 'px-2 py-0.5 text-[10px] md:text-[11px]'}"
+            style:border-color={`${choice.accentColor}77`}
+            style:color={choice.accentColor}
+            style:background-color={`${choice.accentColor}1a`}
+          >
+            {choice.stacks === 0 ? 'NEW · Rank 1' : `Rank ${choice.stacks} → Rank ${choice.stacks + 1}`}
+          </span>
+          <span class="{hero ? 'text-sm' : 'text-[11px]'} font-bold text-zinc-500" title={hero ? 'Stacks infinitely' : undefined}>∞</span>
+        {:else}
+          <div class="flex items-center gap-1">
+            {#each Array.from({ length: choice.maxStacks }) as _, sIdx (sIdx)}
+              <span
+                class="h-2.5 -skew-x-12 border transition {hero ? 'w-3.5 md:h-3' : 'w-3 md:w-3.5'}"
+                style:border-color={sIdx <= choice.stacks ? choice.accentColor : 'rgba(255,255,255,0.18)'}
+                style:background-color={sIdx < choice.stacks
+                  ? choice.accentColor
+                  : sIdx === choice.stacks
+                    ? `${choice.accentColor}44`
+                    : 'transparent'}
+              ></span>
+            {/each}
+          </div>
+          <span class="font-mono font-bold text-zinc-300 tabular-nums {hero ? 'text-[11px]' : 'text-[10px] md:text-[11px]'}">
+            {choice.stacks === 0 ? 'NEW' : `Rank ${choice.stacks + 1}/${choice.maxStacks}`}
+          </span>
+        {/if}
+      {/snippet}
+
       <div
         class="grid grid-cols-1 gap-2.5 px-4 py-3 sm:px-6 sm:py-5 md:gap-4 {isSingle
           ? 'md:mx-auto md:max-w-[520px] md:grid-cols-1'
@@ -267,36 +301,7 @@
                   </p>
 
                   <div class="mt-4 mb-5 flex items-center gap-2">
-                    {#if choice.infinite}
-                      <span
-                        class="vk-chamfer-sm border px-2.5 py-1 font-mono text-[11px] font-black tabular-nums"
-                        style:border-color={`${choice.accentColor}77`}
-                        style:color={choice.accentColor}
-                        style:background-color={`${choice.accentColor}1a`}
-                      >
-                        {choice.stacks === 0 ? 'NEW · Rank 1' : `Rank ${choice.stacks} → Rank ${choice.stacks + 1}`}
-                      </span>
-                      <span class="text-sm font-bold text-zinc-500" title="Stacks infinitely">∞</span>
-                    {:else}
-                      <div class="flex items-center gap-1">
-                        {#each Array.from({ length: choice.maxStacks }) as _, sIdx (sIdx)}
-                          <span
-                            class="h-2.5 w-3.5 -skew-x-12 border transition md:h-3"
-                            style:border-color={sIdx <= choice.stacks ? choice.accentColor : 'rgba(255,255,255,0.18)'}
-                            style:background-color={
-                              sIdx < choice.stacks
-                                ? choice.accentColor
-                                : sIdx === choice.stacks
-                                  ? `${choice.accentColor}44`
-                                  : 'transparent'
-                            }
-                          ></span>
-                        {/each}
-                      </div>
-                      <span class="font-mono text-[11px] font-bold text-zinc-300 tabular-nums">
-                        {choice.stacks === 0 ? 'NEW' : `Rank ${choice.stacks + 1}/${choice.maxStacks}`}
-                      </span>
-                    {/if}
+                    {@render rankBadge(choice, true)}
                   </div>
                 </div>
 
@@ -396,36 +401,7 @@
 
                 <div class="relative mt-2.5 flex items-center justify-between gap-2 border-t border-white/10 pt-2.5 md:mt-6 md:pt-3.5">
                   <div class="flex min-w-0 items-center gap-2">
-                    {#if choice.infinite}
-                      <span
-                        class="vk-chamfer-sm border px-2 py-0.5 font-mono text-[10px] font-black tabular-nums md:text-[11px]"
-                        style:border-color={`${choice.accentColor}77`}
-                        style:color={choice.accentColor}
-                        style:background-color={`${choice.accentColor}1a`}
-                      >
-                        {choice.stacks === 0 ? 'NEW · Rank 1' : `Rank ${choice.stacks} → Rank ${choice.stacks + 1}`}
-                      </span>
-                      <span class="text-[11px] font-bold text-zinc-500">∞</span>
-                    {:else}
-                      <div class="flex items-center gap-1">
-                        {#each Array.from({ length: choice.maxStacks }) as _, sIdx (sIdx)}
-                          <span
-                            class="h-2.5 w-3 -skew-x-12 border transition md:w-3.5"
-                            style:border-color={sIdx <= choice.stacks ? choice.accentColor : 'rgba(255,255,255,0.18)'}
-                            style:background-color={
-                              sIdx < choice.stacks
-                                ? choice.accentColor
-                                : sIdx === choice.stacks
-                                  ? `${choice.accentColor}44`
-                                  : 'transparent'
-                            }
-                          ></span>
-                        {/each}
-                      </div>
-                      <span class="font-mono text-[10px] font-bold text-zinc-300 tabular-nums md:text-[11px]">
-                        {choice.stacks === 0 ? 'NEW' : `Rank ${choice.stacks + 1}/${choice.maxStacks}`}
-                      </span>
-                    {/if}
+                    {@render rankBadge(choice, false)}
                   </div>
 
                   <span

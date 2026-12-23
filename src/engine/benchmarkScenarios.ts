@@ -1,9 +1,10 @@
 import { getEnemyArchetype } from '../data/enemies';
 import { FIXED_DT, Game } from './Game';
+import { percentileSorted } from './Benchmark';
 
-export type BenchmarkCharacterId = 'kensei' | 'yumi' | 'raigo' | 'kyoka';
+type BenchmarkCharacterId = 'kensei' | 'yumi' | 'raigo' | 'kyoka';
 
-export interface BenchmarkScenarioConfig {
+interface BenchmarkScenarioConfig {
   id: string;
   character: BenchmarkCharacterId;
   seed: number;
@@ -23,7 +24,7 @@ export interface BenchmarkScenarioConfig {
   endRunAtTicks?: boolean;
 }
 
-export interface BenchmarkScenarioResult {
+interface BenchmarkScenarioResult {
   id: string;
   character: BenchmarkCharacterId;
   seed: number;
@@ -448,8 +449,8 @@ export function runBenchmarkScenario(
 }
 
 export function percentile(samples: readonly number[], p: number): number {
-  if (samples.length === 0) return 0;
-  const sorted = [...samples].sort((a, b) => a - b);
-  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil(p * sorted.length) - 1));
-  return sorted[idx]!;
+  return percentileSorted(
+    [...samples].sort((a, b) => a - b),
+    p,
+  );
 }

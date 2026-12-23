@@ -40,6 +40,30 @@
   const critGuaranteedTier = $derived(guaranteedCritTier(hud.stats.critChance));
   const critRemainderPct = $derived(Math.round((hud.stats.critChance - critGuaranteedTier) * 100));
   const critTierTwoMult = $derived((1 + 2 * (hud.stats.critMultiplier - 1)).toFixed(2));
+  const s = $derived(hud.stats);
+  const offenseRows = $derived([
+    { label: 'Damage', value: `${s.damage}`, cls: 'text-white' },
+    { label: 'Damage per second', value: `${s.dpsEstimate}`, cls: 'text-amber-300' },
+    { label: 'Attacks per second', value: `${s.attackRate.toFixed(2)}/s`, cls: 'text-white' },
+    { label: 'Critical-hit chance', value: `${Math.round(s.critChance * 100)}%`, cls: 'text-sky-300' },
+    { label: 'Critical-hit damage', value: `${s.critMultiplier.toFixed(2)}×`, cls: 'text-white' },
+  ]);
+  const offenseRows2 = $derived([
+    { label: 'Attacks at once', value: `${s.projectileCount}` },
+    { label: 'Enemies pierced', value: `${s.pierce}` },
+    { label: 'Attack size', value: `${Math.round(s.area * 100)}%` },
+    { label: 'How far attacks reach', value: s.range < 350 ? 'Short' : s.range < 550 ? 'Medium' : 'Long' },
+    { label: 'How fast attacks fly', value: s.projectileSpeed < 700 ? 'Slow' : s.projectileSpeed < 950 ? 'Medium' : 'Fast' },
+  ]);
+  const defenseRows = $derived([
+    { label: 'Damage reduction', value: `${Math.round(s.damageReduction * 100)}%`, cls: 'text-emerald-300' },
+    { label: 'Displacement resist', value: `${Math.round(s.displacementResist * 100)}%`, cls: 'text-emerald-300' },
+    { label: 'Move speed', value: `${s.moveSpeed}`, cls: 'text-white' },
+    { label: 'Experience gem pull', value: s.magnetRadius < 180 ? 'Small' : s.magnetRadius < 320 ? 'Medium' : 'Large', cls: 'text-white' },
+    { label: 'Ability recharge time', value: `${Math.round(s.abilityCooldownMult * 100)}%`, cls: 'text-white' },
+    { label: 'Pushback', value: `${s.knockbackXY}`, cls: 'text-white' },
+    { label: 'Launch height', value: `${s.knockbackZ}`, cls: 'text-white' },
+  ]);
 </script>
 
 <div class="pointer-events-auto vk-scrim vk-fade-in vk-gutter absolute inset-0 flex items-center justify-center backdrop-blur-md">
@@ -168,26 +192,12 @@
             <span>Offense</span>
           </div>
           <div class="grid grid-cols-2 gap-x-3 gap-y-2 font-mono text-[11px] tabular-nums sm:gap-x-4">
-            <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="min-w-0 truncate text-zinc-500">Damage</span>
-              <span class="font-bold text-white">{hud.stats.damage}</span>
-            </div>
-            <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="min-w-0 truncate text-zinc-500">Damage per second</span>
-              <span class="font-bold text-amber-300">{hud.stats.dpsEstimate}</span>
-            </div>
-            <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="min-w-0 truncate text-zinc-500">Attacks per second</span>
-              <span class="font-bold text-white">{hud.stats.attackRate.toFixed(2)}/s</span>
-            </div>
-            <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="min-w-0 truncate text-zinc-500">Critical-hit chance</span>
-              <span class="font-bold text-sky-300">{Math.round(hud.stats.critChance * 100)}%</span>
-            </div>
-            <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="min-w-0 truncate text-zinc-500">Critical-hit damage</span>
-              <span class="font-bold text-white">{hud.stats.critMultiplier.toFixed(2)}×</span>
-            </div>
+            {#each offenseRows as row (row.label)}
+              <div class="flex justify-between border-b border-white/6 pb-1">
+                <span class="min-w-0 truncate text-zinc-500">{row.label}</span>
+                <span class="font-bold {row.cls}">{row.value}</span>
+              </div>
+            {/each}
             {#if hud.stats.critChance >= 1}
               <div class="col-span-2 border-b border-white/6 pb-1 text-[10px] leading-snug text-zinc-500">
                 <span class="font-bold text-amber-300">Tier {critGuaranteedTier} critical hits guaranteed</span>
@@ -197,26 +207,12 @@
                 . Each higher tier hits harder and has no cap. Tier 2 deals {critTierTwoMult}× damage at your critical-hit damage.
               </div>
             {/if}
-            <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="min-w-0 truncate text-zinc-500">Attacks at once</span>
-              <span class="font-bold text-white">{hud.stats.projectileCount}</span>
-            </div>
-            <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="min-w-0 truncate text-zinc-500">Enemies pierced</span>
-              <span class="font-bold text-white">{hud.stats.pierce}</span>
-            </div>
-            <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="min-w-0 truncate text-zinc-500">Attack size</span>
-              <span class="font-bold text-white">{Math.round(hud.stats.area * 100)}%</span>
-            </div>
-            <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="min-w-0 truncate text-zinc-500">How far attacks reach</span>
-              <span class="font-bold text-white">{hud.stats.range < 350 ? 'Short' : hud.stats.range < 550 ? 'Medium' : 'Long'}</span>
-            </div>
-            <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="min-w-0 truncate text-zinc-500">How fast attacks fly</span>
-              <span class="font-bold text-white">{hud.stats.projectileSpeed < 700 ? 'Slow' : hud.stats.projectileSpeed < 950 ? 'Medium' : 'Fast'}</span>
-            </div>
+            {#each offenseRows2 as row (row.label)}
+              <div class="flex justify-between border-b border-white/6 pb-1">
+                <span class="min-w-0 truncate text-zinc-500">{row.label}</span>
+                <span class="font-bold text-white">{row.value}</span>
+              </div>
+            {/each}
           </div>
         </div>
 
@@ -227,34 +223,12 @@
             <span>Defense and utility</span>
           </div>
           <div class="grid grid-cols-2 gap-x-3 gap-y-2 font-mono text-[11px] tabular-nums sm:gap-x-4">
-            <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="min-w-0 truncate text-zinc-500">Damage reduction</span>
-              <span class="font-bold text-emerald-300">{Math.round(hud.stats.damageReduction * 100)}%</span>
-            </div>
-            <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="min-w-0 truncate text-zinc-500">Displacement resist</span>
-              <span class="font-bold text-emerald-300">{Math.round(hud.stats.displacementResist * 100)}%</span>
-            </div>
-            <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="min-w-0 truncate text-zinc-500">Move speed</span>
-              <span class="font-bold text-white">{hud.stats.moveSpeed}</span>
-            </div>
-            <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="min-w-0 truncate text-zinc-500">Experience gem pull</span>
-              <span class="font-bold text-white">{hud.stats.magnetRadius < 180 ? 'Small' : hud.stats.magnetRadius < 320 ? 'Medium' : 'Large'}</span>
-            </div>
-            <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="min-w-0 truncate text-zinc-500">Ability recharge time</span>
-              <span class="font-bold text-white">{Math.round(hud.stats.abilityCooldownMult * 100)}%</span>
-            </div>
-            <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="min-w-0 truncate text-zinc-500">Pushback</span>
-              <span class="font-bold text-white">{hud.stats.knockbackXY}</span>
-            </div>
-            <div class="flex justify-between border-b border-white/6 pb-1">
-              <span class="min-w-0 truncate text-zinc-500">Launch height</span>
-              <span class="font-bold text-white">{hud.stats.knockbackZ}</span>
-            </div>
+            {#each defenseRows as row (row.label)}
+              <div class="flex justify-between border-b border-white/6 pb-1">
+                <span class="min-w-0 truncate text-zinc-500">{row.label}</span>
+                <span class="font-bold {row.cls}">{row.value}</span>
+              </div>
+            {/each}
           </div>
 
           {#if hud.stats.hasPhoenix}
@@ -294,18 +268,16 @@
 
         <!-- Run Stats -->
         <div class="grid grid-cols-3 gap-2 border-t border-white/10 pt-4 text-center font-mono tabular-nums">
-          <div class="bg-black/35 py-2">
-            <div class="text-[9px] font-bold text-zinc-500 uppercase">Kills</div>
-            <div class="text-base font-black text-white">{hud.kills}</div>
-          </div>
-          <div class="bg-black/35 py-2">
-            <div class="text-[9px] font-bold text-zinc-500 uppercase">Elites</div>
-            <div class="text-base font-black text-amber-300">{hud.eliteKills}</div>
-          </div>
-          <div class="bg-black/35 py-2">
-            <div class="text-[9px] font-bold text-zinc-500 uppercase">Damage</div>
-            <div class="text-base font-black text-sky-300">{hud.damageDealt.toLocaleString()}</div>
-          </div>
+          {#each [
+            { label: 'Kills', value: hud.kills, cls: 'text-white' },
+            { label: 'Elites', value: hud.eliteKills, cls: 'text-amber-300' },
+            { label: 'Damage', value: hud.damageDealt.toLocaleString(), cls: 'text-sky-300' },
+          ] as tile (tile.label)}
+            <div class="bg-black/35 py-2">
+              <div class="text-[9px] font-bold text-zinc-500 uppercase">{tile.label}</div>
+              <div class="text-base font-black {tile.cls}">{tile.value}</div>
+            </div>
+          {/each}
         </div>
       </div>
 

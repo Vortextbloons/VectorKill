@@ -37,7 +37,7 @@ export const POOL_MICRO_ECHOES = 64;
 export const MAX_PROJ_HIT_IDS = 32;
 export const PROJ_TRAIL_LENGTH = 8;
 
-export const XP_DIFFICULTY_MULT = 1.35;
+const XP_DIFFICULTY_MULT = 1.35;
 
 /**
  * Steeper XP curve so weapon Mutations and skill points arrive slower, while

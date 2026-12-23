@@ -20,7 +20,7 @@ import { ISO_SCALE_X, ISO_SCALE_Y } from './IsoMath';
  * integrator and SpritePool rendering byte-for-byte.
  */
 
-export type GpuParticleKind = 'spark' | 'dust' | 'shard' | 'ember';
+type GpuParticleKind = 'spark' | 'dust' | 'shard' | 'ember';
 
 export function isGpuParticleKind(kind: Particle['kind']): kind is GpuParticleKind {
   return kind === 'spark' || kind === 'dust' || kind === 'shard' || kind === 'ember';

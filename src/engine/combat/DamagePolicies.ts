@@ -9,7 +9,7 @@ import { SOURCE_PROC_COEFF } from '../../data/procScaling';
  * Proc coefficients are NOT stored here: SOURCE_PROC_COEFF (data/procScaling) is
  * the single source of truth, resolved by source in applyDamagePolicyInto.
  */
-export type DamagePolicyName =
+type DamagePolicyName =
   'projectile' | 'ability' | 'statusTick' | 'explosion' | 'collision' | 'secondaryEffect' | 'hostile';
 
 type PolicyFlags = Pick<
@@ -24,6 +24,17 @@ type PolicyFlags = Pick<
   | 'showDamageNumber'
 >;
 
+const SECONDARY_FLAGS: PolicyFlags = {
+  fromPlayer: true,
+  canCrit: false,
+  applySourceModifiers: false,
+  applyTargetModifiers: true,
+  triggerOnHitHooks: true,
+  triggerOnKillHooks: true,
+  triggerPassiveHit: false,
+  showDamageNumber: true,
+};
+
 const POLICY_FLAGS: Record<DamagePolicyName, PolicyFlags> = {
   projectile: {
     fromPlayer: true,
@@ -35,16 +46,9 @@ const POLICY_FLAGS: Record<DamagePolicyName, PolicyFlags> = {
     triggerPassiveHit: false,
     showDamageNumber: true,
   },
-  ability: {
-    fromPlayer: true,
-    canCrit: false,
-    applySourceModifiers: false,
-    applyTargetModifiers: true,
-    triggerOnHitHooks: true,
-    triggerOnKillHooks: true,
-    triggerPassiveHit: false,
-    showDamageNumber: true,
-  },
+  // ability/explosion/collision/secondaryEffect share one flag set by design:
+  // player-sourced, no crit or source modifiers, but full target/hook reaction.
+  ability: SECONDARY_FLAGS,
   statusTick: {
     fromPlayer: true,
     canCrit: false,
@@ -55,36 +59,9 @@ const POLICY_FLAGS: Record<DamagePolicyName, PolicyFlags> = {
     triggerPassiveHit: false,
     showDamageNumber: true,
   },
-  explosion: {
-    fromPlayer: true,
-    canCrit: false,
-    applySourceModifiers: false,
-    applyTargetModifiers: true,
-    triggerOnHitHooks: true,
-    triggerOnKillHooks: true,
-    triggerPassiveHit: false,
-    showDamageNumber: true,
-  },
-  collision: {
-    fromPlayer: true,
-    canCrit: false,
-    applySourceModifiers: false,
-    applyTargetModifiers: true,
-    triggerOnHitHooks: true,
-    triggerOnKillHooks: true,
-    triggerPassiveHit: false,
-    showDamageNumber: true,
-  },
-  secondaryEffect: {
-    fromPlayer: true,
-    canCrit: false,
-    applySourceModifiers: false,
-    applyTargetModifiers: true,
-    triggerOnHitHooks: true,
-    triggerOnKillHooks: true,
-    triggerPassiveHit: false,
-    showDamageNumber: true,
-  },
+  explosion: SECONDARY_FLAGS,
+  collision: SECONDARY_FLAGS,
+  secondaryEffect: SECONDARY_FLAGS,
   hostile: {
     fromPlayer: false,
     canCrit: false,
@@ -97,7 +74,7 @@ const POLICY_FLAGS: Record<DamagePolicyName, PolicyFlags> = {
   },
 };
 
-export type DamageRequestInit = Pick<DamageRequest, 'source' | 'target' | 'baseDamage' | 'dirX' | 'dirY'> &
+type DamageRequestInit = Pick<DamageRequest, 'source' | 'target' | 'baseDamage' | 'dirX' | 'dirY'> &
   Partial<Omit<DamageRequest, 'source' | 'target' | 'baseDamage' | 'dirX' | 'dirY'>>;
 
 /**

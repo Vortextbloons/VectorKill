@@ -5,7 +5,7 @@
  * silhouette, accent-coloured face, and cream engraved detail on top. Every
  * part is bespoke per mutation — no shared placeholder faces or details.
  */
-export type MutationIconPaths = readonly [silhouette: string, face: string, detail: string];
+type MutationIconPaths = readonly [silhouette: string, face: string, detail: string];
 
 export const MUTATION_ICONS: Record<string, MutationIconPaths> = {
   // Kyoka · Prism-Lock Rifle & Kit (15)

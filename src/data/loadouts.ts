@@ -155,7 +155,7 @@ const yBase = CHARACTER_MAP.yumi;
 const rBase = CHARACTER_MAP.raigo;
 const kyBase = CHARACTER_MAP.kyoka;
 
-export const LOADOUT_OPTIONS: LoadoutOption[] = [
+const LOADOUT_OPTIONS: LoadoutOption[] = [
   // Kensei
   { id: 'kinetic_slash', characterId: 'kensei', slot: 'weapon', isDefault: true, name: 'Kinetic Slash', subtitle: 'Melee Wave', description: 'Sweeping sword waves toward the nearest enemy. Wide arcs with reliable pierce.', accentHex: '#38bdf8', accentColor: 0x38bdf8, iconId: 'k_wpn_1', weaponId: 'kinetic_slash' },
   { id: 'gale_shuriken', characterId: 'kensei', slot: 'weapon', isDefault: false, name: 'Gale Shuriken', subtitle: 'Curving Fan', description: 'Rapid 3-shuriken spread that curves with your movement direction. Strafing bends the blades into sweeping arcs.', accentHex: '#06b6d4', accentColor: 0x06b6d4, iconId: 'gs_wpn_1', weaponId: 'gale_shuriken', skillBranch: galeShurikenBranch, mutations: ['shuriken_whirl', 'whiplash_reversal', 'slipknot_saw', 'zephyr_ricochet'] },
@@ -221,10 +221,6 @@ export const LOADOUT_OPTIONS: LoadoutOption[] = [
 
 const OPTION_BY_ID: Record<string, LoadoutOption> = Object.fromEntries(LOADOUT_OPTIONS.map((o) => [o.id, o]));
 const STORAGE_KEY = 'vectorkill_loadouts_v1';
-
-export function getLoadoutOption(id: string): LoadoutOption | undefined {
-  return OPTION_BY_ID[id];
-}
 
 export function getLoadoutOptionsForSlot(characterId: string, slot: LoadoutSlot): LoadoutOption[] {
   return LOADOUT_OPTIONS.filter((o) => o.characterId === characterId && o.slot === slot);

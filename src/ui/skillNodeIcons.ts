@@ -5,7 +5,7 @@
  * stroked body, the face is the accent-coloured facet, and the detail
  * is the cream engraved linework on top.
  */
-export type SkillNodeIconPaths = readonly [silhouette: string, face: string, detail: string];
+type SkillNodeIconPaths = readonly [silhouette: string, face: string, detail: string];
 
 export const SKILL_NODE_ICONS: Record<string, SkillNodeIconPaths> = {
   // Raigo · Thruster Maul

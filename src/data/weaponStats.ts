@@ -1,6 +1,6 @@
 import type { WeaponStats } from './types';
 
-export interface CombatStatSummary {
+interface CombatStatSummary {
   attackRate: number;
   avgCritMult: number;
   dpsEstimate: number;
@@ -49,7 +49,7 @@ export function guaranteedCritTier(totalChance: number): number {
  * yellow -> orange -> red -> fuchsia -> violet -> sky, then repeats while the
  * exclamation count and damage-number scale keep growing with the tier.
  */
-export const CRIT_TIER_COLORS = [0xfef08a, 0xfb923c, 0xfb7185, 0xe879f9, 0xa78bfa, 0x7dd3fc] as const;
+const CRIT_TIER_COLORS = [0xfef08a, 0xfb923c, 0xfb7185, 0xe879f9, 0xa78bfa, 0x7dd3fc] as const;
 
 export function getCritTierColor(tier: number): number {
   if (tier <= 0) return CRIT_TIER_COLORS[0];

@@ -1,4 +1,5 @@
 import type { BrazierState, PillarState } from '../../data/types';
+import { WORLD_GRID_MIN } from '../SpatialHash';
 
 /**
  * Broad phase for the static arena obstacles (pillars / braziers).
@@ -18,7 +19,7 @@ import type { BrazierState, PillarState } from '../../data/types';
  * that runs between candidate iterations.
  */
 const CELL_SIZE = 192;
-const GRID_MIN = -3072;
+const GRID_MIN = WORLD_GRID_MIN;
 const COLS = 32; // 32 * 192 = 6144 -> [-3072, +3072], same extent as SpatialHash
 const ROWS = 32;
 const CELL_COUNT = COLS * ROWS;

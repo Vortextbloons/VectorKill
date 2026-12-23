@@ -53,7 +53,7 @@ export interface GameRenderHost {
   getQualityTier?(): number;
 }
 
-export interface GameCallbacks {
+interface GameCallbacks {
   onSnapshot?: (snap: HudSnapshot) => void;
   onBenchmarkLive?: (state: BenchmarkLiveState | null) => void;
   onBenchmarkResult?: (result: BenchmarkResult, history: BenchmarkResult[]) => void;

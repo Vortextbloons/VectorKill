@@ -1,11 +1,8 @@
 import { Container, Graphics } from 'pixi.js';
+import { detailCount } from './VfxBatch';
 import { ISO_SCALE_X, ISO_SCALE_Y, type ViewBounds, worldToScreenInto } from './IsoMath';
 import { segmentVisible } from './ViewCull';
 import type { World } from '../engine/world/World';
-
-function detailCount(trail: number, low: number, mid: number, high: number): number {
-  return trail >= 8 ? high : trail >= 5 ? mid : low;
-}
 
 /** Renders ground telegraphs and hazard previews on the decal layer. */
 export class VfxTelegraphRenderer {

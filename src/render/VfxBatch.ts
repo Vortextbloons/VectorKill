@@ -7,6 +7,11 @@ import { worldToScreenInto } from './IsoMath';
  * Primitives that would overflow capacity are dropped whole, never clipped.
  */
 export const CRESCENT_SEGS = 12;
+
+/** Detail tier by trail budget: high at full quality, mid/compressed below. */
+export function detailCount(trail: number, low: number, mid: number, high: number): number {
+  return trail >= 8 ? high : trail >= 5 ? mid : low;
+}
 const CRESCENT_POINTS = CRESCENT_SEGS + 1;
 const CRESCENT_VERTS = CRESCENT_POINTS * 2;
 const CRESCENT_INDICES = CRESCENT_SEGS * 6;

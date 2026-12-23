@@ -1,6 +1,6 @@
 import { pickWeighted } from './weightedRoll';
 import { canProc, critProcScale } from './procScaling';
-import { NO_HIT_OVERRIDE, normalizeUpgradeRegistry } from './upgradeDefinitions';
+import { NO_HIT_OVERRIDE, normalizeUpgradeRegistry, pct } from './upgradeDefinitions';
 import type {
   AbilityParams,
   ActiveUpgrade,
@@ -16,7 +16,7 @@ import type {
 } from './types';
 
 export const MAX_EQUIPPED_MUTATIONS = 5;
-export const MUTATION_UPGRADE_MIN_OWNED = 3;
+const MUTATION_UPGRADE_MIN_OWNED = 3;
 
 export type { MutationRollMode };
 
@@ -33,7 +33,6 @@ export function getNextMutationRollMode(
   return lastMutationWasNew ? 'upgrade' : 'new';
 }
 
-const pct = (v: number): string => `${Math.round(v * 1000) / 10}%`;
 
 /** Soft asymptotic cap: approaches `cap` smoothly as stacks -> infinity. */
 const softCap = (base: number, maxBonus: number, stacks: number, rate = 0.25): number =>
@@ -63,8 +62,8 @@ const RUIN_BASE_RAD = 64;
 const RUIN_BASE_DMG = 0.4;
 const RUIN_STACK_DMG = 0.15;
 
-export const EXEC_LOW_BONUS_BASE = 0.35;
-export const EXEC_LOW_BONUS_STACK = 0.2;
+const EXEC_LOW_BONUS_BASE = 0.35;
+const EXEC_LOW_BONUS_STACK = 0.2;
 export const RUIN_MARK_CRIT_BONUS = RUIN_CRIT_BONUS;
 export const RUIN_BRAND_MAX_JUMPS = 6;
 export const RUIN_BRAND_AMP_PER_JUMP = 0.1;
@@ -73,10 +72,10 @@ export const BOOMERANG_RETURN_DAMAGE_MULT = 0.6;
 /** Boomerang Arc: bonus crit multiplier on return hits at rank 1 (+20% crit damage). */
 export const BOOMERANG_RETURN_CRIT_BONUS = 0.2;
 /** Boomerang Arc per extra rank: +15% weapon damage. */
-export const BOOMERANG_STACK_DAMAGE_BONUS = 0.15;
+const BOOMERANG_STACK_DAMAGE_BONUS = 0.15;
 /** Boomerang Arc per extra rank: +15% return crit damage (crit multiplier points). */
-export const BOOMERANG_STACK_CRIT_BONUS = 0.15;
-export const BOOMERANG_RETURN_CRIT_CAP = 1.2;
+const BOOMERANG_STACK_CRIT_BONUS = 0.15;
+const BOOMERANG_RETURN_CRIT_CAP = 1.2;
 /** Boomerang Arc return speed: base factor of projectile speed, +per extra rank, capped. */
 export const BOOMERANG_RETURN_SPEED_BASE = 1.25;
 export const BOOMERANG_RETURN_SPEED_PER_STACK = 0.1;
@@ -93,7 +92,7 @@ export const HANG_TIME_GRAVITY_MULT = 2;
 export const SHUTTER_FREEZE_RADIUS = 320;
 export const SHUTTER_FREEZE_DURATION = 2.0;
 export const SHUTTER_FREEZE_CD_SHAVE = 0.15;
-export const HORIZON_SWEEP_ARC_RAD = (75 * Math.PI) / 180;
+const HORIZON_SWEEP_ARC_RAD = (75 * Math.PI) / 180;
 export const ORBITAL_HALO_RADIUS = 220;
 export const ORBITAL_HALO_DURATION = 4.5;
 export const CURTAIN_BARRAGE_DURATION = 3.0;

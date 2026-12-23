@@ -12,6 +12,9 @@
  * to its literal key, keeping `keyof typeof REGISTRY` unions intact.
  */
 
+/** Percentage label for description text (one decimal place when needed). */
+export const pct = (v: number): string => `${Math.round(v * 1000) / 10}%`;
+
 /** Knockback overrides an `onHit` hook may return. */
 interface HitOverride {
   overrideKnockbackXY?: number;

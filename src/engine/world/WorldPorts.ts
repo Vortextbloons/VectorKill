@@ -22,7 +22,7 @@ import type { GameRng } from '../rng';
 import type { SpatialHash } from '../SpatialHash';
 
 /** Entities and pools a weapon/ability simulation reads or returns to. */
-export interface WorldEntityPort {
+interface WorldEntityPort {
   readonly enemies: Enemy[];
   readonly activeEnemyCount: number;
   readonly enemyProjectiles: EnemyProjectile[];
@@ -42,7 +42,7 @@ export interface WorldEntityPort {
 }
 
 /** Presentation-facing simulation feedback accessible to data behaviors. */
-export interface WorldEffectPort {
+interface WorldEffectPort {
   readonly events: EventQueue;
   addHitStop(duration: number): void;
   addShake(magnitude: number, dirX?: number, dirY?: number): void;
@@ -117,7 +117,7 @@ export interface WorldEffectPort {
 }
 
 /** Player stats, build lookups and run totals read by weapon/upgrade behaviors. */
-export interface WorldStatsPort {
+interface WorldStatsPort {
   readonly player: PlayerState;
   readonly weapon: WeaponConfig;
   readonly weaponBehavior: WeaponBehavior;

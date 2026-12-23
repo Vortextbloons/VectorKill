@@ -27,7 +27,7 @@ export const PRISM_LENS_BASE_MAX = 2;
 export const PRISM_LENS_PLACE_DIST = 155;
 export const PRISM_LENS_CORRIDOR_RANGE = 540;
 
-export interface FacetProfile {
+interface FacetProfile {
   readonly id: PrismFacetId;
   readonly name: string;
   readonly shortName: string;

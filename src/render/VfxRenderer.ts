@@ -7,16 +7,10 @@ import { VfxDecalsRenderer } from './VfxDecalsRenderer';
 import { VfxTelegraphRenderer } from './VfxTelegraphRenderer';
 import { SpritePool, type EffectTextures } from './SpritePool';
 import { BatchedVfxMesh } from './BatchedVfxMesh';
-import { CRESCENT_SEGS, type VfxBatch } from './VfxBatch';
+import { CRESCENT_SEGS, detailCount, type VfxBatch } from './VfxBatch';
 import { isGpuParticleKind } from './GpuParticles';
 import { GpuParticleMesh } from './GpuParticleMesh';
-import {
-  POOL_DECALS,
-  POOL_ENEMY_PROJECTILES,
-  POOL_PARTICLES,
-  PROJ_TRAIL_LENGTH,
-  type World,
-} from '../engine/world/World';
+import { POOL_ENEMY_PROJECTILES, POOL_PARTICLES, PROJ_TRAIL_LENGTH, type World } from '../engine/world/World';
 import { ISO_SCALE_X, ISO_SCALE_Y, type ViewBounds, worldToScreenInto } from './IsoMath';
 import { rectVisible, segmentVisible } from './ViewCull';
 import { SYNERGY_COLOR_A, SYNERGY_COLOR_B, firstActiveSynergy, firstActiveSynergyFor } from '../data/visualSynergies';
@@ -27,18 +21,10 @@ import { SYNERGY_COLOR_A, SYNERGY_COLOR_B, firstActiveSynergy, firstActiveSynerg
 // Squall rings), so no cue is silently dropped. Decals peak at 73 verts/216
 // indices each x96; particles at 900 large rings with ripple (28-seg outer +
 // 20-seg inner) = 86,400 verts / 259,200 indices.
-const DECAL_MAX_VERTS = POOL_DECALS * 86;
-const DECAL_MAX_INDICES = POOL_DECALS * 256;
 const SLASH_MAX_VERTS = 110_000;
 const SLASH_MAX_INDICES = 204_800;
 const PARTICLE_MAX_VERTS = 98_304;
 const PARTICLE_MAX_INDICES = 262_144;
-
-// quality.trail is 3/5/8 across low/balanced/ultra tiers; scale only decorative
-// counts/maintenance detail with it, never the geometry of gameplay cues.
-function detailCount(trail: number, low: number, mid: number, high: number): number {
-  return trail >= 8 ? high : trail >= 5 ? mid : low;
-}
 
 export class VfxRenderer {
   private readonly decals: VfxDecalsRenderer;

@@ -8,3 +8,8 @@ export function audioRandom(): number {
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
+
+/** Subtle pitch-variation multiplier (1 ± span) so rapid repeated cues stay crisp, never fatiguing. */
+export function audioJitter(span: number): number {
+  return 1 + (audioRandom() - 0.5) * 2 * span;
+}

@@ -20,8 +20,8 @@ export function generateRunSeed(): number {
   return (Math.floor(Math.random() * 0x100000000) ^ (Date.now() & 0xffffffff)) >>> 0;
 }
 
-export const RNG_STREAMS = ['combat', 'loot', 'wave', 'cosmetic'] as const;
-export type RngStreamName = (typeof RNG_STREAMS)[number];
+const RNG_STREAMS = ['combat', 'loot', 'wave', 'cosmetic'] as const;
+type RngStreamName = (typeof RNG_STREAMS)[number];
 
 /** Mulberry32 value step for a given post-advance state (allocation-free). */
 function mulberry32Value(state: number): number {

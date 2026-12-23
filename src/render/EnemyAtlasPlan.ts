@@ -1,7 +1,7 @@
 import type { EnemyArchetype } from '../data/types';
 
 export const ATLAS_FRAMES = 12;
-export const ATLAS_VARIANTS = 5;
+const ATLAS_VARIANTS = 5;
 export const LAUNCH_VARIANT = 4;
 export const POSES_PER_ARCHETYPE = ATLAS_FRAMES * ATLAS_VARIANTS;
 

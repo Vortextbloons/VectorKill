@@ -80,7 +80,7 @@ describe('combat hook infrastructure', () => {
       },
     } as unknown as ItemDefinition;
     entry = { def, stacks: 1 };
-    world.statResolver.itemOnHitHooks.push(entry);
+    world.statResolver.itemHookBuckets.hit.hooks.push(entry);
     const fatalDef = {
       id: 'test_deep_fatal',
       onFatalDamage: () => {
@@ -88,7 +88,7 @@ describe('combat hook infrastructure', () => {
         return false;
       },
     } as unknown as ItemDefinition;
-    world.statResolver.itemOnFatalDamageHooks.push({ def: fatalDef, stacks: 1 });
+    world.statResolver.itemHookBuckets.fatalDamage.hooks.push({ def: fatalDef, stacks: 1 });
 
     hooks.runOnHit(world, proj, enemy, 1, 10, { xy: 0, z: 0 }, 1, 0, coeffAt(1));
 
@@ -144,18 +144,18 @@ describe('combat hook infrastructure', () => {
     } as unknown as MutationDefinition;
 
     const sr = world.statResolver;
-    sr.itemOnMoveHooks.push({ def: itemDef, stacks: 1 });
-    sr.mutationOnTickHooks.push({ def: mutDef, stacks: 1 });
-    sr.itemOnFireHooks.push({ def: itemDef, stacks: 1 });
-    sr.mutationOnFireHooks.push({ def: mutDef, stacks: 1 });
-    sr.itemOnHitHooks.push({ def: itemDef, stacks: 1 });
-    sr.mutationOnHitHooks.push({ def: mutDef, stacks: 1 });
-    sr.itemOnKillHooks.push({ def: itemDef, stacks: 1 });
-    sr.mutationOnKillHooks.push({ def: mutDef, stacks: 1 });
-    sr.itemOnAbilityCastHooks.push({ def: itemDef, stacks: 1 });
-    sr.mutationOnAbilityCastHooks.push({ def: mutDef, stacks: 1 });
-    sr.itemGetTargetDamageMultHooks.push({ def: itemDef, stacks: 1 });
-    sr.mutationGetDamageMultHooks.push({ def: mutDef, stacks: 1 });
+    sr.itemHookBuckets.move.hooks.push({ def: itemDef, stacks: 1 });
+    sr.mutationHookBuckets.tick.hooks.push({ def: mutDef, stacks: 1 });
+    sr.itemHookBuckets.fire.hooks.push({ def: itemDef, stacks: 1 });
+    sr.mutationHookBuckets.fire.hooks.push({ def: mutDef, stacks: 1 });
+    sr.itemHookBuckets.hit.hooks.push({ def: itemDef, stacks: 1 });
+    sr.mutationHookBuckets.hit.hooks.push({ def: mutDef, stacks: 1 });
+    sr.itemHookBuckets.kill.hooks.push({ def: itemDef, stacks: 1 });
+    sr.mutationHookBuckets.kill.hooks.push({ def: mutDef, stacks: 1 });
+    sr.itemHookBuckets.abilityCast.hooks.push({ def: itemDef, stacks: 1 });
+    sr.mutationHookBuckets.abilityCast.hooks.push({ def: mutDef, stacks: 1 });
+    sr.itemHookBuckets.targetDamageMult.hooks.push({ def: itemDef, stacks: 1 });
+    sr.mutationHookBuckets.damageMult.hooks.push({ def: mutDef, stacks: 1 });
 
     const expectOrder = (expected: string[]): void => expect(order.splice(0)).toEqual(expected);
     hooks.runOnMove(world, 0.016, 0);
@@ -190,7 +190,7 @@ describe('combat hook infrastructure', () => {
         return {};
       },
     } as unknown as ItemDefinition;
-    world.statResolver.itemOnHitHooks.push({ def, stacks: 1 });
+    world.statResolver.itemHookBuckets.hit.hooks.push({ def, stacks: 1 });
 
     expect(() => hooks.runOnHit(world, proj, enemy, 1, 10, { xy: 0, z: 0 }, 1, 0, 0.5)).toThrow('hook boom');
     expect(hooks.getWorld()).toBeNull();
@@ -237,7 +237,7 @@ describe('combat hook infrastructure', () => {
         ctx.triggerShatterExplosion(enemy.x, enemy.y, 120, 50, enemy.id, 'shrapnel');
       },
     } as unknown as ItemDefinition;
-    world.statResolver.itemOnKillHooks.push({ def, stacks: 1 });
+    world.statResolver.itemHookBuckets.kill.hooks.push({ def, stacks: 1 });
 
     combat.damage.applyDamage(world, {
       source: 'projectile',

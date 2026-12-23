@@ -1,6 +1,6 @@
 import type { RunPhase } from '../data/types';
 
-export type RuntimeStatus = 'idle' | 'loading' | 'ready' | 'error';
+type RuntimeStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 /**
  * Tiny reactive shell state. Kept free of engine/data runtime imports so

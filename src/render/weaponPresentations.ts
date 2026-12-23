@@ -14,7 +14,7 @@ export interface WeaponHandOut {
   pull: number;
 }
 
-export interface WeaponPoseContext {
+interface WeaponPoseContext {
   player: PlayerState;
   neckX: number;
   neckY: number;
@@ -56,7 +56,7 @@ export interface WeaponDrawContext extends WeaponPoseContext {
   weaponTint: number;
 }
 
-export interface WeaponPresentation {
+interface WeaponPresentation {
   readonly stanceWidth?: number;
   readonly supportsChargePose?: boolean;
   readonly drawsHeadband: boolean;
@@ -697,7 +697,7 @@ const furnacePilebunkerPresentation: WeaponPresentation = {
   drawDroppedWeapon: drawDefaultDroppedWeapon,
 };
 
-export const WEAPON_PRESENTATIONS = {
+const WEAPON_PRESENTATIONS = {
   kinetic_slash: kineticSlashPresentation,
   spirit_bow: spiritBowPresentation,
   thruster_maul: thrusterMaulPresentation,

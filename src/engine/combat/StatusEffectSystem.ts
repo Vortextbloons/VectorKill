@@ -7,13 +7,13 @@ import type { World } from '../world/World';
 import type { CombatHooks } from './CombatHooks';
 
 /** Burn gains +8% damage per stack (bleed's per-stack bonus comes from its source and is higher). */
-export const BURN_STACK_BONUS = 0.08;
+const BURN_STACK_BONUS = 0.08;
 
 const TICK_INTERVAL = 0.5;
 
 export const BASE_SLOW_STRENGTH = 0.3;
 export const TETHER_PIN_MAX_STACKS = 5;
-export const TETHER_PIN_SLOW_PER_STACK = 0.1;
+const TETHER_PIN_SLOW_PER_STACK = 0.1;
 export const TETHER_PIN_STORE_RATIO = 0.25;
 /** War Drummer / Warbanner rally buff: movement, damage and attack tempo. */
 export const RALLY_SPEED_MULT = 1.42;

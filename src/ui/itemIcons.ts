@@ -5,7 +5,7 @@
  * stroked silhouette, accent-coloured face, and cream engraved detail on
  * top. Every part is bespoke per item — no shared placeholder faces.
  */
-export type ItemIconPaths = readonly [silhouette: string, face: string, detail: string];
+type ItemIconPaths = readonly [silhouette: string, face: string, detail: string];
 
 export const ITEM_ICONS: Record<string, ItemIconPaths> = {
   silk_bobbin: [

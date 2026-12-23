@@ -277,7 +277,7 @@ export interface SimEvent {
   isEcho: boolean;
 }
 
-export const MAX_SIM_EVENTS = 256;
+const MAX_SIM_EVENTS = 256;
 
 export class EventQueue {
   private readonly buffer: SimEvent[];

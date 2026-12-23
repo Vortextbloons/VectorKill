@@ -28,8 +28,9 @@ export interface GameIntentHandlers {
 }
 
 // Placeholder snapshot for the shell/title before the lazy runtime's first push.
-// Persisted fields come from their shared owners; gameplay defaults come from
-// HudSnapshotBuilder once Game is constructed.
+// This is the single initial-state source: gameplay fields mirror the default
+// character (Kensei) registry entries, persisted fields come from their owners,
+// and the first real snapshot replaces it wholesale once Game is constructed.
 const NO_CHOICES: never[] = [];
 const initialBestScores = readBestScores();
 const initialSnapshot: HudSnapshot = {
@@ -51,10 +52,10 @@ const initialSnapshot: HudSnapshot = {
   shieldDelaySeconds: 0,
   redlineHeat: 0,
   buffs: [],
-  hp: 100,
-  maxHp: 100,
+  hp: 80,
+  maxHp: 80,
   xp: 0,
-  xpToNext: 5,
+  xpToNext: 24,
   level: 1,
   elapsedSeconds: 0,
   kills: 0,
@@ -75,28 +76,28 @@ const initialSnapshot: HudSnapshot = {
       id: 'gale_step',
       slot: 0,
       name: 'Gale Step',
-      iconId: 'gale_step',
+      iconId: 'k_ab1_1',
       keyLabel: 'SPACE',
       description: '',
       charges: 3,
       maxCharges: 3,
       flashing: false,
       cooldownLeft: 0,
-      cooldownMax: 1,
+      cooldownMax: 4.5,
       accentHex: '#38bdf8',
     },
     {
       id: 'tempest_draw',
       slot: 1,
       name: 'Tempest Draw',
-      iconId: 'tempest_draw',
+      iconId: 'k_ab2_1',
       keyLabel: 'E',
       description: '',
       charges: 1,
       maxCharges: 1,
       flashing: false,
       cooldownLeft: 0,
-      cooldownMax: 1,
+      cooldownMax: 12,
       accentHex: '#a78bfa',
     },
   ],
@@ -202,81 +203,27 @@ export const hudStore = {
     setShellPhase(next.phase);
   },
 
-  startGame(characterId = 'kensei', loadout?: Partial<CharacterLoadoutSelection>): void {
-    dispatch((h) => h.startGame(characterId, loadout));
-  },
-
-  openCharacterSelect(): void {
-    dispatch((h) => h.openCharacterSelect());
-  },
-
-  closeCharacterSelect(): void {
-    dispatch((h) => h.closeCharacterSelect());
-  },
-
-  previewCharacter(characterId: string, loadout?: Partial<CharacterLoadoutSelection>): void {
-    dispatch((h) => h.previewCharacter(characterId, loadout));
-  },
-
-  pickUpgrade(id: string): void {
-    dispatch((h) => h.pickUpgrade(id));
-  },
-
-  revealChest(): void {
-    dispatch((h) => h.revealChest());
-  },
-
-  triggerAbility(slot: 0 | 1): void {
-    dispatch((h) => h.triggerAbility(slot));
-  },
-
-  toggleSkillTree(): void {
-    dispatch((h) => h.toggleSkillTree());
-  },
-
-  toggleCharacterSheet(): void {
-    dispatch((h) => h.toggleCharacterSheet());
-  },
-
-  unlockSkill(nodeId: string): void {
-    dispatch((h) => h.unlockSkill(nodeId));
-  },
-
-  togglePause(): void {
-    dispatch((h) => h.togglePause());
-  },
-
-  restart(): void {
-    dispatch((h) => h.restart());
-  },
-
-  returnToTitle(): void {
-    dispatch((h) => h.returnToTitle());
-  },
-
-  toggleMute(): void {
-    dispatch((h) => h.toggleMute());
-  },
-
-  openSettings(): void {
-    dispatch((h) => h.openSettings());
-  },
-
-  closeSettings(): void {
-    dispatch((h) => h.closeSettings());
-  },
-
-  startBenchmark(choice: BenchmarkPresetChoice): void {
-    dispatch((h) => h.startBenchmark(choice));
-  },
-
-  cancelBenchmark(): void {
-    dispatch((h) => h.cancelBenchmark());
-  },
-
-  setMoveVector(x: number, y: number): void {
-    dispatch((h) => h.setMoveVector(x, y));
-  },
+  startGame: (characterId = 'kensei', loadout?: Partial<CharacterLoadoutSelection>) =>
+    dispatch((h) => h.startGame(characterId, loadout)),
+  openCharacterSelect: () => dispatch((h) => h.openCharacterSelect()),
+  closeCharacterSelect: () => dispatch((h) => h.closeCharacterSelect()),
+  previewCharacter: (characterId: string, loadout?: Partial<CharacterLoadoutSelection>) =>
+    dispatch((h) => h.previewCharacter(characterId, loadout)),
+  pickUpgrade: (id: string) => dispatch((h) => h.pickUpgrade(id)),
+  revealChest: () => dispatch((h) => h.revealChest()),
+  triggerAbility: (slot: 0 | 1) => dispatch((h) => h.triggerAbility(slot)),
+  toggleSkillTree: () => dispatch((h) => h.toggleSkillTree()),
+  toggleCharacterSheet: () => dispatch((h) => h.toggleCharacterSheet()),
+  unlockSkill: (nodeId: string) => dispatch((h) => h.unlockSkill(nodeId)),
+  togglePause: () => dispatch((h) => h.togglePause()),
+  restart: () => dispatch((h) => h.restart()),
+  returnToTitle: () => dispatch((h) => h.returnToTitle()),
+  toggleMute: () => dispatch((h) => h.toggleMute()),
+  openSettings: () => dispatch((h) => h.openSettings()),
+  closeSettings: () => dispatch((h) => h.closeSettings()),
+  startBenchmark: (choice: BenchmarkPresetChoice) => dispatch((h) => h.startBenchmark(choice)),
+  cancelBenchmark: () => dispatch((h) => h.cancelBenchmark()),
+  setMoveVector: (x: number, y: number) => dispatch((h) => h.setMoveVector(x, y)),
 };
 
 export function formatRunTime(totalSeconds: number): string {

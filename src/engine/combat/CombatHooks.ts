@@ -10,7 +10,7 @@ const MAX_HOOK_DEPTH = 8;
 const HOOK_CONTEXT_CAPACITY = 64;
 const PROC_STACK_CAPACITY = 64;
 
-export interface CombatHookDelegate {
+interface CombatHookDelegate {
   spawnDelayedSlash: MutationHookContext['spawnDelayedSlash'];
   spawnEmberBurst: (x: number, y: number, radius: number, damage: number) => void;
   spawnFrostBurst: (x: number, y: number, radius: number, damage: number, excludeId: number) => void;
@@ -871,8 +871,8 @@ export class CombatHooks {
   }
 
   runOnMove(world: World, dt: number, moveMagnitude: number): void {
-    const itemHooks = world.statResolver.itemOnMoveHooks;
-    const mutHooks = world.statResolver.mutationOnTickHooks;
+    const itemHooks = world.statResolver.itemHookBuckets.move.hooks;
+    const mutHooks = world.statResolver.mutationHookBuckets.tick.hooks;
     if (itemHooks.length === 0 && mutHooks.length === 0) return;
     const prev = this.enterWorld(world);
     try {
@@ -900,8 +900,8 @@ export class CombatHooks {
   }
 
   runOnFire(world: World, proj: Projectile): void {
-    const mutHooks = world.statResolver.mutationOnFireHooks;
-    const itemHooks = world.statResolver.itemOnFireHooks;
+    const mutHooks = world.statResolver.mutationHookBuckets.fire.hooks;
+    const itemHooks = world.statResolver.itemHookBuckets.fire.hooks;
     if (mutHooks.length === 0 && itemHooks.length === 0) return;
     const prev = this.enterWorld(world);
     try {
@@ -929,7 +929,7 @@ export class CombatHooks {
   }
 
   runOnProjectileUpdate(world: World, proj: Projectile, dt: number): void {
-    const mutHooks = world.statResolver.mutationOnUpdateHooks;
+    const mutHooks = world.statResolver.mutationHookBuckets.update.hooks;
     if (mutHooks.length === 0) return;
     const prev = this.enterWorld(world);
     try {
@@ -948,7 +948,7 @@ export class CombatHooks {
   }
 
   runOnProjectileExpire(world: World, proj: Projectile): void {
-    const mutHooks = world.statResolver.mutationOnExpireHooks;
+    const mutHooks = world.statResolver.mutationHookBuckets.expire.hooks;
     if (mutHooks.length === 0) return;
     const prev = this.enterWorld(world);
     try {
@@ -967,8 +967,8 @@ export class CombatHooks {
   }
 
   runGetDamageMult(world: World, enemy: Enemy): number {
-    const mutHooks = world.statResolver.mutationGetDamageMultHooks;
-    const itemHooks = world.statResolver.itemGetTargetDamageMultHooks;
+    const mutHooks = world.statResolver.mutationHookBuckets.damageMult.hooks;
+    const itemHooks = world.statResolver.itemHookBuckets.targetDamageMult.hooks;
     if (mutHooks.length === 0 && itemHooks.length === 0) return 1;
     let mult = 1;
     for (let i = 0; i < mutHooks.length; i++) {
@@ -1003,8 +1003,8 @@ export class CombatHooks {
     isMicroEcho = false,
     inheritedCritTier = 0,
   ): void {
-    const mutHooks = world.statResolver.mutationOnHitHooks;
-    const itemHooks = world.statResolver.itemOnHitHooks;
+    const mutHooks = world.statResolver.mutationHookBuckets.hit.hooks;
+    const itemHooks = world.statResolver.itemHookBuckets.hit.hooks;
     if (mutHooks.length === 0 && itemHooks.length === 0) return;
     const prev = this.enterWorld(world);
     // Inherited crit tiers scale proc outcomes but never make a secondary hit
@@ -1063,7 +1063,7 @@ export class CombatHooks {
   }
 
   runOnEnemyLaunch(world: World, enemy: Enemy, baseDamage: number): number {
-    const hooks = world.statResolver.itemOnEnemyLaunchHooks;
+    const hooks = world.statResolver.itemHookBuckets.enemyLaunch.hooks;
     if (hooks.length === 0) return 0;
     let extraZ = 0;
     const prev = this.enterWorld(world);
@@ -1094,8 +1094,8 @@ export class CombatHooks {
     overkillDamage = 0,
     procCoeff = 1,
   ): void {
-    const mutHooks = world.statResolver.mutationOnKillHooks;
-    const itemHooks = world.statResolver.itemOnKillHooks;
+    const mutHooks = world.statResolver.mutationHookBuckets.kill.hooks;
+    const itemHooks = world.statResolver.itemHookBuckets.kill.hooks;
     if (mutHooks.length === 0 && itemHooks.length === 0) return;
     const prev = this.enterWorld(world);
     this.pushProc(procCoeff, critTier);
@@ -1136,8 +1136,8 @@ export class CombatHooks {
   }
 
   runOnAbilityCast(world: World, slot: 0 | 1): void {
-    const itemHooks = world.statResolver.itemOnAbilityCastHooks;
-    const mutHooks = world.statResolver.mutationOnAbilityCastHooks;
+    const itemHooks = world.statResolver.itemHookBuckets.abilityCast.hooks;
+    const mutHooks = world.statResolver.mutationHookBuckets.abilityCast.hooks;
     if (itemHooks.length === 0 && mutHooks.length === 0) return;
     const prev = this.enterWorld(world);
     try {
@@ -1165,7 +1165,7 @@ export class CombatHooks {
   }
 
   runGetIncomingDamageMult(world: World, enemy: Enemy): number {
-    const hooks = world.statResolver.itemGetIncomingDamageMultHooks;
+    const hooks = world.statResolver.itemHookBuckets.incomingDamageMult.hooks;
     if (hooks.length === 0) return 1;
     let mult = 1;
     for (let i = 0; i < hooks.length; i++) {
@@ -1176,7 +1176,7 @@ export class CombatHooks {
   }
 
   runOnEnemyAirborne(world: World, enemy: Enemy): void {
-    const hooks = world.statResolver.itemOnEnemyAirborneHooks;
+    const hooks = world.statResolver.itemHookBuckets.enemyAirborne.hooks;
     if (hooks.length === 0) return;
     const prev = this.enterWorld(world);
     try {
@@ -1196,7 +1196,7 @@ export class CombatHooks {
 
   /** Computes the post-hit shield recharge delay from content-owned item modifiers. */
   shieldRechargeDelay(world: World, baseDelay: number): number {
-    const hooks = world.statResolver.itemModifyShieldRechargeDelayHooks;
+    const hooks = world.statResolver.itemHookBuckets.shieldRechargeDelay.hooks;
     let delay = baseDelay;
     for (let i = 0; i < hooks.length; i++) {
       const entry = hooks[i]!;
@@ -1206,7 +1206,7 @@ export class CombatHooks {
   }
 
   runOnShieldBroken(world: World): void {
-    const hooks = world.statResolver.itemOnShieldBrokenHooks;
+    const hooks = world.statResolver.itemHookBuckets.shieldBroken.hooks;
     for (let i = 0; i < hooks.length; i++) {
       const entry = hooks[i]!;
       entry.def.onShieldBroken!(world, entry.stacks, this.cbDealRadialBurst);
@@ -1214,7 +1214,7 @@ export class CombatHooks {
   }
 
   runOnPlayerDamaged(world: World): void {
-    const hooks = world.statResolver.itemOnPlayerDamagedHooks;
+    const hooks = world.statResolver.itemHookBuckets.playerDamaged.hooks;
     if (hooks.length === 0) return;
     const prev = this.enterWorld(world);
     try {
@@ -1233,7 +1233,7 @@ export class CombatHooks {
   }
 
   runOnPlayerHurt(world: World): void {
-    const mutHooks = world.statResolver.mutationOnPlayerHurtHooks;
+    const mutHooks = world.statResolver.mutationHookBuckets.playerHurt.hooks;
     if (mutHooks.length === 0) return;
     const prev = this.enterWorld(world);
     try {
@@ -1252,7 +1252,7 @@ export class CombatHooks {
   }
 
   runOnFatalDamage(world: World): boolean {
-    const hooks = world.statResolver.itemOnFatalDamageHooks;
+    const hooks = world.statResolver.itemHookBuckets.fatalDamage.hooks;
     if (hooks.length === 0) return false;
     const prev = this.enterWorld(world);
     try {
@@ -1274,7 +1274,7 @@ export class CombatHooks {
   }
 
   runOnDashContact(world: World, enemy: Enemy): void {
-    const hooks = world.statResolver.itemOnDashContactHooks;
+    const hooks = world.statResolver.itemHookBuckets.dashContact.hooks;
     if (hooks.length === 0) return;
     const prev = this.enterWorld(world);
     try {
@@ -1293,7 +1293,7 @@ export class CombatHooks {
   }
 
   runOnEnemyStatusTick(world: World, enemy: Enemy): void {
-    const hooks = world.statResolver.itemOnEnemyStatusTickHooks;
+    const hooks = world.statResolver.itemHookBuckets.enemyStatusTick.hooks;
     if (hooks.length === 0) return;
     const prev = this.enterWorld(world);
     this.pushProc(enemy.lastProcCoeff, enemy.lastCritTier);
@@ -1322,7 +1322,7 @@ export class CombatHooks {
   }
 
   runOnLandingAoe(world: World, source: Enemy, landingCoeff: number): number {
-    const hooks = world.statResolver.itemOnLandingAoeHooks;
+    const hooks = world.statResolver.itemHookBuckets.landingAoe.hooks;
     if (hooks.length === 0) return 0;
     let dominoVz = 0;
     const prev = this.enterWorld(world);
@@ -1354,7 +1354,7 @@ export class CombatHooks {
   }
 
   runWallSlamDamage(world: World): number {
-    const hooks = world.statResolver.itemWallSlamBonusHooks;
+    const hooks = world.statResolver.itemHookBuckets.wallSlamBonus.hooks;
     if (hooks.length === 0) return 0;
     const weaponDamage = world.computedWeaponStats.damage;
     let bonus = 0;
@@ -1373,7 +1373,7 @@ export class CombatHooks {
     procCoeff: number,
     parentCritTier: number,
   ): void {
-    const hooks = world.statResolver.itemOnWallSlamImpactHooks;
+    const hooks = world.statResolver.itemHookBuckets.wallSlamImpact.hooks;
     if (hooks.length === 0) return;
     const prev = this.enterWorld(world);
     this.pushProc(procCoeff, parentCritTier);
@@ -1394,7 +1394,7 @@ export class CombatHooks {
   }
 
   runOnBountyClaim(world: World, enemy: Enemy): number {
-    const hooks = world.statResolver.itemOnBountyClaimHooks;
+    const hooks = world.statResolver.itemHookBuckets.bountyClaim.hooks;
     if (hooks.length === 0) return 0;
     let mergedXp = 0;
     const prev = this.enterWorld(world);

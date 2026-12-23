@@ -1,13 +1,12 @@
 import { HUD_BUFF_DEFS } from '../data/buffs';
-import { getCharacterConfig } from '../data/characters';
 import { resolveSkillTree } from '../data/loadouts';
 import { getEnemyArchetype } from '../data/enemies';
 import { getItemDefinition } from '../data/items';
-import { DOJO_MAP, getZoneAt } from '../data/maps';
+import { getZoneAt } from '../data/maps';
 import { getPassiveHudSpec } from '../data/passiveHud';
 import { getMutationDefinition } from '../data/mutations';
 import { activeSynergyDefs, computeSynergyMask } from '../data/visualSynergies';
-import { canUnlockSkillNode, getSkillPointCap, getSkillTreeForCharacter } from '../data/skillTrees';
+import { canUnlockSkillNode, getSkillTreeForCharacter } from '../data/skillTrees';
 import type {
   HudAbilityState,
   HudBuff,
@@ -17,14 +16,10 @@ import type {
   HudSkillBranch,
   HudSnapshot,
 } from '../data/types';
-import { getWeaponConfig } from '../data/weapons';
 import { isPrismWeapon } from '../data/weaponBehavior';
 import { deriveCombatSummary } from '../data/weaponStats';
-import { readBestScores } from './ScorePersistence';
-import { settingsStore } from './SettingsStore';
 import { getDifficultyLabel, getEnemyLevel, type WaveDirector } from './WaveDirector';
 import { getNullFieldRemaining } from './combat/StatusEffectSystem';
-import { xpToNextLevel } from './world/EntityFactories';
 import type { World } from './world/World';
 
 const NO_REWARDS: readonly HudChoice[] = [];
@@ -201,157 +196,6 @@ function buildAbilityHud(world: World, slot: 0 | 1): HudAbilityState {
     cooldownLeft: rt.cooldownLeft,
     cooldownMax: rt.cooldownMax,
     accentHex: ab.accentHex,
-  };
-}
-
-/**
- * Generates initial HUD state directly from authoritative registries so UI defaults
- * can never drift from character, weapon, map, or skill-tree definitions.
- */
-export function createInitialHudSnapshot(characterId = 'kensei'): HudSnapshot {
-  const char = getCharacterConfig(characterId);
-  const weapon = getWeaponConfig(char.weaponId);
-  const tree = getSkillTreeForCharacter(char.id);
-  const zone = getZoneAt(DOJO_MAP, 0, 0);
-  const cs = weapon.stats;
-  const summary = deriveCombatSummary(cs);
-  const totalSkillPointsMax = getSkillPointCap(char.id);
-  const ab0 = char.abilities[0];
-  const ab1 = char.abilities[1];
-  const passiveHud = getPassiveHudSpec(char.passive.id);
-  const bestScores = readBestScores();
-
-  return {
-    phase: 'TITLE',
-    characterId: char.id,
-    characterName: char.name,
-    weaponName: weapon.name,
-    passiveId: char.passive.id,
-    passiveName: char.passive.name,
-    passiveAccentHex: char.passive.accentHex,
-    passiveActiveTitle: passiveHud.activeTitle,
-    passiveOverdrive: false,
-    passiveOverdriveSeconds: 0,
-    passiveTrend: 0,
-    hp: char.maxHp,
-    maxHp: char.maxHp,
-    xp: 0,
-    xpToNext: xpToNextLevel(1),
-    level: 1,
-    recentRewards: NO_REWARDS,
-    shieldHp: char.passive.baseShield ?? 0,
-    shieldMax: char.passive.baseShield ?? 0,
-    shieldRecharging: false,
-    shieldDelaySeconds: 0,
-    redlineHeat: 0,
-    buffs: NO_BUFFS,
-    elapsedSeconds: 0,
-    kills: 0,
-    eliteKills: 0,
-    nextChestKills: 20,
-    prevChestKills: 0,
-    momentum: 0,
-    skillPoints: 0,
-    skillTreeName: tree.name,
-    skillTreeOriginName: tree.originName,
-    skillTreeOriginX: tree.originX,
-    skillTreeOriginY: tree.originY,
-    totalSkillPointsInvested: 0,
-    totalSkillPointsMax,
-    skillBranches: [],
-    abilities: [
-      {
-        id: ab0.id,
-        slot: 0,
-        name: ab0.name,
-        iconId: ab0.iconId,
-        keyLabel: ab0.keyLabel,
-        description: ab0.description,
-        charges: ab0.maxCharges,
-        maxCharges: ab0.maxCharges,
-        flashing: false,
-        cooldownLeft: 0,
-        cooldownMax: ab0.cooldown,
-        accentHex: ab0.accentHex,
-      },
-      {
-        id: ab1.id,
-        slot: 1,
-        name: ab1.name,
-        iconId: ab1.iconId,
-        keyLabel: ab1.keyLabel,
-        description: ab1.description,
-        charges: ab1.maxCharges,
-        maxCharges: ab1.maxCharges,
-        flashing: false,
-        cooldownLeft: 0,
-        cooldownMax: ab1.cooldown,
-        accentHex: ab1.accentHex,
-      },
-    ],
-    isItemChest: false,
-    mutationRollMode: null,
-    activeChestRarity: null,
-    chestRevealStage: 'none',
-    chestRevealCount: 0,
-    activeMutations: [],
-    activeItems: [],
-    activeSynergies: [],
-    stats: {
-      damage: Math.round(cs.damage),
-      attackRate: summary.attackRate,
-      dpsEstimate: Math.round(summary.dpsEstimate),
-      critChance: cs.critChance,
-      critMultiplier: cs.critMultiplier,
-      projectileCount: cs.projectileCount,
-      pierce: cs.pierce,
-      area: cs.area,
-      range: Math.round(cs.range),
-      projectileSpeed: Math.round(cs.projectileSpeed),
-      knockbackXY: Math.round(cs.knockbackXY),
-      knockbackZ: Math.round(cs.knockbackZ),
-      moveSpeed: Math.round(char.moveSpeed * cs.moveSpeedMult),
-      magnetRadius: Math.round(cs.magnetRadius),
-      damageReduction: cs.damageReduction,
-      displacementResist: cs.displacementResist,
-      abilityCooldownMult: cs.abilityCooldownMult,
-      phoenixCooldown: 0,
-      hasPhoenix: false,
-    },
-    pendingChoices: [],
-    muted: settingsStore.get().muted,
-    bestTimeSeconds: bestScores.time,
-    bestKills: bestScores.kills,
-    wavePhase: 'burst',
-    nextEliteSeconds: 0,
-    enemyLevel: 1,
-    difficultyLabel: '',
-    boss: null,
-    nextBoss: null,
-    damageDealt: 0,
-    highestHitDealt: 0,
-    damageTaken: 0,
-    highestHitTaken: 0,
-    healingDone: 0,
-    hitsLanded: 0,
-    critHits: 0,
-    hitsTaken: 0,
-    bossKills: 0,
-    revivesUsed: 0,
-    pillarsBroken: 0,
-    zoneId: zone.id,
-    zoneName: zone.name,
-    zoneAccentHex: zone.accentHex,
-    mapHalfWidth: DOJO_MAP.halfWidth,
-    mapHalfHeight: DOJO_MAP.halfHeight,
-    playerX: 0,
-    playerY: 0,
-    playerFacingAngle: 0,
-    shrineDots: [],
-    eliteDots: [],
-    chestDots: [],
-    brazierDots: [],
-    shrinesActivated: 0,
   };
 }
 

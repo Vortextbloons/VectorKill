@@ -1,8 +1,5 @@
 import type { CharacterConfig } from './types';
-
-function pct(v: number): string {
-  return `${Math.round(v * 100)}%`;
-}
+import { pct } from './upgradeDefinitions';
 
 const kenseiPassive: CharacterConfig['passive'] = {
   id: 'momentum',

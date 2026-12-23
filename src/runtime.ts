@@ -2,7 +2,7 @@
 // first interacts (or the benchmark harness explicitly boots the runtime).
 import type { HudSnapshot } from './data/types';
 
-export interface RuntimeCallbacks {
+interface RuntimeCallbacks {
   onSnapshot: (snapshot: HudSnapshot) => void;
 }
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CHARACTERS } from '../data/characters';
 import { getPassiveHudSpec } from '../data/passiveHud';
 import { Game } from './Game';
-import { buildHudSnapshot, createInitialHudSnapshot } from './HudSnapshotBuilder';
+import { buildHudSnapshot } from './HudSnapshotBuilder';
 
 function snapshotOf(game: Game) {
   return buildHudSnapshot(game.world, game.waves, false, [], 0);
@@ -11,7 +11,9 @@ function snapshotOf(game: Game) {
 describe('HUD passive and buff snapshot data', () => {
   it('exposes data-driven passive identity and ability icons for every character', () => {
     for (const char of CHARACTERS) {
-      const initial = createInitialHudSnapshot(char.id);
+      const game = new Game();
+      game.startGame(char.id);
+      const initial = snapshotOf(game);
       expect(initial.passiveId).toBe(char.passive.id);
       expect(initial.passiveActiveTitle).toBe(getPassiveHudSpec(char.passive.id).activeTitle);
       expect(initial.abilities[0].iconId).toBe(char.abilities[0].iconId);

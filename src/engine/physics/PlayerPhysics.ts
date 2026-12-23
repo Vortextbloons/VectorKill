@@ -284,7 +284,7 @@ export function updatePlayer(world: World, move: MoveVector, dt: number, callbac
       p.dashSlot = -1;
     }
     // Item-owned dash-contact hooks (e.g. Wildfire Talisman refreshing burning enemies passed through).
-    if (world.statResolver.itemOnDashContactHooks.length > 0 && callbacks?.onDashContact) {
+    if (world.statResolver.itemHookBuckets.dashContact.hooks.length > 0 && callbacks?.onDashContact) {
       const dashCnt = world.spatialHash.queryRadius(p.x, p.y, p.radius + 54, world.queryScratch);
       for (let di = 0; di < dashCnt; di++) {
         const e = world.queryScratch[di]!;

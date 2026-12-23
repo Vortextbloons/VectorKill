@@ -6,10 +6,10 @@ import type { Game } from './Game';
 import { QUALITY_PRESET_LABELS, QUALITY_TIER, settingsStore, type QualityPreset } from './SettingsStore';
 
 export type BenchmarkPresetChoice = 'current' | QualityPreset;
-export type BenchmarkGrade = 'S' | 'A' | 'B' | 'C' | 'D';
+type BenchmarkGrade = 'S' | 'A' | 'B' | 'C' | 'D';
 
-export const BENCHMARK_TARGET_FPS = 60;
-export const BENCHMARK_TARGET_FRAME_MS = 1000 / BENCHMARK_TARGET_FPS;
+const BENCHMARK_TARGET_FPS = 60;
+const BENCHMARK_TARGET_FRAME_MS = 1000 / BENCHMARK_TARGET_FPS;
 export const BENCHMARK_WARMUP_SECONDS = 1.5;
 export const BENCHMARK_DURATION_SECONDS = 8;
 export const BENCHMARK_STORAGE_KEY = 'vectorkill_benchmark_v1';
@@ -33,7 +33,7 @@ const BENCHMARK_ITEMS: readonly (readonly [string, number])[] = [
   ['quicksilver_charm', 2],
 ];
 
-export interface BenchmarkPeaks {
+interface BenchmarkPeaks {
   enemies: number;
   projectiles: number;
   enemyProjectiles: number;
@@ -42,7 +42,7 @@ export interface BenchmarkPeaks {
   gems: number;
 }
 
-export interface BenchmarkMetrics {
+interface BenchmarkMetrics {
   frames: number;
   avgFps: number;
   low1Fps: number;
@@ -108,7 +108,8 @@ function sortedCopy(values: readonly number[]): number[] {
 }
 
 /** Nearest-rank percentile on an ascending-sorted slice. */
-function percentile(sorted: readonly number[], p: number): number {
+/** Nearest-rank percentile; input must be sorted ascending. */
+export function percentileSorted(sorted: readonly number[], p: number): number {
   if (sorted.length === 0) return 0;
   const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil(p * sorted.length) - 1));
   return sorted[idx]!;
@@ -132,7 +133,7 @@ export function computeBenchmarkMetrics(
   const sortedCpu = sortedCopy(cpuTimesMs);
   const sortedSim = sortedCopy(simTimesMs);
   const avgFrameMs = mean(frameTimesMs);
-  const p99Ms = percentile(sortedFrames, 0.99);
+  const p99Ms = percentileSorted(sortedFrames, 0.99);
   const maxMs = sortedFrames.length > 0 ? sortedFrames[sortedFrames.length - 1]! : 0;
   const worstCount = Math.max(1, Math.ceil(sortedFrames.length * 0.01));
   let worstSum = 0;
@@ -146,13 +147,13 @@ export function computeBenchmarkMetrics(
     low1Fps: worstMean > 0 ? 1000 / worstMean : 0,
     minFps: maxMs > 0 ? 1000 / maxMs : 0,
     avgFrameMs,
-    p95Ms: percentile(sortedFrames, 0.95),
+    p95Ms: percentileSorted(sortedFrames, 0.95),
     p99Ms,
     maxMs,
     cpuAvgMs: mean(cpuTimesMs),
-    cpuP95Ms: percentile(sortedCpu, 0.95),
+    cpuP95Ms: percentileSorted(sortedCpu, 0.95),
     simAvgMs: mean(simTimesMs),
-    simP95Ms: percentile(sortedSim, 0.95),
+    simP95Ms: percentileSorted(sortedSim, 0.95),
   };
 }
 

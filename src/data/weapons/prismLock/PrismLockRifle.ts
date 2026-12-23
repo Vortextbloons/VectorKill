@@ -56,8 +56,8 @@ import {
   segmentCrossesLens,
 } from './config';
 
-export const MAX_PRISM_WIRES = 12;
-export const MAX_PRISM_NODES = 6;
+const MAX_PRISM_WIRES = 12;
+const MAX_PRISM_NODES = 6;
 
 export class PrismLockRifle implements PrismWeaponPort {
   readonly isPrismWeapon = true as const;

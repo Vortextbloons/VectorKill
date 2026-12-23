@@ -9,12 +9,11 @@ import type { Enemy } from './types';
  * counts everywhere it is tagged. Storage stays as pooled numeric fields on
  * the enemy (zero-allocation hot paths); this registry only maps ids to them.
  */
-export type StatusTag = 'ailment' | 'dot' | 'slow' | 'mark' | 'control';
+type StatusTag = 'ailment' | 'dot' | 'slow' | 'mark' | 'control';
 
-export type StatusId =
-  'burn' | 'bleed' | 'slow' | 'pin' | 'fracture' | 'refract' | 'weaken' | 'marked' | 'airborne' | 'stun';
+type StatusId = 'burn' | 'bleed' | 'slow' | 'pin' | 'fracture' | 'refract' | 'weaken' | 'marked' | 'airborne' | 'stun';
 
-export interface StatusDef {
+interface StatusDef {
   id: StatusId;
   tags: readonly StatusTag[];
   isActive: (enemy: Enemy) => boolean;
@@ -34,7 +33,7 @@ const extendTimer =
     if (get(enemy) > 0) set(enemy, get(enemy) + seconds);
   };
 
-export const STATUS_DEFS: readonly StatusDef[] = [
+const STATUS_DEFS: readonly StatusDef[] = [
   {
     id: 'burn',
     tags: ['ailment', 'dot'],
@@ -159,13 +158,9 @@ export const STATUS_DEFS: readonly StatusDef[] = [
   },
 ];
 
-export const STATUS_DEF_MAP: Record<StatusId, StatusDef> = Object.fromEntries(
+const STATUS_DEF_MAP: Record<StatusId, StatusDef> = Object.fromEntries(
   STATUS_DEFS.map((def) => [def.id, def]),
 ) as Record<StatusId, StatusDef>;
-
-export function getStatusDef(id: StatusId): StatusDef {
-  return STATUS_DEF_MAP[id];
-}
 
 export function enemyHasStatus(enemy: Enemy, id: StatusId): boolean {
   return STATUS_DEF_MAP[id].isActive(enemy);

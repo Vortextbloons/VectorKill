@@ -4,15 +4,12 @@ import { isMutationEligible, MUTATIONS } from './mutations';
 import { getWeaponConfig } from './weapons';
 import { World } from '../engine/world/World';
 import { CombatSystem } from '../engine/combat/CombatSystem';
-import {
-  handleCryoSinkKill,
-  handleSpiritRepeaterHit,
-  triggerPrismConduitProc,
-  updateAltWorldEntities,
-  updateGaleShurikenCurve,
-  updatePrismConduits,
-  updateShadowEchoes,
-} from '../engine/combat/LoadoutMechanics';
+import { handleCryoSinkKill } from '../engine/combat/mechanics/cryoSink';
+import { handleSpiritRepeaterHit } from '../engine/combat/mechanics/spiritRepeater';
+import { triggerPrismConduitProc, updatePrismConduits } from '../engine/combat/mechanics/prismConduits';
+import { updateAltWorldEntities } from '../engine/combat/mechanics/altWorldEntities';
+import { updateGaleShurikenCurve } from '../engine/combat/mechanics/galeShuriken';
+import { updateShadowEchoes } from '../engine/combat/mechanics/shadowEcho';
 
 describe('Loadout System & 8 Alternate Modules', () => {
   it('resolves distinct base stats, skill branches, and scoped mutations when swapping loadouts', () => {

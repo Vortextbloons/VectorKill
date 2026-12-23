@@ -120,7 +120,3 @@ export const HUD_BUFF_DEFS = {
 } as const satisfies Record<string, HudBuffDefinition>;
 
 export type HudBuffId = keyof typeof HUD_BUFF_DEFS;
-
-export function getHudBuffDefinition(id: HudBuffId): HudBuffDefinition {
-  return HUD_BUFF_DEFS[id];
-}

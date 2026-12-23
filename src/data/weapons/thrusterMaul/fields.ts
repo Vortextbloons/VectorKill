@@ -5,33 +5,12 @@ import { applyBurnStack, applySlowEffect } from '../../../engine/combat/StatusEf
 import type { Enemy, Projectile } from '../../types';
 import type { WeaponCombatPort } from '../../weaponBehavior';
 import { RICOCHET_MAUL_DAMAGE_KEEP } from '../../mutations';
-import { fire, gold, slagColor, type ForgeField, type ForgeFieldKind } from './config';
+import { fire, gold, slagColor, type ForgeField, type ForgeHitter, type ForgePlacer } from './config';
 
-export interface ForgeFieldHost {
+interface ForgeFieldHost extends ForgePlacer, ForgeHitter {
   readonly throwPush: number;
   readonly throwCrit: boolean;
   readonly fields: ForgeField[];
-  place(
-    kind: ForgeFieldKind,
-    x: number,
-    y: number,
-    life: number,
-    radius: number,
-    damage: number,
-    angle?: number,
-    target?: Enemy | null,
-    aux?: number,
-  ): void;
-  hit(
-    e: Enemy,
-    amount: number,
-    dx: number,
-    dy: number,
-    push: number,
-    lift: number,
-    q?: Projectile | null,
-    guaranteedCrit?: boolean,
-  ): boolean;
   pull(w: WeaponWorld, x: number, y: number, radius: number, power: number): void;
   repair(w: WeaponWorld, n: number): void;
   addPressure(w: WeaponWorld, n: number): void;

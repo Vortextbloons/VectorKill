@@ -8,7 +8,7 @@ import {
   PAPER_DART_STACK_DMG,
   SPRING_DMG_MULT,
 } from './ordnanceItems';
-import { NO_HIT_OVERRIDE, normalizeUpgradeRegistry } from './upgradeDefinitions';
+import { NO_HIT_OVERRIDE, normalizeUpgradeRegistry, pct } from './upgradeDefinitions';
 import type { World } from '../engine/world/World';
 import type {
   ActiveUpgrade,
@@ -31,8 +31,6 @@ export const RARITY_COLORS: Record<ItemRarity, { hex: string; num: number; label
   rare: { hex: '#38bdf8', num: 0x38bdf8, label: 'Rare' },
   legendary: { hex: '#fbbf24', num: 0xfbbf24, label: 'Legendary' },
 };
-
-const pct = (v: number): string => `${Math.round(v * 1000) / 10}%`;
 
 // Shared numeric tuning constants used by BOTH implementation and descriptions.
 const WHETSTONE_FLAT_DMG = 2;
@@ -98,57 +96,57 @@ const SEISMIC_BASE_RADIUS = 90;
 const SEISMIC_STACK_RADIUS = 20;
 const SEISMIC_ABILITY_LAUNCH_BONUS = 120;
 export const SEISMIC_DOMINO_HEIGHT_RATIO = 0.7;
-export const SEISMIC_AIRBORNE_DMG_BONUS = 0.4;
-export const SEISMIC_AIRBORNE_STACK_BONUS = 0.15;
+const SEISMIC_AIRBORNE_DMG_BONUS = 0.4;
+const SEISMIC_AIRBORNE_STACK_BONUS = 0.15;
 
-export const CHRONO_CD_MULT = 0.85;
-export const CHRONO_GHOST_DELAY = 1.2;
-export const CHRONO_GHOST_POWER = 0.7;
-export const CHRONO_GHOST_STACK_POWER = 0.15;
-export const CHRONO_SLOW_RADIUS = 230;
-export const CHRONO_SLOW_STACK_RADIUS = 30;
-export const CHRONO_SLOW_DURATION = 1.5;
-export const CHRONO_SLOW_STRENGTH = 0.5;
+const CHRONO_CD_MULT = 0.85;
+const CHRONO_GHOST_DELAY = 1.2;
+const CHRONO_GHOST_POWER = 0.7;
+const CHRONO_GHOST_STACK_POWER = 0.15;
+const CHRONO_SLOW_RADIUS = 230;
+const CHRONO_SLOW_STACK_RADIUS = 30;
+const CHRONO_SLOW_DURATION = 1.5;
+const CHRONO_SLOW_STRENGTH = 0.5;
 
-export const MIRROR_INTERVAL = 8;
-export const MIRROR_DURATION = 5;
-export const MIRROR_BASE_MULT = 0.6;
-export const MIRROR_STACK_MULT = 0.15;
-export const MIRROR_REFLECT_MULT = 3;
-export const MIRROR_REFLECT_STACK = 0.75;
+const MIRROR_INTERVAL = 8;
+const MIRROR_DURATION = 5;
+const MIRROR_BASE_MULT = 0.6;
+const MIRROR_STACK_MULT = 0.15;
+const MIRROR_REFLECT_MULT = 3;
+const MIRROR_REFLECT_STACK = 0.75;
 
 const PHOENIX_HP_BONUS = 15;
 const PHOENIX_REVIVE_RATIO = 0.5;
-export const PHOENIX_BASE_KILLS = 500;
-export const PHOENIX_STACK_KILLS_CUT = 100;
-export const PHOENIX_MIN_KILLS = 200;
+const PHOENIX_BASE_KILLS = 500;
+const PHOENIX_STACK_KILLS_CUT = 100;
+const PHOENIX_MIN_KILLS = 200;
 const PHOENIX_BLAST_RADIUS = 280;
 const PHOENIX_BLAST_DAMAGE = 135;
-export const PHOENIX_AURA_ASPD = 0.2;
-export const PHOENIX_BURN_CONVERT = 0.25;
+const PHOENIX_AURA_ASPD = 0.2;
+const PHOENIX_BURN_CONVERT = 0.25;
 
-export const CATALYST_MIN_CONDITIONS = 2;
-export const CATALYST_COOLDOWN = 1.0;
-export const CATALYST_BASE_RADIUS = 135;
-export const CATALYST_STACK_RADIUS = 24;
-export const CATALYST_BASE_DMG_MULT = 1.0;
-export const CATALYST_STACK_DMG_MULT = 0.35;
+const CATALYST_MIN_CONDITIONS = 2;
+const CATALYST_COOLDOWN = 1.0;
+const CATALYST_BASE_RADIUS = 135;
+const CATALYST_STACK_RADIUS = 24;
+const CATALYST_BASE_DMG_MULT = 1.0;
+const CATALYST_STACK_DMG_MULT = 0.35;
 
 const WARD_HP = 20;
 export const WARD_RECHARGE_DELAY = 5;
 const COMPASS_BONUS = 0.15;
 export const BURN_DURATION = 4;
-export const WILDFIRE_SPREAD_BONUS_RANGE = 24;
-export const WILDFIRE_SPREAD_STACK_RANGE = 6;
-export const WILDFIRE_REFRESH_BASE_RADIUS = 175;
-export const WILDFIRE_REFRESH_STACK_RADIUS = 28;
+const WILDFIRE_SPREAD_BONUS_RANGE = 24;
+const WILDFIRE_SPREAD_STACK_RANGE = 6;
+const WILDFIRE_REFRESH_BASE_RADIUS = 175;
+const WILDFIRE_REFRESH_STACK_RADIUS = 28;
 const WILDFIRE_BASE_DPS = 0.15;
 const WILDFIRE_STACK_DPS = 0.07;
 
-export const STORM_COIL_DURATION = 6;
-export const STORM_COIL_MAX_ACTIVE = 2;
-export const STORM_COIL_BASE_RADIUS = 148;
-export const STORM_COIL_STACK_RADIUS = 24;
+const STORM_COIL_DURATION = 6;
+const STORM_COIL_MAX_ACTIVE = 2;
+const STORM_COIL_BASE_RADIUS = 148;
+const STORM_COIL_STACK_RADIUS = 24;
 const STORM_COIL_BASE_DMG = 0.45;
 const STORM_COIL_STACK_DMG = 0.15;
 
@@ -163,43 +161,43 @@ const RIFT_BASE_STALL = 1.25;
 const RIFT_STACK_STALL = 0.25;
 const RIFT_MAX_STALL = 2.5;
 
-export const LEAD_WEIGHT_Z_MULT = 0.3;
-export const LEAD_WEIGHT_AIR_DMG = 0.25;
+const LEAD_WEIGHT_Z_MULT = 0.3;
+const LEAD_WEIGHT_AIR_DMG = 0.25;
 
-export const METRONOME_CD_MULT = 0.95;
-export const METRONOME_ASPD_BONUS = 0.12;
-export const METRONOME_DURATION = 2.5;
+const METRONOME_CD_MULT = 0.95;
+const METRONOME_ASPD_BONUS = 0.12;
+const METRONOME_DURATION = 2.5;
 
-export const SPIKED_DR = 0.05;
-export const SPIKED_SLOW_DURATION = 1.5;
-export const SPIKED_KNOCKBACK = 320;
-export const SPIKED_STACK_KNOCKBACK = 60;
+const SPIKED_DR = 0.05;
+const SPIKED_SLOW_DURATION = 1.5;
+const SPIKED_KNOCKBACK = 320;
+const SPIKED_STACK_KNOCKBACK = 60;
 
-export const GILDED_XP_BONUS = 0.2;
-export const GILDED_MAGNET_BONUS = 35;
+const GILDED_XP_BONUS = 0.2;
+const GILDED_MAGNET_BONUS = 35;
 
-export const RICOCHET_SLAM_BONUS = 26;
-export const RICOCHET_SHOCK_RADIUS = 110;
-export const RICOCHET_SHOCK_STACK_RADIUS = 20;
-export const RICOCHET_SHOCK_DMG_MULT = 0.4;
-export const RICOCHET_SHOCK_STACK_DMG = 0.15;
-export const RICOCHET_STUN_DURATION = 0.9;
+const RICOCHET_SLAM_BONUS = 26;
+const RICOCHET_SHOCK_RADIUS = 110;
+const RICOCHET_SHOCK_STACK_RADIUS = 20;
+const RICOCHET_SHOCK_DMG_MULT = 0.4;
+const RICOCHET_SHOCK_STACK_DMG = 0.15;
+const RICOCHET_STUN_DURATION = 0.9;
 
-export const BOUNTY_BASE_INTERVAL = 10;
-export const BOUNTY_STACK_INTERVAL_CUT = 1.5;
-export const BOUNTY_MIN_INTERVAL = 5;
+const BOUNTY_BASE_INTERVAL = 10;
+const BOUNTY_STACK_INTERVAL_CUT = 1.5;
+const BOUNTY_MIN_INTERVAL = 5;
 
-export const SPLIT_REED_THRESHOLD = 1.5;
+const SPLIT_REED_THRESHOLD = 1.5;
 export const SPLIT_REED_ECHO_COUNT = 3;
 export const SPLIT_REED_ECHO_DURATION = 0.45;
-export const SPLIT_REED_BASE_RATIO = 0.25;
-export const SPLIT_REED_STACK_RATIO = 0.15;
-export const SPLIT_REED_ECHO_PROC_FACTOR = 0.5;
+const SPLIT_REED_BASE_RATIO = 0.25;
+const SPLIT_REED_STACK_RATIO = 0.15;
+const SPLIT_REED_ECHO_PROC_FACTOR = 0.5;
 
-export const CHIMERA_PROC_BASE_CHANCE = 0.25;
-export const CHIMERA_PROC_STACK_CHANCE = 0.15;
+const CHIMERA_PROC_BASE_CHANCE = 0.25;
+const CHIMERA_PROC_STACK_CHANCE = 0.15;
 export const CHIMERA_PROC_ICD = 0.4;
-export const CHIMERA_PROC_CHILD_FACTOR = 0.6;
+const CHIMERA_PROC_CHILD_FACTOR = 0.6;
 
 export interface ItemHookContext {
   stacks: number;
@@ -322,7 +320,7 @@ export interface ItemHookContext {
 }
 
 /** Data-driven cross-item proc bridge (Chimera Spool-style items declare this instead of engine branches). */
-export interface ItemProcBridgeDefinition {
+interface ItemProcBridgeDefinition {
   baseChance: number;
   stackChance: number;
   childFactor: number;

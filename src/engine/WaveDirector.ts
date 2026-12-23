@@ -4,13 +4,13 @@ import type { World } from './world/World';
 
 export const LULL_DURATION = 3;
 export const BURST_DURATION = 9;
-export const WAVE_CYCLE_DURATION = LULL_DURATION + BURST_DURATION;
+const WAVE_CYCLE_DURATION = LULL_DURATION + BURST_DURATION;
 export const ELITE_INTERVAL_SECONDS = 65;
 
 // Two independent scaling axes: the clock runs at 65% speed while each player
 // level adds 3.5x more pressure than before (uncapped until level ~30).
-export const TIME_PRESSURE_PER_MINUTE = 0.65;
-export const LEVEL_PRESSURE_PER_LEVEL = 0.35;
+const TIME_PRESSURE_PER_MINUTE = 0.65;
+const LEVEL_PRESSURE_PER_LEVEL = 0.35;
 export const LEVEL_PRESSURE_CAP = 10;
 
 export function timePressureMinutes(elapsedSeconds: number): number {
@@ -28,18 +28,18 @@ export function pressureMinutes(elapsedSeconds: number, playerLevel: number): nu
 // Exponential scaling: every multiplier compounds per pressure-minute instead of
 // growing linearly/quadratically, so difficulty eventually walls off any build.
 // Early pacing stays close to the old curves, then the exponentials diverge.
-export const HP_GROWTH_PER_MIN = 1.3;
+const HP_GROWTH_PER_MIN = 1.3;
 export const HP_MULT_CAP = 1_000_000; // overflow guard for marathon runs, reached ~53 min
-export const CREDIT_GROWTH_PER_MIN = 1.15;
-export const DAMAGE_GROWTH_PER_MIN = 1.1;
-export const DAMAGE_MULT_CAP = 3;
-export const SPEED_GROWTH_PER_MIN = 1.03;
-export const SPEED_MULT_CAP = 1.5;
+const CREDIT_GROWTH_PER_MIN = 1.15;
+const DAMAGE_GROWTH_PER_MIN = 1.1;
+const DAMAGE_MULT_CAP = 3;
+const SPEED_GROWTH_PER_MIN = 1.03;
+const SPEED_MULT_CAP = 1.5;
 // Bosses layer a second exponential on top of the global one (see bossHpMultiplier).
-export const BOSS_HP_BASE_MULT = 1.5;
-export const BOSS_HP_GROWTH_PER_MIN = 1.1;
-export const BOSS_DAMAGE_BASE_MULT = 1.1;
-export const BOSS_DAMAGE_GROWTH_PER_MIN = 1.02;
+const BOSS_HP_BASE_MULT = 1.5;
+const BOSS_HP_GROWTH_PER_MIN = 1.1;
+const BOSS_DAMAGE_BASE_MULT = 1.1;
+const BOSS_DAMAGE_GROWTH_PER_MIN = 1.02;
 
 export function creditsPerSecond(elapsedSeconds: number, playerLevel = 1): number {
   const minutes = pressureMinutes(elapsedSeconds, playerLevel);

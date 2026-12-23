@@ -1,4 +1,4 @@
-import type { Enemy } from '../../types';
+import type { Enemy, Projectile } from '../../types';
 
 export const fire = 0xff791e;
 export const gold = 0xffda72;
@@ -23,6 +23,35 @@ export type ForgeFieldKind =
   | 'thrown_maul'
   | 'harpoon'
   | 'conveyor';
+
+/** Shared field-spawn surface for the split Thruster Maul modules. */
+export interface ForgePlacer {
+  place(
+    kind: ForgeFieldKind,
+    x: number,
+    y: number,
+    life: number,
+    radius: number,
+    damage: number,
+    angle?: number,
+    target?: Enemy | null,
+    aux?: number,
+  ): void;
+}
+
+/** Shared direct-hit surface for the split Thruster Maul modules. */
+export interface ForgeHitter {
+  hit(
+    e: Enemy,
+    amount: number,
+    dx: number,
+    dy: number,
+    push: number,
+    lift: number,
+    q?: Projectile | null,
+    guaranteedCrit?: boolean,
+  ): boolean;
+}
 
 export interface ForgeField {
   kind: ForgeFieldKind;

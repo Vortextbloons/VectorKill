@@ -34,7 +34,7 @@ export class StatResolver {
   skillMechanics: SkillMechanics = createDefaultSkillMechanics();
 
   // Cached active hook buckets (rebuilt only on permanentDirty)
-  private readonly itemHookBuckets = {
+  readonly itemHookBuckets = {
     move: new HookBucket<ItemDefinition>('onMove'),
     dashContact: new HookBucket<ItemDefinition>('onDashContact'),
     enemyStatusTick: new HookBucket<ItemDefinition>('onEnemyStatusTick'),
@@ -58,7 +58,7 @@ export class StatResolver {
     xpGain: new HookBucket<ItemDefinition>('modifyXpGain'),
     bloodOverchargeCap: new HookBucket<ItemDefinition>('modifyBloodOverchargeCap'),
   };
-  private readonly mutationHookBuckets = {
+  readonly mutationHookBuckets = {
     fire: new HookBucket<MutationDefinition>('onFire'),
     update: new HookBucket<MutationDefinition>('onUpdate'),
     hit: new HookBucket<MutationDefinition>('onHit'),
@@ -71,101 +71,6 @@ export class StatResolver {
   };
   private readonly itemHookBucketList = Object.values(this.itemHookBuckets);
   private readonly mutationHookBucketList = Object.values(this.mutationHookBuckets);
-
-  get itemOnMoveHooks(): ActiveHookEntry<ItemDefinition>[] {
-    return this.itemHookBuckets.move.hooks;
-  }
-  get itemOnDashContactHooks(): ActiveHookEntry<ItemDefinition>[] {
-    return this.itemHookBuckets.dashContact.hooks;
-  }
-  get itemOnEnemyStatusTickHooks(): ActiveHookEntry<ItemDefinition>[] {
-    return this.itemHookBuckets.enemyStatusTick.hooks;
-  }
-  get itemOnFireHooks(): ActiveHookEntry<ItemDefinition>[] {
-    return this.itemHookBuckets.fire.hooks;
-  }
-  get itemOnHitHooks(): ActiveHookEntry<ItemDefinition>[] {
-    return this.itemHookBuckets.hit.hooks;
-  }
-  get itemOnEnemyLaunchHooks(): ActiveHookEntry<ItemDefinition>[] {
-    return this.itemHookBuckets.enemyLaunch.hooks;
-  }
-  get itemOnKillHooks(): ActiveHookEntry<ItemDefinition>[] {
-    return this.itemHookBuckets.kill.hooks;
-  }
-  get itemOnAbilityCastHooks(): ActiveHookEntry<ItemDefinition>[] {
-    return this.itemHookBuckets.abilityCast.hooks;
-  }
-  get itemOnFatalDamageHooks(): ActiveHookEntry<ItemDefinition>[] {
-    return this.itemHookBuckets.fatalDamage.hooks;
-  }
-  get itemGetTargetDamageMultHooks(): ActiveHookEntry<ItemDefinition>[] {
-    return this.itemHookBuckets.targetDamageMult.hooks;
-  }
-  get itemGetIncomingDamageMultHooks(): ActiveHookEntry<ItemDefinition>[] {
-    return this.itemHookBuckets.incomingDamageMult.hooks;
-  }
-  get itemOnEnemyAirborneHooks(): ActiveHookEntry<ItemDefinition>[] {
-    return this.itemHookBuckets.enemyAirborne.hooks;
-  }
-  get itemOnLandingAoeHooks(): ActiveHookEntry<ItemDefinition>[] {
-    return this.itemHookBuckets.landingAoe.hooks;
-  }
-  get itemWallSlamBonusHooks(): ActiveHookEntry<ItemDefinition>[] {
-    return this.itemHookBuckets.wallSlamBonus.hooks;
-  }
-  get itemOnWallSlamImpactHooks(): ActiveHookEntry<ItemDefinition>[] {
-    return this.itemHookBuckets.wallSlamImpact.hooks;
-  }
-  get itemOnBountyClaimHooks(): ActiveHookEntry<ItemDefinition>[] {
-    return this.itemHookBuckets.bountyClaim.hooks;
-  }
-  get itemOnPlayerDamagedHooks(): ActiveHookEntry<ItemDefinition>[] {
-    return this.itemHookBuckets.playerDamaged.hooks;
-  }
-  get itemOnShieldBrokenHooks(): ActiveHookEntry<ItemDefinition>[] {
-    return this.itemHookBuckets.shieldBroken.hooks;
-  }
-  get itemModifyShieldRechargeDelayHooks(): ActiveHookEntry<ItemDefinition>[] {
-    return this.itemHookBuckets.shieldRechargeDelay.hooks;
-  }
-  get itemModifyDynamicStatsHooks(): ActiveHookEntry<ItemDefinition>[] {
-    return this.itemHookBuckets.dynamicStats.hooks;
-  }
-  get itemModifyXpGainHooks(): ActiveHookEntry<ItemDefinition>[] {
-    return this.itemHookBuckets.xpGain.hooks;
-  }
-  get itemModifyBloodOverchargeCapHooks(): ActiveHookEntry<ItemDefinition>[] {
-    return this.itemHookBuckets.bloodOverchargeCap.hooks;
-  }
-
-  get mutationOnFireHooks(): ActiveHookEntry<MutationDefinition>[] {
-    return this.mutationHookBuckets.fire.hooks;
-  }
-  get mutationOnUpdateHooks(): ActiveHookEntry<MutationDefinition>[] {
-    return this.mutationHookBuckets.update.hooks;
-  }
-  get mutationOnHitHooks(): ActiveHookEntry<MutationDefinition>[] {
-    return this.mutationHookBuckets.hit.hooks;
-  }
-  get mutationOnKillHooks(): ActiveHookEntry<MutationDefinition>[] {
-    return this.mutationHookBuckets.kill.hooks;
-  }
-  get mutationOnExpireHooks(): ActiveHookEntry<MutationDefinition>[] {
-    return this.mutationHookBuckets.expire.hooks;
-  }
-  get mutationGetDamageMultHooks(): ActiveHookEntry<MutationDefinition>[] {
-    return this.mutationHookBuckets.damageMult.hooks;
-  }
-  get mutationOnAbilityCastHooks(): ActiveHookEntry<MutationDefinition>[] {
-    return this.mutationHookBuckets.abilityCast.hooks;
-  }
-  get mutationOnPlayerHurtHooks(): ActiveHookEntry<MutationDefinition>[] {
-    return this.mutationHookBuckets.playerHurt.hooks;
-  }
-  get mutationOnTickHooks(): ActiveHookEntry<MutationDefinition>[] {
-    return this.mutationHookBuckets.tick.hooks;
-  }
 
   abilityKnockbackSign = 1;
   abilityAccentColor: number | null = null;

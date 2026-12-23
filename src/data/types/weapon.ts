@@ -46,7 +46,7 @@ export interface WeaponStats {
   abilityCooldownMult: number;
 }
 
-export interface WeaponProjectileProfile {
+interface WeaponProjectileProfile {
   radius: number;
   collisionScale: number;
   trailInterval: number;
@@ -54,7 +54,7 @@ export interface WeaponProjectileProfile {
   spawnOffset: number;
 }
 
-export interface WeaponAnimationProfile {
+interface WeaponAnimationProfile {
   attackDuration: number;
 }
 

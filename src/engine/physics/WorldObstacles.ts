@@ -2,10 +2,6 @@ import type { WeaponCollisionContext } from '../../data/weaponBehavior';
 import type { BrazierState, Enemy, PillarState } from '../../data/types';
 import type { ObstacleWorldPort, WeaponWorld } from '../world/WorldPorts';
 
-const BOUNCE_RESTITUTION = 0.45;
-const WALL_SLAM_SPEED_THRESHOLD = 210;
-const WALL_SLAM_BONUS_DAMAGE = 22;
-
 const collisionCtxScratch: WeaponCollisionContext = {
   world: null!,
   enemy: null!,

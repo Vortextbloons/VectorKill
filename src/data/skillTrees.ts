@@ -1,6 +1,7 @@
 import type { AbilityParams, PassiveParams, SkillMechanics, WeaponStats } from './types';
+import { pct } from './upgradeDefinitions';
 
-export type SkillNodeShape = 'origin' | 'minor' | 'major' | 'keystone';
+type SkillNodeShape = 'origin' | 'minor' | 'major' | 'keystone';
 
 export interface SkillNodeConfig {
   id: string;
@@ -43,7 +44,6 @@ export interface SkillTreeConfig {
   branches: SkillBranchConfig[];
 }
 
-const pct = (v: number): string => `${Math.round(v * 100)}%`;
 
 type ForgeNode = Pick<SkillNodeConfig, 'name' | 'description' | 'formatRank' | 'modifyStatsFlat' | 'modifyStatsMult' | 'modifyAbility' | 'modifyPassive' | 'modifyMechanics'>;
 
@@ -845,7 +845,7 @@ export function getTotalInvestedPoints(skillRanks: Readonly<Record<string, numbe
   return total;
 }
 
-export const MAX_COMPLETED_BRANCHES = 2;
+const MAX_COMPLETED_BRANCHES = 2;
 
 /**
  * Total earnable skill points: enough to fully complete the two largest branches
@@ -861,18 +861,6 @@ export function getSkillPointCap(characterId: string): number {
     cap += branchTotals[i]!;
   }
   return cap;
-}
-
-export function getTotalMaxSkillPoints(characterId: string): number {
-  const tree = getSkillTreeForCharacter(characterId);
-  let total = 0;
-  for (let i = 0; i < tree.branches.length; i++) {
-    const nodes = tree.branches[i]!.nodes;
-    for (let j = 0; j < nodes.length; j++) {
-      total += nodes[j]!.maxRank;
-    }
-  }
-  return total;
 }
 
 export function hasRemainingSkillTreeCapacity(

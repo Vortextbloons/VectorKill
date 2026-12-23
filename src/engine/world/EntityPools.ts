@@ -62,7 +62,7 @@ import {
 export type ParticlePriority = 'decorative' | 'important';
 
 /** Maximum slots above the decorative ceiling held back for important cues. */
-export const PARTICLE_IMPORTANT_RESERVE_MAX = 96;
+const PARTICLE_IMPORTANT_RESERVE_MAX = 96;
 
 /**
  * Slots decorative particles may not use: 25% of the budget, clamped to
@@ -185,38 +185,56 @@ export class EntityPools {
     this.microEchoes = Array.from({ length: POOL_MICRO_ECHOES }, createMicroEchoSlot);
   }
 
+  private deactivateAll<T extends { active: boolean }>(pool: readonly T[], count: number): void {
+    for (let i = 0; i < count; i++) pool[i]!.active = false;
+  }
+
+  /** Index of the lowest-spawnOrder live slot (recycle-oldest pools share this scan). */
+  private oldestIndex<T extends { spawnOrder: number }>(pool: readonly T[], count: number): number {
+    let oldestIdx = 0;
+    let oldestOrder = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < count; i++) {
+      const order = pool[i]!.spawnOrder;
+      if (order < oldestOrder) {
+        oldestOrder = order;
+        oldestIdx = i;
+      }
+    }
+    return oldestIdx;
+  }
+
   reset(): void {
-    for (let i = 0; i < this.activeEnemyCount; i++) this.enemies[i]!.active = false;
+    this.deactivateAll(this.enemies, this.activeEnemyCount);
     this.activeEnemyCount = 0;
-    for (let i = 0; i < this.activeEnemyProjectileCount; i++) this.enemyProjectiles[i]!.active = false;
+    this.deactivateAll(this.enemyProjectiles, this.activeEnemyProjectileCount);
     this.activeEnemyProjectileCount = 0;
-    for (let i = 0; i < this.activeProjectileCount; i++) this.projectiles[i]!.active = false;
+    this.deactivateAll(this.projectiles, this.activeProjectileCount);
     this.activeProjectileCount = 0;
-    for (let i = 0; i < this.activeGemCount; i++) this.xpGems[i]!.active = false;
+    this.deactivateAll(this.xpGems, this.activeGemCount);
     this.activeGemCount = 0;
-    for (let i = 0; i < this.activeChestCount; i++) this.chests[i]!.active = false;
+    this.deactivateAll(this.chests, this.activeChestCount);
     this.activeChestCount = 0;
-    for (let i = 0; i < this.activeSkyArrowCount; i++) this.skyArrows[i]!.active = false;
+    this.deactivateAll(this.skyArrows, this.activeSkyArrowCount);
     this.activeSkyArrowCount = 0;
-    for (let i = 0; i < this.activeParticleCount; i++) this.particles[i]!.active = false;
+    this.deactivateAll(this.particles, this.activeParticleCount);
     this.activeParticleCount = 0;
-    for (let i = 0; i < this.activeDamageNumberCount; i++) this.damageNumbers[i]!.active = false;
+    this.deactivateAll(this.damageNumbers, this.activeDamageNumberCount);
     this.activeDamageNumberCount = 0;
-    for (let i = 0; i < this.activeDecalCount; i++) this.decals[i]!.active = false;
+    this.deactivateAll(this.decals, this.activeDecalCount);
     this.activeDecalCount = 0;
-    for (let i = 0; i < this.activeTelegraphCount; i++) this.telegraphs[i]!.active = false;
+    this.deactivateAll(this.telegraphs, this.activeTelegraphCount);
     this.activeTelegraphCount = 0;
-    for (let i = 0; i < this.activeDelayedSlashCount; i++) this.delayedSlashes[i]!.active = false;
+    this.deactivateAll(this.delayedSlashes, this.activeDelayedSlashCount);
     this.activeDelayedSlashCount = 0;
-    for (let i = 0; i < this.activeStormCoilCount; i++) this.stormCoils[i]!.active = false;
+    this.deactivateAll(this.stormCoils, this.activeStormCoilCount);
     this.activeStormCoilCount = 0;
-    for (let i = 0; i < this.activeBloodOrbCount; i++) this.bloodOrbs[i]!.active = false;
+    this.deactivateAll(this.bloodOrbs, this.activeBloodOrbCount);
     this.activeBloodOrbCount = 0;
-    for (let i = 0; i < this.activeTimeGhostCount; i++) this.timeGhosts[i]!.active = false;
+    this.deactivateAll(this.timeGhosts, this.activeTimeGhostCount);
     this.activeTimeGhostCount = 0;
-    for (let i = 0; i < this.activeMirrorSilhouetteCount; i++) this.mirrorSilhouettes[i]!.active = false;
+    this.deactivateAll(this.mirrorSilhouettes, this.activeMirrorSilhouetteCount);
     this.activeMirrorSilhouetteCount = 0;
-    for (let i = 0; i < this.activeMicroEchoCount; i++) this.microEchoes[i]!.active = false;
+    this.deactivateAll(this.microEchoes, this.activeMicroEchoCount);
     this.activeMicroEchoCount = 0;
     this.nextEntityId = 1;
     this.nextGemOrder = 1;
@@ -534,16 +552,7 @@ export class EntityPools {
   acquireStormCoil(maxActive = 2): StormCoil {
     let slot: StormCoil;
     if (this.activeStormCoilCount >= maxActive || this.activeStormCoilCount >= this.stormCoils.length) {
-      let oldestIdx = 0;
-      let oldestOrder = Number.POSITIVE_INFINITY;
-      for (let i = 0; i < this.activeStormCoilCount; i++) {
-        const c = this.stormCoils[i]!;
-        if (c.spawnOrder < oldestOrder) {
-          oldestOrder = c.spawnOrder;
-          oldestIdx = i;
-        }
-      }
-      slot = this.stormCoils[oldestIdx]!;
+      slot = this.stormCoils[this.oldestIndex(this.stormCoils, this.activeStormCoilCount)]!;
     } else {
       slot = this.stormCoils[this.activeStormCoilCount++]!;
     }
@@ -564,16 +573,7 @@ export class EntityPools {
   acquireBloodOrb(): BloodOrb {
     let slot: BloodOrb;
     if (this.activeBloodOrbCount >= this.bloodOrbs.length) {
-      let oldestIdx = 0;
-      let oldestOrder = Number.POSITIVE_INFINITY;
-      for (let i = 0; i < this.activeBloodOrbCount; i++) {
-        const o = this.bloodOrbs[i]!;
-        if (o.spawnOrder < oldestOrder) {
-          oldestOrder = o.spawnOrder;
-          oldestIdx = i;
-        }
-      }
-      slot = this.bloodOrbs[oldestIdx]!;
+      slot = this.bloodOrbs[this.oldestIndex(this.bloodOrbs, this.activeBloodOrbCount)]!;
     } else {
       slot = this.bloodOrbs[this.activeBloodOrbCount++]!;
     }
@@ -592,16 +592,7 @@ export class EntityPools {
   acquireTimeGhost(): TimeGhost {
     let slot: TimeGhost;
     if (this.activeTimeGhostCount >= this.timeGhosts.length) {
-      let oldestIdx = 0;
-      let oldestOrder = Number.POSITIVE_INFINITY;
-      for (let i = 0; i < this.activeTimeGhostCount; i++) {
-        const g = this.timeGhosts[i]!;
-        if (g.spawnOrder < oldestOrder) {
-          oldestOrder = g.spawnOrder;
-          oldestIdx = i;
-        }
-      }
-      slot = this.timeGhosts[oldestIdx]!;
+      slot = this.timeGhosts[this.oldestIndex(this.timeGhosts, this.activeTimeGhostCount)]!;
     } else {
       slot = this.timeGhosts[this.activeTimeGhostCount++]!;
     }
@@ -621,16 +612,7 @@ export class EntityPools {
       this.activeMirrorSilhouetteCount >= maxActive ||
       this.activeMirrorSilhouetteCount >= this.mirrorSilhouettes.length
     ) {
-      let oldestIdx = 0;
-      let oldestOrder = Number.POSITIVE_INFINITY;
-      for (let i = 0; i < this.activeMirrorSilhouetteCount; i++) {
-        const m = this.mirrorSilhouettes[i]!;
-        if (m.spawnOrder < oldestOrder) {
-          oldestOrder = m.spawnOrder;
-          oldestIdx = i;
-        }
-      }
-      slot = this.mirrorSilhouettes[oldestIdx]!;
+      slot = this.mirrorSilhouettes[this.oldestIndex(this.mirrorSilhouettes, this.activeMirrorSilhouetteCount)]!;
     } else {
       slot = this.mirrorSilhouettes[this.activeMirrorSilhouetteCount++]!;
     }

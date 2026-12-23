@@ -7,33 +7,33 @@ import type { DamageSystem } from '../engine/combat/DamageSystem';
 import type { World } from '../engine/world/World';
 
 // Shared numeric tuning constants used by BOTH implementation and descriptions.
-export const WAX_BOMB_CHANCE = 0.05;
-export const WAX_BOMB_STACK_CHANCE = 0.05;
+const WAX_BOMB_CHANCE = 0.05;
+const WAX_BOMB_STACK_CHANCE = 0.05;
 export const WAX_BOMB_FUSE = 1.5;
-export const WAX_BOMB_DMG_MULT = 1.2;
-export const WAX_BOMB_RADIUS = 88;
+const WAX_BOMB_DMG_MULT = 1.2;
+const WAX_BOMB_RADIUS = 88;
 
-export const PAPER_DART_CHANCE = 0.1;
-export const PAPER_DART_STACK_CHANCE = 0.05;
+const PAPER_DART_CHANCE = 0.1;
+const PAPER_DART_STACK_CHANCE = 0.05;
 export const PAPER_DART_DMG_MULT = 1.5;
 export const PAPER_DART_STACK_DMG = 0.5;
 const PAPER_DART_SPEED = 540;
 const PAPER_DART_RANGE = 520;
 
 export const BANNER_BASE_KILLS = 25;
-export const BANNER_STACK_CUT = 3;
+const BANNER_STACK_CUT = 3;
 export const BANNER_MIN_KILLS = 12;
 export const BANNER_DURATION = 8;
 export const BANNER_RADIUS = 160;
-export const BANNER_BASE_BONUS = 0.2;
-export const BANNER_STACK_BONUS = 0.1;
+const BANNER_BASE_BONUS = 0.2;
+const BANNER_STACK_BONUS = 0.1;
 
 export const SAWBLADE_BASE_INTERVAL = 8;
 export const SAWBLADE_MIN_INTERVAL = 4;
-export const SAWBLADE_RADIUS = 38;
-export const SAWBLADE_MAX_RANGE = 330;
-export const SAWBLADE_OUT_SPEED = 560;
-export const SAWBLADE_RET_SPEED = 740;
+const SAWBLADE_RADIUS = 38;
+const SAWBLADE_MAX_RANGE = 330;
+const SAWBLADE_OUT_SPEED = 560;
+const SAWBLADE_RET_SPEED = 740;
 export const SAWBLADE_HOVER_TIME = 1.5;
 const SAWBLADE_HIT_COOLDOWN = 0.16;
 const SAWBLADE_PASS_DMG_MULT = 0.55;
@@ -41,36 +41,36 @@ const SAWBLADE_GRIND_DMG_MULT = 0.38;
 const SAWBLADE_PROC_COEFF = 0.45;
 
 export const TURRET_BASE_INTERVAL = 20;
-export const TURRET_STACK_CUT = 2;
+const TURRET_STACK_CUT = 2;
 export const TURRET_MIN_INTERVAL = 10;
 export const TURRET_DURATION = 10;
 export const TURRET_MAX_ACTIVE = 2;
-export const TURRET_RANGE = 380;
-export const TURRET_FIRE_INTERVAL = 0.42;
+const TURRET_RANGE = 380;
+const TURRET_FIRE_INTERVAL = 0.42;
 const TURRET_BOLT_SPEED = 620;
 const TURRET_DMG_MULT = 0.35;
 const TURRET_KB_XY = 480;
 const TURRET_KB_Z = 85;
 
-export const SPRING_CHANCE = 0.1;
-export const SPRING_STACK_CHANCE = 0.05;
+const SPRING_CHANCE = 0.1;
+const SPRING_STACK_CHANCE = 0.05;
 export const SPRING_DMG_MULT = 0.4;
-export const SPRING_KB_XY = 430;
-export const SPRING_KB_Z = 290;
+const SPRING_KB_XY = 430;
+const SPRING_KB_Z = 290;
 
-export const MORTAR_CHANCE = 0.1;
-export const MORTAR_STACK_CHANCE = 0.05;
+const MORTAR_CHANCE = 0.1;
+const MORTAR_STACK_CHANCE = 0.05;
 export const MORTAR_DELAY = 0.6;
-export const MORTAR_RADIUS = 135;
+const MORTAR_RADIUS = 135;
 export const MORTAR_BASE_DMG = 4.0;
 export const MORTAR_STACK_DMG = 1.5;
 
-export const POWDER_SPLASH_BASE = 0.35;
-export const POWDER_SPLASH_STACK = 0.2;
-export const POWDER_SPLASH_RADIUS = 80;
+const POWDER_SPLASH_BASE = 0.35;
+const POWDER_SPLASH_STACK = 0.2;
+const POWDER_SPLASH_RADIUS = 80;
 export const POWDER_FUSE_DELAY = 1.5;
-export const POWDER_FUSE_BASE = 0.65;
-export const POWDER_FUSE_STACK = 0.1;
+const POWDER_FUSE_BASE = 0.65;
+const POWDER_FUSE_STACK = 0.1;
 
 const MAX_STICKY_BOMBS = 64;
 const MAX_PAPER_DARTS = 48;
@@ -83,7 +83,7 @@ const MAX_SPRINGS = 24;
 const MAX_MORTARS = 24;
 const MAX_POWDER_FUSES = 48;
 
-export interface StickyBomb {
+interface StickyBomb {
   active: boolean;
   enemyId: number;
   x: number;
@@ -100,7 +100,7 @@ export interface StickyBomb {
   sparkTimer: number;
 }
 
-export interface PaperDart {
+interface PaperDart {
   active: boolean;
   x: number;
   y: number;
@@ -117,7 +117,7 @@ export interface PaperDart {
   trailTimer: number;
 }
 
-export interface BattleBanner {
+interface BattleBanner {
   active: boolean;
   x: number;
   y: number;
@@ -128,7 +128,7 @@ export interface BattleBanner {
   order: number;
 }
 
-export interface IronSawblade {
+interface IronSawblade {
   active: boolean;
   x: number;
   y: number;
@@ -149,7 +149,7 @@ export interface IronSawblade {
   hitTimers: Float32Array;
 }
 
-export interface ChimeTurret {
+interface ChimeTurret {
   active: boolean;
   x: number;
   y: number;
@@ -162,7 +162,7 @@ export interface ChimeTurret {
   order: number;
 }
 
-export interface ChimeBolt {
+interface ChimeBolt {
   active: boolean;
   x: number;
   y: number;
@@ -174,7 +174,7 @@ export interface ChimeBolt {
   damage: number;
 }
 
-export interface SpringPop {
+interface SpringPop {
   active: boolean;
   x: number;
   y: number;
@@ -184,7 +184,7 @@ export interface SpringPop {
   maxLife: number;
 }
 
-export interface SkyMortar {
+interface SkyMortar {
   active: boolean;
   x: number;
   y: number;
@@ -197,7 +197,7 @@ export interface SkyMortar {
   smokeTimer: number;
 }
 
-export interface PowderFuse {
+interface PowderFuse {
   active: boolean;
   x: number;
   y: number;

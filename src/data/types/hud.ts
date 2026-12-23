@@ -19,7 +19,7 @@ export interface HudChoice {
   infinite?: boolean;
 }
 
-export interface HudActiveUpgrade {
+interface HudActiveUpgrade {
   id: string;
   name: string;
   description: string;
@@ -34,7 +34,7 @@ export interface HudActiveUpgrade {
   accentColor: string;
 }
 
-export interface HudComputedStats {
+interface HudComputedStats {
   damage: number;
   attackRate: number;
   dpsEstimate: number;
@@ -107,7 +107,7 @@ export interface HudBuff {
   fraction: number;
 }
 
-export type PassiveGaugeKind = 'chevrons' | 'reticle' | 'furnace' | 'prism' | 'echo' | 'thermal';
+type PassiveGaugeKind = 'chevrons' | 'reticle' | 'furnace' | 'prism' | 'echo' | 'thermal';
 
 export interface PassiveHudSpec {
   title: string;
@@ -165,7 +165,7 @@ export interface HudMinimapPoint {
   opening?: boolean;
 }
 
-export interface HudSynergy {
+interface HudSynergy {
   id: string;
   name: string;
   description: string;
@@ -173,7 +173,7 @@ export interface HudSynergy {
   accentB: string;
 }
 
-export interface HudShrineDot {
+interface HudShrineDot {
   id: string;
   kind: ShrineKind;
   x: number;

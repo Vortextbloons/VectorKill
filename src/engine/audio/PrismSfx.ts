@@ -1,15 +1,10 @@
-import { audioRandom } from './audioRng';
+import { audioJitter } from './audioRng';
 import type { AudioCore } from './AudioCore';
-
-// Subtle pitch variation so rapid 7.7/s prism-lock gunfire sounds crisp and alive, never fatiguing.
-function jitter(span = 0.045): number {
-  return 1 + (audioRandom() - 0.5) * 2 * span;
-}
 
 /** Primer shard: crisp glassy crystalline tick, slight pitch lift in final quarter of clip. */
 export function playPrismPrimer(core: AudioCore, urgency = 1): void {
   if (!core.canPlay('prism_primer', 52)) return;
-  const p = jitter(0.05) * (urgency > 1.1 ? 1.14 : 1);
+  const p = audioJitter(0.05) * (urgency > 1.1 ? 1.14 : 1);
   core.tone(1760 * p, 980 * p, 0, 0.065, 0.072, 'sine');
   core.tone(2640 * p, 2200 * p, 0.004, 0.048, 0.036, 'triangle');
   core.noiseSweep(6800, 2600, 0.032, 0.035);
@@ -18,7 +13,7 @@ export function playPrismPrimer(core: AudioCore, urgency = 1): void {
 /** Detonator bolt: punchy crystalline thump + bright magenta harmonic pop. */
 export function playPrismDetonator(core: AudioCore, urgency = 1): void {
   if (!core.canPlay('prism_detonator', 68)) return;
-  const p = jitter(0.04) * (urgency > 1.1 ? 1.1 : 1);
+  const p = audioJitter(0.04) * (urgency > 1.1 ? 1.1 : 1);
   core.tone(360 * p, 108 * p, 0, 0.11, 0.16, 'triangle');
   core.tone(1180 * p, 640 * p, 0, 0.085, 0.08, 'sawtooth');
   core.tone(2350 * p, 1980 * p, 0.01, 0.09, 0.04, 'sine');
@@ -28,7 +23,7 @@ export function playPrismDetonator(core: AudioCore, urgency = 1): void {
 /** Lance rail: razor-sharp high-speed glass needle crack. */
 export function playPrismLance(core: AudioCore, urgency = 1): void {
   if (!core.canPlay('prism_lance', 58)) return;
-  const p = jitter(0.035) * (urgency > 1.1 ? 1.12 : 1);
+  const p = audioJitter(0.035) * (urgency > 1.1 ? 1.12 : 1);
   core.tone(3100 * p, 820 * p, 0, 0.095, 0.09, 'triangle');
   core.tone(1560 * p, 1480 * p, 0.005, 0.11, 0.045, 'sine');
   core.noiseSweep(9200, 1800, 0.055, 0.055);
@@ -73,7 +68,7 @@ export function playMirrorLensPlant(core: AudioCore): void {
 /** Lens shoot-through / enemy pass-through refraction ping. */
 export function playLensRefract(core: AudioCore): void {
   if (!core.canPlay('lens_refract', 55)) return;
-  const p = jitter(0.06);
+  const p = audioJitter(0.06);
   core.tone(1980 * p, 2640 * p, 0, 0.11, 0.055, 'sine');
   core.tone(2960 * p, 3120 * p, 0.008, 0.09, 0.032, 'triangle');
 }
@@ -143,7 +138,7 @@ export function playPrismOverheat(core: AudioCore): void {
 /** Shatter Resonance prism node split ping. */
 export function playPrismNodeSplit(core: AudioCore): void {
   if (!core.canPlay('prism_node_split', 65)) return;
-  const p = jitter(0.06);
+  const p = audioJitter(0.06);
   core.tone(1568 * p, 2349 * p, 0, 0.1, 0.06, 'sine');
   core.tone(2637 * p, 3136 * p, 0.012, 0.12, 0.035, 'triangle');
 }

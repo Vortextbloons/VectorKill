@@ -10,11 +10,11 @@ import type { DamageSource } from './types';
  * Because the series is geometric it always terminates in a few generations, so
  * items never need killDepth/source bans — they check canProc(ctx.procCoeff) once.
  */
-export const PROC_COEFF_DEFAULT = 1.0;
+const PROC_COEFF_DEFAULT = 1.0;
 /** Below this an effect stops cascading (its damage still applies, it just spawns nothing). */
 export const PROC_COEFF_FLOOR = 0.15;
 /** Full-passive (Momentum/Focus/Pressure) amplification of the effective coefficient. */
-export const PROC_COEFF_FULL_PASSIVE_BONUS = 1.5;
+const PROC_COEFF_FULL_PASSIVE_BONUS = 1.5;
 /** Per-jump decay inside one chain-lightning cast. */
 export const CHAIN_HOP_DECAY = 0.85;
 
@@ -61,11 +61,6 @@ export function canProc(coeff: number | undefined): boolean {
 /** Child coefficient for a proc spawned by `parent` with its own factor (default 0.5). */
 export function childProcCoeff(parent: number | undefined, own = 0.5): number {
   return normalizeProcCoeff(parent) * normalizeProcCoeff(own);
-}
-
-/** Optional-stochastic proc roll for future binary effects (existing hooks are deterministic). */
-export function rollProc(coeff: number | undefined, roll = Math.random()): boolean {
-  return canProc(coeff) && roll < Math.min(1, normalizeProcCoeff(coeff));
 }
 
 /**

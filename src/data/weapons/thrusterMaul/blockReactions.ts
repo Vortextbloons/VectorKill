@@ -2,7 +2,7 @@ import type { WeaponWorld } from '../../../engine/world/WorldPorts';
 import type { WeaponBlockContext } from '../../weaponBehavior';
 import { fire, gold, steamColor } from './config';
 
-export interface MaulBlockHost {
+interface MaulBlockHost {
   ramShield: number;
   stored: number;
   redlineLock: boolean;

@@ -4,7 +4,7 @@ import type { World } from '../world/World';
 import { applyDamagePolicyInto } from './DamagePolicies';
 import type { DamageSystem } from './DamageSystem';
 
-const MAX_CHAIN_BOUNCES = 16;
+export const MAX_CHAIN_BOUNCES = 16;
 
 /** Chain lightning arcs through enemies and active storm coils with decaying proc coefficients. */
 export function chainLightning(

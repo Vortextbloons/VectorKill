@@ -1,22 +1,11 @@
 import type { WeaponWorld } from '../../../engine/world/WorldPorts';
 import type { Enemy } from '../../types';
-import type { ForgeField, ForgeFieldKind } from './config';
+import type { ForgeField, ForgePlacer } from './config';
 import { gold } from './config';
 
-export interface MaulBattingHost {
+interface MaulBattingHost extends ForgePlacer {
   readonly fields: ForgeField[];
   readonly hot: boolean;
-  place(
-    kind: ForgeFieldKind,
-    x: number,
-    y: number,
-    life: number,
-    radius: number,
-    damage: number,
-    angle?: number,
-    target?: Enemy | null,
-    aux?: number,
-  ): void;
 }
 
 /** Smelter Dome: bat suspended slag orbs outward as piercing molten shrapnel. */

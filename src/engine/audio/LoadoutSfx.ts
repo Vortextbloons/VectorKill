@@ -1,14 +1,10 @@
-import { audioRandom } from './audioRng';
+import { audioJitter } from './audioRng';
 import type { AudioCore } from './AudioCore';
-
-function jitter(span = 0.05): number {
-  return 1 + (audioRandom() - 0.5) * 2 * span;
-}
 
 /** Gale Shuriken: crisp spinning metal whip + whistling wind edge. */
 export function playShurikenThrow(core: AudioCore): void {
   if (!core.canPlay('shuriken_throw', 55)) return;
-  const p = jitter(0.06);
+  const p = audioJitter(0.06);
   core.noiseSweep(4800 * p, 1400 * p, 0.09, 0.11);
   core.tone(1860 * p, 720 * p, 0, 0.085, 0.065, 'triangle');
   core.tone(2880 * p, 1620 * p, 0.015, 0.06, 0.04, 'sine');
@@ -33,7 +29,7 @@ export function playShadowEchoTrigger(core: AudioCore): void {
 /** Spirit Repeater bolt: tight mechanical crossbow snap + crisp string tick. */
 export function playRepeaterBolt(core: AudioCore): void {
   if (!core.canPlay('repeater_bolt', 42)) return;
-  const p = jitter(0.04);
+  const p = audioJitter(0.04);
   core.noiseSweep(3800 * p, 950 * p, 0.045, 0.09);
   core.tone(920 * p, 260 * p, 0, 0.055, 0.12, 'triangle');
   core.tone(1640 * p, 1180 * p, 0.005, 0.04, 0.05, 'sine');
@@ -60,7 +56,7 @@ export function playBackstepFan(core: AudioCore): void {
 /** Furnace Pilebunker: violent pneumatic hiss + hydraulic piston slam + sub punch. */
 export function playPilebunkerFire(core: AudioCore): void {
   if (!core.canPlay('pilebunker_fire', 65)) return;
-  const p = jitter(0.035);
+  const p = audioJitter(0.035);
   core.tone(185 * p, 34, 0, 0.26, 0.38, 'triangle');
   core.tone(95 * p, 40, 0.015, 0.18, 0.22, 'sawtooth');
   core.noiseSweep(4600, 260, 0.18, 0.22);
@@ -119,7 +115,7 @@ export function playConduitPlant(core: AudioCore): void {
 /** Prism Conduit relay zap: crystalline ping + electric arc snap. */
 export function playConduitRelay(core: AudioCore): void {
   if (!core.canPlay('conduit_relay', 55)) return;
-  const p = jitter(0.06);
+  const p = audioJitter(0.06);
   core.tone(1567.98 * p, 2349.32 * p, 0, 0.11, 0.075, 'sine');
   core.noiseSweep(5200, 2200, 0.07, 0.065);
 }
@@ -201,7 +197,7 @@ export function playWireAnchorSnap(core: AudioCore): void {
 /** Newton's Cradle / Rivet Gun metallic clack. */
 export function playCradleClack(core: AudioCore): void {
   if (!core.canPlay('cradle_clack', 48)) return;
-  const p = jitter(0.08);
+  const p = audioJitter(0.08);
   core.tone(920 * p, 220 * p, 0, 0.08, 0.18, 'triangle');
   core.tone(2100 * p, 1280 * p, 0, 0.05, 0.09, 'square');
 }
@@ -217,7 +213,7 @@ export function playOverStrokeFire(core: AudioCore): void {
 /** Airburst bomblet pop. */
 export function playAirburstPop(core: AudioCore): void {
   if (!core.canPlay('airburst_pop', 70)) return;
-  const p = jitter(0.07);
+  const p = audioJitter(0.07);
   core.tone(190 * p, 48 * p, 0, 0.18, 0.22, 'triangle');
   core.noiseSweep(3400, 420, 0.16, 0.16);
 }

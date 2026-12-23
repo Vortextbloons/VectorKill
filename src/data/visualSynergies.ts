@@ -17,7 +17,7 @@ export type SynergyGlyph =
   | 'bloom'
   | 'ember';
 
-export interface VisualSynergyDefinition {
+interface VisualSynergyDefinition {
   id: string;
   name: string;
   /** One-line in-world flavor describing the combined visual. */
@@ -348,10 +348,10 @@ export const VISUAL_SYNERGIES: readonly VisualSynergyDefinition[] = [
 
 export const MAX_VISUAL_SYNERGIES = 30;
 
-export const SYNERGY_INDEX: Record<string, number> = {};
+const SYNERGY_INDEX: Record<string, number> = {};
 export const SYNERGY_COLOR_A: Record<string, number> = {};
 export const SYNERGY_COLOR_B: Record<string, number> = {};
-export const SYNERGIES_BY_MUTATION: Record<string, VisualSynergyDefinition[]> = {};
+const SYNERGIES_BY_MUTATION: Record<string, VisualSynergyDefinition[]> = {};
 
 for (let i = 0; i < VISUAL_SYNERGIES.length; i++) {
   const def = VISUAL_SYNERGIES[i]!;
@@ -364,11 +364,6 @@ for (let i = 0; i < VISUAL_SYNERGIES.length; i++) {
   for (const item of def.requiresItems ?? []) {
     (SYNERGIES_BY_MUTATION[item] ??= []).push(def);
   }
-}
-
-export function getSynergyDefinition(id: string): VisualSynergyDefinition | undefined {
-  const idx = SYNERGY_INDEX[id];
-  return idx === undefined ? undefined : VISUAL_SYNERGIES[idx];
 }
 
 function hasStacks(list: readonly ActiveUpgrade[], id: string): boolean {

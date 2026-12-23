@@ -2,6 +2,42 @@ import { audioRandom } from './audioRng';
 const MAX_CONCURRENT_VOICES = 28;
 export const PENTATONIC_RATIOS = [1, 1.125, 1.25, 1.5, 1.667, 2, 2.25, 2.5];
 
+/** Exact-envelope oscillator voice; defaults mirror tone(), overrides cover hand-tuned cues. */
+interface ToneVoiceOpts {
+  type?: OscillatorType;
+  f0: number;
+  f1?: number;
+  f1At?: number;
+  delay?: number;
+  /** Gain-envelope end time; also the stop/track basis unless overridden. */
+  dur: number;
+  vol: number;
+  /** Seconds to peak gain; 0 = instant at vol. Default 0.006 (tone()). */
+  attack?: number;
+  gainDur?: number;
+  stop?: number;
+  track?: number;
+  filter?: { type: BiquadFilterType; f0: number; f1?: number; f1At?: number; q?: number };
+}
+
+/** Exact-envelope noise voice; defaults mirror the hand-rolled cues (instant attack). */
+interface NoiseVoiceOpts {
+  type?: BiquadFilterType;
+  f0: number;
+  f1?: number;
+  f1At?: number;
+  f2?: number;
+  f2At?: number;
+  q?: number;
+  delay?: number;
+  dur: number;
+  vol: number;
+  attack?: number;
+  gainDur?: number;
+  stop?: number;
+  track?: number;
+}
+
 /**
  * Owns the Web Audio graph and shared voice budget/cooldowns.
  * Sound category modules synthesize cues through these primitives.
@@ -161,5 +197,73 @@ export class AudioCore {
     osc.start(t);
     osc.stop(t + duration);
     this.trackVoice(delay + duration);
+  }
+
+  /**
+   * Oscillator voice with explicit envelope timing. Callers gate with canPlay()
+   * first (like the hand-rolled cues this replaces), so no extra voice-cap check.
+   */
+  toneVoice(o: ToneVoiceOpts): void {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime + (o.delay ?? 0);
+    const osc = ctx.createOscillator();
+    osc.type = o.type ?? 'sine';
+    osc.frequency.setValueAtTime(o.f0, t);
+    if (o.f1 !== undefined) osc.frequency.exponentialRampToValueAtTime(o.f1, t + (o.f1At ?? o.dur));
+    const gain = ctx.createGain();
+    const attack = o.attack ?? 0.006;
+    if (attack <= 0) {
+      gain.gain.setValueAtTime(o.vol, t);
+    } else {
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(o.vol, t + attack);
+    }
+    gain.gain.exponentialRampToValueAtTime(0.001, t + (o.gainDur ?? o.dur));
+    let head: AudioNode = osc;
+    if (o.filter) {
+      const fl = ctx.createBiquadFilter();
+      fl.type = o.filter.type;
+      if (o.filter.q !== undefined) fl.Q.value = o.filter.q;
+      fl.frequency.setValueAtTime(o.filter.f0, t);
+      if (o.filter.f1 !== undefined)
+        fl.frequency.exponentialRampToValueAtTime(o.filter.f1, t + (o.filter.f1At ?? o.dur));
+      osc.connect(fl);
+      head = fl;
+    }
+    head.connect(gain);
+    gain.connect(this.compressor!);
+    osc.start(t);
+    osc.stop(t + (o.stop ?? o.dur));
+    this.trackVoice(o.track ?? (o.delay ?? 0) + o.dur);
+  }
+
+  /** Filtered noise voice with explicit envelope timing (see toneVoice). */
+  noiseVoice(o: NoiseVoiceOpts): void {
+    if (!this.noiseBuffer) return;
+    const ctx = this.ctx!;
+    const t = ctx.currentTime + (o.delay ?? 0);
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const fl = ctx.createBiquadFilter();
+    fl.type = o.type ?? 'bandpass';
+    if (o.q !== undefined) fl.Q.value = o.q;
+    fl.frequency.setValueAtTime(Math.max(30, o.f0), t);
+    if (o.f1 !== undefined) fl.frequency.exponentialRampToValueAtTime(Math.max(30, o.f1), t + (o.f1At ?? o.dur));
+    if (o.f2 !== undefined) fl.frequency.exponentialRampToValueAtTime(Math.max(30, o.f2), t + (o.f2At ?? o.dur));
+    const gain = ctx.createGain();
+    const attack = o.attack ?? 0;
+    if (attack <= 0) {
+      gain.gain.setValueAtTime(o.vol, t);
+    } else {
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(o.vol, t + attack);
+    }
+    gain.gain.exponentialRampToValueAtTime(0.001, t + (o.gainDur ?? o.dur));
+    src.connect(fl);
+    fl.connect(gain);
+    gain.connect(this.compressor!);
+    src.start(t);
+    src.stop(t + (o.stop ?? o.dur));
+    this.trackVoice(o.track ?? (o.delay ?? 0) + o.dur);
   }
 }

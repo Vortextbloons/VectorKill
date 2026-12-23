@@ -6,6 +6,37 @@
   import { SCREEN_LOADERS, type ScreenKey } from './ui/lazyScreens';
   import TitleFallbackCanvas from './ui/TitleFallbackCanvas.svelte';
   import type { GameRuntime } from './runtime';
+  import type { RunPhase } from './data/types';
+
+  // Single phase -> screens table driving lazy loading, error routing, and rendering.
+  // Order is DOM order (touch pads under the HUD, modal over the HUD).
+  const PHASE_SCREENS: Record<RunPhase, readonly ScreenKey[]> = {
+    TITLE: ['TitleScreen'],
+    CHARACTER_SELECT: ['CharacterSelectScreen'],
+    SETTINGS: ['SettingsModal'],
+    BENCHMARK: ['BenchmarkOverlay'],
+    PLAYING: ['TouchControls', 'GameHUD'],
+    LEVEL_UP: ['GameHUD', 'LevelUpModal'],
+    CHEST_OPENING: ['GameHUD'],
+    CHEST: ['GameHUD', 'LevelUpModal'],
+    SKILL_TREE: ['GameHUD', 'SkillTreeModal'],
+    CHARACTER_SHEET: ['GameHUD', 'CharacterScreen'],
+    PAUSED: ['GameHUD', 'PauseModal'],
+    GAME_OVER: ['GameHUD', 'GameOverModal'],
+  };
+
+  const ERROR_STYLES = {
+    red: {
+      eyebrow: 'text-red-300',
+      border: 'border-red-400/35',
+      button: 'bg-red-500 text-white hover:bg-red-400',
+    },
+    amber: {
+      eyebrow: 'text-amber-300',
+      border: 'border-amber-400/35',
+      button: 'bg-amber-400 text-zinc-950 hover:bg-amber-300',
+    },
+  } as const;
 
   let canvasEl: HTMLCanvasElement | undefined = $state();
   const phase = $derived(phaseState.phase);
@@ -60,24 +91,35 @@
   }
 
   const activeScreenError = $derived.by(() => {
-    const p = phase;
-    const keys: ScreenKey[] = [];
-    if (p === 'TITLE') keys.push('TitleScreen');
-    else if (p === 'CHARACTER_SELECT') keys.push('CharacterSelectScreen');
-    else if (p === 'SETTINGS') keys.push('SettingsModal');
-    else if (p === 'BENCHMARK') keys.push('BenchmarkOverlay');
-    else {
-      keys.push('GameHUD');
-      if (p === 'PLAYING') keys.push('TouchControls');
-      if (p === 'LEVEL_UP' || p === 'CHEST') keys.push('LevelUpModal');
-      else if (p === 'SKILL_TREE') keys.push('SkillTreeModal');
-      else if (p === 'CHARACTER_SHEET') keys.push('CharacterScreen');
-      else if (p === 'PAUSED') keys.push('PauseModal');
-      else if (p === 'GAME_OVER') keys.push('GameOverModal');
-    }
-    for (const key of keys) {
+    for (const key of PHASE_SCREENS[phase]) {
       const message = screenErrors[key];
       if (message) return { key, message };
+    }
+    return null;
+  });
+
+  // One startup-failure surface for runtime and screen load errors (runtime wins).
+  const startupError = $derived.by(() => {
+    if (runtimeStatus === 'error') {
+      return {
+        eyebrow: 'Startup failed',
+        heading: 'Could not load VectorKill',
+        body: 'A game module failed to load. Check your connection and retry — your last click will be applied when it succeeds.',
+        detail: phaseState.runtimeError,
+        styles: ERROR_STYLES.red,
+        retry: retryRuntime,
+      };
+    }
+    if (activeScreenError) {
+      const { key, message } = activeScreenError;
+      return {
+        eyebrow: 'Screen failed',
+        heading: 'Could not load this screen',
+        body: 'The interface chunk failed to download. Retry to fetch it again.',
+        detail: message,
+        styles: ERROR_STYLES.amber,
+        retry: () => retryScreen(key),
+      };
     }
     return null;
   });
@@ -167,30 +209,7 @@
   hudStore.registerHandlers(handlers);
 
   $effect(() => {
-    const p = phase;
-    if (p === 'TITLE') {
-      need('TitleScreen');
-      return;
-    }
-    if (p === 'CHARACTER_SELECT') {
-      need('CharacterSelectScreen');
-      return;
-    }
-    if (p === 'SETTINGS') {
-      need('SettingsModal');
-      return;
-    }
-    if (p === 'BENCHMARK') {
-      need('BenchmarkOverlay');
-      return;
-    }
-    need('GameHUD');
-    if (p === 'PLAYING') need('TouchControls');
-    if (p === 'LEVEL_UP' || p === 'CHEST') need('LevelUpModal');
-    else if (p === 'SKILL_TREE') need('SkillTreeModal');
-    else if (p === 'CHARACTER_SHEET') need('CharacterScreen');
-    else if (p === 'PAUSED') need('PauseModal');
-    else if (p === 'GAME_OVER') need('GameOverModal');
+    for (const key of PHASE_SCREENS[phase]) need(key);
   });
 
   onMount(() => {
@@ -261,72 +280,31 @@
   {/if}
 
   <div class="pointer-events-none absolute inset-0">
-    {#if phase === 'TITLE'}
-      {#if screens.TitleScreen}{@const Comp = screens.TitleScreen}<Comp />{/if}
-    {:else if phase === 'CHARACTER_SELECT'}
-      {#if screens.CharacterSelectScreen}{@const Comp = screens.CharacterSelectScreen}<Comp />{/if}
-    {:else if phase === 'SETTINGS'}
-      {#if screens.SettingsModal}{@const Comp = screens.SettingsModal}<Comp />{/if}
-    {:else if phase === 'BENCHMARK'}
-      {#if screens.BenchmarkOverlay}{@const Comp = screens.BenchmarkOverlay}<Comp />{/if}
-    {:else}
-      {#if phase === 'PLAYING' && screens.TouchControls}{@const Touch = screens.TouchControls}<Touch />{/if}
-      {#if screens.GameHUD}{@const Comp = screens.GameHUD}<Comp />{/if}
-      {#if phase === 'LEVEL_UP' || phase === 'CHEST'}
-        {#if screens.LevelUpModal}{@const Comp = screens.LevelUpModal}<Comp />{/if}
-      {:else if phase === 'SKILL_TREE'}
-        {#if screens.SkillTreeModal}{@const Comp = screens.SkillTreeModal}<Comp />{/if}
-      {:else if phase === 'CHARACTER_SHEET'}
-        {#if screens.CharacterScreen}{@const Comp = screens.CharacterScreen}<Comp />{/if}
-      {:else if phase === 'PAUSED'}
-        {#if screens.PauseModal}{@const Comp = screens.PauseModal}<Comp />{/if}
-      {:else if phase === 'GAME_OVER'}
-        {#if screens.GameOverModal}{@const Comp = screens.GameOverModal}<Comp />{/if}
-      {/if}
-    {/if}
+    {#each PHASE_SCREENS[phase] as key (key)}
+      {#if screens[key]}{@const Comp = screens[key]}<Comp />{/if}
+    {/each}
   </div>
 
-  {#if runtimeStatus === 'error'}
+  {#if startupError}
+    {@const err = startupError}
     <div
       class="vk-fade-in pointer-events-auto absolute inset-0 z-50 flex items-center justify-center bg-[#05070b]/88 p-5 backdrop-blur-sm"
     >
-      <div class="vk-chamfer-sm w-full max-w-md border border-red-400/35 bg-[#0b0e16]/95 p-6 text-left shadow-[0_24px_80px_rgba(0,0,0,0.8)]">
-        <div class="font-mono text-[10px] font-bold tracking-[0.28em] text-red-300 uppercase">Startup failed</div>
-        <h2 class="mt-2 text-xl font-black tracking-tight text-white uppercase">Could not load VectorKill</h2>
-        <p class="mt-3 text-sm leading-relaxed text-zinc-300">
-          A game module failed to load. Check your connection and retry — your last click will be applied when it succeeds.
-        </p>
-        {#if phaseState.runtimeError}
+      <div
+        class="vk-chamfer-sm w-full max-w-md border bg-[#0b0e16]/95 p-6 text-left shadow-[0_24px_80px_rgba(0,0,0,0.8)] {err.styles.border}"
+      >
+        <div class="font-mono text-[10px] font-bold tracking-[0.28em] uppercase {err.styles.eyebrow}">{err.eyebrow}</div>
+        <h2 class="mt-2 text-xl font-black tracking-tight text-white uppercase">{err.heading}</h2>
+        <p class="mt-3 text-sm leading-relaxed text-zinc-300">{err.body}</p>
+        {#if err.detail}
           <p class="mt-3 max-h-24 overflow-y-auto font-mono text-[11px] break-words text-zinc-500">
-            {phaseState.runtimeError}
+            {err.detail}
           </p>
         {/if}
         <button
           type="button"
-          class="vk-chamfer-btn vk-tap mt-5 w-full cursor-pointer bg-red-500 px-5 py-3 text-xs font-black tracking-[0.24em] text-white uppercase transition hover:bg-red-400"
-          onclick={retryRuntime}
-        >
-          Retry
-        </button>
-      </div>
-    </div>
-  {:else if activeScreenError}
-    <div
-      class="vk-fade-in pointer-events-auto absolute inset-0 z-50 flex items-center justify-center bg-[#05070b]/88 p-5 backdrop-blur-sm"
-    >
-      <div class="vk-chamfer-sm w-full max-w-md border border-amber-400/35 bg-[#0b0e16]/95 p-6 text-left shadow-[0_24px_80px_rgba(0,0,0,0.8)]">
-        <div class="font-mono text-[10px] font-bold tracking-[0.28em] text-amber-300 uppercase">Screen failed</div>
-        <h2 class="mt-2 text-xl font-black tracking-tight text-white uppercase">Could not load this screen</h2>
-        <p class="mt-3 text-sm leading-relaxed text-zinc-300">
-          The interface chunk failed to download. Retry to fetch it again.
-        </p>
-        <p class="mt-3 max-h-24 overflow-y-auto font-mono text-[11px] break-words text-zinc-500">
-          {activeScreenError.message}
-        </p>
-        <button
-          type="button"
-          class="vk-chamfer-btn vk-tap mt-5 w-full cursor-pointer bg-amber-400 px-5 py-3 text-xs font-black tracking-[0.24em] text-zinc-950 uppercase transition hover:bg-amber-300"
-          onclick={() => retryScreen(activeScreenError.key)}
+          class="vk-chamfer-btn vk-tap mt-5 w-full cursor-pointer px-5 py-3 text-xs font-black tracking-[0.24em] uppercase transition {err.styles.button}"
+          onclick={err.retry}
         >
           Retry
         </button>

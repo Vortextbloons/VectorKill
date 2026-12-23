@@ -3,7 +3,7 @@
  * Kept separate from World so pool schemas and reset semantics stay discoverable.
  */
 
-export interface ShadowEchoSlot {
+interface ShadowEchoSlot {
   active: boolean;
   x: number;
   y: number;
@@ -17,13 +17,17 @@ export interface ShadowEchoSlot {
   isRelayBonus: boolean;
 }
 
-export interface PrismConduitSlot {
+/** Shared timed-zone slot shape (conduits, puddles, slag posts). */
+interface TimedZoneSlot {
   active: boolean;
   x: number;
   y: number;
   radius: number;
   life: number;
   maxLife: number;
+}
+
+interface PrismConduitSlot extends TimedZoneSlot {
   facet: 0 | 1 | 2;
   spin: number;
   flashTimer: number;
@@ -36,7 +40,7 @@ export interface PrismConduitSlot {
   leashTargetIdx: number;
 }
 
-export interface AltWireSlot {
+interface AltWireSlot {
   active: boolean;
   kind: 'saw' | 'briar' | 'scorch' | 'snap';
   x1: number;
@@ -52,7 +56,7 @@ export interface AltWireSlot {
   width: number;
 }
 
-export interface FrostPaneSlot {
+interface FrostPaneSlot {
   active: boolean;
   x: number;
   y: number;
@@ -65,7 +69,7 @@ export interface FrostPaneSlot {
   id: number;
 }
 
-export interface AirburstBombSlot {
+interface AirburstBombSlot {
   active: boolean;
   x: number;
   y: number;
@@ -78,24 +82,12 @@ export interface AirburstBombSlot {
   damage: number;
 }
 
-export interface MoltenPuddleSlot {
-  active: boolean;
-  x: number;
-  y: number;
-  radius: number;
-  life: number;
-  maxLife: number;
+interface MoltenPuddleSlot extends TimedZoneSlot {
   tickTimer: number;
   damage: number;
 }
 
-export interface SlagPostSlot {
-  active: boolean;
-  x: number;
-  y: number;
-  radius: number;
-  life: number;
-  maxLife: number;
+interface SlagPostSlot extends TimedZoneSlot {
   hp: number;
 }
 
@@ -115,14 +107,13 @@ export function createShadowEchoPool(): ShadowEchoSlot[] {
   }));
 }
 
+function timedZoneSlot(radius: number, maxLife: number): TimedZoneSlot {
+  return { active: false, x: 0, y: 0, radius, life: 0, maxLife };
+}
+
 export function createPrismConduitPool(): PrismConduitSlot[] {
   return Array.from({ length: 4 }, () => ({
-    active: false,
-    x: 0,
-    y: 0,
-    radius: 250,
-    life: 0,
-    maxLife: 10,
+    ...timedZoneSlot(250, 10),
     facet: 0 as 0 | 1 | 2,
     spin: 0,
     flashTimer: 0,
@@ -185,26 +176,9 @@ export function createAirburstBombPool(): AirburstBombSlot[] {
 }
 
 export function createMoltenPuddlePool(): MoltenPuddleSlot[] {
-  return Array.from({ length: 16 }, () => ({
-    active: false,
-    x: 0,
-    y: 0,
-    radius: 62,
-    life: 0,
-    maxLife: 6,
-    tickTimer: 0,
-    damage: 10,
-  }));
+  return Array.from({ length: 16 }, () => ({ ...timedZoneSlot(62, 6), tickTimer: 0, damage: 10 }));
 }
 
 export function createSlagPostPool(): SlagPostSlot[] {
-  return Array.from({ length: 16 }, () => ({
-    active: false,
-    x: 0,
-    y: 0,
-    radius: 22,
-    life: 0,
-    maxLife: 6,
-    hp: 4,
-  }));
+  return Array.from({ length: 16 }, () => ({ ...timedZoneSlot(22, 6), hp: 4 }));
 }

@@ -1,21 +1,10 @@
 import type { WeaponWorld } from '../../../engine/world/WorldPorts';
 import type { Enemy } from '../../types';
 import type { WeaponCombatPort } from '../../weaponBehavior';
-import { fire, gold, type ForgeFieldKind } from './config';
+import { fire, gold, type ForgePlacer } from './config';
 
-export interface SwingEffectsHost {
+interface SwingEffectsHost extends ForgePlacer {
   readonly hot: boolean;
-  place(
-    kind: ForgeFieldKind,
-    x: number,
-    y: number,
-    life: number,
-    radius: number,
-    damage: number,
-    angle?: number,
-    target?: Enemy | null,
-    aux?: number,
-  ): void;
   triggerAnvilResonance(w: WeaponWorld, x: number, y: number): void;
 }
 

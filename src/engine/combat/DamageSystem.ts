@@ -30,15 +30,11 @@ import { handleCryoSinkKill } from './mechanics/cryoSink';
 import { handleSpiritRepeaterKill } from './mechanics/spiritRepeater';
 import type { CharacterReactions } from './CharacterReactions';
 import { PlayerDamageSystem } from './PlayerDamageSystem';
-import { chainLightning as runChainLightning } from './ChainLightning';
+import { chainLightning as runChainLightning, MAX_CHAIN_BOUNCES } from './ChainLightning';
 import { applyDamagePolicyInto, createDamageRequest } from './DamagePolicies';
 import { normalizeDirection, type DeathSystem } from './DeathSystem';
 import { getEnemySlowFraction, outgoingDamage, type StatusEffectSystem } from './StatusEffectSystem';
 import { UpgradeMechanics, type DamageStageContext } from './UpgradeMechanics';
-
-const MAX_CHAIN_BOUNCES = 16;
-/** Player shove impulse (velocity units) from a landed hit, before displacement resist. */
-const PLAYER_SHOVE_IMPULSE = 560;
 
 /**
  * Shared damage pipeline:

@@ -1,14 +1,12 @@
 import { Container } from 'pixi.js';
 import { BatchedVfxMesh } from './BatchedVfxMesh';
+import { detailCount } from './VfxBatch';
 import { ISO_SCALE_X, ISO_SCALE_Y, type ViewBounds, worldToScreenInto } from './IsoMath';
+import { POOL_DECALS } from '../engine/world/EntityFactories';
 import type { World } from '../engine/world/World';
 
-const DECAL_MAX_VERTS = 96 * 86;
-const DECAL_MAX_INDICES = 96 * 256;
-
-function detailCount(trail: number, low: number, mid: number, high: number): number {
-  return trail >= 8 ? high : trail >= 5 ? mid : low;
-}
+const DECAL_MAX_VERTS = POOL_DECALS * 86;
+const DECAL_MAX_INDICES = POOL_DECALS * 256;
 
 /** Renders ground decals (scorch/ink/rubble/snare) into a single batched mesh. */
 export class VfxDecalsRenderer {
