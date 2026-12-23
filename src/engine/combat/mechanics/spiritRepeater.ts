@@ -1,4 +1,7 @@
+import type { AbilityContext } from '../../../data/abilities/types';
 import type { Enemy } from '../../../data/types';
+import { applySlowEffect } from '../StatusEffectSystem';
+import { damagePillar } from '../../physics/WorldObstacles';
 import type { World } from '../../world/World';
 import type { DamageSystem } from '../DamageSystem';
 import { createDamageRequest } from '../DamagePolicies';
@@ -52,7 +55,21 @@ export function handleSpiritRepeaterHit(
 
   if (nextHits < 3) {
     enemy.repeaterBurstHits = nextHits;
+    const heavyRank = world.getSkillRank('sr_wpn_1');
+    if (heavyRank > 0 && prevHits > 0 && enemy.state === 'alive') {
+      ruptureReq.target = enemy;
+      ruptureReq.baseDamage = Math.max(2, Math.round(world.computedWeaponStats.damage * (0.12 * heavyRank * prevHits)));
+      ruptureReq.dirX = dirX;
+      ruptureReq.dirY = dirY;
+      ruptureReq.knockbackXY = 65 * heavyRank;
+      ruptureReq.knockbackZ = 20;
+      ruptureReq.canCrit = false;
+      ruptureReq.procCoeff = 0.1;
+      ruptureReq.color = 0x6ee7b7;
+      damage.applyDamage(world, ruptureReq);
+    }
     world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 28, 6, 20 + nextHits * 6, 0x34d399, 0.16, true);
+    world.spawnParticleBurst(enemy.x, enemy.y, enemy.z + 26, 3, 0x6ee7b7, 40, 120, 1.4, 2.8, 0.1, 0.2, 20, 'spark', true);
     return;
   }
 
@@ -135,11 +152,28 @@ export function triggerSpiritRupture(
   }
 
   const volatileRank = world.getSkillRank('sr_wpn_2a');
+  const crankRank = world.getSkillRank('sr_wpn_2b');
   const splinterRank = world.getSkillRank('sr_wpn_3');
   const impaleStacks = world.getMutationStacks('impale_detonator');
   const stats = world.computedWeaponStats;
   const radius = 112 * (1 + volatileRank * 0.3);
   const burstDmg = stats.damage * (2.0 + volatileRank * 0.7);
+
+  if (crankRank > 0) {
+    p.repeaterCrankReady = true;
+    world.events.pushOnce('repeater_crank', p.x, p.y, 24);
+  }
+  if (volatileRank > 0) {
+    world.spawnDecal(enemy.x, enemy.y, radius * 0.6, 0x064e3b, 'scorch', 3.2, 0.42);
+    for (let pi = 0; pi < world.pillars.length; pi++) {
+      const pil = world.pillars[pi]!;
+      if (pil.destroyed) continue;
+      const d = Math.hypot(pil.x - enemy.x, pil.y - enemy.y);
+      if (d <= radius + pil.radius) {
+        damagePillar(world, pil, burstDmg * 0.55, (pil.x - enemy.x) / Math.max(1, d), (pil.y - enemy.y) / Math.max(1, d));
+      }
+    }
+  }
 
   world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 18, 12, radius, 0x34d399, 0.32, true);
   world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 22, 8, radius * 0.65, 0xfef08a, 0.24, true);
@@ -215,13 +249,14 @@ export function triggerSpiritRupture(
       ruptureReq.critMultiplier = stats.critMultiplier;
       ruptureReq.procCoeff = 0.55;
       damage.applyDamage(world, ruptureReq);
+      if (volatileRank > 0 && t.state === 'alive') applySlowEffect(t, 1.2 + volatileRank * 0.4, 0.3);
     }
   }
 
   if (splinterRank > 0) {
     const needles = splinterRank * 2;
     for (let k = 0; k < needles; k++) {
-      weapons.spawnPrismShard(
+      const needle = weapons.spawnPrismShard(
         world,
         enemy.x,
         enemy.y,
@@ -231,6 +266,10 @@ export function triggerSpiritRupture(
         0.35,
         0x6ee7b7,
       );
+      if (needle) {
+        needle.pierceLeft += 1;
+        needle.splinterNeedle = true;
+      }
     }
   }
 }
@@ -265,5 +304,97 @@ export function detonateAutoFuseBolts(world: World, damage: DamageSystem, weapon
     world.addShake(6.5, 0, -1);
     world.addHitStop(0.035);
     world.events.push('auto_fuse_pop', world.player.x, world.player.y, 22, 0, 0, detonated, 0xfef08a);
+  }
+}
+
+/** Auto-Fuse Magazine (sr_wpn_key) triggered from AbilityContext (Backstep Fan / Starfall Volley). */
+export function detonateAutoFuseFromAbility(ctx: AbilityContext): void {
+  const { world, stats } = ctx;
+  if (!world.hasSkill('sr_wpn_key')) return;
+  const p = world.player;
+  const volatileRank = world.getSkillRank('sr_wpn_2a');
+  const crankRank = world.getSkillRank('sr_wpn_2b');
+  const splinterRank = world.getSkillRank('sr_wpn_3');
+  const leechStacks = world.getMutationStacks('emerald_fang');
+  const hairStacks = world.getMutationStacks('hair_trigger');
+  const radius = 112 * (1 + volatileRank * 0.3);
+  const burstDmg = stats.damage * (2.0 + volatileRank * 0.7);
+  let detonated = 0;
+
+  for (let i = 0; i < world.activeEnemyCount; i++) {
+    const e = world.enemies[i]!;
+    if (e.state !== 'alive') continue;
+    const hits = (e.repeaterBurstTimer ?? 0) > 0 ? (e.repeaterBurstHits ?? 0) : 0;
+    if (hits <= 0) continue;
+    e.repeaterBurstHits = 0;
+    e.repeaterBurstTimer = 0;
+    detonated++;
+
+    const scale = 1 + (hits - 1) * 0.2;
+    ctx.dealRadialBurst(e.x, e.y, radius, burstDmg * scale, 0xfef08a, -1, 210, 140, true);
+    world.spawnRingParticle(e.x, e.y, e.z + 18, 12, radius, 0x34d399, 0.32, true);
+    world.spawnRingParticle(e.x, e.y, e.z + 22, 8, radius * 0.65, 0xfef08a, 0.24, true);
+    world.spawnParticleBurst(
+      e.x,
+      e.y,
+      e.z + 22,
+      12,
+      0xfef08a,
+      90,
+      250,
+      2,
+      4.5,
+      0.16,
+      0.32,
+      100,
+      'spark',
+      true,
+    );
+    if (volatileRank > 0) {
+      world.spawnDecal(e.x, e.y, radius * 0.6, 0x064e3b, 'scorch', 3.2, 0.42);
+    }
+    if (leechStacks > 0) {
+      p.hp = Math.min(p.maxHp, p.hp + 3 * leechStacks);
+      p.slipstreamTimer = Math.max(p.slipstreamTimer, 1.35);
+      p.slipstreamPower = Math.max(p.slipstreamPower ?? 1, 1.38);
+      world.spawnLightningBolt(e.x, e.y, e.z + 22, p.x, p.y, 26, 0x6ee7b7, 0.2);
+    }
+    if (splinterRank > 0) {
+      const needles = splinterRank * 2;
+      for (let k = 0; k < needles; k++) {
+        const ang = (k / needles) * Math.PI * 2 + e.id;
+        const proj = ctx.fireProjectile(e.x, e.y, e.z + 22, ang, k, true, true, {
+          damage: Math.round(stats.damage * 0.85),
+          area: 0.9,
+          radius: 16,
+          speed: 1080,
+          life: 0.72,
+          knockbackXY: 90,
+          knockbackZ: 30,
+          pierce: 2,
+          critChance: stats.critChance + 0.15,
+          critMultiplier: stats.critMultiplier,
+          procCoeff: 0.35,
+          color: 0x6ee7b7,
+          coreColor: 0xffffff,
+        });
+        if (proj) {
+          proj.homing = true;
+          proj.splinterNeedle = true;
+        }
+      }
+    }
+  }
+  if (detonated > 0) {
+    if (crankRank > 0) {
+      p.repeaterCrankReady = true;
+      world.events.pushOnce('repeater_crank', p.x, p.y, 24);
+    }
+    if (hairStacks > 0) {
+      p.slamfireStreak = Math.min(5, (p.slamfireStreak ?? 0) + detonated);
+    }
+    world.addShake(Math.min(10, 5.5 + detonated * 0.9), 0, -1);
+    world.addHitStop(0.035);
+    world.events.push('auto_fuse_pop', p.x, p.y, 22, 0, 0, detonated, 0xfef08a);
   }
 }

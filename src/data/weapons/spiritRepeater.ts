@@ -23,7 +23,8 @@ export class SpiritRepeaterBehavior implements WeaponBehavior {
     const heavyRank = world.getSkillRank('sr_wpn_1');
     const speed = stats.projectileSpeed * (1 + heavyRank * 0.1);
     const dmg = stats.damage * (1 + heavyRank * 0.15) * (isEcho ? 0.65 : 1);
-    const jitter = ((boltIdx % 3) - 1) * 0.025;
+    const jitter = ((boltIdx % 3) - 1) * (p.repeaterCrankReady ? 0.01 : 0.025);
+    const critBoost = p.pendulumCritReady && !isEcho ? 1 : stats.critChance;
 
     const bolt = port.fireProjectile(p.x, p.y, 24, angle + jitter, boltIdx, isEcho, false, {
       damage: dmg,
@@ -34,10 +35,10 @@ export class SpiritRepeaterBehavior implements WeaponBehavior {
       knockbackXY: stats.knockbackXY,
       knockbackZ: stats.knockbackZ,
       pierce: 1,
-      critChance: stats.critChance,
+      critChance: critBoost,
       critMultiplier: stats.critMultiplier,
       procCoeff: isEcho ? 0.4 : 0.72,
-      color: isEcho ? 0xa7f3d0 : 0x10b981,
+      color: isEcho ? 0xa7f3d0 : critBoost >= 1 ? 0xfef08a : 0x10b981,
       coreColor: 0xfef08a,
     });
     if (bolt) {
@@ -76,18 +77,30 @@ export class SpiritRepeaterBehavior implements WeaponBehavior {
     }
     p.repeaterBurstRuptured = false;
 
-    this.fireSingleBolt(world, ctx, angle, 0);
-    p.repeaterBurstLeft = totalBolts - 1;
-    p.repeaterBurstTimer = BURST_INTERVAL;
+    // Auto-Fuse twin-rail volley fires true side-by-side paired bolts!
+    const crankReady = !!p.repeaterCrankReady;
+    p.repeaterCrankReady = false;
+    if (isTwinRail) {
+      this.fireSingleBolt(world, ctx, angle - 0.045, 0);
+      this.fireSingleBolt(world, ctx, angle + 0.045, 1);
+      world.spawnRingParticle(p.x + Math.cos(angle) * 20, p.y + Math.sin(angle) * 20, 24, 8, 44, 0xfef08a, 0.2, true);
+      world.events.push('repeater_twin', p.x, p.y, 24, Math.cos(angle), Math.sin(angle), 2, 0xfef08a);
+      p.repeaterBurstLeft = 4;
+    } else {
+      this.fireSingleBolt(world, ctx, angle, 0);
+      p.repeaterBurstLeft = totalBolts - 1;
+    }
+    p.pendulumCritReady = false;
+    p.repeaterBurstTimer = crankReady ? BURST_INTERVAL * 0.65 : BURST_INTERVAL;
     p.repeaterBurstAngle = angle;
 
     const crankRank = world.getSkillRank('sr_wpn_2b');
     const streak = hairStacks > 0 ? (p.slamfireStreak ?? 0) : 0;
     const slamfireCap = Math.min(0.85, 0.6 + Math.max(0, hairStacks - 1) * 0.05);
     const slamfireReduct = Math.min(slamfireCap, streak * 0.2);
-    if (crankRank > 0 || slamfireReduct > 0) {
-      const mult = Math.pow(0.88, crankRank) * (1 - slamfireReduct);
-      p.weaponCooldownTimer = Math.max(0.2, p.weaponCooldownTimer * mult);
+    if (crankRank > 0 || slamfireReduct > 0 || crankReady) {
+      const mult = Math.pow(0.88, crankRank) * (1 - slamfireReduct) * (crankReady ? 0.78 : 1);
+      p.weaponCooldownTimer = Math.max(0.18, p.weaponCooldownTimer * mult);
     }
   }
 
@@ -97,8 +110,9 @@ export class SpiritRepeaterBehavior implements WeaponBehavior {
     if (!p.repeaterBurstLeft || p.repeaterBurstLeft <= 0) return;
     p.repeaterBurstTimer = (p.repeaterBurstTimer ?? 0) - dt;
     if (p.repeaterBurstTimer <= 0) {
+      const isTwinRail = world.hasSkill('sr_wpn_key') && p.repeaterBurstLeft >= 2 && p.attackCounter % 3 === 0;
       const remaining = p.repeaterBurstLeft;
-      p.repeaterBurstLeft = remaining - 1;
+      p.repeaterBurstLeft = remaining - (isTwinRail ? 2 : 1);
       const hairStacks = world.getMutationStacks('hair_trigger');
       const streak = hairStacks > 0 ? (p.slamfireStreak ?? 0) : 0;
       p.repeaterBurstTimer = BURST_INTERVAL * Math.max(0.5, 1 - streak * 0.1);
@@ -109,7 +123,13 @@ export class SpiritRepeaterBehavior implements WeaponBehavior {
         angle = Math.atan2(near.y - p.y, near.x - p.x);
         p.repeaterBurstAngle = angle;
       }
-      this.fireSingleBolt(world, ctx, angle, 3 - (remaining % 3));
+      if (isTwinRail) {
+        this.fireSingleBolt(world, ctx, angle - 0.045, 1);
+        this.fireSingleBolt(world, ctx, angle + 0.045, 2);
+        world.events.push('repeater_twin', p.x, p.y, 24, Math.cos(angle), Math.sin(angle), 2, 0xfef08a);
+      } else {
+        this.fireSingleBolt(world, ctx, angle, 3 - (remaining % 3));
+      }
     }
   }
 

@@ -1,4 +1,5 @@
 import type { Projectile } from '../../../data/types';
+import { applySlowEffect } from '../StatusEffectSystem';
 import type { World } from '../../world/World';
 import type { WeaponWorld } from '../../world/WorldPorts';
 import { isPrismWeapon } from '../../../data/weaponBehavior';
@@ -117,6 +118,7 @@ export function updatePrismConduits(world: World, dt: number, damage?: DamageSys
     }
   }
 
+  const tineRank = world.getSkillRank('pc_ab2_1');
   for (let i = 0; i < world.prismConduits.length; i++) {
     const c = world.prismConduits[i]!;
     if (!c.active) continue;
@@ -126,6 +128,15 @@ export function updatePrismConduits(world: World, dt: number, damage?: DamageSys
     if (c.flashTimer > 0) c.flashTimer = Math.max(0, c.flashTimer - dt);
     if (c.relayFlashTimer > 0) c.relayFlashTimer = Math.max(0, c.relayFlashTimer - dt);
     if (c.procCooldown > 0) c.procCooldown = Math.max(0, c.procCooldown - dt);
+    // Resonant Tines (pc_ab2_1): ground field hums and slows enemies walking inside!
+    if (tineRank > 0) {
+      const sCnt = world.spatialHash.queryRadius(c.x, c.y, c.radius, world.queryScratch);
+      const slowAmt = Math.min(0.45, 0.2 + tineRank * 0.05);
+      for (let k = 0; k < sCnt; k++) {
+        const e = world.queryScratch[k]!;
+        if (e.state === 'alive') applySlowEffect(e, 0.25, slowAmt);
+      }
+    }
     if (c.life <= 0) {
       c.active = false;
       // Overclock Capacitor expiry volley: dump all stored charges as rapid homing shards!
@@ -236,6 +247,7 @@ function triggerPrismConduitProcInner(
           relayReq.baseDamage = relayDmg;
           relayReq.dirX = bx;
           relayReq.dirY = by;
+          relayReq.knockbackZ = twinRank > 0 ? 115 + twinRank * 40 : 0;
           relayReq.procCoeff = 0.25;
           relayReq.color = facetColor;
           damage.applyDamage(world, relayReq);
@@ -243,8 +255,18 @@ function triggerPrismConduitProcInner(
             e.fractureMarks = Math.min(12, (e.fractureMarks ?? 0) + 1);
             e.fractureTimer = 4;
           }
+          if (twinRank > 0 && k % 3 === 0) {
+            const chain = world.spatialHash.queryNearest(e.x, e.y, 130);
+            if (chain && chain.id !== e.id && chain.state === 'alive') {
+              world.spawnLightningBolt(e.x, e.y, e.z + 22, chain.x, chain.y, chain.z + 22, facetColor, 0.16);
+              relayReq.target = chain;
+              relayReq.baseDamage = relayDmg * 0.55;
+              damage.applyDamage(world, relayReq);
+            }
+          }
         }
       }
+      relayReq.knockbackZ = 0;
       void bLenSq;
     } else {
       const fireShard = (dmg: number) => {
@@ -293,9 +315,26 @@ function triggerPrismConduitProcInner(
         proj.trailTimer = 0;
       };
       fireShard(relayDmg);
-      if (overchargeRank > 0 && world.rng.combat.next() < 0.35 * overchargeRank) {
-        fireShard(relayDmg * 0.85);
+      // Overcharge Fork (pc_ab2_2b): guaranteed extra forked shards every trigger!
+      if (overchargeRank > 0) {
+        for (let f = 0; f < overchargeRank; f++) {
+          fireShard(relayDmg * 0.85);
+        }
+        world.events.pushOnce('conduit_fork', c.x, c.y, 44);
       }
+    }
+
+    // Harmonic Echo (pc_ab2_3): every 3rd relay trigger pulses an expanding Fracture-Mark wave!
+    if (world.getSkillRank('pc_ab2_3') > 0 && c.procCount % 3 === 0) {
+      world.spawnRingParticle(c.x, c.y, 18, 16, c.radius, 0xe879f9, 0.36, true);
+      const hCnt = world.spatialHash.queryRadius(c.x, c.y, c.radius, world.queryScratch);
+      for (let k = 0; k < hCnt; k++) {
+        const e = world.queryScratch[k]!;
+        if (e.state !== 'alive') continue;
+        e.fractureMarks = Math.min(16, (e.fractureMarks ?? 0) + 1);
+        e.fractureTimer = 4;
+      }
+      world.events.pushOnce('conduit_harmonic', c.x, c.y, 44);
     }
 
     // Facet Split mutation: every 5th proc refracts off nearest enemy like a mirror!
@@ -364,7 +403,10 @@ export function tryPrismCageBounce(world: WeaponWorld, proj: Projectile): boolea
   proj.vy = Math.sin(ang) * proj.speed;
   proj.shurikenTriangleBounces = (proj.shurikenTriangleBounces ?? 0) + 1;
   proj.life = Math.max(proj.life, 0.36);
-  proj.damage *= 1.15;
-  world.spawnRingParticle(proj.x, proj.y, proj.z, 6, 26, 0xe879f9, 0.16, true);
+  proj.damage *= 1.25;
+  proj.coreColor = 0xffffff;
+  world.spawnRingParticle(proj.x, proj.y, proj.z, 6, 32, 0xe879f9, 0.18, true);
+  world.spawnParticleBurst(proj.x, proj.y, proj.z, 5, 0xfdf4ff, 50, 160, 1.4, 3, 0.1, 0.2, 30, 'shard', true);
+  world.events.pushOnce('cage_ricochet', proj.x, proj.y, proj.z);
   return true;
 }

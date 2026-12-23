@@ -254,3 +254,164 @@ export function playLeashCollide(core: AudioCore): void {
   core.tone(1046.5, 2093, 0, 0.34, 0.14, 'sine');
   core.noiseSweep(6800, 420, 0.3, 0.22);
 }
+
+/** Return Gale boomerang snap-back whistle. */
+export function playShurikenReturn(core: AudioCore): void {
+  if (!core.canPlay('shuriken_return', 65)) return;
+  const p = audioJitter(0.06);
+  core.noiseSweep(1600 * p, 5200 * p, 0.12, 0.1);
+  core.tone(740 * p, 1480 * p, 0, 0.11, 0.085, 'triangle');
+  core.tone(1480 * p, 1975 * p, 0.025, 0.09, 0.045, 'sine');
+}
+
+/** Edge Balance shuriken shot deflection ping. */
+export function playShurikenDeflect(core: AudioCore): void {
+  if (!core.canPlay('shuriken_deflect', 55)) return;
+  const p = audioJitter(0.07);
+  core.tone(2200 * p, 3136 * p, 0, 0.09, 0.1, 'sine');
+  core.tone(1480 * p, 988 * p, 0, 0.06, 0.06, 'triangle');
+  core.noiseSweep(7000, 2800, 0.05, 0.07);
+}
+
+/** Crosswind Pin intersecting gale cut. */
+export function playShurikenCrosswind(core: AudioCore): void {
+  if (!core.canPlay('shuriken_crosswind', 65)) return;
+  const p = audioJitter(0.05);
+  core.noiseSweep(5800 * p, 1400 * p, 0.13, 0.15);
+  core.tone(1174.66 * p, 2349.32 * p, 0, 0.1, 0.09, 'triangle');
+  core.tone(440 * p, 180 * p, 0, 0.12, 0.14, 'triangle');
+}
+
+/** Decoy Bait absorbed enemy shot sparkle. */
+export function playEchoAbsorb(core: AudioCore, magnitude = 1): void {
+  if (!core.canPlay('echo_absorb', 55)) return;
+  const boost = 1 + Math.min(5, magnitude) * 0.09;
+  core.tone(660 * boost, 1320 * boost, 0, 0.12, 0.085, 'sine');
+  core.tone(990 * boost, 1980 * boost, 0.02, 0.1, 0.05, 'triangle');
+}
+
+/** Harmonic Cadence ghost-to-player indigo pulse chime. */
+export function playEchoCadence(core: AudioCore): void {
+  if (!core.canPlay('echo_cadence', 75)) return;
+  core.tone(587.33, 880, 0, 0.16, 0.095, 'sine');
+  core.tone(1174.66, 1760, 0.03, 0.18, 0.065, 'triangle');
+}
+
+/** Quick Crank crossbow ratchet lock after a Rupture. */
+export function playRepeaterCrank(core: AudioCore): void {
+  if (!core.canPlay('repeater_crank', 70)) return;
+  core.tone(620, 980, 0, 0.055, 0.1, 'square');
+  core.tone(1240, 1660, 0.045, 0.065, 0.09, 'triangle');
+  core.noiseSweep(4800, 1800, 0.05, 0.08);
+}
+
+/** Auto-Fuse twin-rail paired bolt snap. */
+export function playRepeaterTwin(core: AudioCore): void {
+  if (!core.canPlay('repeater_twin', 50)) return;
+  const p = audioJitter(0.04);
+  core.tone(1120 * p, 310 * p, 0, 0.075, 0.14, 'triangle');
+  core.tone(1480 * p, 420 * p, 0.018, 0.075, 0.12, 'triangle');
+  core.noiseSweep(5200 * p, 1100 * p, 0.065, 0.12);
+}
+
+/** Nimble Vault takeoff draft clearing enemy shots. */
+export function playBackstepDraft(core: AudioCore): void {
+  if (!core.canPlay('backstep_draft', 80)) return;
+  core.noiseSweep(3400, 7200, 0.15, 0.14);
+  core.tone(880, 1760, 0, 0.14, 0.085, 'sine');
+}
+
+/** Point-Blank Peel airborne slam crunch. */
+export function playPeelSlam(core: AudioCore): void {
+  if (!core.canPlay('peel_slam', 80)) return;
+  core.tone(220, 56, 0, 0.18, 0.24, 'triangle');
+  core.noiseSweep(4200, 620, 0.14, 0.16);
+  core.tone(1046.5, 523.25, 0.01, 0.12, 0.07, 'sine');
+}
+
+/** Pendulum Volley double-sided aerial flip chime. */
+export function playPendulumFlip(core: AudioCore): void {
+  if (!core.canPlay('pendulum_flip', 100)) return;
+  core.noiseSweep(2400, 6400, 0.2, 0.14);
+  core.tone(587.33, 1174.66, 0, 0.18, 0.11, 'sine');
+  core.tone(880, 1760, 0.04, 0.22, 0.085, 'triangle');
+  core.tone(1318.51, 2093, 0.07, 0.2, 0.055, 'sine');
+}
+
+/** Rail Bowling molten enemy collision clang. */
+export function playRailBowlingClang(core: AudioCore): void {
+  if (!core.canPlay('rail_bowling_clang', 55)) return;
+  const p = audioJitter(0.08);
+  core.tone(740 * p, 240 * p, 0, 0.11, 0.18, 'triangle');
+  core.tone(1680 * p, 1120 * p, 0, 0.09, 0.095, 'sine');
+  core.noiseSweep(4600, 900, 0.08, 0.11);
+}
+
+/** Bunker Breaker seismic magma trench eruption. */
+export function playBunkerBreaker(core: AudioCore): void {
+  if (!core.canPlay('bunker_breaker', 110)) return;
+  core.tone(132, 26, 0, 0.46, 0.44, 'triangle');
+  core.tone(195, 38, 0.02, 0.38, 0.26, 'sawtooth');
+  core.noiseSweep(5200, 140, 0.36, 0.3);
+  core.tone(920, 260, 0, 0.14, 0.11, 'square');
+}
+
+/** Crater Rim delayed outer molten aftershock. */
+export function playCraterAftershock(core: AudioCore): void {
+  if (!core.canPlay('crater_aftershock', 110)) return;
+  core.tone(108, 24, 0, 0.42, 0.36, 'triangle');
+  core.noiseSweep(2800, 95, 0.32, 0.24);
+  core.tone(520, 140, 0.02, 0.22, 0.09, 'sawtooth');
+}
+
+/** Redline Detonator sizzling magenta flare burst. */
+export function playRedlineDetonate(core: AudioCore): void {
+  if (!core.canPlay('redline_detonate', 65)) return;
+  const p = audioJitter(0.06);
+  core.tone(240 * p, 72 * p, 0, 0.16, 0.2, 'sawtooth');
+  core.noiseSweep(6800 * p, 920 * p, 0.16, 0.16);
+  core.tone(1174.66 * p, 1760 * p, 0, 0.14, 0.08, 'sine');
+}
+
+/** Implosion Vent heat-scaled vacuum collapse chime. */
+export function playImplosionVent(core: AudioCore): void {
+  if (!core.canPlay('implosion_vent', 95)) return;
+  core.noiseSweep(6400, 240, 0.26, 0.2);
+  core.tone(987.77, 220, 0, 0.22, 0.16, 'triangle');
+  core.tone(164.81, 48, 0.06, 0.24, 0.24, 'triangle');
+}
+
+/** Thermal Equilibrium 100% supercharge chord. */
+export function playThermalSupercharge(core: AudioCore): void {
+  if (!core.canPlay('thermal_supercharge', 160)) return;
+  core.tone(440, 880, 0, 0.32, 0.14, 'sawtooth');
+  core.tone(659.25, 1318.51, 0.03, 0.36, 0.12, 'triangle');
+  core.tone(987.77, 1975.53, 0.06, 0.38, 0.09, 'sine');
+  core.noiseSweep(1400, 7400, 0.28, 0.18);
+}
+
+/** Overcharge Fork guaranteed multi-target prism fork. */
+export function playConduitFork(core: AudioCore): void {
+  if (!core.canPlay('conduit_fork', 55)) return;
+  const p = audioJitter(0.06);
+  core.tone(1318.51 * p, 1975.53 * p, 0, 0.12, 0.085, 'triangle');
+  core.tone(1975.53 * p, 2637.02 * p, 0.025, 0.12, 0.06, 'sine');
+  core.noiseSweep(6000, 2600, 0.07, 0.06);
+}
+
+/** Harmonic Echo 3rd-trigger prism ring chime. */
+export function playConduitHarmonic(core: AudioCore): void {
+  if (!core.canPlay('conduit_harmonic', 95)) return;
+  core.tone(659.25, 659.25, 0, 0.52, 0.1, 'sine');
+  core.tone(987.77, 987.77, 0.02, 0.48, 0.08, 'sine');
+  core.tone(1975.53, 1982, 0.04, 0.44, 0.055, 'triangle');
+  core.noiseSweep(2200, 6200, 0.18, 0.08);
+}
+
+/** Prism Cage triangle laser ricochet ping. */
+export function playCageRicochet(core: AudioCore): void {
+  if (!core.canPlay('cage_ricochet', 50)) return;
+  const p = audioJitter(0.08);
+  core.tone(1760 * p, 2960 * p, 0, 0.095, 0.085, 'sine');
+  core.tone(2637 * p, 1318 * p, 0.02, 0.08, 0.05, 'triangle');
+}

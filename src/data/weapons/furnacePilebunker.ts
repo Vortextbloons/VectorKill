@@ -129,6 +129,63 @@ export class FurnacePilebunkerBehavior implements WeaponBehavior {
       }
     }
 
+    // Overbore Piston (fp_wpn_1): pressurized muzzle steam vent strips enemy shots right in front!
+    if (overboreRank > 0 && world.activeEnemyProjectileCount > 0) {
+      let stripped = 0;
+      let ei = 0;
+      const ventR = 88 + overboreRank * 16;
+      const vx = p.x + dirX * 44;
+      const vy = p.y + dirY * 44;
+      while (ei < world.activeEnemyProjectileCount && stripped < overboreRank) {
+        const ep = world.enemyProjectiles[ei]!;
+        if (Math.hypot(ep.x - vx, ep.y - vy) <= ventR) {
+          world.spawnParticleBurst(ep.x, ep.y, ep.z, 4, 0xfef08a, 45, 130, 1.5, 3, 0.1, 0.2, 40, 'spark', true);
+          world.releaseEnemyProjectile(ei);
+          stripped++;
+          continue;
+        }
+        ei++;
+      }
+      if (stripped > 0) world.spawnRingParticle(vx, vy, 22, 10, ventR * 0.65, 0xfdba74, 0.18, true);
+    }
+
+    // Bunker Breaker (fp_wpn_key): destroy enemy shots & scorch a magma trench down the entire line!
+    if (isBunkerBreaker) {
+      let ei = 0;
+      while (ei < world.activeEnemyProjectileCount) {
+        const ep = world.enemyProjectiles[ei]!;
+        const ex = ep.x - p.x;
+        const ey = ep.y - p.y;
+        const along = ex * dirX + ey * dirY;
+        const side = Math.abs(ey * dirX - ex * dirY);
+        if (along > -12 && along <= reach && side <= 52 + along * 0.22) {
+          world.spawnParticleBurst(ep.x, ep.y, ep.z, 4, 0xfef08a, 50, 160, 1.5, 3.2, 0.1, 0.22, 60, 'ember', true);
+          world.releaseEnemyProjectile(ei);
+          continue;
+        }
+        ei++;
+      }
+      for (let t = 0.25; t <= 0.95; t += 0.35) {
+        const tx = p.x + dirX * reach * t;
+        const ty = p.y + dirY * reach * t;
+        world.spawnDecal(tx, ty, 52, 0x27120a, 'scorch', 4.5, 0.5);
+        world.spawnRingParticle(tx, ty, 12, 10, 68, 0xff7a18, 0.26, true);
+      }
+      world.spawnAltWire(
+        'scorch',
+        p.x + dirX * 24,
+        p.y + dirY * 24,
+        p.x + dirX * reach,
+        p.y + dirY * reach,
+        2.2,
+        Math.max(12, stats.damage * 0.65),
+        0xff7a18,
+        34,
+        0.26,
+      );
+      world.addScreenFlash(0xfb923c, 0.15);
+    }
+
     const count = world.spatialHash.queryRadius(
       p.x + dirX * reach * 0.55,
       p.y + dirY * reach * 0.55,
@@ -219,6 +276,29 @@ export class FurnacePilebunkerBehavior implements WeaponBehavior {
       blast.isPilebunker = true;
     }
 
+    // Shrapnel Cone (fp_wpn_3): jagged burning slag needles fanning out along the blast lane!
+    if (shrapnelRank > 0) {
+      const sideOffs = [-0.34, 0.34];
+      for (let s = 0; s < sideOffs.length; s++) {
+        const needle = ctx.fireProjectile(p.x + dirX * 18, p.y + dirY * 18, 22, angle + sideOffs[s]!, s + 1, true, false, {
+          damage: dmg * (0.32 + shrapnelRank * 0.12),
+          area: 0.85 * stats.area,
+          radius: 16 * stats.area,
+          speed: 1080,
+          life: 0.3 + shrapnelRank * 0.05,
+          knockbackXY: kbXY * 0.35,
+          knockbackZ: 70,
+          pierce: 2 + shrapnelRank,
+          critChance: stats.critChance,
+          critMultiplier: stats.critMultiplier,
+          procCoeff: 0.35,
+          color: 0xffd166,
+          coreColor: 0xffffff,
+        });
+        if (needle) needle.emberMode = true;
+      }
+    }
+
     if (recoilRank > 0) {
       const rx = p.x - dirX * 48;
       const ry = p.y - dirY * 48;
@@ -285,7 +365,16 @@ export class FurnacePilebunkerBehavior implements WeaponBehavior {
     );
     world.addShake(isBunkerBreaker ? 9 : hitAny ? 6 : 3.5, -dirX, -dirY);
     if (hitAny || isBunkerBreaker) world.addHitStop(isBunkerBreaker ? 0.045 : 0.025);
-    world.events.push('pilebunker_fire', p.x, p.y, 24, dirX, dirY, isBunkerBreaker ? 1.5 : 1, 0xf97316);
+    world.events.push(
+      isBunkerBreaker ? 'bunker_breaker' : 'pilebunker_fire',
+      p.x,
+      p.y,
+      24,
+      dirX,
+      dirY,
+      isBunkerBreaker ? 1.5 : 1,
+      0xf97316,
+    );
   }
 
   onEcho(world: WeaponWorld, port: WeaponCombatPort, angle: number, power: number): void {

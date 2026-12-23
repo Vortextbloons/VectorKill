@@ -50,21 +50,45 @@ export function triggerPrismShift(
 
     // Melting Barrel: venting detonates all molten crystal puddles!
     if (world.getMutationStacks('melting_barrel') > 0) {
+      let exploded = 0;
       for (let k = 0; k < world.moltenPuddles.length; k++) {
         const mp = world.moltenPuddles[k]!;
         if (!mp.active) continue;
         mp.active = false;
+        exploded++;
         host.triggerDetonatorSplash(world, mp.x, mp.y, mp.damage * 2.8, -1, true, 240, 130, port, 2);
         world.spawnRingParticle(mp.x, mp.y, 12, 14, mp.radius * 1.45, 0xd946ef, 0.3, true);
+      }
+      if (exploded > 0) {
+        world.addShake(6.5, 0, -1);
+        world.events.push('melting_detonate', p.x, p.y, 16, 0, 0, exploded, 0xd946ef);
+      }
+    }
+
+    // Heat Sinks (ro_pas_1): manual vent shreds up to rank nearby enemy shots into steam!
+    if (heatSinks > 0 && world.activeEnemyProjectileCount > 0) {
+      let cleared = 0;
+      let ei = 0;
+      const sinkR = 135 + heatSinks * 18;
+      while (ei < world.activeEnemyProjectileCount && cleared < heatSinks) {
+        const ep = world.enemyProjectiles[ei]!;
+        if (Math.hypot(ep.x - p.x, ep.y - p.y) <= sinkR) {
+          world.spawnParticleBurst(ep.x, ep.y, ep.z, 4, 0xe2e8f0, 40, 120, 1.8, 3.6, 0.12, 0.24, -30, 'dust', false);
+          world.releaseEnemyProjectile(ei);
+          cleared++;
+          continue;
+        }
+        ei++;
       }
     }
 
     world.spawnRingParticle(p.x, p.y, 22, 12, implosionVent > 0 ? 185 : 92, bandColor, 0.32, true);
     world.spawnParticleBurst(p.x, p.y, 24, 12, 0xe2e8f0, 70, 210, 2.2, 4.8, 0.14, 0.3, -40, 'dust', false);
-    // Implosion Vent (ro_pas_3): pull nearby enemies inward proportional to dumped Heat + apply Fracture Marks!
+    // Implosion Vent (ro_pas_3): pull nearby enemies inward proportional to dumped Heat + deal heat-scaled crystal damage!
     if (implosionVent > 0) {
       const vr = 155 + implosionVent * 28 + dumped * 1.4;
       const pullForce = 260 + dumped * 6;
+      const vDmg = Math.max(8, Math.round(world.computedWeaponStats.damage * (0.08 * dumped * implosionVent)));
       const vCnt = world.spatialHash.queryRadius(p.x, p.y, vr, host.enemyScratch);
       for (let k = 0; k < vCnt; k++) {
         const e = host.enemyScratch[k]!;
@@ -75,7 +99,18 @@ export function triggerPrismShift(
         e.vx += (dx / d) * pullForce * (1 - e.displacementResist);
         e.vy += (dy / d) * pullForce * (1 - e.displacementResist);
         host.applyFractureMarks(world, e, implosionVent + (dumped >= 25 ? 1 : 0));
+        if (dumped >= 15) {
+          host.crossReq.target = e;
+          host.crossReq.baseDamage = vDmg;
+          host.crossReq.dirX = dx;
+          host.crossReq.dirY = dy;
+          host.crossReq.color = bandColor;
+          host.crossReq.procCoeff = 0.45;
+          port.applyDamage(host.crossReq);
+          world.spawnLightningBolt(e.x, e.y, e.z + 20, p.x, p.y, 22, bandColor, 0.16);
+        }
       }
+      world.events.push('implosion_vent', p.x, p.y, 24, 0, 0, dumped, bandColor);
     }
     world.addShake(4.5, 0, -1);
     world.events.push('thermal_vent', p.x, p.y, 24, Math.cos(angle), Math.sin(angle), 1, bandColor);

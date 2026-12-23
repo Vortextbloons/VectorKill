@@ -1,5 +1,6 @@
 import { createDamageRequest } from '../../engine/combat/DamagePolicies';
 import { snapWireAnchor } from '../../engine/combat/mechanics/altWorldEntities';
+import { detonateAutoFuseFromAbility } from '../../engine/combat/mechanics/spiritRepeater';
 import { applySlowEffect } from '../../engine/combat/StatusEffectSystem';
 import type { DamageRequest } from '../types';
 import type { AbilityBehavior } from './types';
@@ -76,6 +77,27 @@ export const backstepFanBehavior: AbilityBehavior = {
       );
     }
 
+    // Nimble Vault (bf_ab1_1): leaping backward clears nearby enemy shots in an emerald draft!
+    if (nimbleRank > 0 && world.activeEnemyProjectileCount > 0) {
+      const clearR = 95 + nimbleRank * 22;
+      let cleared = 0;
+      let ei = 0;
+      while (ei < world.activeEnemyProjectileCount) {
+        const ep = world.enemyProjectiles[ei]!;
+        if (Math.hypot(ep.x - startX, ep.y - startY) <= clearR) {
+          world.spawnParticleBurst(ep.x, ep.y, ep.z, 4, 0x6ee7b7, 45, 140, 1.4, 2.8, 0.1, 0.2, 30, 'spark', true);
+          world.releaseEnemyProjectile(ei);
+          cleared++;
+          continue;
+        }
+        ei++;
+      }
+      if (cleared > 0) {
+        world.spawnRingParticle(startX, startY, 20, 12, clearR, 0x2dd4bf, 0.24, true);
+        world.events.push('backstep_draft', startX, startY, 20, 0, 0, cleared, 0x2dd4bf);
+      }
+    }
+
     const count = 5 + wideRank * 2;
     const totalSpread = 0.72 + wideRank * 0.12;
     const dmgBase = stats.damage * (1.2 + nimbleRank * 0.1) * params.damageMult;
@@ -85,21 +107,31 @@ export const backstepFanBehavior: AbilityBehavior = {
       for (let i = 0; i < count; i++) {
         const u = count > 1 ? i / (count - 1) - 0.5 : 0;
         const a = baseA + u * totalSpread;
-        const proj = ctx.fireProjectile(p.x + Math.cos(baseA) * 14, p.y + Math.sin(baseA) * 14, 24, a, i, false, true, {
-          damage: dmgBase,
-          area: stats.area * 1.15,
-          radius: 22 * stats.area,
-          speed: 1120,
-          life: 0.48,
-          knockbackXY: 290 * (1 + peelRank * 0.3),
-          knockbackZ: 95,
-          pierce: 2,
-          critChance: stats.critChance + 0.15,
-          critMultiplier: stats.critMultiplier,
-          procCoeff: 0.55,
-          color: frostStacks > 0 ? 0x67e8f9 : isDoubleFlip ? 0xfef08a : 0x34d399,
-          coreColor: 0xfef08a,
-        });
+        const isStaggered = wideRank > 0 && i % 2 === 1;
+        const proj = ctx.fireProjectile(
+          p.x + Math.cos(baseA) * (isStaggered ? 22 : 14),
+          p.y + Math.sin(baseA) * (isStaggered ? 22 : 14),
+          24,
+          a,
+          i,
+          false,
+          true,
+          {
+            damage: dmgBase * (isStaggered ? 1.08 : 1),
+            area: stats.area * (isStaggered ? 1.24 : 1.15),
+            radius: 22 * stats.area,
+            speed: isStaggered ? 1240 : 1120,
+            life: isStaggered ? 0.54 : 0.48,
+            knockbackXY: 290 * (1 + peelRank * 0.3),
+            knockbackZ: 95,
+            pierce: 2 + (wideRank >= 2 ? 1 : 0),
+            critChance: stats.critChance + 0.15,
+            critMultiplier: stats.critMultiplier,
+            procCoeff: 0.55,
+            color: frostStacks > 0 ? 0x67e8f9 : isDoubleFlip || isStaggered ? 0xfef08a : 0x34d399,
+            coreColor: 0xfef08a,
+          },
+        );
         if (proj) proj.isBackstepArrow = true;
       }
     }
@@ -124,12 +156,16 @@ export const backstepFanBehavior: AbilityBehavior = {
       peelReq.dirX = dirX;
       peelReq.dirY = dirY;
       peelReq.knockbackXY = 420 * (1 + peelRank * 0.6);
-      peelReq.knockbackZ = 140;
+      peelReq.knockbackZ = 140 + peelRank * 90;
       peelReq.canCrit = true;
       peelReq.critChance = stats.critChance + 0.2;
       peelReq.critMultiplier = stats.critMultiplier;
       ctx.applyDamage(peelReq);
       if (frostStacks > 0) applySlowEffect(e, 2.0 + frostStacks * 0.5, 0.5);
+    }
+    if (peelRank > 0 && hitCount > 0) {
+      world.spawnRingParticle(p.x + dirX * 48, p.y + dirY * 48, 20, 12, 112, 0x2dd4bf, 0.24, true);
+      world.events.push('peel_slam', p.x + dirX * 48, p.y + dirY * 48, 20, dirX, dirY, hitCount, 0x2dd4bf);
     }
 
     // Wire Anchor: latch tether cord onto the strongest enemy in front!
@@ -171,20 +207,24 @@ export const backstepFanBehavior: AbilityBehavior = {
         0.25,
       );
       world.spawnDecal(startX, startY, 54, 0x065f46, 'scorch', 3.5, 0.3);
+      world.spawnRingParticle(startX, startY, 10, 6, 38, 0x34d399, 0.24, true);
+      world.spawnRingParticle(endX, endY, 10, 6, 38, 0x10b981, 0.24, true);
     }
 
-    if (hasPendulum) p.weaponCooldownTimer = 0;
-
-    // Auto-Fuse Magazine (sr_wpn_key): detonate stuck repeater bolts immediately!
-    if (world.hasSkill('sr_wpn_key')) {
-      for (let i = 0; i < world.activeEnemyCount; i++) {
-        const e = world.enemies[i]!;
-        if (e.state !== 'alive' || (e.repeaterBurstTimer ?? 0) <= 0 || (e.repeaterBurstHits ?? 0) <= 0) continue;
-        ctx.dealRadialBurst(e.x, e.y, 108, stats.damage * 2.0, 0xfef08a, -1, 210, 130);
-        e.repeaterBurstHits = 0;
-        e.repeaterBurstTimer = 0;
+    if (hasPendulum) {
+      p.weaponCooldownTimer = 0;
+      if (isDoubleFlip) {
+        p.pendulumCritReady = true;
+        p.slipstreamTimer = Math.max(p.slipstreamTimer, 1.4);
+        p.slipstreamPower = Math.max(p.slipstreamPower ?? 1, 1.25);
+        world.spawnRingParticle(p.x, p.y, 44, 16, 110, 0xfef08a, 0.32, true);
+        world.spawnParticleBurst(p.x, p.y, 44, 14, 0xfef08a, 80, 240, 2, 4.5, 0.16, 0.36, 110, 'spark', true);
+        world.events.push('pendulum_flip', p.x, p.y, 44, dirX, dirY, 2, 0xfef08a);
       }
     }
+
+    // Auto-Fuse Magazine (sr_wpn_key): trigger FULL Spirit Rupture cascade on all stuck bolts!
+    detonateAutoFuseFromAbility(ctx);
 
     world.spawnRingParticle(p.x + dirX * 16, p.y + dirY * 16, 22, 10, 74, 0x34d399, 0.26, true);
     world.spawnParticleBurst(p.x, p.y, 12, 10, 0x6ee7b7, 80, 220, 1.8, 4, 0.14, 0.28, 90, 'spark', true);

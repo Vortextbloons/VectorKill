@@ -47,6 +47,8 @@ export const afterburnerVaultBehavior: AbilityBehavior = {
     if (igniteRank > 0) {
       const launchR = 115 + igniteRank * 22;
       dealRadialBurst(p.x, p.y, launchR, stats.damage * (0.9 * igniteRank), 0xff7a18, -1, 240, 120);
+      w.spawnDecal(p.x, p.y, launchR * 0.65, 0x27120a, 'scorch', 4.5, 0.48);
+      w.spawnParticleBurst(p.x, p.y, 18, 16, 0xffd166, 90, 260, 2.2, 5.2, 0.18, 0.42, -160, 'ember', true);
       const cnt = w.spatialHash.queryRadius(p.x, p.y, launchR, w.queryScratch);
       for (let i = 0; i < cnt; i++) {
         const e = w.queryScratch[i]!;
@@ -108,6 +110,9 @@ export const afterburnerVaultBehavior: AbilityBehavior = {
     const p = w.player;
     w.spawnParticleBurst(x, y, Math.max(8, p.z - 6), 3, 0xff8c24, 30, 120, 2, 5, 0.14, 0.28, 320, 'ember', true);
     w.spawnParticleBurst(x, y, Math.max(8, p.z - 2), 2, 0xfef08a, 15, 70, 1.4, 3, 0.1, 0.2, 260, 'spark', true);
+    if (w.getSkillRank('av_ab1_1') > 0 && Math.random() < 0.4) {
+      w.spawnRingParticle(x, y, Math.max(10, p.z - 8), 8, 36, 0xfb923c, 0.18, true);
+    }
 
     // Airburst Bomblets (vault_ember_rain): drop ticking magma canisters beneath Raigo's shadow!
     const rainStacks = w.getMutationStacks('vault_ember_rain');
@@ -133,11 +138,18 @@ export const afterburnerVaultBehavior: AbilityBehavior = {
     p.vaultTimer = 0;
     p.vaultIsSkipBounce = false;
 
+    const vectorRank = w.getSkillRank('av_ab1_1');
     const rimRank = w.getSkillRank('av_ab1_2a');
     const rampartRank = w.getSkillRank('av_ab1_2b');
+    const igniteRank = w.getSkillRank('av_ab1_3');
     const grabStacks = w.getMutationStacks('meteor_grab');
     const pistonDropStacks = w.getMutationStacks('vault_bunker_slam');
     const isSkipStone = w.hasSkill('av_ab1_key');
+
+    if (vectorRank > 0) {
+      p.slipstreamTimer = Math.max(p.slipstreamTimer, 1.1 + vectorRank * 0.25);
+      p.slipstreamPower = Math.max(p.slipstreamPower ?? 1, 1.15 + vectorRank * 0.06);
+    }
 
     // Resolve Meteor Grab warhead bonus!
     let warheadBonus = 0;
@@ -156,18 +168,38 @@ export const afterburnerVaultBehavior: AbilityBehavior = {
     }
 
     const radius = 175 * (1 + rimRank * 0.22) * warheadScale * (wasSkipBounce ? 1.25 : 1);
-    const dmg = (stats.damage * (2.6 + rimRank * 0.65) + warheadBonus) * (wasSkipBounce ? 1.35 : 1);
+    const dmg = (stats.damage * (2.6 + rimRank * 0.65) + warheadBonus) * (wasSkipBounce ? 1.5 : 1);
     const shieldPerHit = 8 + rampartRank * 5;
 
     const cnt = w.spatialHash.queryRadius(x, y, radius, w.queryScratch);
     let hits = 0;
+    let burningHits = 0;
     for (let i = 0; i < cnt; i++) {
       const e = w.queryScratch[i]!;
       if (e.state !== 'alive' || e.spawnDelay > 0) continue;
       hits++;
+      if (igniteRank > 0 && e.burnTimer > 0) burningHits++;
     }
 
-    dealRadialBurst(x, y, radius, dmg, warheadBonus > 0 ? 0xfef08a : 0xff7a18, -1, 340, 380);
+    dealRadialBurst(
+      x,
+      y,
+      radius,
+      dmg + (igniteRank > 0 ? burningHits * stats.damage * 0.25 * igniteRank : 0),
+      warheadBonus > 0 || wasSkipBounce ? 0xfef08a : 0xff7a18,
+      -1,
+      340,
+      380,
+    );
+
+    // Crater Rim (av_ab1_2a): queue a delayed outer molten aftershock eruption!
+    if (rimRank > 0) {
+      p.craterAftershockTimer = 0.28;
+      p.craterAftershockX = x;
+      p.craterAftershockY = y;
+      p.craterAftershockRadius = radius * 1.18;
+      p.craterAftershockDamage = stats.damage * (1.1 + rimRank * 0.45);
+    }
 
     for (let i = 0; i < w.pillars.length; i++) {
       const pil = w.pillars[i]!;
@@ -215,10 +247,20 @@ export const afterburnerVaultBehavior: AbilityBehavior = {
       w.spawnSlashLine(x, y, 22, p.facingAngle, 165, 0xfef08a, 0.22);
     }
 
-    // Skip-Stone Bounce (av_ab1_key): rebound into a 2nd steerable hop & refund 40% wait time!
+    // Skip-Stone Bounce (av_ab1_key): rebound into a 2nd steerable hop, clear shots & refund 40% wait time!
     if (isSkipStone && !wasSkipBounce && hits >= 4) {
       const ab0 = p.abilities[0];
       if (ab0.charges < ab0.maxCharges) ab0.cooldownLeft *= 0.6;
+      let ei = 0;
+      while (ei < w.activeEnemyProjectileCount) {
+        const ep = w.enemyProjectiles[ei]!;
+        if (Math.hypot(ep.x - x, ep.y - y) <= radius * 0.9) {
+          w.spawnParticleBurst(ep.x, ep.y, ep.z, 4, 0xfef08a, 50, 160, 1.5, 3, 0.1, 0.2, 40, 'spark', true);
+          w.releaseEnemyProjectile(ei);
+          continue;
+        }
+        ei++;
+      }
       p.vaultIsSkipBounce = true;
       p.vaultActive = true;
       p.dashDuration = 0.48;
@@ -229,6 +271,7 @@ export const afterburnerVaultBehavior: AbilityBehavior = {
       p.dashSpeed = 420;
       p.dashKind = 'afterburner_vault';
       p.invulnTimer = Math.max(p.invulnTimer, 0.6);
+      w.spawnRingParticle(x, y, 16, 18, 128, 0xfef08a, 0.3, true);
       w.events.push('skip_stone_bounce', x, y, 18, p.dashDirX, p.dashDirY, 1, 0xfef08a);
     }
 

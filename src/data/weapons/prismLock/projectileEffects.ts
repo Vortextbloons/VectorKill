@@ -67,6 +67,17 @@ export function fireFacetShard(
     kbZ += 45 * siegeRank;
   }
 
+  // Redline Detonator (ro_pas_2b): high-band (75%+) Detonator shots deal +22% dmg/rank & launch harder!
+  const redlineRank =
+    world.player.thermalActive && facet === 1 && (world.player.thermalHeat ?? 0) >= 75
+      ? world.getSkillRank('ro_pas_2b')
+      : 0;
+  if (redlineRank > 0) {
+    dmg *= 1 + 0.22 * redlineRank;
+    kbZ += 55 * redlineRank;
+    coreColor = 0xfef08a;
+  }
+
   // Final Cut: rank 1 final 25%; rank 2 widens to 35% + extra pierce & lift!
   const finalThreshold = finalCutRank >= 2 ? 0.35 : 0.25;
   if (
@@ -144,17 +155,26 @@ export function triggerDetonatorSplash(
 ): void {
   const alc1 = world.getSkillRank('ky_alc_1');
   const optics = world.getSkillRank('ky_lns_2a');
+  const redlineRank =
+    world.player.thermalActive && (world.player.thermalHeat ?? 0) >= 75 ? world.getSkillRank('ro_pas_2b') : 0;
   const triStacks = world.getMutationStacks('tri_chamber_volley');
   const triWidth = triStacks > 1 ? 1 + 0.12 * (triStacks - 1) : 1;
   const debtMult = world.getMutationStacks('prismatic_debt') > 0 ? 1 + host.prismCharges * 0.15 : 1;
   const rad =
     PRISM_DETONATOR_BASE_RADIUS *
     (1 + 0.1 * alc1) *
+    (1 + 0.2 * redlineRank) *
     triWidth *
     debtMult *
     (boosted && optics > 0 ? (optics >= 2 ? 1.75 : 1.5) : 1);
 
-  world.spawnRingParticle(x, y, 16, 8, rad, 0xd946ef, 0.24, true);
+  if (redlineRank > 0) {
+    baseDamage *= 1 + 0.22 * redlineRank;
+    kbZ += 60 * redlineRank;
+    world.spawnRingParticle(x, y, 18, 12, rad * 1.12, 0xfef08a, 0.28, true);
+    world.events.pushOnce('redline_detonate', x, y, 18);
+  }
+  world.spawnRingParticle(x, y, 16, 8, rad, redlineRank > 0 ? 0xf43f5e : 0xd946ef, 0.24, true);
   world.spawnParticleBurst(x, y, 18, boosted ? 10 : 6, 0xe879f9, 55, 195, 1.5, 3.6, 0.12, 0.26, 120, 'shard', true);
   world.ordnance.queueFuse(world, x, y, rad, baseDamage, 0xd946ef, 'radial_burst');
 

@@ -349,4 +349,139 @@ describe('Loadout System & 8 Alternate Modules', () => {
     updatePrismConduits(pc, 0.5, combat.damage, combat.weapons);
     expect(pc.prismConduits[0]!.x).toBeGreaterThan(30);
   });
+
+  it('wires newly fixed & reworked alternate skill nodes (Return Gale, Redline Detonator, Auto-Fuse, Overcharge Fork)', () => {
+    const combat = new CombatSystem();
+
+    // Return Gale (gs_wpn_3): shurikens snap back toward Kensei in the final 40% of flight
+    const k = new World();
+    k.reset('kensei', { weapon: 'gale_shuriken' });
+    k.player.skillRanks.gs_wpn_3 = 2;
+    k.player.x = 0;
+    k.player.y = 0;
+    const s = k.acquireProjectile()!;
+    s.isShuriken = true;
+    s.shurikenReturnDone = false;
+    s.x = 220;
+    s.y = 0;
+    s.angle = 0;
+    s.speed = 780;
+    s.maxLife = 1.0;
+    s.life = 0.35;
+    s.damage = 10;
+    updateGaleShurikenCurve(k, s, 0.016);
+    expect(s.shurikenReturnDone).toBe(true);
+    expect(Math.cos(s.angle)).toBeLessThan(-0.9);
+    expect(s.speed).toBeGreaterThan(900);
+
+    // Redline Detonator (ro_pas_2b): increases high-band Detonator splash damage & radius
+    const kyBase = new World();
+    kyBase.reset('kyoka', { passive: 'refractive_overheat' });
+    kyBase.player.thermalHeat = 85;
+    const eBase = kyBase.acquireEnemy()!;
+    eBase.active = true;
+    eBase.state = 'alive';
+    eBase.spawnDelay = 0;
+    eBase.hp = 500;
+    eBase.maxHp = 500;
+    eBase.x = 55;
+    eBase.y = 0;
+    const eBaseOuter = kyBase.acquireEnemy()!;
+    eBaseOuter.active = true;
+    eBaseOuter.state = 'alive';
+    eBaseOuter.spawnDelay = 0;
+    eBaseOuter.hp = 500;
+    eBaseOuter.maxHp = 500;
+    eBaseOuter.x = 85;
+    eBaseOuter.y = 0;
+    kyBase.spatialHash.rebuild(kyBase.enemies, kyBase.activeEnemyCount);
+    const prismBase = kyBase.weaponBehavior as import('./weapons/prismLock').PrismLockRifle;
+    prismBase.triggerDetonatorSplash(kyBase, 0, 0, 40, -1, false, 100, 50, {
+      fireProjectile: () => null,
+      spawnVolleyArrow: () => {},
+      applyDamage: (req) => {
+        req.target.hp -= req.baseDamage;
+        return { applied: true, finalDamage: req.baseDamage, isCrit: false, critTier: 0, killed: false, knockbackXY: 0, knockbackZ: 0, procCoeff: 1 };
+      },
+      dealRadialBurst: () => {},
+      clearSwing: () => {},
+      commitAttack: () => 0,
+    }, 0);
+
+    const kyRed = new World();
+    kyRed.reset('kyoka', { passive: 'refractive_overheat' });
+    kyRed.player.thermalHeat = 85;
+    kyRed.player.skillRanks.ro_pas_2b = 2;
+    const eRed = kyRed.acquireEnemy()!;
+    eRed.active = true;
+    eRed.state = 'alive';
+    eRed.spawnDelay = 0;
+    eRed.hp = 500;
+    eRed.maxHp = 500;
+    eRed.x = 55;
+    eRed.y = 0;
+    const eRedOuter = kyRed.acquireEnemy()!;
+    eRedOuter.active = true;
+    eRedOuter.state = 'alive';
+    eRedOuter.spawnDelay = 0;
+    eRedOuter.hp = 500;
+    eRedOuter.maxHp = 500;
+    eRedOuter.x = 85;
+    eRedOuter.y = 0;
+    kyRed.spatialHash.rebuild(kyRed.enemies, kyRed.activeEnemyCount);
+    const prismRed = kyRed.weaponBehavior as import('./weapons/prismLock').PrismLockRifle;
+    prismRed.triggerDetonatorSplash(kyRed, 0, 0, 40, -1, false, 100, 50, {
+      fireProjectile: () => null,
+      spawnVolleyArrow: () => {},
+      applyDamage: (req) => {
+        req.target.hp -= req.baseDamage;
+        return { applied: true, finalDamage: req.baseDamage, isCrit: false, critTier: 0, killed: false, knockbackXY: 0, knockbackZ: 0, procCoeff: 1 };
+      },
+      dealRadialBurst: () => {},
+      clearSwing: () => {},
+      commitAttack: () => 0,
+    }, 0);
+    expect(eRed.hp).toBeLessThan(eBase.hp);
+    expect(eBaseOuter.hp).toBe(500);
+    expect(eRedOuter.hp).toBeLessThan(500);
+
+    // Overcharge Fork (pc_ab2_2b): guaranteed extra homing shards on single Conduit proc
+    const pc = new World();
+    pc.reset('kyoka', { ability2: 'prism_conduit' });
+    pc.player.skillRanks.pc_ab2_2b = 2;
+    pc.plantPrismConduit(0, 0, 220, 10, 2, 0);
+    const pe = pc.acquireEnemy()!;
+    pe.active = true;
+    pe.state = 'alive';
+    pe.spawnDelay = 0;
+    pe.hp = 200;
+    pe.maxHp = 200;
+    pe.x = 90;
+    pe.y = 0;
+    pc.spatialHash.rebuild(pc.enemies, pc.activeEnemyCount);
+    triggerPrismConduitProc(pc, 20, 0, 10, 0x22d3ee, 25, combat.damage, combat.weapons);
+    expect(pc.activeProjectileCount).toBe(3);
+
+    // Auto-Fuse Magazine (sr_wpn_key): Backstep Fan triggers full Rupture (Volatile Tip + Splinter needles)
+    const yu = new World();
+    yu.reset('yumi', { weapon: 'spirit_repeater', ability1: 'backstep_fan' });
+    yu.phase = 'PLAYING';
+    yu.player.skillRanks.sr_wpn_key = 1;
+    yu.player.skillRanks.sr_wpn_2a = 2;
+    yu.player.skillRanks.sr_wpn_3 = 1;
+    const ye = yu.acquireEnemy()!;
+    ye.active = true;
+    ye.state = 'alive';
+    ye.spawnDelay = 0;
+    ye.hp = 400;
+    ye.maxHp = 400;
+    ye.x = 90;
+    ye.y = 0;
+    ye.repeaterBurstHits = 2;
+    ye.repeaterBurstTimer = 1.2;
+    yu.spatialHash.rebuild(yu.enemies, yu.activeEnemyCount);
+    expect(combat.abilities.triggerAbility(yu, 0)).toBe(true);
+    expect(ye.repeaterBurstHits).toBe(0);
+    expect(ye.hp).toBeLessThan(400);
+  });
 });

@@ -63,7 +63,7 @@ export function recordShadowEchoAction(world: World, kind: 'weapon' | 'ability0'
       world.spawnRingParticle(midX, midY, 22, 10, 88, 0xc7d2fe, 0.3, true);
       world.events.push('ghost_relay', midX, midY, 24, spawnX - ox, spawnY - oy, relayStacks, 0x818cf8);
     } else if (world.hasSkill('se_pas_key')) {
-      // Encore Line keystone: 3-ghost domino line from recent position to current spot
+      // Encore Line keystone: 3-ghost domino line escalating in power (100% -> 125% -> 160%!)
       const hx = p.shadowEchoHistX ?? spawnX;
       const hy = p.shadowEchoHistY ?? spawnY;
       const dx = spawnX - hx;
@@ -71,19 +71,29 @@ export function recordShadowEchoAction(world: World, kind: 'weapon' | 'ability0'
       const dist = Math.hypot(dx, dy);
       const startX = dist > 40 ? hx : spawnX - Math.cos(prevAngle) * 140;
       const startY = dist > 40 ? hy : spawnY - Math.sin(prevAngle) * 140;
+      const escalations = [1.0, 1.25, 1.6];
       for (let k = 0; k < 3; k++) {
         const t = k / 2;
-        world.spawnShadowEcho(
+        const ghost = world.spawnShadowEcho(
           startX + (spawnX - startX) * t,
           startY + (spawnY - startY) * t,
           prevAngle,
           k === 2 ? prevKind : 'weapon',
           0.34 + k * 0.22,
         );
+        ghost.powerMult *= escalations[k]!;
+        if (k === 2) ghost.areaMult *= 1.2;
       }
       world.spawnAltWire('snap', startX, startY, spawnX, spawnY, 0.78, 1, 0x818cf8, 8, 99);
     } else {
       world.spawnShadowEcho(spawnX, spawnY, prevAngle, prevKind, 0.5);
+    }
+
+    // Twin Tempo (se_pas_1): spawning a ghost grants a quick spectral wind step!
+    const tempoRank = world.getSkillRank('se_pas_1');
+    if (tempoRank > 0) {
+      p.slipstreamTimer = Math.max(p.slipstreamTimer, 0.65);
+      p.slipstreamPower = Math.max(p.slipstreamPower ?? 1, 1.1 + tempoRank * 0.05);
     }
 
     p.shadowEchoHistX = spawnX;
@@ -127,6 +137,7 @@ export function updateShadowEchoes(world: World, dt: number, damage: DamageSyste
           g.absorbedShots++;
           world.spawnRingParticle(g.x, g.y, 26, 6, 36 + g.absorbedShots * 5, 0xc7d2fe, 0.16, true);
           world.spawnParticleBurst(ep.x, ep.y, ep.z, 5, 0xa5b4fc, 40, 140, 1.5, 3, 0.1, 0.22, 20, 'spark', true);
+          world.events.push('echo_absorb', g.x, g.y, 26, 0, 0, g.absorbedShots, 0xc7d2fe);
           world.releaseEnemyProjectile(ei);
           continue;
         }
@@ -150,8 +161,25 @@ export function updateShadowEchoes(world: World, dt: number, damage: DamageSyste
     const dx = Math.cos(g.angle);
     const dy = Math.sin(g.angle);
 
-    // Sync Parry mutation: standing close to a firing ghost triggers a Perfect Sync!
-    let syncCrit = false;
+    // Phantom Reach (se_pas_2b): pull nearby enemies slightly inward right before slashing!
+    const reachRank = world.getSkillRank('se_pas_2b');
+    if (reachRank > 0) {
+      const pullR = 135 * areaMult;
+      const pCnt = world.spatialHash.queryRadius(g.x, g.y, pullR, world.queryScratch);
+      for (let k = 0; k < pCnt; k++) {
+        const e = world.queryScratch[k]!;
+        if (e.state !== 'alive') continue;
+        const px = g.x - e.x;
+        const py = g.y - e.y;
+        const pd = Math.hypot(px, py) || 1;
+        e.vx += (px / pd) * (160 + reachRank * 65) * (1 - e.displacementResist);
+        e.vy += (py / pd) * (160 + reachRank * 65) * (1 - e.displacementResist);
+      }
+      world.spawnRingParticle(g.x, g.y, 18, pullR * 0.72, 16, 0x818cf8, 0.2, true);
+    }
+
+    // Sync Parry mutation OR Decoy Bait rank 2+ (2+ absorbed shots) OR Encore Line finisher = guaranteed crit!
+    let syncCrit = (decoyRank >= 2 && g.absorbedShots >= 2) || (world.hasSkill('se_pas_key') && g.powerMult >= 1.5);
     if (syncStacks > 0) {
       const syncR = 115 * (1 + (syncStacks - 1) * 0.15);
       if (Math.hypot(p.x - g.x, p.y - g.y) <= syncR) {
@@ -263,6 +291,21 @@ export function updateShadowEchoes(world: World, dt: number, damage: DamageSyste
           ab.cooldownLeft = Math.max(0.05, ab.cooldownLeft - 0.75 * cadenceRank);
         }
       }
+      p.weaponCooldownTimer = 0;
+      const heal = 2 * cadenceRank;
+      if (p.hp < p.maxHp) {
+        p.hp = Math.min(p.maxHp, p.hp + heal);
+      } else {
+        p.shieldMax = Math.max(p.shieldMax, 24);
+        p.shieldHp = Math.min(p.shieldMax, p.shieldHp + heal * 2);
+      }
+      world.spawnLightningBolt(g.x, g.y, 26, p.x, p.y, 26, 0xa5b4fc, 0.22);
+      world.events.pushOnce('echo_cadence', p.x, p.y, 26);
+    }
+
+    if (world.hasSkill('se_pas_key') && g.powerMult >= 1.5) {
+      world.addShake(5.5, dx, dy);
+      world.addHitStop(0.024);
     }
 
     world.spawnRingParticle(g.x, g.y, 20, 14, 78 * areaMult, 0xa5b4fc, 0.24, true);

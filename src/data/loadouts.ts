@@ -65,88 +65,88 @@ function makeLoadoutBranch(
 const galeShurikenBranch = makeLoadoutBranch(
   'kensei', 'weapon', 'gs_wpn_', 'Gale Shuriken', 'WEAPON', '#06b6d4', 135, 2,
   [
-    { name: 'Edge Balance', description: 'Each rank adds 15% shuriken damage and stronger curve control while strafing.', formatRank: (r) => `+${r * 15}% damage, +${r * 10}% curve`, modifyStatsMult(s, r) { s.damage *= 1 + 0.15 * r; } },
-    { name: 'Razor Fan', description: 'Each rank adds 1 extra shuriken to every curved fan volley.', formatRank: (r) => `+${r} shuriken per volley` },
-    { name: 'Crosswind Pin', description: 'Shurikens that curve more than 55 degrees from their launch angle knock hit enemies hard sideways perpendicular to your aim and deal extra damage.', formatRank: (r) => `+${r * 15}% curve damage, +${r * 25}% sideways force` },
-    { name: 'Return Gale', description: 'Each rank lets shurikens pass through 1 more enemy and fly 20% longer so curving arcs catch crowds twice.', formatRank: (r) => `+${r} pierce, +${r * 20}% duration`, modifyStatsFlat(s, r) { s.pierce += r; }, modifyStatsMult(s, r) { s.duration *= 1 + 0.2 * r; } },
-    { name: 'Eye of the Hurricane', description: 'Every 4th volley launches a spinning wind chakram that drags enemies inward. Dashing through your own chakram with Gale Step resets its duration, doubles its pull, and slings 6 mini shurikens outward all around it.', formatRank: () => 'Vortex chakram every 4th volley; dash through it to burst 6 shurikens' },
+    { name: 'Edge Balance', description: 'Each rank adds 15% shuriken damage and stronger curve control while strafing. At rank 2 and higher, spinning shurikens slice away 1 enemy shot on contact.', formatRank: (r) => `+${r * 15}% damage, +${r * 10}% curve${r >= 2 ? ', slices away enemy shots' : ''}`, modifyStatsMult(s, r) { s.damage *= 1 + 0.15 * r; } },
+    { name: 'Razor Fan', description: 'Each rank adds 1 extra shuriken to every curved fan volley. Your outer blades fly larger and bend inward to pincer targets in front of you.', formatRank: (r) => `+${r} shuriken per volley with inward pincer blades` },
+    { name: 'Crosswind Pin', description: 'Shurikens that curve more than 55 degrees knock hit enemies hard sideways. Landing 2 curved hits quickly triggers a cross-slash gust that lifts and damages nearby enemies.', formatRank: (r) => `+${r * 15}% curve damage, +${r * 25}% sideways force, cross-slash lift burst` },
+    { name: 'Return Gale', description: 'Each rank lets shurikens pass through 1 more enemy and fly 20% longer. In the last 40% of flight they snap back toward you like a boomerang to cut crowds a second time.', formatRank: (r) => `+${r} pierce, +${r * 20}% duration, boomerang return${r >= 2 ? ' with inward pull' : ''}`, modifyStatsFlat(s, r) { s.pierce += r; }, modifyStatsMult(s, r) { s.duration *= 1 + 0.2 * r; } },
+    { name: 'Eye of the Hurricane', description: 'Every 4th volley launches a spinning wind chakram that pulses cutting wind rings and drags enemies inward. Dashing through it with Gale Step resets its duration, doubles its pull, and slings 6 mini shurikens outward all around it.', formatRank: () => 'Vortex chakram every 4th volley; dash through it to burst 6 shurikens' },
   ],
 );
 
 const shadowEchoBranch = makeLoadoutBranch(
   'kensei', 'passive', 'se_pas_', 'Shadow Echo', 'PASSIVE', '#818cf8', 378, 2,
   [
-    { name: 'Twin Tempo', description: 'Each rank increases Shadow Echo replay damage by 12%.', formatRank: (r) => `+${r * 12}% Echo replay power` },
-    { name: 'Decoy Bait', description: 'Waiting wind-ghosts pull in and absorb nearby enemy shots during their windup. Each absorbed shot boosts that ghost replay damage and widens its burst.', formatRank: (r) => `Absorbs enemy shots for +${r * 20}% Echo damage each` },
-    { name: 'Phantom Reach', description: 'Replayed Echo slashes, bursts, and fans grow 25% wider per rank.', formatRank: (r) => `+${r * 25}% Echo area` },
-    { name: 'Harmonic Cadence', description: 'Each Echo replay makes your active abilities ready again 0.75 seconds sooner per rank.', formatRank: (r) => `-${(r * 0.75).toFixed(2)} seconds wait on Echo` },
-    { name: 'Encore Line', description: 'Every 3rd action spawns a 3-ghost domino line from where you stood recently to your current spot. Each ghost fires one after another in a chain combo.', formatRank: () => '3-ghost domino combo line per cycle' },
+    { name: 'Twin Tempo', description: 'Each rank increases Shadow Echo replay damage by 12% and grants a brief speed step each time a ghost spawns.', formatRank: (r) => `+${r * 12}% Echo replay power, +${10 + r * 5}% spawn speed burst` },
+    { name: 'Decoy Bait', description: 'Waiting wind-ghosts pull in and absorb nearby enemy shots during their windup. Each absorbed shot boosts replay damage and widens its burst. At rank 2, absorbing 2 or more shots guarantees a critical hit.', formatRank: (r) => `Absorbs enemy shots for +${r * 20}% Echo damage each${r >= 2 ? ', 2+ guarantees critical hit' : ''}` },
+    { name: 'Phantom Reach', description: 'Replayed Echo slashes, bursts, and fans grow 25% wider per rank and pull nearby enemies inward right before striking.', formatRank: (r) => `+${r * 25}% Echo area and inward pull before strike` },
+    { name: 'Harmonic Cadence', description: 'Each Echo replay makes your active abilities ready again 0.75 seconds sooner per rank, resets your attack timing, and pulses back to restore health or shield.', formatRank: (r) => `-${(r * 0.75).toFixed(2)} seconds wait, weapon reset, +${2 * r} health or shield` },
+    { name: 'Encore Line', description: 'Every 3rd action spawns a 3-ghost domino line from where you stood recently to your current spot. Each ghost strikes harder than the last, ending on a guaranteed critical hit.', formatRank: () => '3-ghost escalating domino combo line (100%, 125%, 160% critical hit)' },
   ],
 );
 
 const spiritRepeaterBranch = makeLoadoutBranch(
   'yumi', 'weapon', 'sr_wpn_', 'Spirit Repeater', 'WEAPON', '#10b981', 135, 2,
   [
-    { name: 'Heavy Quarrels', description: 'Each rank boosts crossbow bolt damage by 15% and bolt speed by 10%.', formatRank: (r) => `+${r * 15}% damage, +${r * 10}% speed`, modifyStatsMult(s, r) { s.damage *= 1 + 0.15 * r; s.projectileSpeed *= 1 + 0.1 * r; } },
-    { name: 'Volatile Tip', description: 'Spirit Rupture bursts grow 30% wider and 35% stronger per rank.', formatRank: (r) => `+${r * 30}% Rupture radius, +${r * 35}% damage` },
-    { name: 'Quick Crank', description: 'Each rank makes repeater bursts ready again 12% sooner.', formatRank: (r) => `-${Math.round((1 - Math.pow(0.88, r)) * 100)}% burst wait`, modifyStatsMult(s, r) { s.cooldown *= Math.pow(0.88, r); } },
-    { name: 'Splinter Rupture', description: 'Triggering Spirit Rupture launches 2 homing spirit needles per rank at nearby enemies.', formatRank: (r) => `+${r * 2} homing needles on Rupture` },
-    { name: 'Auto-Fuse Magazine', description: 'Every 3rd burst fires 6 bolts in rapid pairs, and bolts stuck in enemies glow with a fuse. Casting Backstep Fan or Starfall Volley detonates every stuck bolt at once.', formatRank: () => '6-bolt bursts; abilities detonate all stuck bolts' },
+    { name: 'Heavy Quarrels', description: 'Each rank boosts crossbow bolt damage by 15% and bolt speed by 10%. Repeated hits on the same enemy deal rising bonus damage for each bolt already stuck in it.', formatRank: (r) => `+${r * 15}% damage, +${r * 10}% speed, +${r * 12}% per stuck bolt`, modifyStatsMult(s, r) { s.damage *= 1 + 0.15 * r; s.projectileSpeed *= 1 + 0.1 * r; } },
+    { name: 'Volatile Tip', description: 'Spirit Rupture bursts grow 30% wider and 35% stronger per rank, slow blasted enemies, leave a scorch mark, and crack nearby pillars.', formatRank: (r) => `+${r * 30}% Rupture radius, +${r * 35}% damage, slow and pillar damage` },
+    { name: 'Quick Crank', description: 'Each rank makes repeater bursts ready again 12% sooner. Triggering a Rupture locks the ratchet so your next burst fires tighter and faster.', formatRank: (r) => `-${Math.round((1 - Math.pow(0.88, r)) * 100)}% burst wait, faster tight follow-up burst`, modifyStatsMult(s, r) { s.cooldown *= Math.pow(0.88, r); } },
+    { name: 'Splinter Rupture', description: 'Triggering Spirit Rupture launches 2 piercing homing spirit needles per rank. Critical hits from these needles make your abilities ready again 0.25 seconds sooner.', formatRank: (r) => `+${r * 2} piercing homing needles; critical hits cut 0.25 seconds wait` },
+    { name: 'Auto-Fuse Magazine', description: 'Every 3rd burst fires 6 bolts in rapid side-by-side pairs, and bolts stuck in enemies glow with a fuse. Casting Backstep Fan or Starfall Volley triggers a full Spirit Rupture on every stuck bolt at once.', formatRank: () => '6-bolt paired bursts; abilities trigger full Ruptures on all stuck bolts' },
   ],
 );
 
 const backstepFanBranch = makeLoadoutBranch(
   'yumi', 'ability1', 'bf_ab1_', 'Backstep Fan', 'SPACE', '#2dd4bf', 622, 2,
   [
-    { name: 'Nimble Vault', description: 'Each rank makes Backstep Fan ready again 10% sooner and raises fan damage by 10%.', formatRank: (r) => `-${r * 10}% wait, +${r * 10}% damage`, modifyAbility(id, p, r) { if (id === 'backstep_fan') { p.cooldownMult *= 1 - 0.1 * r; p.damageMult *= 1 + 0.1 * r; } } },
-    { name: 'Wide Volley', description: 'Each rank adds 2 extra arrows to the horizontal backstep fan.', formatRank: (r) => `+${r * 2} arrows per fan` },
-    { name: 'Point-Blank Peel', description: 'Enemies right in front of you take 40% more damage and 60% stronger pushback per rank.', formatRank: (r) => `+${r * 40}% close damage, +${r * 60}% pushback` },
-    { name: 'Tripwire Briar', description: 'Leaping back lays a line of spiked spirit thorns along your leap path that slows, cuts, and knocks pursuing enemies off balance.', formatRank: (r) => `Briar line (${(2.5 + r * 0.75).toFixed(2)} seconds)` },
-    { name: 'Pendulum Volley', description: 'Save 1 extra charge. Your 2nd Backstep Fan in a row fires arrows both forward and behind you mid-flip while hovering higher in the air to clear low enemy shots.', formatRank: () => '+1 charge, double-sided aerial flip every 2nd cast', modifyAbility(id, p) { if (id === 'backstep_fan') p.maxChargesBonus += 1; } },
+    { name: 'Nimble Vault', description: 'Each rank makes Backstep Fan ready again 10% sooner, raises fan damage by 10%, and clears nearby enemy shots right where you leap off.', formatRank: (r) => `-${r * 10}% wait, +${r * 10}% damage, clears shots at takeoff`, modifyAbility(id, p, r) { if (id === 'backstep_fan') { p.cooldownMult *= 1 - 0.1 * r; p.damageMult *= 1 + 0.1 * r; } } },
+    { name: 'Wide Volley', description: 'Each rank adds 2 extra arrows to the horizontal backstep fan, firing staggered outer tips that fly farther. Rank 2 lets every fan arrow pass through 1 more enemy.', formatRank: (r) => `+${r * 2} staggered arrows per fan${r >= 2 ? ', +1 pierce' : ''}` },
+    { name: 'Point-Blank Peel', description: 'Enemies right in front of you take 40% more damage and 60% stronger pushback per rank, launching them upward with a shockwave slam.', formatRank: (r) => `+${r * 40}% close damage, +${r * 60}% pushback, upward slam wave` },
+    { name: 'Tripwire Briar', description: 'Leaping back lays a line of spiked spirit thorns with snare rings at both ends that slows pursuing enemies. Enemies knocked fast into the briar take heavy bonus pop damage.', formatRank: (r) => `Briar line (${(2.5 + r * 0.75).toFixed(2)} seconds), bonus knock-in pop` },
+    { name: 'Pendulum Volley', description: 'Save 1 extra charge. Your 2nd Backstep Fan in a row fires arrows both forward and behind you mid-flip while hovering higher, boosting your speed, and guaranteeing critical hits on your next burst.', formatRank: () => '+1 charge, double-sided flip, speed burst, next burst guaranteed critical hit', modifyAbility(id, p) { if (id === 'backstep_fan') p.maxChargesBonus += 1; } },
   ],
 );
 
 const furnacePilebunkerBranch = makeLoadoutBranch(
   'raigo', 'weapon', 'fp_wpn_', 'Furnace Pilebunker', 'WEAPON', '#f97316', 135, 3,
   [
-    { name: 'Overbore Piston', description: 'Each rank adds 16% hydraulic punch damage and 12% reach.', formatRank: (r) => `+${r * 16}% damage, +${r * 12}% reach`, modifyStatsMult(s, r) { s.damage *= 1 + 0.16 * r; s.range *= 1 + 0.12 * r; } },
-    { name: 'Rail Bowling', description: 'Punched enemies plow through 2 more enemies per rank with stronger knockback.', formatRank: (r) => `+${r * 2} bowling hits`, modifyStatsMult(s, r) { s.knockbackXY *= 1 + 0.12 * r; } },
-    { name: 'Rocket Drift', description: 'Moving opposite your aim during the recoil kick bursts your speed backward and leaves a narrow burning scorch line that pops chasing enemies into the air.', formatRank: (r) => `${r * 45}% damage drift line and upward pop` },
-    { name: 'Shrapnel Cone', description: 'Each rank extends the superheated concussive wave further downrange.', formatRank: (r) => `+${r * 18}% wave damage, +${r * 2} pierce` },
-    { name: 'Bunker Breaker', description: 'Every 3rd punch overcharges the piston into a piercing magma blast that shatters pillars.', formatRank: () => 'Every 3rd punch deals 185% damage' },
+    { name: 'Overbore Piston', description: 'Each rank adds 16% hydraulic punch damage, 12% reach, and strips 1 enemy shot right in front of the muzzle with a steam vent.', formatRank: (r) => `+${r * 16}% damage, +${r * 12}% reach, shreds ${r} enemy ${r === 1 ? 'shot' : 'shots'}`, modifyStatsMult(s, r) { s.damage *= 1 + 0.16 * r; s.range *= 1 + 0.12 * r; } },
+    { name: 'Rail Bowling', description: 'Punched enemies plow through 2 more enemies per rank with stronger knockback. Every enemy-to-enemy collision sparks molten damage and builds extra Pressure.', formatRank: (r) => `+${r * 2} bowling hits, collision sparks and Pressure gain`, modifyStatsMult(s, r) { s.knockbackXY *= 1 + 0.12 * r; } },
+    { name: 'Rocket Drift', description: 'Moving opposite your aim during the recoil kick bursts your speed backward and leaves a burning scorch line that pops chasing enemies into the air.', formatRank: (r) => `${r * 45}% damage drift line and upward pop` },
+    { name: 'Shrapnel Cone', description: 'Each rank extends the superheated concussive wave further downrange and fires hot jagged slag needles to either side that burn enemies.', formatRank: (r) => `+${r * 18}% wave damage, +${r * 2} pierce, burning side needles` },
+    { name: 'Bunker Breaker', description: 'Every 3rd punch overcharges the piston into a magma trench blast that erases enemy shots in its lane, burns enemies, and shatters pillars.', formatRank: () => 'Every 3rd punch deals 185% damage, burns a trench, and clears shots' },
   ],
 );
 
 const afterburnerVaultBranch = makeLoadoutBranch(
   'raigo', 'ability1', 'av_ab1_', 'Afterburner Vault', 'SPACE', '#fb923c', 622, 3,
   [
-    { name: 'Thrust Vector', description: 'Each rank makes Afterburner Vault ready again 10% sooner and speeds up mid-air steering by 15%.', formatRank: (r) => `-${r * 10}% wait, +${r * 15}% air steer`, modifyAbility(id, p, r) { if (id === 'afterburner_vault') p.cooldownMult *= 1 - 0.1 * r; } },
-    { name: 'Crater Rim', description: 'Each rank expands crater slam radius by 22% and slam damage by 25%.', formatRank: (r) => `+${r * 22}% radius, +${r * 25}% damage` },
-    { name: 'Slag Rampart', description: 'Gain extra shield per enemy hit, and landing throws up a curved rim of molten slag posts behind your crater that block enemy shots and act as wall-slam surfaces.', formatRank: (r) => `+${8 + r * 5} shield per enemy hit, ${2 + r} slag posts` },
-    { name: 'Ignition Drop', description: 'Takeoff also blasts and ignites enemies standing beneath your launch spot.', formatRank: (r) => `${r * 90}% launch blast and burn` },
-    { name: 'Skip-Stone Bounce', description: 'Slamming 4 or more enemies rebounds you into a second steerable low-altitude hop that lands in a wider, stronger crater and refunds 40% wait time.', formatRank: () => 'Rebound hop and 40% wait refund on 4 or more hits' },
+    { name: 'Thrust Vector', description: 'Each rank makes Afterburner Vault ready again 10% sooner, speeds up mid-air steering by 15%, leaves thruster rings mid-air, and grants a speed burst on landing.', formatRank: (r) => `-${r * 10}% wait, +${r * 15}% air steer, landing speed burst`, modifyAbility(id, p, r) { if (id === 'afterburner_vault') p.cooldownMult *= 1 - 0.1 * r; } },
+    { name: 'Crater Rim', description: 'Each rank expands crater slam radius by 22% and slam damage by 25%. Landing sends a second molten aftershock ring outward 0.28 seconds later.', formatRank: (r) => `+${r * 22}% radius, +${r * 25}% damage, delayed outer aftershock` },
+    { name: 'Slag Rampart', description: 'Gain extra shield per enemy hit, and landing throws up a curved rim of linked molten slag posts that block shots and ignite enemies slammed into them.', formatRank: (r) => `+${8 + r * 5} shield per enemy hit, ${2 + r} fiery slag posts` },
+    { name: 'Ignition Drop', description: 'Takeoff blasts, scorches, and ignites enemies beneath you. Landing deals bonus crater damage for every burning enemy caught in the slam.', formatRank: (r) => `${r * 90}% launch blast, bonus slam damage per burning enemy` },
+    { name: 'Skip-Stone Bounce', description: 'Slamming 4 or more enemies clears nearby enemy shots, rebounds you into a second wider and stronger steerable hop, and refunds 40% wait time.', formatRank: () => 'Shot clear, rebound hop, and 40% wait refund on 4 or more hits' },
   ],
 );
 
 const refractiveOverheatBranch = makeLoadoutBranch(
   'kyoka', 'passive', 'ro_pas_', 'Refractive Overheat', 'PASSIVE', '#d946ef', 378, 3,
   [
-    { name: 'Heat Sinks', description: 'Each rank cools heat 12% faster and extends SPACE Band-Lock by 0.5 seconds.', formatRank: (r) => `+${r * 12}% cooling, +${(r * 0.5).toFixed(1)} seconds lock` },
-    { name: 'Sweet-Spot Needle', description: 'Holding the middle heat band (45% to 65%) makes Lance shots bend toward Fracture-Marked enemies and briefly pauses heat buildup for each enemy pierced.', formatRank: (r) => `+${r * 15}% Lance critical hit, homing and heat pause` },
-    { name: 'Redline Detonator', description: 'High-band Detonator shots deal 22% more damage and burst 20% wider per rank.', formatRank: (r) => `+${r * 22}% Detonator damage and splash` },
-    { name: 'Implosion Vent', description: 'Venting with SPACE pulls nearby enemies inward based on how much Heat you dumped and applies Fracture Marks, setting up an immediate Detonator burst.', formatRank: () => 'Vacuum vent pull and Fracture Marks' },
-    { name: 'Thermal Equilibrium', description: 'At 90% Heat or higher, fire 35% faster. Reaching 100% supercharges Detonator for 1.5 seconds before venting.', formatRank: () => '1.5 seconds Detonator supercharge at 100%' },
+    { name: 'Heat Sinks', description: 'Each rank cools heat 12% faster, extends Band-Lock by 0.5 seconds, and shreds 1 nearby enemy shot into steam each time you vent with SPACE.', formatRank: (r) => `+${r * 12}% cooling, +${(r * 0.5).toFixed(1)} seconds lock, shreds ${r} enemy ${r === 1 ? 'shot' : 'shots'}` },
+    { name: 'Sweet-Spot Needle', description: 'Holding the middle heat band (45% to 65%) rings you with an indigo aura, bends Lance shots toward Fracture-Marked enemies, and briefly pauses heat buildup per pierce.', formatRank: (r) => `+${r * 15}% Lance critical hit, homing, and heat pause` },
+    { name: 'Redline Detonator', description: 'High-band Detonator shots (75% heat or higher) deal 22% more damage, burst 20% wider, and lift enemies higher per rank with a golden-magenta flare.', formatRank: (r) => `+${r * 22}% Detonator damage, +${r * 20}% splash width, extra lift` },
+    { name: 'Implosion Vent', description: 'Venting with SPACE pulls nearby enemies inward, applies Fracture Marks, and arcs heat-scaled crystal damage back into them based on how much heat you dumped.', formatRank: (r) => `Vacuum vent pull, Fracture Marks, and ${r * 8}% weapon damage per heat dumped` },
+    { name: 'Thermal Equilibrium', description: 'At 90% Heat or higher, fire 35% faster inside a magenta glow. Reaching 100% supercharges Detonator for 1.5 seconds before venting.', formatRank: () => '1.5 seconds Detonator supercharge at 100% with +45% fire rate' },
   ],
 );
 
 const prismConduitBranch = makeLoadoutBranch(
   'kyoka', 'ability2', 'pc_ab2_', 'Prism Conduit', 'E', '#22d3ee', 865, 3,
   [
-    { name: 'Resonant Tines', description: 'Each rank increases Conduit relay radius by 15% and homing shard damage by 18%.', formatRank: (r) => `+${r * 15}% radius, +${r * 18}% shard damage`, modifyAbility(id, p, r) { if (id === 'prism_conduit') { p.radiusMult *= 1 + 0.15 * r; p.damageMult *= 1 + 0.18 * r; } } },
-    { name: 'Twin Arc', description: 'Conduit-to-Conduit relay beams are 35% wider and deal 30% more damage per rank.', formatRank: (r) => `+${r * 30}% relay beam damage` },
-    { name: 'Overcharge Fork', description: 'Triggers inside a Conduit fire extra homing shards per rank.', formatRank: (r) => `+${r} extra shard chance` },
-    { name: 'Harmonic Echo', description: 'Conduits last 2.5 seconds longer per rank and apply extra Fracture Marks on relay hits.', formatRank: (r) => `+${(r * 2.5).toFixed(1)} seconds duration` },
-    { name: 'Prism Cage', description: 'Allows up to 3 active Prism Conduits. When 3 form a triangle, enemies trapped inside take steady cutting ticks with double Fracture Marks, and your shots entering the triangle bounce twice inside before leaving.', formatRank: () => 'Max 3 Conduits, triangle laser cage and shot bounces' },
+    { name: 'Resonant Tines', description: 'Each rank increases Conduit relay radius by 15%, homing shard damage by 18%, and slows enemies standing inside the resonant field.', formatRank: (r) => `+${r * 15}% radius, +${r * 18}% shard damage, ${20 + r * 5}% field slow`, modifyAbility(id, p, r) { if (id === 'prism_conduit') { p.radiusMult *= 1 + 0.15 * r; p.damageMult *= 1 + 0.18 * r; } } },
+    { name: 'Twin Arc', description: 'Conduit-to-Conduit relay beams are 35% wider, deal 30% more damage per rank, lift hit enemies upward, and chain sparks to nearby enemies.', formatRank: (r) => `+${r * 30}% relay beam damage, lift, and chain sparks` },
+    { name: 'Overcharge Fork', description: 'Triggers inside a single Conduit always fire extra homing prism shards per rank instead of relying on chance.', formatRank: (r) => `+${r} guaranteed extra homing ${r === 1 ? 'shard' : 'shards'}` },
+    { name: 'Harmonic Echo', description: 'Conduits last 2.5 seconds longer per rank, apply extra Fracture Marks on relay hits, and pulse a wave every 3rd trigger that Fracture-Marks the whole field.', formatRank: (r) => `+${(r * 2.5).toFixed(1)} seconds duration, field mark pulse every 3rd trigger` },
+    { name: 'Prism Cage', description: 'Allows up to 3 active Prism Conduits. Forming a triangle traps enemies inside a scanning laser cage with double Fracture Marks, and your shots bounce twice inside for 25% more damage per bounce.', formatRank: () => 'Max 3 Conduits, scanning laser cage, and +25% damage shot bounces' },
   ],
 );
 

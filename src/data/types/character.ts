@@ -235,6 +235,7 @@ export interface PlayerState {
   repeaterBurstLeft?: number;
   repeaterBurstTimer?: number;
   repeaterBurstAngle?: number;
+  repeaterCrankReady?: boolean;
   slamfireStreak?: number;
   repeaterBurstRuptured?: boolean;
   triMark0?: number;
@@ -246,9 +247,10 @@ export interface PlayerState {
   wireAnchorTargetId?: number;
   wireAnchorTimer?: number;
   pendulumStep?: boolean;
+  pendulumCritReady?: boolean;
   /** Raigo Furnace Pilebunker: Over-Stroke cooldown & Rocket Drift state. */
   overStrokeCd?: number;
-  /** Raigo Afterburner Vault: airborne slam steering state + Meteor Grab + Skip-Stone hop. */
+  /** Raigo Afterburner Vault: airborne slam steering state + Meteor Grab + Skip-Stone hop + Crater Rim aftershock. */
   vaultActive?: boolean;
   vaultTargetX?: number;
   vaultTargetY?: number;
@@ -261,6 +263,11 @@ export interface PlayerState {
   vaultSkipPending?: boolean;
   vaultSkipDirX?: number;
   vaultSkipDirY?: number;
+  craterAftershockTimer?: number;
+  craterAftershockX?: number;
+  craterAftershockY?: number;
+  craterAftershockRadius?: number;
+  craterAftershockDamage?: number;
   /** Kyoka Refractive Overheat: continuous 0..100 heat gauge + band lock + forced vent + Doppler & Sweet-Spot. */
   thermalActive?: boolean;
   thermalHeat?: number;

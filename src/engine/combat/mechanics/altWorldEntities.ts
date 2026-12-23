@@ -57,6 +57,23 @@ export function updateAltWorldEntities(world: World, dt: number, damage: DamageS
     }
   }
 
+  // Crater Rim delayed outer molten aftershock (Afterburner Vault av_ab1_2a)
+  if ((p.craterAftershockTimer ?? 0) > 0) {
+    p.craterAftershockTimer = Math.max(0, (p.craterAftershockTimer ?? 0) - dt);
+    if (p.craterAftershockTimer === 0) {
+      const cx = p.craterAftershockX ?? p.x;
+      const cy = p.craterAftershockY ?? p.y;
+      const cr = p.craterAftershockRadius ?? 190;
+      const cdmg = p.craterAftershockDamage ?? world.computedWeaponStats.damage * 1.6;
+      damage.dealRadialBurst(world, cx, cy, cr, cdmg, 0xffd166, -1, 260, 310, true, 'ability');
+      world.spawnRingParticle(cx, cy, 10, cr * 0.45, cr * 1.05, 0xff7a18, 0.34, true);
+      world.spawnRingParticle(cx, cy, 14, cr * 0.3, cr * 0.85, 0xfef08a, 0.28, true);
+      world.spawnParticleBurst(cx, cy, 14, 18, 0xffd166, 90, 290, 2, 5, 0.16, 0.36, 220, 'ember', true);
+      world.addShake(8, 0, 1);
+      world.events.push('crater_aftershock', cx, cy, 12, 0, 0, 1, 0xff7a18);
+    }
+  }
+
   // Weapon-owned alternate-world updates (e.g. Gale Shuriken whiplash/slipknot).
   world.weaponBehavior.updateAltWorld?.(world, dt);
 
@@ -94,7 +111,14 @@ export function updateAltWorldEntities(world: World, dt: number, damage: DamageS
         wireReq.knockbackZ = w.kind === 'scorch' ? 175 : 30;
         wireReq.procCoeff = 0.25;
         damage.applyDamage(world, wireReq);
-        if (w.kind === 'briar') applySlowEffect(e, 1.2, 0.55);
+        if (w.kind === 'briar') {
+          applySlowEffect(e, 1.2, 0.55);
+          if (Math.hypot(e.vx, e.vy) > 220) {
+            wireReq.baseDamage = w.damage * 1.8;
+            damage.applyDamage(world, wireReq);
+            world.spawnRingParticle(e.x, e.y, 12, 6, 36, 0x34d399, 0.18, true);
+          }
+        }
         if (w.kind === 'scorch') applyBurnStack(e, Math.max(8, w.damage * 0.6), 2.2);
       }
     }
@@ -226,11 +250,13 @@ export function updateAltWorldEntities(world: World, dt: number, damage: DamageS
   // Enemy updates: Rivet Gun pin & Newton's Cradle momentum transfer bowling & Slag Post slams!
   const cradleStacks = world.getMutationStacks('piston_chain');
   const rivetStacks = world.getMutationStacks('thermite_spike');
+  const railBowlingRank = world.getSkillRank('fp_wpn_2a');
   for (let i = 0; i < world.activeEnemyCount; i++) {
     const e = world.enemies[i]!;
     if (e.state !== 'alive') continue;
     if ((e.prismCageCd ?? 0) > 0) e.prismCageCd = Math.max(0, (e.prismCageCd ?? 0) - dt);
     if ((e.cradleCd ?? 0) > 0) e.cradleCd = Math.max(0, (e.cradleCd ?? 0) - dt);
+    if ((e.crosswindTimer ?? 0) > 0) e.crosswindTimer = Math.max(0, (e.crosswindTimer ?? 0) - dt);
 
     if ((e.rivetTimer ?? 0) > 0) {
       e.rivetTimer = Math.max(0, (e.rivetTimer ?? 0) - dt);
@@ -256,7 +282,27 @@ export function updateAltWorldEntities(world: World, dt: number, damage: DamageS
           wireReq.dirY = -e.vy;
           wireReq.color = 0xffd166;
           damage.applyDamage(world, wireReq);
+          applyBurnStack(e, 14, 3.0);
+          world.spawnParticleBurst(sp.x, sp.y, 20, 8, 0xff7a18, 60, 210, 2, 4.2, 0.14, 0.28, 160, 'ember', true);
           world.spawnRingParticle(sp.x, sp.y, 20, 8, 56, 0xffd166, 0.22, true);
+          world.events.pushOnce('rail_bowling_clang', sp.x, sp.y, 20);
+        }
+      }
+
+      // Rail Bowling (fp_wpn_2a) molten collision sparks & pressure gain when slamming enemies together!
+      if (railBowlingRank > 0 && (e.cradleCd ?? 0) <= 0 && cradleStacks <= 0) {
+        const hit = findNearestOtherEnemy(world, e.x, e.y, e.radius + 24, e.id);
+        if (hit && hit.state === 'alive' && (hit.cradleCd ?? 0) <= 0) {
+          e.cradleCd = 0.18;
+          p.momentum = Math.min(1, p.momentum + 0.05 * railBowlingRank);
+          wireReq.target = hit;
+          wireReq.baseDamage = world.computedWeaponStats.damage * (0.45 * railBowlingRank);
+          wireReq.dirX = e.vx / speed;
+          wireReq.dirY = e.vy / speed;
+          wireReq.color = 0xfdba74;
+          damage.applyDamage(world, wireReq);
+          world.spawnRingParticle(hit.x, hit.y, 18, 6, 44, 0xffd166, 0.18, true);
+          world.events.pushOnce('rail_bowling_clang', hit.x, hit.y, 18);
         }
       }
 

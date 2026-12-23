@@ -808,7 +808,11 @@ export class PrismLockRifle implements PrismWeaponPort {
             p.thermalBandLocked = 2;
             p.thermalBandLockTimer = 1.5;
             p.thermalHeat = 99;
-            world.spawnRingParticle(p.x, p.y, 24, 14, 92, 0xd946ef, 0.34, true);
+            world.spawnRingParticle(p.x, p.y, 24, 14, 118, 0xd946ef, 0.38, true);
+            world.spawnRingParticle(p.x, p.y, 26, 10, 82, 0xfef08a, 0.32, true);
+            world.addScreenFlash(0xd946ef, 0.14);
+            world.addShake(5.5, 0, 1);
+            world.events.push('thermal_supercharge', p.x, p.y, 26, 0, 0, 1.5, 0xd946ef);
           } else {
             p.thermalOverheated = true;
             p.thermalVentTimer = 1.5;

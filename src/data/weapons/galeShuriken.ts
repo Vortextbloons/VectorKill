@@ -34,19 +34,27 @@ export class GaleShurikenBehavior implements WeaponBehavior {
 
     for (let i = 0; i < count; i++) {
       const offset = count > 1 ? (i - (count - 1) * 0.5) * spread : 0;
+      const isOuterPincer = razorRank > 0 && count >= 3 && (i === 0 || i === count - 1);
       const proj: Projectile | null = ctx.fireProjectile(p.x, p.y, 24, angle + offset, i, false, false);
       if (!proj) continue;
       proj.isShuriken = true;
       proj.shurikenSpin = i * 1.1;
       proj.shurikenLaunchAngle = proj.angle;
+      proj.baseAngle = angle;
       proj.shurikenOrbitDone = false;
       proj.shurikenOrbitTimer = 0;
       proj.shurikenWhipTimer = 0;
       proj.shurikenSawCd = 0;
+      proj.shurikenReturnDone = false;
+      proj.shurikenPincer = isOuterPincer;
       proj.curveFactor = curveBase;
       proj.damage *= dmgScale;
-      proj.color = bloodStacks > 0 ? 0xf43f5e : 0x06b6d4;
+      proj.color = bloodStacks > 0 ? 0xf43f5e : isOuterPincer ? 0x22d3ee : 0x06b6d4;
       proj.coreColor = bloodStacks > 0 ? 0xffe4e6 : 0xecfeff;
+      if (isOuterPincer) {
+        proj.scale *= 1.18;
+        proj.radius *= 1.18;
+      }
       if (bloodStacks > 0) {
         proj.scale *= bloodSizeMult;
         proj.radius *= bloodSizeMult;
@@ -54,6 +62,10 @@ export class GaleShurikenBehavior implements WeaponBehavior {
       if (ricochetStacks > 0) {
         proj.ricochetLeft += ricochetStacks * 2;
       }
+    }
+
+    if (edgeRank > 0 && p.attackCounter % 3 === 0) {
+      world.spawnRingParticle(p.x, p.y, 16, 14, 52, 0x06b6d4, 0.22, true);
     }
 
     if (isTyphoon) {
@@ -183,7 +195,7 @@ export class GaleShurikenBehavior implements WeaponBehavior {
     _dirY: number,
     _isCrit: boolean,
     _damage: number,
-    _port: WeaponCombatPort,
+    port: WeaponCombatPort,
   ): void {
     if (!proj.isShuriken || proj.shurikenLaunchAngle === undefined || enemy.state !== 'alive') return;
     const cwRank = world.getSkillRank('gs_wpn_2b');
@@ -194,8 +206,20 @@ export class GaleShurikenBehavior implements WeaponBehavior {
     if (Math.abs(delta) <= 0.96) return;
     const perpX = -Math.sin(proj.shurikenLaunchAngle) * Math.sign(delta);
     const perpY = Math.cos(proj.shurikenLaunchAngle) * Math.sign(delta);
-    enemy.vx += perpX * (320 + cwRank * 110) * (1 - enemy.displacementResist);
-    enemy.vy += perpY * (320 + cwRank * 110) * (1 - enemy.displacementResist);
+    const bonusForce = (320 + cwRank * 110) * (1 - enemy.displacementResist);
+    enemy.vx += perpX * bonusForce;
+    enemy.vy += perpY * bonusForce;
     world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 20, Math.atan2(perpY, perpX), 48, 0x67e8f9, 0.16);
+    if ((enemy.crosswindTimer ?? 0) > 0) {
+      enemy.crosswindTimer = 0;
+      const blastDmg = world.computedWeaponStats.damage * (1.2 + cwRank * 0.45);
+      port.dealRadialBurst(enemy.x, enemy.y, 92 + cwRank * 16, blastDmg, 0x67e8f9, -1, 180, 260, true);
+      world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 24, 0.78, 72, 0xffffff, 0.2);
+      world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 24, -0.78, 72, 0x22d3ee, 0.2);
+      world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 18, 10, 86, 0x67e8f9, 0.24, true);
+      world.events.pushOnce('shuriken_crosswind', enemy.x, enemy.y, enemy.z + 22);
+    } else {
+      enemy.crosswindTimer = 0.65;
+    }
   }
 }

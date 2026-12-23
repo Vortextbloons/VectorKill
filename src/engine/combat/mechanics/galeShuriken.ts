@@ -137,6 +137,22 @@ export function updateGaleShurikenCurve(world: WeaponWorld, proj: Projectile, dt
   }
 
   // Eye of the Hurricane (gs_wpn_key): dashing through your chakram resets it, doubles pull & bursts 6 mini shurikens!
+  if (proj.shurikenChakram) {
+    proj.shurikenChakramPulseTimer = (proj.shurikenChakramPulseTimer ?? 0.35) - dt;
+    if (proj.shurikenChakramPulseTimer <= 0) {
+      proj.shurikenChakramPulseTimer = proj.shurikenChakramResetDone ? 0.24 : 0.38;
+      world.spawnRingParticle(
+        proj.x,
+        proj.y,
+        24,
+        14,
+        proj.shurikenChakramResetDone ? 112 : 76,
+        proj.shurikenChakramResetDone ? 0xfef08a : 0x22d3ee,
+        0.22,
+        true,
+      );
+    }
+  }
   if (proj.shurikenChakram && p.dashTimer > 0 && !proj.shurikenChakramResetDone) {
     if (Math.hypot(p.x - proj.x, p.y - proj.y) < proj.radius + p.radius + 36) {
       proj.shurikenChakramResetDone = true;
@@ -145,9 +161,12 @@ export function updateGaleShurikenCurve(world: WeaponWorld, proj: Projectile, dt
       proj.radius *= 1.25;
       proj.damage *= 1.35;
       proj.color = 0xfef08a;
-      world.spawnRingParticle(proj.x, proj.y, 24, 16, 130, 0x22d3ee, 0.32, true);
-      world.spawnParticleBurst(proj.x, proj.y, 24, 16, 0xecfeff, 90, 290, 2, 4.5, 0.16, 0.32, 60, 'spark', true);
-      world.addShake(6, 0, -1);
+      world.addHitStop(0.032);
+      world.addScreenFlash(0x67e8f9, 0.14);
+      world.spawnRingParticle(proj.x, proj.y, 24, 16, 148, 0x22d3ee, 0.34, true);
+      world.spawnRingParticle(proj.x, proj.y, 24, 10, 96, 0xfef08a, 0.26, true);
+      world.spawnParticleBurst(proj.x, proj.y, 24, 18, 0xecfeff, 110, 310, 2, 4.8, 0.16, 0.34, 60, 'spark', true);
+      world.addShake(6.5, 0, -1);
       world.events.push('hurricane_burst', proj.x, proj.y, 24, 0, 0, 1.5, 0x22d3ee);
       for (let k = 0; k < 6; k++) {
         const sub = world.acquireProjectile();
@@ -194,6 +213,57 @@ export function updateGaleShurikenCurve(world: WeaponWorld, proj: Projectile, dt
     }
   }
 
+  // Edge Balance rank 2+: spinning shurikens slice away 1 enemy shot on contact!
+  const edgeRank = world.getSkillRank('gs_wpn_1');
+  if (edgeRank >= 2 && !proj.shurikenWhipTimer && world.activeEnemyProjectileCount > 0) {
+    const defR = proj.radius + (proj.shurikenChakram ? 22 : 10);
+    for (let ei = 0; ei < world.activeEnemyProjectileCount; ei++) {
+      const ep = world.enemyProjectiles[ei]!;
+      const dx = ep.x - proj.x;
+      const dy = ep.y - proj.y;
+      if (dx * dx + dy * dy <= (defR + ep.radius) * (defR + ep.radius)) {
+        world.spawnParticleBurst(ep.x, ep.y, ep.z, 5, 0xa5f3fc, 50, 170, 1.5, 3.2, 0.1, 0.22, 20, 'spark', true);
+        world.spawnRingParticle(ep.x, ep.y, ep.z, 4, 24, 0x67e8f9, 0.14, true);
+        world.releaseEnemyProjectile(ei);
+        world.events.pushOnce('shuriken_deflect', proj.x, proj.y, proj.z);
+        break;
+      }
+    }
+  }
+
+  // Return Gale (gs_wpn_3): shurikens snap back toward Kensei in their final 40% of flight!
+  const returnRank = world.getSkillRank('gs_wpn_3');
+  if (returnRank > 0 && !proj.shurikenChakram && !proj.shurikenReturnDone && proj.life <= proj.maxLife * 0.42) {
+    proj.shurikenReturnDone = true;
+    const toPx = p.x - proj.x;
+    const toPy = p.y - proj.y;
+    const backAng = Math.atan2(toPy, toPx);
+    proj.angle = backAng;
+    proj.speed *= 1.25;
+    proj.vx = Math.cos(backAng) * proj.speed;
+    proj.vy = Math.sin(backAng) * proj.speed;
+    proj.hitCount = 0;
+    proj.pierceLeft = Math.max(proj.pierceLeft, 1 + returnRank);
+    proj.damage *= 1 + 0.12 * returnRank;
+    proj.color = 0xfef08a;
+    proj.coreColor = 0xffffff;
+    proj.life = Math.max(proj.life, 0.36 + returnRank * 0.08);
+    world.spawnRingParticle(proj.x, proj.y, proj.z, 6, 34, 0x67e8f9, 0.18, true);
+    world.events.pushOnce('shuriken_return', proj.x, proj.y, proj.z);
+    if (returnRank >= 2) {
+      const pullCnt = world.spatialHash.queryRadius(proj.x, proj.y, 120, world.queryScratch);
+      for (let i = 0; i < pullCnt; i++) {
+        const e = world.queryScratch[i]!;
+        if (e.state !== 'alive') continue;
+        const dx = proj.x - e.x;
+        const dy = proj.y - e.y;
+        const d = Math.hypot(dx, dy) || 1;
+        e.vx += (dx / d) * 190 * (1 - e.displacementResist);
+        e.vy += (dy / d) * 190 * (1 - e.displacementResist);
+      }
+    }
+  }
+
   // Pull enemies gently into active Typhoon Chakram (double pull after dash reset!)
   if (proj.shurikenChakram) {
     const pullR = proj.shurikenChakramResetDone ? 235 : 165;
@@ -215,9 +285,19 @@ export function updateGaleShurikenCurve(world: WeaponWorld, proj: Projectile, dt
     const dirX = Math.cos(proj.angle);
     const dirY = Math.sin(proj.angle);
     const lateral = (p.vy * dirX - p.vx * dirY) / Math.max(220, p.moveSpeed);
-    const curveBoost = orbitStacks > 0 ? 1 + orbitStacks * 0.22 : 1;
+    const curveBoost = (orbitStacks > 0 ? 1 + orbitStacks * 0.22 : 1) * (proj.shurikenPincer ? 1.55 : 1);
     const curveRate = (proj.curveFactor ?? 2.65) * curveBoost * lateral;
     proj.angle += curveRate * dt;
+    proj.vx = Math.cos(proj.angle) * proj.speed;
+    proj.vy = Math.sin(proj.angle) * proj.speed;
+  } else if (proj.shurikenPincer && !proj.shurikenReturnDone && (proj.shurikenWhipTimer ?? 0) <= 0) {
+    // Razor Fan outer pincer blades curve slightly back inward toward the center line even while standing.
+    const launch = proj.shurikenLaunchAngle ?? proj.angle;
+    const base = proj.baseAngle ?? launch;
+    let offset = launch - base;
+    while (offset > Math.PI) offset -= Math.PI * 2;
+    while (offset < -Math.PI) offset += Math.PI * 2;
+    proj.angle -= Math.sign(offset) * 1.15 * dt;
     proj.vx = Math.cos(proj.angle) * proj.speed;
     proj.vy = Math.sin(proj.angle) * proj.speed;
   }

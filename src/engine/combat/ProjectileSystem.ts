@@ -492,6 +492,13 @@ export class ProjectileSystem {
             handleSpiritRepeaterHit(world, enemy, this.damage, this.weapons, dirX, dirY);
           }
 
+          if (proj.splinterNeedle && hitResult.isCrit) {
+            for (let s = 0; s < 2; s++) {
+              const ab = world.player.abilities[s]!;
+              if (ab.charges < ab.maxCharges) ab.cooldownLeft = Math.max(0.05, ab.cooldownLeft - 0.25);
+            }
+          }
+
           // Sweet-Spot Needle (ro_pas_2a): piercing in 45%-65% heat briefly pauses heat buildup!
           if (
             world.player.thermalActive &&

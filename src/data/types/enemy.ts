@@ -268,6 +268,8 @@ export interface Enemy {
   /** Yumi Spirit Repeater: burst bolts landed within the rupture window (3 triggers Spirit Rupture!). */
   repeaterBurstHits?: number;
   repeaterBurstTimer?: number;
+  /** Kensei Gale Shuriken Crosswind Pin: window to land a second curved cut for a lifting cross-slash. */
+  crosswindTimer?: number;
   /** Raigo Rivet Gun: seconds remaining pinned to a floor rivet acting as a mini-pillar. */
   rivetTimer?: number;
   rivetX?: number;

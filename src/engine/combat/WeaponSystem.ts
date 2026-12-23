@@ -245,7 +245,7 @@ export class WeaponSystem {
     damage: number,
     procCoeff = 1,
     color = 0xe879f9,
-  ): void {
+  ): Projectile | null {
     const count = world.spatialHash.queryRadius(x, y, 280, world.queryScratch);
     let target = null;
     let bestDSq = Number.POSITIVE_INFINITY;
@@ -260,9 +260,9 @@ export class WeaponSystem {
         target = e;
       }
     }
-    if (!target) return;
+    if (!target) return null;
     const child = world.acquireProjectile();
-    if (!child) return;
+    if (!child) return null;
     const ang = Math.atan2(target.y - y, target.x - x);
     child.kind = 'arrow';
     child.x = x;
@@ -299,6 +299,7 @@ export class WeaponSystem {
     world.spawnRingParticle(x, y, z, 4, 24, color, 0.18, true);
     world.spawnParticleBurst(x, y, z, 6, color, 55, 175, 1.6, 3.4, 0.1, 0.22, 40, 'shard', true);
     world.events.pushOnce('prism_shard', x, y, z);
+    return child;
   }
 
   /** Soul Reaper Overkill Conduit: launches excess lethal damage as a piercing crimson spirit bolt. */

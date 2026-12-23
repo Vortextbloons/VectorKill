@@ -645,11 +645,11 @@ export class VfxRenderer {
             b,
             sp.sx,
             sp.sy,
-            r * 0.95,
-            r * 0.5,
-            proj.shurikenChakram ? 3.2 : 1.6,
-            proj.color,
-            alpha * 0.45,
+            r * (proj.shurikenReturnDone ? 1.25 : 0.95),
+            r * (proj.shurikenReturnDone ? 0.68 : 0.5),
+            proj.shurikenChakram ? 3.2 : proj.shurikenReturnDone ? 2.6 : 1.6,
+            proj.shurikenReturnDone ? 0xfef08a : proj.color,
+            alpha * (proj.shurikenReturnDone ? 0.82 : 0.45),
             ringSeg,
           );
           for (let k = 0; k < 4; k++) {

@@ -98,12 +98,16 @@ export interface Projectile {
   shurikenOrbitDone?: boolean;
   shurikenWhipTimer?: number;
   shurikenChakramResetDone?: boolean;
+  shurikenChakramPulseTimer?: number;
+  shurikenReturnDone?: boolean;
+  shurikenPincer?: boolean;
   shurikenSawCd?: number;
   shurikenPaneMask?: number;
   shurikenTriangleBounces?: number;
   shurikenTriangleCd?: number;
   /** Yumi Spirit Repeater crossbow bolt marker for 3-hit Spirit Rupture. */
   isRepeaterBolt?: boolean;
+  splinterNeedle?: boolean;
   /** Yumi Backstep Fan peel bolt marker. */
   isBackstepArrow?: boolean;
   /** Yumi Recoil Surf empowered piercing slug marker. */
