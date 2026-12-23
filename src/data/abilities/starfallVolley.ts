@@ -11,6 +11,17 @@ export const starfallVolleyBehavior: AbilityBehavior = {
     const radius = params.radius * params.radiusMult;
     const arrowCount = params.arrowCount;
 
+    // Auto-Fuse Magazine (sr_wpn_key): Starfall Volley detonates every stuck repeater bolt at once!
+    if (world.hasSkill('sr_wpn_key')) {
+      for (let i = 0; i < world.activeEnemyCount; i++) {
+        const e = world.enemies[i]!;
+        if (e.state !== 'alive' || (e.repeaterBurstTimer ?? 0) <= 0 || (e.repeaterBurstHits ?? 0) <= 0) continue;
+        ctx.dealRadialBurst(e.x, e.y, 112, stats.damage * 2.0, 0xfef08a, -1, 210, 140);
+        e.repeaterBurstHits = 0;
+        e.repeaterBurstTimer = 0;
+      }
+    }
+
     // Supernova Seal's golden lance also drops for the reshaped casts, not just the base volley.
     const spawnFinalArrow = (x: number, y: number) => {
       const slotArrow = world.acquireSkyArrow();

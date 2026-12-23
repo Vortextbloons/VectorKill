@@ -144,7 +144,9 @@ export class World {
     actionKind: 'weapon' | 'ability0' | 'ability1';
     powerMult: number;
     areaMult: number;
-  }[] = Array.from({ length: 8 }, () => ({
+    absorbedShots: number;
+    isRelayBonus: boolean;
+  }[] = Array.from({ length: 12 }, () => ({
     active: false,
     x: 0,
     y: 0,
@@ -154,6 +156,8 @@ export class World {
     actionKind: 'weapon' as const,
     powerMult: 0.65,
     areaMult: 1,
+    absorbedShots: 0,
+    isRelayBonus: false,
   }));
 
   readonly prismConduits: {
@@ -171,11 +175,13 @@ export class World {
     procCount: number;
     procCooldown: number;
     plantedAt: number;
+    storedCharges: number;
+    leashTargetIdx: number;
   }[] = Array.from({ length: 4 }, () => ({
     active: false,
     x: 0,
     y: 0,
-    radius: 185,
+    radius: 250,
     life: 0,
     maxLife: 10,
     facet: 0 as 0 | 1 | 2,
@@ -186,7 +192,117 @@ export class World {
     procCount: 0,
     procCooldown: 0,
     plantedAt: 0,
+    storedCharges: 0,
+    leashTargetIdx: -1,
   }));
+
+  /** Zero-alloc cutting/thorn/tether wires (Slipknot Saw, Tripwire Briar, Rocket Drift, Echo Snap). */
+  readonly altWires: {
+    active: boolean;
+    kind: 'saw' | 'briar' | 'scorch' | 'snap';
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+    life: number;
+    maxLife: number;
+    damage: number;
+    color: number;
+    tickTimer: number;
+    tickInterval: number;
+    width: number;
+  }[] = Array.from({ length: 24 }, () => ({
+    active: false,
+    kind: 'saw' as const,
+    x1: 0, y1: 0, x2: 0, y2: 0,
+    life: 0, maxLife: 0.65,
+    damage: 10,
+    color: 0x38bdf8,
+    tickTimer: 0,
+    tickInterval: 0.14,
+    width: 18,
+  }));
+
+  /** Zero-alloc shoot-through Frost Panes (Shatter Vault). */
+  readonly frostPanes: {
+    active: boolean;
+    x: number;
+    y: number;
+    angle: number;
+    halfWidth: number;
+    life: number;
+    maxLife: number;
+    shattered: boolean;
+    damage: number;
+    id: number;
+  }[] = Array.from({ length: 4 }, (_, i) => ({
+    active: false,
+    x: 0, y: 0,
+    angle: 0,
+    halfWidth: 72,
+    life: 0, maxLife: 2.5,
+    shattered: false,
+    damage: 12,
+    id: i,
+  }));
+
+  /** Zero-alloc ticking Airburst Bomblets (Afterburner Vault). */
+  readonly airburstBombs: {
+    active: boolean;
+    x: number;
+    y: number;
+    z: number;
+    vz: number;
+    timer: number;
+    maxTimer: number;
+    bounced: boolean;
+    radius: number;
+    damage: number;
+  }[] = Array.from({ length: 16 }, () => ({
+    active: false,
+    x: 0, y: 0, z: 0, vz: 0,
+    timer: 0, maxTimer: 0.9,
+    bounced: false,
+    radius: 86,
+    damage: 18,
+  }));
+
+  /** Zero-alloc molten crystal puddles (Melting Barrel). */
+  readonly moltenPuddles: {
+    active: boolean;
+    x: number;
+    y: number;
+    radius: number;
+    life: number;
+    maxLife: number;
+    tickTimer: number;
+    damage: number;
+  }[] = Array.from({ length: 16 }, () => ({
+    active: false,
+    x: 0, y: 0,
+    radius: 62,
+    life: 0, maxLife: 6,
+    tickTimer: 0,
+    damage: 10,
+  }));
+
+  /** Zero-alloc temporary slag posts / rim walls (Slag Rampart). */
+  readonly slagPosts: {
+    active: boolean;
+    x: number;
+    y: number;
+    radius: number;
+    life: number;
+    maxLife: number;
+    hp: number;
+  }[] = Array.from({ length: 16 }, () => ({
+    active: false,
+    x: 0, y: 0,
+    radius: 22,
+    life: 0, maxLife: 6,
+    hp: 4,
+  }));
+
   private nextConduitOrder = 1;
 
   constructor() {
@@ -400,6 +516,11 @@ export class World {
     this.weaponBehavior = createWeaponBehavior(this.character.weaponId);
     for (let i = 0; i < this.shadowEchoes.length; i++) this.shadowEchoes[i]!.active = false;
     for (let i = 0; i < this.prismConduits.length; i++) this.prismConduits[i]!.active = false;
+    for (let i = 0; i < this.altWires.length; i++) this.altWires[i]!.active = false;
+    for (let i = 0; i < this.frostPanes.length; i++) this.frostPanes[i]!.active = false;
+    for (let i = 0; i < this.airburstBombs.length; i++) this.airburstBombs[i]!.active = false;
+    for (let i = 0; i < this.moltenPuddles.length; i++) this.moltenPuddles[i]!.active = false;
+    for (let i = 0; i < this.slagPosts.length; i++) this.slagPosts[i]!.active = false;
     this.nextConduitOrder = 1;
     this.arts = new WeaponArts();
     this.ordnance = new OrdnanceItems();
@@ -458,7 +579,8 @@ export class World {
     angle: number,
     actionKind: 'weapon' | 'ability0' | 'ability1',
     delay = 0.5,
-  ): void {
+    isRelayBonus = false,
+  ): typeof this.shadowEchoes[number] {
     let slot = this.shadowEchoes[0]!;
     for (let i = 0; i < this.shadowEchoes.length; i++) {
       if (!this.shadowEchoes[i]!.active) {
@@ -477,7 +599,111 @@ export class World {
     slot.maxTimer = delay;
     slot.actionKind = actionKind;
     slot.powerMult = 0.65 + this.getSkillRank('se_pas_1') * 0.12;
-    slot.areaMult = 1 + this.getSkillRank('se_pas_2b') * 0.25 + this.getMutationStacks('wind_converge') * 0.2;
+    slot.areaMult = 1 + this.getSkillRank('se_pas_2b') * 0.25;
+    slot.absorbedShots = 0;
+    slot.isRelayBonus = isRelayBonus;
+    return slot;
+  }
+
+  spawnAltWire(
+    kind: 'saw' | 'briar' | 'scorch' | 'snap',
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    life: number,
+    damage: number,
+    color: number,
+    width = 18,
+    tickInterval = 0.14,
+  ): void {
+    let slot = this.altWires[0]!;
+    for (let i = 0; i < this.altWires.length; i++) {
+      if (!this.altWires[i]!.active) {
+        slot = this.altWires[i]!;
+        break;
+      }
+      if (this.altWires[i]!.life < slot.life) slot = this.altWires[i]!;
+    }
+    slot.active = true;
+    slot.kind = kind;
+    slot.x1 = x1; slot.y1 = y1;
+    slot.x2 = x2; slot.y2 = y2;
+    slot.life = life; slot.maxLife = life;
+    slot.damage = damage;
+    slot.color = color;
+    slot.tickTimer = 0;
+    slot.tickInterval = tickInterval;
+    slot.width = width;
+  }
+
+  spawnFrostPane(x: number, y: number, angle: number, halfWidth: number, life: number, damage: number): void {
+    let slot = this.frostPanes[0]!;
+    for (let i = 0; i < this.frostPanes.length; i++) {
+      if (!this.frostPanes[i]!.active) {
+        slot = this.frostPanes[i]!;
+        break;
+      }
+      if (this.frostPanes[i]!.life < slot.life) slot = this.frostPanes[i]!;
+    }
+    slot.active = true;
+    slot.x = x; slot.y = y;
+    slot.angle = angle;
+    slot.halfWidth = halfWidth;
+    slot.life = life; slot.maxLife = life;
+    slot.shattered = false;
+    slot.damage = damage;
+  }
+
+  spawnAirburstBomb(x: number, y: number, z: number, radius: number, damage: number, timer = 0.92): void {
+    let slot = this.airburstBombs[0]!;
+    for (let i = 0; i < this.airburstBombs.length; i++) {
+      if (!this.airburstBombs[i]!.active) {
+        slot = this.airburstBombs[i]!;
+        break;
+      }
+      if (this.airburstBombs[i]!.timer < slot.timer) slot = this.airburstBombs[i]!;
+    }
+    slot.active = true;
+    slot.x = x; slot.y = y; slot.z = Math.max(12, z);
+    slot.vz = -40;
+    slot.timer = timer; slot.maxTimer = timer;
+    slot.bounced = false;
+    slot.radius = radius;
+    slot.damage = damage;
+  }
+
+  spawnMoltenPuddle(x: number, y: number, radius: number, life: number, damage: number): void {
+    let slot = this.moltenPuddles[0]!;
+    for (let i = 0; i < this.moltenPuddles.length; i++) {
+      if (!this.moltenPuddles[i]!.active) {
+        slot = this.moltenPuddles[i]!;
+        break;
+      }
+      if (this.moltenPuddles[i]!.life < slot.life) slot = this.moltenPuddles[i]!;
+    }
+    slot.active = true;
+    slot.x = x; slot.y = y;
+    slot.radius = radius;
+    slot.life = life; slot.maxLife = life;
+    slot.tickTimer = 0;
+    slot.damage = damage;
+  }
+
+  spawnSlagPost(x: number, y: number, radius: number, life: number): void {
+    let slot = this.slagPosts[0]!;
+    for (let i = 0; i < this.slagPosts.length; i++) {
+      if (!this.slagPosts[i]!.active) {
+        slot = this.slagPosts[i]!;
+        break;
+      }
+      if (this.slagPosts[i]!.life < slot.life) slot = this.slagPosts[i]!;
+    }
+    slot.active = true;
+    slot.x = x; slot.y = y;
+    slot.radius = radius;
+    slot.life = life; slot.maxLife = life;
+    slot.hp = 4;
   }
 
   /** Plants a spinning Prism Conduit tuning-fork relay into the arena (up to `maxActive`). */
@@ -488,7 +714,7 @@ export class World {
     duration: number,
     maxActive: number,
     facet: 0 | 1 | 2,
-  ): void {
+  ): number {
     let activeCount = 0;
     let freeIdx = -1;
     let oldestIdx = 0;
@@ -521,6 +747,9 @@ export class World {
     slot.procCount = 0;
     slot.procCooldown = 0;
     slot.plantedAt = this.nextConduitOrder++;
+    slot.storedCharges = 0;
+    slot.leashTargetIdx = -1;
+    return targetIdx;
   }
 
   hasSkill(id: string): boolean {

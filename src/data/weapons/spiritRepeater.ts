@@ -21,7 +21,6 @@ export class SpiritRepeaterBehavior implements WeaponBehavior {
     const p = world.player;
     const stats = world.computedWeaponStats;
     const heavyRank = world.getSkillRank('sr_wpn_1');
-    const scatterStacks = world.getMutationStacks('scatter_quarrel');
     const speed = stats.projectileSpeed * (1 + heavyRank * 0.1);
     const dmg = stats.damage * (1 + heavyRank * 0.15) * (isEcho ? 0.65 : 1);
     const jitter = (boltIdx % 3 - 1) * 0.025;
@@ -43,27 +42,6 @@ export class SpiritRepeaterBehavior implements WeaponBehavior {
     });
     if (bolt) {
       bolt.isRepeaterBolt = true;
-    }
-
-    if (!isEcho && boltIdx === 0 && scatterStacks > 0) {
-      for (const sign of [-1, 1]) {
-        const side = port.fireProjectile(p.x, p.y, 24, angle + sign * 0.22, boltIdx + 10, false, false, {
-          damage: dmg * (0.45 + scatterStacks * 0.1),
-          area: stats.area * 0.85,
-          radius: 13 * stats.area,
-          speed: speed * 0.94,
-          life: 0.36,
-          knockbackXY: stats.knockbackXY * 0.6,
-          knockbackZ: 15,
-          pierce: 1,
-          critChance: stats.critChance,
-          critMultiplier: stats.critMultiplier,
-          procCoeff: 0.35,
-          color: 0x34d399,
-          coreColor: 0xecfdf5,
-        });
-        if (side) side.isRepeaterBolt = true;
-      }
     }
 
     world.spawnParticleBurst(
@@ -91,16 +69,25 @@ export class SpiritRepeaterBehavior implements WeaponBehavior {
     const isTwinRail = world.hasSkill('sr_wpn_key') && p.attackCounter > 0 && p.attackCounter % 3 === 0;
     const totalBolts = isTwinRail ? 6 : 3;
 
+    // Slamfire Crank: if the previous burst ended with zero Ruptures, reset streak
+    const hairStacks = world.getMutationStacks('hair_trigger');
+    if (hairStacks > 0 && !p.repeaterBurstRuptured) {
+      p.slamfireStreak = 0;
+    }
+    p.repeaterBurstRuptured = false;
+
     this.fireSingleBolt(world, ctx, angle, 0);
     p.repeaterBurstLeft = totalBolts - 1;
     p.repeaterBurstTimer = BURST_INTERVAL;
     p.repeaterBurstAngle = angle;
 
     const crankRank = world.getSkillRank('sr_wpn_2b');
-    const hairStacks = world.getMutationStacks('hair_trigger');
-    if (crankRank > 0 || hairStacks > 0) {
-      const mult = Math.pow(0.88, crankRank) * Math.pow(0.9, hairStacks);
-      p.weaponCooldownTimer = Math.max(0.24, p.weaponCooldownTimer * mult);
+    const streak = hairStacks > 0 ? (p.slamfireStreak ?? 0) : 0;
+    const slamfireCap = Math.min(0.85, 0.6 + Math.max(0, hairStacks - 1) * 0.05);
+    const slamfireReduct = Math.min(slamfireCap, streak * 0.2);
+    if (crankRank > 0 || slamfireReduct > 0) {
+      const mult = Math.pow(0.88, crankRank) * (1 - slamfireReduct);
+      p.weaponCooldownTimer = Math.max(0.2, p.weaponCooldownTimer * mult);
     }
   }
 
@@ -113,7 +100,8 @@ export class SpiritRepeaterBehavior implements WeaponBehavior {
       const remaining = p.repeaterBurstLeft;
       p.repeaterBurstLeft = remaining - 1;
       const hairStacks = world.getMutationStacks('hair_trigger');
-      p.repeaterBurstTimer = BURST_INTERVAL * (hairStacks > 0 ? Math.max(0.55, 1 - hairStacks * 0.12) : 1);
+      const streak = hairStacks > 0 ? (p.slamfireStreak ?? 0) : 0;
+      p.repeaterBurstTimer = BURST_INTERVAL * Math.max(0.5, 1 - streak * 0.1);
 
       let angle = p.repeaterBurstAngle ?? p.facingAngle;
       const near = world.spatialHash.queryNearest(p.x, p.y, world.computedWeaponStats.range * 1.05);

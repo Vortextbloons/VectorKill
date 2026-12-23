@@ -149,5 +149,28 @@ export interface WeaponWorld extends WorldEntityPort, WorldEffectPort, WorldStat
   readonly ordnance: import('../../data/ordnanceItems').OrdnanceItems;
   readonly relics: import('../../data/relicItems').RelicItems;
   readonly artsScratch: Enemy[];
+  readonly moltenPuddles: {
+    active: boolean;
+    x: number;
+    y: number;
+    radius: number;
+    life: number;
+    maxLife: number;
+    tickTimer: number;
+    damage: number;
+  }[];
+  spawnAltWire(
+    kind: 'saw' | 'briar' | 'scorch' | 'snap',
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    life: number,
+    damage: number,
+    color: number,
+    width?: number,
+    tickInterval?: number,
+  ): void;
+  spawnMoltenPuddle(x: number, y: number, radius: number, life: number, damage: number): void;
   pillarsBroken: number;
 }

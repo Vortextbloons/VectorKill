@@ -221,22 +221,47 @@ export interface PlayerState {
   prismTriadActive?: boolean;
   prismShiftFlash?: number;
   // ---- Alternate Loadout Runtime State (zero-alloc) ----
+  /** Kensei Gale Shuriken: recent movement vector for Whiplash Reversal detection. */
+  prevMoveDirX?: number;
+  prevMoveDirY?: number;
+  whiplashCooldown?: number;
   /** Kensei Shadow Echo passive: 0..2 choreography beats before spawning a wind-ghost. */
   shadowEchoCount?: number;
   shadowEchoLastKind?: 'weapon' | 'ability0' | 'ability1';
   shadowEchoLastAngle?: number;
-  /** Yumi Spirit Repeater: queued follow-up bolts in the current 3-bolt burst. */
+  shadowEchoHistX?: number;
+  shadowEchoHistY?: number;
+  /** Yumi Spirit Repeater: queued follow-up bolts in the current 3-bolt burst + Slamfire & Triangulate state. */
   repeaterBurstLeft?: number;
   repeaterBurstTimer?: number;
   repeaterBurstAngle?: number;
-  /** Raigo Afterburner Vault: airborne slam steering state. */
+  slamfireStreak?: number;
+  repeaterBurstRuptured?: boolean;
+  triMark0?: number;
+  triMark1?: number;
+  triMark2?: number;
+  triMarkTimer?: number;
+  /** Yumi Backstep Fan: Recoil Surf next-shot empower, Wire Anchor target, Pendulum Volley double-flip flag. */
+  recoilSurfReady?: boolean;
+  wireAnchorTargetId?: number;
+  wireAnchorTimer?: number;
+  pendulumStep?: boolean;
+  /** Raigo Furnace Pilebunker: Over-Stroke cooldown & Rocket Drift state. */
+  overStrokeCd?: number;
+  /** Raigo Afterburner Vault: airborne slam steering state + Meteor Grab + Skip-Stone hop. */
   vaultActive?: boolean;
   vaultTargetX?: number;
   vaultTargetY?: number;
   vaultDuration?: number;
   vaultTimer?: number;
   vaultStartZ?: number;
-  /** Kyoka Refractive Overheat: continuous 0..100 heat gauge + band lock + forced vent. */
+  vaultGrabId?: number;
+  vaultBombTimer?: number;
+  vaultIsSkipBounce?: boolean;
+  vaultSkipPending?: boolean;
+  vaultSkipDirX?: number;
+  vaultSkipDirY?: number;
+  /** Kyoka Refractive Overheat: continuous 0..100 heat gauge + band lock + forced vent + Doppler & Sweet-Spot. */
   thermalActive?: boolean;
   thermalHeat?: number;
   thermalOverheated?: boolean;
@@ -246,6 +271,9 @@ export interface PlayerState {
   thermalBandLocked?: 0 | 1 | 2;
   thermalSuperchargeTimer?: number;
   thermalDecayDelay?: number;
+  thermalDopplerTimer?: number;
+  thermalHeatPauseTimer?: number;
+  thermalPuddleTimer?: number;
   currentZoneId: string;
   abilities: [AbilityRuntimeState, AbilityRuntimeState];
 }

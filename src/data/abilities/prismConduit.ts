@@ -3,7 +3,7 @@ import type { AbilityBehavior } from './types';
 
 export const prismConduitBehavior: AbilityBehavior = {
   id: 'prism_conduit',
-  onCast({ world, aimAngle }) {
+  onCast({ world, params, aimAngle }) {
     const p = world.player;
     const dist = 115;
     const tx = Math.max(-world.map.halfWidth + 45, Math.min(world.map.halfWidth - 45, p.x + Math.cos(aimAngle) * dist));
@@ -11,9 +11,9 @@ export const prismConduitBehavior: AbilityBehavior = {
 
     const maxActive = world.hasSkill('pc_ab2_key') ? 3 : 2;
     const echoRank = world.getSkillRank('pc_ab2_3');
-    const tineRank = world.getSkillRank('pc_ab2_1');
     const duration = 10 + echoRank * 2.5;
-    const radius = 185 * (1 + tineRank * 0.15);
+    // Base radius lives in the loadout config; radiusMult carries Resonant Tines + Conduit Magnet.
+    const radius = params.radius * params.radiusMult;
 
     const facet: 0 | 1 | 2 = isPrismWeapon(world.weaponBehavior)
       ? world.weaponBehavior.getFacet()

@@ -28,7 +28,7 @@ const recoilReq: DamageRequest = createDamageRequest('secondaryEffect', {
  * Raigo alternate weapon: Furnace Pilebunker (Hydraulic Piston).
  * Fast, narrow, straight-line hydraulic punch firing a superheated concussive
  * cone with massive linear knockback (turning frontline enemies into bowling
- * balls) and a crisp recoil kick that nudges Raigo backward.
+ * balls) and a crisp recoil kick (or forward brawl lunge with Reverse Piston).
  */
 export class FurnacePilebunkerBehavior implements WeaponBehavior {
   readonly previewSound = 'pilebunker_fire' as const;
@@ -42,28 +42,85 @@ export class FurnacePilebunkerBehavior implements WeaponBehavior {
     const bowlingRank = world.getSkillRank('fp_wpn_2a');
     const recoilRank = world.getSkillRank('fp_wpn_2b');
     const shrapnelRank = world.getSkillRank('fp_wpn_3');
-    const snapStacks = world.getMutationStacks('hydraulic_snap');
-    const flareStacks = world.getMutationStacks('concussive_flare');
-    const thermiteStacks = world.getMutationStacks('thermite_spike');
+    const reverseStacks = world.getMutationStacks('reverse_piston');
+    const overStrokeStacks = world.getMutationStacks('over_stroke');
+    const rivetStacks = world.getMutationStacks('thermite_spike');
     const isBunkerBreaker = world.hasSkill('fp_wpn_key') && p.attackCounter > 0 && p.attackCounter % 3 === 0;
 
     const dirX = Math.cos(angle);
     const dirY = Math.sin(angle);
-    const reach = (stats.range * (1 + overboreRank * 0.12) + flareStacks * 22) * (isBunkerBreaker ? 1.55 : 1);
-    const halfCone = (0.34 + flareStacks * 0.1) * (isBunkerBreaker ? 1.2 : 1);
+    const reach = (stats.range * (1 + overboreRank * 0.12)) * (isBunkerBreaker ? 1.55 : 1);
+    const halfCone = 0.34 * (isBunkerBreaker ? 1.2 : 1);
     const dmg = stats.damage * (1 + overboreRank * 0.16) * (isBunkerBreaker ? 1.85 : 1);
-    const kbXY = (stats.knockbackXY + flareStacks * 180) * (isBunkerBreaker ? 1.35 : 1);
+    const kbXY = stats.knockbackXY * (isBunkerBreaker ? 1.35 : 1);
     const kbZ = stats.knockbackZ;
 
-    const recoilMag = 145 + snapStacks * 45 + recoilRank * 30;
-    p.vx -= dirX * recoilMag;
-    p.vy -= dirY * recoilMag;
-    if (snapStacks > 0) {
-      p.weaponCooldownTimer = Math.max(0.26, p.weaponCooldownTimer * Math.pow(0.88, snapStacks));
+    // Reverse Piston: lunge forward into the punch instead of kicking backward!
+    if (reverseStacks > 0) {
+      const lunge = 220 + reverseStacks * 55;
+      p.vx += dirX * lunge;
+      p.vy += dirY * lunge;
+      p.invulnTimer = Math.max(p.invulnTimer, 0.14);
+      world.spawnRingParticle(p.x, p.y, 20, 8, 52, 0xfb923c, 0.18, true);
+    } else {
+      const recoilMag = 155 + recoilRank * 35;
+      p.vx -= dirX * recoilMag;
+      p.vy -= dirY * recoilMag;
+
+      // Rocket Drift (fp_wpn_2b): backpedaling during recoil lays a scorch line that pops chasers skyward!
+      if (recoilRank > 0) {
+        const rx = p.x - dirX * 92;
+        const ry = p.y - dirY * 92;
+        world.spawnAltWire('scorch', p.x, p.y, rx, ry, 1.8, Math.max(10, stats.damage * 0.45 * recoilRank), 0xff7a18, 28, 0.28);
+      }
+
+      // Over-Stroke: if backward recoil slams Raigo into a wall or pillar, vent a 200% counter-punch!
+      if (overStrokeStacks > 0 && (p.overStrokeCd ?? 0) <= 0) {
+        const nearWall =
+          Math.abs(p.x - dirX * 38) >= world.map.halfWidth - p.radius - 16 ||
+          Math.abs(p.y - dirY * 38) >= world.map.halfHeight - p.radius - 16;
+        let nearPillar = false;
+        if (!nearWall) {
+          for (let pi = 0; pi < world.pillars.length; pi++) {
+            const pil = world.pillars[pi]!;
+            if (pil.destroyed) continue;
+            if (Math.hypot(pil.x - (p.x - dirX * 32), pil.y - (p.y - dirY * 32)) <= pil.radius + p.radius + 18) {
+              nearPillar = true;
+              break;
+            }
+          }
+        }
+        if (nearWall || nearPillar) {
+          p.overStrokeCd = 0.85;
+          p.weaponCooldownTimer = 0;
+          const counterBlast = ctx.fireProjectile(p.x, p.y, 24, angle, 77, false, true, {
+            damage: dmg * (2.0 + (overStrokeStacks - 1) * 0.3),
+            area: 1.5 * stats.area,
+            radius: 44 * stats.area,
+            speed: 1120,
+            life: 0.28,
+            knockbackXY: kbXY * 1.4,
+            knockbackZ: kbZ * 1.3,
+            pierce: 10,
+            critChance: 1,
+            critMultiplier: stats.critMultiplier,
+            procCoeff: 0.9,
+            color: 0xfef08a,
+            coreColor: 0xffffff,
+          });
+          if (counterBlast) counterBlast.isPilebunker = true;
+          world.spawnRingParticle(p.x - dirX * 18, p.y - dirY * 18, 22, 12, 92, 0xfef08a, 0.28, true);
+          world.addShake(9, dirX, dirY);
+          world.addHitStop(0.04);
+          world.events.push('over_stroke_fire', p.x, p.y, 24, dirX, dirY, overStrokeStacks, 0xfef08a);
+        }
+      }
     }
 
     const count = world.spatialHash.queryRadius(p.x + dirX * reach * 0.55, p.y + dirY * reach * 0.55, reach * 0.72, world.queryScratch);
     let hitAny = false;
+    let closestRivet: typeof world.queryScratch[number] | null = null;
+    let closestDist = Number.POSITIVE_INFINITY;
     for (let i = 0; i < count; i++) {
       const e = world.queryScratch[i]!;
       if (e.state !== 'alive' || e.spawnDelay > 0) continue;
@@ -91,9 +148,27 @@ export class FurnacePilebunkerBehavior implements WeaponBehavior {
       e.maulFlight = Math.max(e.maulFlight ?? 0, 0.55 + bowlingRank * 0.15);
       e.maulPierceLeft = Math.max(e.maulPierceLeft ?? 0, 3 + bowlingRank * 2);
       e.maulHomeRun = isBunkerBreaker || bowlingRank > 0;
-      if (thermiteStacks > 0 || isBunkerBreaker) {
-        applyBurnStack(e, Math.max(10, dmg * (0.28 + thermiteStacks * 0.2)), 3.2);
+      e.cradleChain = 0;
+      if (rivetStacks > 0 && along < closestDist && e.state === 'alive') {
+        closestDist = along;
+        closestRivet = e;
       }
+      if (isBunkerBreaker) {
+        applyBurnStack(e, Math.max(10, dmg * 0.35), 3.2);
+      }
+    }
+
+    // Rivet Gun: pin the closest enemy onto a white-hot floor rivet acting as a temporary pillar!
+    if (closestRivet && rivetStacks > 0) {
+      closestRivet.rivetTimer = 3.0;
+      closestRivet.rivetX = closestRivet.x;
+      closestRivet.rivetY = closestRivet.y;
+      closestRivet.vx = 0;
+      closestRivet.vy = 0;
+      closestRivet.maulFlight = 0;
+      applyBurnStack(closestRivet, Math.max(14, dmg * (0.35 + rivetStacks * 0.2)), 3.2);
+      world.spawnRingParticle(closestRivet.x, closestRivet.y, 12, 8, 48, 0xef4444, 0.26, true);
+      world.spawnSlashLine(closestRivet.x, closestRivet.y, 38, Math.PI * 0.5, 42, 0xfef08a, 0.22);
     }
 
     for (let i = 0; i < world.pillars.length; i++) {
@@ -111,7 +186,7 @@ export class FurnacePilebunkerBehavior implements WeaponBehavior {
     const blast = ctx.fireProjectile(p.x, p.y, 24, angle, 0, false, false, {
       damage: dmg * (0.55 + shrapnelRank * 0.18),
       area: (isBunkerBreaker ? 1.45 : 1.05) * stats.area,
-      radius: (34 + flareStacks * 10) * stats.area,
+      radius: 34 * stats.area,
       speed: 980,
       life: 0.18 + shrapnelRank * 0.08 + (isBunkerBreaker ? 0.14 : 0),
       knockbackXY: kbXY * 0.6,
@@ -139,7 +214,7 @@ export class FurnacePilebunkerBehavior implements WeaponBehavior {
         recoilReq.dirX = -dirX;
         recoilReq.dirY = -dirY;
         recoilReq.knockbackXY = 360;
-        recoilReq.knockbackZ = 95;
+        recoilReq.knockbackZ = 160;
         ctx.applyDamage(recoilReq);
         applyBurnStack(e, 8 * recoilRank, 2.2);
       }
@@ -157,7 +232,7 @@ export class FurnacePilebunkerBehavior implements WeaponBehavior {
     world.spawnSlashLine(p.x + dirX * 16, p.y + dirY * 16, 24, angle, reach, isBunkerBreaker ? 0xffffff : 0xfef08a, 0.16);
     world.spawnSlashLine(p.x + dirX * 16, p.y + dirY * 16, 24, angle + 0.18, reach * 0.85, 0xf97316, 0.15);
     world.spawnSlashLine(p.x + dirX * 16, p.y + dirY * 16, 24, angle - 0.18, reach * 0.85, 0xf97316, 0.15);
-    world.spawnRingParticle(p.x + dirX * 36, p.y + dirY * 36, 24, 10, 56 + flareStacks * 14, isBunkerBreaker ? 0xfef08a : 0xff7a18, 0.2, true);
+    world.spawnRingParticle(p.x + dirX * 36, p.y + dirY * 36, 24, 10, 56, isBunkerBreaker ? 0xfef08a : 0xff7a18, 0.2, true);
     world.spawnParticleBurst(
       p.x + dirX * 26,
       p.y + dirY * 26,

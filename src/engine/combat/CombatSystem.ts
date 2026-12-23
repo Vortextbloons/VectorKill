@@ -10,7 +10,7 @@ import { DeathSystem } from './DeathSystem';
 import { EnemyAttackSystem } from './EnemyAttackSystem';
 import { ProjectileSystem } from './ProjectileSystem';
 import { applySlowEffect, StatusEffectSystem } from './StatusEffectSystem';
-import { triggerPrismConduitProc, updatePrismConduits, updateShadowEchoes } from './LoadoutMechanics';
+import { triggerPrismConduitProc, updateAltWorldEntities, updatePrismConduits, updateShadowEchoes } from './LoadoutMechanics';
 import { WeaponSystem } from './WeaponSystem';
 
 /**
@@ -1019,7 +1019,8 @@ export class CombatSystem {
   updateItemEntities(world: World, dt: number): void {
     world.ordnance.update(world, dt, this.damage, this.hooks);
     updateShadowEchoes(world, dt, this.damage, this.weapons);
-    updatePrismConduits(world, dt);
+    updatePrismConduits(world, dt, this.damage, this.weapons);
+    updateAltWorldEntities(world, dt, this.damage, this.weapons);
     // Decay Spirit Repeater burst timers on active enemies
     for (let k = 0; k < world.activeEnemyCount; k++) {
       const e = world.enemies[k]!;

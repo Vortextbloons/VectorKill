@@ -122,3 +122,138 @@ export function playConduitRelay(core: AudioCore): void {
   core.tone(1567.98 * p, 2349.32 * p, 0, 0.11, 0.075, 'sine');
   core.noiseSweep(5200, 2200, 0.07, 0.065);
 }
+
+/** Whiplash Reversal: sharp whip-crack wind snap. */
+export function playShurikenWhiplash(core: AudioCore): void {
+  if (!core.canPlay('shuriken_whiplash', 80)) return;
+  core.noiseSweep(6800, 1200, 0.11, 0.18);
+  core.tone(1980, 520, 0, 0.09, 0.1, 'triangle');
+}
+
+/** Slipknot Saw: metallic wire twang. */
+export function playSlipknotSnap(core: AudioCore): void {
+  if (!core.canPlay('slipknot_snap', 70)) return;
+  core.tone(2400, 1180, 0, 0.12, 0.08, 'sawtooth');
+  core.noiseSweep(5400, 2400, 0.08, 0.09);
+}
+
+/** Eye of the Hurricane dash-reset burst. */
+export function playHurricaneBurst(core: AudioCore): void {
+  if (!core.canPlay('hurricane_burst', 110)) return;
+  core.noiseSweep(1800, 6200, 0.24, 0.16);
+  core.tone(587.33, 1480, 0, 0.22, 0.12, 'triangle');
+  core.tone(1174.66, 2349.32, 0.03, 0.18, 0.07, 'sine');
+}
+
+/** Ghost Relay swap chime. */
+export function playGhostRelay(core: AudioCore): void {
+  if (!core.canPlay('ghost_relay', 90)) return;
+  core.tone(523.25, 1046.5, 0, 0.18, 0.11, 'sine');
+  core.tone(783.99, 1567.98, 0.04, 0.2, 0.08, 'triangle');
+}
+
+/** Sync Parry: crystalline bell + crisp deflect. */
+export function playSyncParry(core: AudioCore): void {
+  if (!core.canPlay('sync_parry', 90)) return;
+  core.tone(1396.91, 2093, 0, 0.24, 0.14, 'sine');
+  core.tone(2793.83, 2793.83, 0.015, 0.2, 0.07, 'triangle');
+  core.noiseSweep(6400, 1800, 0.12, 0.11);
+}
+
+/** Echo Tether snap: taut bass-to-high whip. */
+export function playEchoTetherSnap(core: AudioCore): void {
+  if (!core.canPlay('echo_tether_snap', 80)) return;
+  core.tone(320, 960, 0, 0.12, 0.11, 'triangle');
+  core.noiseSweep(4800, 900, 0.11, 0.11);
+}
+
+/** Triangulate spirit triangle snap. */
+export function playTriangulateSnap(core: AudioCore): void {
+  if (!core.canPlay('triangulate_snap', 90)) return;
+  core.tone(880, 1318.51, 0, 0.16, 0.1, 'triangle');
+  core.tone(1318.51, 1760, 0.035, 0.18, 0.08, 'sine');
+  core.noiseSweep(5200, 1200, 0.14, 0.1);
+}
+
+/** Auto-Fuse chain detonation. */
+export function playAutoFusePop(core: AudioCore): void {
+  if (!core.canPlay('auto_fuse_pop', 90)) return;
+  core.tone(260, 74, 0, 0.22, 0.24, 'triangle');
+  core.noiseSweep(4200, 480, 0.18, 0.18);
+}
+
+/** Frost Pane shatter into ice splinters. */
+export function playFrostPaneShatter(core: AudioCore): void {
+  if (!core.canPlay('frost_pane_shatter', 85)) return;
+  core.noiseSweep(7800, 1800, 0.18, 0.18);
+  core.tone(1975.53, 2637.02, 0, 0.14, 0.09, 'triangle');
+  core.tone(2959.96, 1760, 0.02, 0.16, 0.06, 'sine');
+}
+
+/** Wire Anchor reel snap-launch. */
+export function playWireAnchorSnap(core: AudioCore): void {
+  if (!core.canPlay('wire_anchor_snap', 85)) return;
+  core.tone(420, 1240, 0, 0.14, 0.12, 'sawtooth');
+  core.tone(210, 62, 0.03, 0.18, 0.2, 'triangle');
+}
+
+/** Newton's Cradle / Rivet Gun metallic clack. */
+export function playCradleClack(core: AudioCore): void {
+  if (!core.canPlay('cradle_clack', 48)) return;
+  const p = jitter(0.08);
+  core.tone(920 * p, 220 * p, 0, 0.08, 0.18, 'triangle');
+  core.tone(2100 * p, 1280 * p, 0, 0.05, 0.09, 'square');
+}
+
+/** Over-Stroke wall recoil counter-punch. */
+export function playOverStrokeFire(core: AudioCore): void {
+  if (!core.canPlay('over_stroke_fire', 95)) return;
+  core.tone(140, 32, 0, 0.34, 0.36, 'sawtooth');
+  core.noiseSweep(5800, 220, 0.26, 0.24);
+  core.tone(1120, 440, 0, 0.12, 0.12, 'square');
+}
+
+/** Airburst bomblet pop. */
+export function playAirburstPop(core: AudioCore): void {
+  if (!core.canPlay('airburst_pop', 70)) return;
+  const p = jitter(0.07);
+  core.tone(190 * p, 48 * p, 0, 0.18, 0.22, 'triangle');
+  core.noiseSweep(3400, 420, 0.16, 0.16);
+}
+
+/** Skip-Stone Bounce rebound thump. */
+export function playSkipStoneBounce(core: AudioCore): void {
+  if (!core.canPlay('skip_stone_bounce', 110)) return;
+  core.tone(120, 480, 0, 0.22, 0.22, 'sawtooth');
+  core.noiseSweep(900, 4600, 0.2, 0.16);
+}
+
+/** Doppler Band harmonic surge. */
+export function playDopplerShift(core: AudioCore): void {
+  if (!core.canPlay('doppler_shift', 90)) return;
+  core.tone(587.33, 1174.66, 0, 0.16, 0.09, 'sine');
+  core.tone(880, 1760, 0.02, 0.14, 0.06, 'triangle');
+}
+
+/** Shatter-Quench chilling crystal snap wave. */
+export function playCryoSnapWave(core: AudioCore): void {
+  if (!core.canPlay('cryo_snap_wave', 110)) return;
+  core.noiseSweep(8200, 1600, 0.24, 0.16);
+  core.tone(1760, 880, 0, 0.22, 0.11, 'sine');
+  core.tone(2637.02, 2093, 0.02, 0.2, 0.07, 'triangle');
+}
+
+/** Melting Barrel puddle eruption. */
+export function playMeltingDetonate(core: AudioCore): void {
+  if (!core.canPlay('melting_detonate', 95)) return;
+  core.tone(220, 52, 0, 0.28, 0.26, 'sawtooth');
+  core.noiseSweep(4800, 380, 0.24, 0.2);
+}
+
+/** Resonant Leash Conduit collision burst. */
+export function playLeashCollide(core: AudioCore): void {
+  if (!core.canPlay('leash_collide', 120)) return;
+  core.tone(160, 36, 0, 0.42, 0.34, 'triangle');
+  core.tone(1046.5, 2093, 0, 0.34, 0.14, 'sine');
+  core.noiseSweep(6800, 420, 0.3, 0.22);
+}

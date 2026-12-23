@@ -34,6 +34,7 @@ import {
   type PlayerPoseSnapshot,
 } from './StickmanRig';
 import { VfxRenderer } from './VfxRenderer';
+import { drawLoadoutVfx } from './LoadoutVfxRenderer';
 import { OrdnanceRenderer } from './OrdnanceRenderer';
 import { MutationAuraRenderer } from './MutationAuraRenderer';
 import { getMutationDefinition } from '../data/mutations';
@@ -931,6 +932,8 @@ export class Renderer implements GameRenderHost {
         .lineTo(ep.sx + Math.cos(echo.angle) * 20, ep.sy - 24 + Math.sin(echo.angle) * 12)
         .stroke({ width: 3.2, color: 0xe0e7ff, alpha: 0.78, cap: 'round' });
     }
+
+    drawLoadoutVfx(g, world, this.timeSec);
 
     // Pillar shadows (angled subtly to match light direction)
     for (let i = 0; i < world.pillars.length; i++) {

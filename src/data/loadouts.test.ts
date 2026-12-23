@@ -9,7 +9,7 @@ import { isMutationEligible, MUTATIONS } from './mutations';
 import { getWeaponConfig } from './weapons';
 import { World } from '../engine/world/World';
 import { CombatSystem } from '../engine/combat/CombatSystem';
-import { handleSpiritRepeaterHit, triggerPrismConduitProc, updateGaleShurikenCurve, updateShadowEchoes } from '../engine/combat/LoadoutMechanics';
+import { handleCryoSinkKill, handleSpiritRepeaterHit, triggerPrismConduitProc, updateAltWorldEntities, updateGaleShurikenCurve, updatePrismConduits, updateShadowEchoes } from '../engine/combat/LoadoutMechanics';
 
 describe('Loadout System & 8 Alternate Modules', () => {
   it('resolves distinct base stats, skill branches, and scoped mutations when swapping loadouts', () => {
@@ -32,11 +32,13 @@ describe('Loadout System & 8 Alternate Modules', () => {
     expect(isMutationEligible(shurikenMut, [], 'kinetic_slash', 'kensei', getLoadoutOptionIds('kensei'))).toBe(false);
     expect(isMutationEligible(echoMut, [], 'gale_shuriken', 'kensei', altIds)).toBe(true);
 
-    // Yumi alternate weapon has shorter range, no innate pierce, faster burst
+    // Yumi alternate weapon has shorter range and no innate pierce; its burst cycle is
+    // slower than Spirit Bow's single-shot cooldown after repeated attack-speed nerfs,
+    // with the 3-bolt burst (behavior) making up the per-cycle output.
     const yBaseW = getWeaponConfig('spirit_bow');
     const yAltW = getWeaponConfig('spirit_repeater');
     expect(yAltW.stats.range).toBeLessThan(yBaseW.stats.range);
-    expect(yAltW.stats.cooldown).toBeLessThan(yBaseW.stats.cooldown);
+    expect(yAltW.stats.cooldown).toBeGreaterThan(yBaseW.stats.cooldown);
 
     // Raigo alternate weapon is faster with much higher linear knockback
     const rBaseW = getWeaponConfig('thruster_maul');
@@ -48,6 +50,8 @@ describe('Loadout System & 8 Alternate Modules', () => {
     const kyAlt = resolveCharacterConfig('kyoka', { ...getDefaultLoadout('kyoka'), passive: 'refractive_overheat', ability2: 'prism_conduit' });
     expect(kyAlt.abilities[0].name).toBe('Thermal Vent');
     expect(kyAlt.abilities[1].id).toBe('prism_conduit');
+    expect(kyAlt.abilities[1].cooldown).toBe(15);
+    expect(kyAlt.abilities[1].params?.radius).toBe(250);
     const kyTree = resolveSkillTree('kyoka', { ...getDefaultLoadout('kyoka'), passive: 'refractive_overheat', ability2: 'prism_conduit' });
     expect(kyTree.branches.find((b) => b.slotLabel === 'PASSIVE')?.name).toBe('Refractive Overheat');
     expect(kyTree.branches.find((b) => b.slotLabel === 'E')?.name).toBe('Prism Conduit');
@@ -169,14 +173,14 @@ describe('Loadout System & 8 Alternate Modules', () => {
     // For every swappable slot: the default module's mutations leave the pool
     // and the alternate module's mutations enter it.
     const swapCases: { char: string; alt: Record<string, string>; out: string[]; in: string[] }[] = [
-      { char: 'kensei', alt: { weapon: 'gale_shuriken' }, out: ['vacuum_cut', 'orbiting_edge', 'sky_juggler', 'pinball_edge', 'ink_brand', 'far_crescent'], in: ['shuriken_whirl', 'needle_tempest', 'serrated_stars', 'zephyr_ricochet'] },
-      { char: 'kensei', alt: { passive: 'shadow_echo' }, out: ['slipstream_surge', 'blood_tempo', 'resonant_edge'], in: ['echo_severance', 'wind_converge', 'spectral_haste'] },
-      { char: 'yumi', alt: { weapon: 'spirit_repeater' }, out: ['spirit_loom', 'skewer_volley', 'gravity_well', 'echo_archer', 'ricochet_fletching'], in: ['rupture_chain', 'hair_trigger', 'emerald_fang', 'scatter_quarrel'] },
-      { char: 'yumi', alt: { ability1: 'backstep_fan' }, out: ['triple_dawn', 'rapid_dawn', 'horizon_sweep', 'dawn_lance'], in: ['fan_frost', 'fan_pin', 'fan_reload'] },
-      { char: 'raigo', alt: { weapon: 'furnace_pilebunker' }, out: ['wrecking_ball', 'thermite_core', 'reverse_thrust', 'hangfire', 'ricochet_maul', 'hammer_throw', 'slag_geyser', 'parry_furnace'], in: ['piston_chain', 'hydraulic_snap', 'thermite_spike', 'concussive_flare'] },
-      { char: 'raigo', alt: { ability1: 'afterburner_vault' }, out: ['rocket_harpoon', 'tether_tow'], in: ['vault_ember_rain', 'vault_shock_pop', 'vault_bunker_slam'] },
-      { char: 'kyoka', alt: { passive: 'refractive_overheat' }, out: ['shatter_resonance', 'empty_chamber_gambit', 'prismatic_debt'], in: ['thermal_surge', 'cryo_sink', 'slag_prism'] },
-      { char: 'kyoka', alt: { ability2: 'prism_conduit' }, out: ['prism_dome', 'mirror_orbit', 'kaleidoscope_gate'], in: ['conduit_magnet', 'conduit_sustain', 'conduit_prism_burst'] },
+      { char: 'kensei', alt: { weapon: 'gale_shuriken' }, out: ['vacuum_cut', 'orbiting_edge', 'sky_juggler', 'pinball_edge', 'ink_brand', 'far_crescent'], in: ['shuriken_whirl', 'whiplash_reversal', 'slipknot_saw', 'zephyr_ricochet'] },
+      { char: 'kensei', alt: { passive: 'shadow_echo' }, out: ['slipstream_surge', 'blood_tempo', 'resonant_edge'], in: ['echo_severance', 'ghost_relay', 'spectral_haste'] },
+      { char: 'yumi', alt: { weapon: 'spirit_repeater' }, out: ['spirit_loom', 'skewer_volley', 'gravity_well', 'echo_archer', 'ricochet_fletching'], in: ['impale_detonator', 'hair_trigger', 'emerald_fang', 'triangulate'] },
+      { char: 'yumi', alt: { ability1: 'backstep_fan' }, out: ['triple_dawn', 'rapid_dawn', 'horizon_sweep', 'dawn_lance'], in: ['fan_frost', 'wire_anchor', 'fan_reload'] },
+      { char: 'raigo', alt: { weapon: 'furnace_pilebunker' }, out: ['wrecking_ball', 'thermite_core', 'reverse_thrust', 'hangfire', 'ricochet_maul', 'hammer_throw', 'slag_geyser', 'parry_furnace'], in: ['piston_chain', 'reverse_piston', 'thermite_spike', 'over_stroke'] },
+      { char: 'raigo', alt: { ability1: 'afterburner_vault' }, out: ['rocket_harpoon', 'tether_tow'], in: ['vault_ember_rain', 'meteor_grab', 'vault_bunker_slam'] },
+      { char: 'kyoka', alt: { passive: 'refractive_overheat' }, out: ['shatter_resonance', 'empty_chamber_gambit', 'prismatic_debt'], in: ['thermal_surge', 'cryo_sink', 'melting_barrel'] },
+      { char: 'kyoka', alt: { ability2: 'prism_conduit' }, out: ['prism_dome', 'mirror_orbit', 'kaleidoscope_gate'], in: ['resonant_leash', 'conduit_sustain', 'conduit_prism_burst'] },
     ];
     for (const c of swapCases) {
       const defPool = eligibleIds(c.char, getDefaultLoadout(c.char));
@@ -215,5 +219,60 @@ describe('Loadout System & 8 Alternate Modules', () => {
     yumi.player.skillPoints = 5;
     expect(yumi.unlockSkill('bf_ab1_1')).toBe(true);
     expect(yumi.unlockSkill('bf_ab1_2a')).toBe(true);
+  });
+
+  it('keeps the exact 27 alternate mutations and runs key reworked mechanics', () => {
+    const altMuts = MUTATIONS.filter((m) => !!m.loadoutOptionId);
+    expect(altMuts.length).toBe(27);
+
+    // Shatter-Quench (cryo_sink) cools Heat and restores shield on kill
+    const ky = new World();
+    ky.reset('kyoka', { passive: 'refractive_overheat' });
+    ky.progression.addMutation('cryo_sink');
+    ky.player.thermalHeat = 80;
+    ky.player.shieldMax = 40;
+    ky.player.shieldHp = 10;
+    handleCryoSinkKill(ky);
+    expect(ky.player.thermalHeat).toBe(70);
+    expect(ky.player.shieldHp).toBe(14);
+
+    // Orbit Catch (shuriken_whirl) latches shurikens passing close to Kensei
+    const ke = new World();
+    ke.reset('kensei', { weapon: 'gale_shuriken' });
+    ke.progression.addMutation('shuriken_whirl');
+    const sh = ke.acquireProjectile()!;
+    sh.isShuriken = true;
+    sh.maxLife = 1.0;
+    sh.life = 0.6;
+    sh.x = ke.player.x + 40;
+    sh.y = ke.player.y;
+    sh.speed = 780;
+    sh.angle = 0;
+    updateGaleShurikenCurve(ke, sh, 0.016);
+    expect(sh.shurikenOrbitDone).toBe(true);
+    expect(sh.shurikenOrbitTimer).toBeGreaterThan(0);
+
+    // Newton's Cradle transfers momentum to the rear enemy
+    const ra = new World();
+    const combat = new CombatSystem();
+    ra.reset('raigo', { weapon: 'furnace_pilebunker' });
+    ra.progression.addMutation('piston_chain');
+    const a = ra.acquireEnemy()!;
+    a.active = true; a.state = 'alive'; a.x = 0; a.y = 0; a.vx = 600; a.vy = 0; a.maulFlight = 0.5; a.radius = 20; a.hp = 200; a.maxHp = 200;
+    const b = ra.acquireEnemy()!;
+    b.active = true; b.state = 'alive'; b.x = 30; b.y = 0; b.vx = 0; b.vy = 0; b.radius = 20; b.hp = 200; b.maxHp = 200;
+    ra.spatialHash.rebuild(ra.enemies, ra.activeEnemyCount);
+    updateAltWorldEntities(ra, 0.016, combat.damage, combat.weapons);
+    expect(b.vx).toBeGreaterThan(700);
+    expect(a.vx).toBeLessThan(100);
+
+    // Resonant Leash reels the older Prism Conduit toward the newer one
+    const pc = new World();
+    pc.reset('kyoka', { ability2: 'prism_conduit' });
+    pc.progression.addMutation('resonant_leash');
+    pc.plantPrismConduit(0, 0, 250, 10, 2, 0);
+    pc.plantPrismConduit(220, 0, 250, 10, 2, 0);
+    updatePrismConduits(pc, 0.5, combat.damage, combat.weapons);
+    expect(pc.prismConduits[0]!.x).toBeGreaterThan(30);
   });
 });

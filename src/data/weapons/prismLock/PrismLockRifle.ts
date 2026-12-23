@@ -698,6 +698,8 @@ export class PrismLockRifle implements PrismWeaponPort {
       // Map heat band (0-40 Primer [0], 40-75 Lance [2], 75-100 Detonator [1])
       const prevFacet = this.facet;
       const heat = p.thermalHeat ?? 0;
+      if ((p.thermalDopplerTimer ?? 0) > 0) p.thermalDopplerTimer = Math.max(0, (p.thermalDopplerTimer ?? 0) - dt);
+      if ((p.thermalHeatPauseTimer ?? 0) > 0) p.thermalHeatPauseTimer = Math.max(0, (p.thermalHeatPauseTimer ?? 0) - dt);
       const locked = (p.thermalBandLockTimer ?? 0) > 0;
       const band: 0 | 1 | 2 = locked
         ? (p.thermalBandLocked ?? 0)
@@ -709,6 +711,32 @@ export class PrismLockRifle implements PrismWeaponPort {
       if (this.facet !== prevFacet) {
         world.events.pushOnce('thermal_band_shift', p.x, p.y, 26);
         world.spawnRingParticle(p.x, p.y, 24, 10, 38, getFacetProfile(this.facet).color, 0.2, true);
+        // Doppler Band (thermal_surge): smooth band transition grants +35% fire rate + free fusion shard!
+        const dopplerStacks = world.getMutationStacks('thermal_surge');
+        if (dopplerStacks > 0 && !p.thermalOverheated) {
+          p.thermalDopplerTimer = 1.5;
+          const near = world.spatialHash.queryNearest(p.x, p.y, 560);
+          if (near) {
+            const ang = Math.atan2(near.y - p.y, near.x - p.x);
+            const proj = ctx.fireProjectile(p.x, p.y, 26, ang, 0, true, false, {
+              damage: world.computedWeaponStats.damage * (2.0 + dopplerStacks * 0.3),
+              area: 1.25,
+              radius: 22,
+              speed: 1120,
+              life: 0.85,
+              knockbackXY: 160,
+              knockbackZ: 40,
+              pierce: 3,
+              critChance: world.computedWeaponStats.critChance + 0.2,
+              critMultiplier: world.computedWeaponStats.critMultiplier,
+              procCoeff: 0.65,
+              color: 0xc084fc,
+              coreColor: 0xffffff,
+            });
+            if (proj) proj.prismFacet = this.facet;
+          }
+          world.events.push('doppler_shift', p.x, p.y, 26, 0, 0, dopplerStacks, 0xc084fc);
+        }
       }
       this.syncPlayerFields(world);
     }
@@ -977,10 +1005,22 @@ export class PrismLockRifle implements PrismWeaponPort {
       p.thermalDecayDelay = 0.42;
       const heatGain = p.thermalBand === 2 ? 6.2 : p.thermalBand === 1 ? 4.4 : 3.2;
       const superActive = (p.thermalSuperchargeTimer ?? 0) > 0;
-      if (!superActive) {
+      const meltingStacks = world.getMutationStacks('melting_barrel');
+      const heatPaused = (p.thermalHeatPauseTimer ?? 0) > 0;
+      if (!superActive && !heatPaused) {
         p.thermalHeat = Math.min(100, (p.thermalHeat ?? 0) + heatGain);
         if (p.thermalHeat >= 100) {
-          if (world.hasSkill('ro_pas_key')) {
+          if (meltingStacks > 0) {
+            // Melting Barrel: never force shutdown; spend 1 shield (or 1 non-lethal HP) & drop molten puddles!
+            p.weaponCooldownTimer = Math.max(0.05, p.weaponCooldownTimer / (1.35 + (meltingStacks - 1) * 0.1));
+            if (p.shieldHp > 0) p.shieldHp = Math.max(0, p.shieldHp - 1);
+            else if (p.hp > 1) p.hp -= 1;
+            p.thermalPuddleTimer = (p.thermalPuddleTimer ?? 0) - 1;
+            if (p.thermalPuddleTimer <= 0) {
+              p.thermalPuddleTimer = 3;
+              world.spawnMoltenPuddle(p.x + Math.cos(angle) * 42, p.y + Math.sin(angle) * 42, 68, 6.0, world.computedWeaponStats.damage * 1.15);
+            }
+          } else if (world.hasSkill('ro_pas_key')) {
             // Thermal Equilibrium keystone: 1.5s supercharged Detonator before venting!
             p.thermalSuperchargeTimer = 1.5;
             p.thermalBandLocked = 2;
@@ -1160,30 +1200,61 @@ export class PrismLockRifle implements PrismWeaponPort {
     // Refractive Overheat transforms SPACE into Thermal Vent / Band-Lock!
     if (p.thermalActive) {
       const heatSinks = world.getSkillRank('ro_pas_1');
-      const flashVent = world.getSkillRank('ro_pas_3');
+      const implosionVent = world.getSkillRank('ro_pas_3');
       const currentBand: 0 | 1 | 2 = p.thermalBand ?? 0;
+      const prevHeat = p.thermalHeat ?? 0;
+      const dumped = Math.min(35, prevHeat);
       p.thermalOverheated = false;
       p.thermalVentTimer = 0;
-      p.thermalHeat = Math.max(0, (p.thermalHeat ?? 0) - 35);
+      p.thermalHeat = Math.max(0, prevHeat - 35);
       p.thermalBandLocked = currentBand;
       p.thermalBandLockTimer = 3.0 + heatSinks * 0.5;
       this.shiftFlash = 0.32;
       const bandColor = currentBand === 2 ? 0xd946ef : currentBand === 1 ? 0x818cf8 : 0x22d3ee;
 
-      world.spawnRingParticle(p.x, p.y, 22, 12, flashVent > 0 ? 155 : 92, bandColor, 0.32, true);
+      // Shatter-Quench threshold crossing wave on SPACE vent!
+      if (world.getMutationStacks('cryo_sink') > 0 && ((prevHeat >= 75 && p.thermalHeat < 75) || (prevHeat >= 40 && p.thermalHeat < 40))) {
+        const snapR = 185;
+        const sCnt = world.spatialHash.queryRadius(p.x, p.y, snapR, this.enemyScratch);
+        for (let k = 0; k < sCnt; k++) {
+          const e = this.enemyScratch[k]!;
+          if (e.state === 'alive') { e.slowTimer = Math.max(e.slowTimer, 2.5); e.slowStrength = Math.max(e.slowStrength, 0.5); }
+        }
+        for (let k = 0; k < world.activeEnemyProjectileCount; k++) {
+          const ep = world.enemyProjectiles[k]!;
+          if (Math.hypot(ep.x - p.x, ep.y - p.y) <= snapR * 1.15) ep.stallTimer = Math.max(ep.stallTimer, 1.5);
+        }
+        world.spawnRingParticle(p.x, p.y, 20, 14, snapR, 0x67e8f9, 0.34, true);
+        world.events.push('cryo_snap_wave', p.x, p.y, 22, 0, 0, 1, 0x67e8f9);
+      }
+
+      // Melting Barrel: venting detonates all molten crystal puddles!
+      if (world.getMutationStacks('melting_barrel') > 0) {
+        for (let k = 0; k < world.moltenPuddles.length; k++) {
+          const mp = world.moltenPuddles[k]!;
+          if (!mp.active) continue;
+          mp.active = false;
+          this.triggerDetonatorSplash(world, mp.x, mp.y, mp.damage * 2.8, -1, true, 240, 130, port, 2);
+          world.spawnRingParticle(mp.x, mp.y, 12, 14, mp.radius * 1.45, 0xd946ef, 0.3, true);
+        }
+      }
+
+      world.spawnRingParticle(p.x, p.y, 22, 12, implosionVent > 0 ? 185 : 92, bandColor, 0.32, true);
       world.spawnParticleBurst(p.x, p.y, 24, 12, 0xe2e8f0, 70, 210, 2.2, 4.8, 0.14, 0.3, -40, 'dust', false);
-      if (flashVent > 0) {
-        const vr = 135 + flashVent * 25;
+      // Implosion Vent (ro_pas_3): pull nearby enemies inward proportional to dumped Heat + apply Fracture Marks!
+      if (implosionVent > 0) {
+        const vr = 155 + implosionVent * 28 + dumped * 1.4;
+        const pullForce = 260 + dumped * 6;
         const vCnt = world.spatialHash.queryRadius(p.x, p.y, vr, this.enemyScratch);
         for (let k = 0; k < vCnt; k++) {
           const e = this.enemyScratch[k]!;
           if (e.state !== 'alive') continue;
-          const dx = e.x - p.x;
-          const dy = e.y - p.y;
+          const dx = p.x - e.x;
+          const dy = p.y - e.y;
           const d = Math.hypot(dx, dy) || 1;
-          e.vx += (dx / d) * 320 * (1 - e.displacementResist);
-          e.vy += (dy / d) * 320 * (1 - e.displacementResist);
-          this.applyFractureMarks(world, e, flashVent);
+          e.vx += (dx / d) * pullForce * (1 - e.displacementResist);
+          e.vy += (dy / d) * pullForce * (1 - e.displacementResist);
+          this.applyFractureMarks(world, e, implosionVent + (dumped >= 25 ? 1 : 0));
         }
       }
       world.addShake(4.5, 0, -1);

@@ -267,6 +267,17 @@ export interface Enemy {
   /** Yumi Spirit Repeater: burst bolts landed within the rupture window (3 triggers Spirit Rupture!). */
   repeaterBurstHits?: number;
   repeaterBurstTimer?: number;
+  /** Raigo Rivet Gun: seconds remaining pinned to a floor rivet acting as a mini-pillar. */
+  rivetTimer?: number;
+  rivetX?: number;
+  rivetY?: number;
+  /** Yumi Wire Anchor: seconds remaining tethered to Backstep Fan cord. */
+  wireAnchorTimer?: number;
+  /** Kyoka Prism Cage: cooldown between triangle refraction ticks. */
+  prismCageCd?: number;
+  /** Raigo Newton's Cradle: cooldown & chain count for velocity transfer bowling. */
+  cradleCd?: number;
+  cradleChain?: number;
   /** Slow state */
   slowTimer: number;
   /** Fraction of movement speed removed while slowTimer > 0 (0.3 = 30% slow). */

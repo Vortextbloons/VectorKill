@@ -1,5 +1,5 @@
 import { isPrismWeapon, type WeaponCombatPort } from '../../data/weaponBehavior';
-import { handleSpiritRepeaterHit, triggerPrismConduitProc, updateGaleShurikenCurve } from './LoadoutMechanics';
+import { handleSpiritRepeaterHit, triggerPrismConduitProc, tryPrismCageBounce, updateGaleShurikenCurve } from './LoadoutMechanics';
 import type { DamageRequest, Enemy, Projectile, StormCoil } from '../../data/types';
 import { childProcCoeff } from '../../data/procScaling';
 import {
@@ -227,6 +227,22 @@ export class ProjectileSystem {
       if (proj.isShuriken) {
         updateGaleShurikenCurve(world, proj, dt);
       }
+      if (world.hasSkill('pc_ab2_key')) {
+        tryPrismCageBounce(world, proj);
+      }
+      // Sweet-Spot Needle (ro_pas_2a): Lance shots between 45%-65% heat curve toward Fracture-Marked enemies!
+      if (world.player.thermalActive && proj.prismFacet === 2 && (world.player.thermalHeat ?? 0) >= 45 && (world.player.thermalHeat ?? 0) <= 65 && world.getSkillRank('ro_pas_2a') > 0) {
+        const target = world.spatialHash.queryNearest(proj.x, proj.y, 420);
+        if (target && (target.fractureMarks ?? 0) > 0) {
+          const desired = Math.atan2(target.y - proj.y, target.x - proj.x);
+          let diff = desired - proj.angle;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          proj.angle += Math.max(-6.5 * dt, Math.min(6.5 * dt, diff));
+          proj.vx = Math.cos(proj.angle) * proj.speed;
+          proj.vy = Math.sin(proj.angle) * proj.speed;
+        }
+      }
 
       proj.x += proj.vx * dt;
       proj.y += proj.vy * dt;
@@ -409,11 +425,29 @@ export class ProjectileSystem {
         }
 
         if (proj.isRepeaterBolt && !proj.isEcho && enemy.state === 'alive') {
-          handleSpiritRepeaterHit(world, enemy, this.damage, this.weapons);
+          handleSpiritRepeaterHit(world, enemy, this.damage, this.weapons, dirX, dirY);
         }
 
-        if (proj.isRepeaterBolt && !proj.isEcho && enemy.state === 'alive') {
-          handleSpiritRepeaterHit(world, enemy, this.damage, this.weapons);
+        // Crosswind Pin (gs_wpn_2b): shurikens hitting after curving >55 degrees shove sideways!
+        if (proj.isShuriken && proj.shurikenLaunchAngle !== undefined && enemy.state === 'alive') {
+          const cwRank = world.getSkillRank('gs_wpn_2b');
+          if (cwRank > 0) {
+            let delta = proj.angle - proj.shurikenLaunchAngle;
+            while (delta > Math.PI) delta -= Math.PI * 2;
+            while (delta < -Math.PI) delta += Math.PI * 2;
+            if (Math.abs(delta) > 0.96) {
+              const perpX = -Math.sin(proj.shurikenLaunchAngle) * Math.sign(delta);
+              const perpY = Math.cos(proj.shurikenLaunchAngle) * Math.sign(delta);
+              enemy.vx += perpX * (320 + cwRank * 110) * (1 - enemy.displacementResist);
+              enemy.vy += perpY * (320 + cwRank * 110) * (1 - enemy.displacementResist);
+              world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 20, Math.atan2(perpY, perpX), 48, 0x67e8f9, 0.16);
+            }
+          }
+        }
+
+        // Sweet-Spot Needle (ro_pas_2a): piercing in 45%-65% heat briefly pauses heat buildup!
+        if (world.player.thermalActive && proj.prismFacet === 2 && (world.player.thermalHeat ?? 0) >= 45 && (world.player.thermalHeat ?? 0) <= 65 && world.getSkillRank('ro_pas_2a') > 0) {
+          world.player.thermalHeatPauseTimer = Math.max(world.player.thermalHeatPauseTimer ?? 0, 0.18);
         }
 
         if (proj.isDawnLance && world.player.dawnLancePending) {

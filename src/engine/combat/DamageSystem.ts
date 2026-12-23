@@ -18,7 +18,7 @@ import type { World } from '../world/World';
 import { createProjectileSlot } from '../world/EntityFactories';
 import { isCombatPhase } from '../RunPhases';
 import type { CombatHooks } from './CombatHooks';
-import { triggerPrismConduitProc } from './LoadoutMechanics';
+import { handleCryoSinkKill, handleSpiritRepeaterKill, triggerPrismConduitProc } from './LoadoutMechanics';
 import { applyDamagePolicyInto, createDamageRequest } from './DamagePolicies';
 import { normalizeDirection, type DeathSystem } from './DeathSystem';
 import { getEnemySlowFraction, outgoingDamage, type StatusEffectSystem } from './StatusEffectSystem';
@@ -619,6 +619,10 @@ export class DamageSystem {
               : 'launch'
           : undefined);
 
+      if (req.fromPlayer) {
+        handleSpiritRepeaterKill(world, enemy);
+        handleCryoSinkKill(world);
+      }
       this.deaths.killEnemy(
         world,
         enemy,

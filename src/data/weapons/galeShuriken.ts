@@ -16,13 +16,13 @@ export class GaleShurikenBehavior implements WeaponBehavior {
     const stats = world.computedWeaponStats;
     const razorRank = world.getSkillRank('gs_wpn_2a');
     const edgeRank = world.getSkillRank('gs_wpn_1');
-    const needleStacks = world.getMutationStacks('needle_tempest');
+    const orbitStacks = world.getMutationStacks('shuriken_whirl');
     const ricochetStacks = world.getMutationStacks('zephyr_ricochet');
     const isTyphoon = world.hasSkill('gs_wpn_key') && p.attackCounter > 0 && p.attackCounter % 4 === 0;
 
-    const count = Math.max(1, stats.projectileCount + razorRank + needleStacks * 2);
-    const spread = needleStacks > 0 ? stats.spreadAngle * Math.max(0.45, 1 - needleStacks * 0.14) : stats.spreadAngle;
-    const curveBase = 2.65 + edgeRank * 0.28;
+    const count = Math.max(1, stats.projectileCount + razorRank);
+    const spread = stats.spreadAngle;
+    const curveBase = 2.65 + edgeRank * 0.28 + orbitStacks * 0.4;
     const dmgScale = (1 + edgeRank * 0.15) * (bloodStacks > 0 ? bloodDmgMult : 1);
 
     for (let i = 0; i < count; i++) {
@@ -31,6 +31,11 @@ export class GaleShurikenBehavior implements WeaponBehavior {
       if (!proj) continue;
       proj.isShuriken = true;
       proj.shurikenSpin = i * 1.1;
+      proj.shurikenLaunchAngle = proj.angle;
+      proj.shurikenOrbitDone = false;
+      proj.shurikenOrbitTimer = 0;
+      proj.shurikenWhipTimer = 0;
+      proj.shurikenSawCd = 0;
       proj.curveFactor = curveBase;
       proj.damage *= dmgScale;
       proj.color = bloodStacks > 0 ? 0xf43f5e : 0x06b6d4;
@@ -42,11 +47,6 @@ export class GaleShurikenBehavior implements WeaponBehavior {
       if (ricochetStacks > 0) {
         proj.ricochetLeft += ricochetStacks * 2;
       }
-      if (needleStacks > 0) {
-        proj.speed *= 1 + needleStacks * 0.08;
-        proj.vx = Math.cos(proj.angle) * proj.speed;
-        proj.vy = Math.sin(proj.angle) * proj.speed;
-      }
     }
 
     if (isTyphoon) {
@@ -55,7 +55,7 @@ export class GaleShurikenBehavior implements WeaponBehavior {
         area: stats.area * 1.65,
         radius: 42 * stats.area,
         speed: stats.projectileSpeed * 0.65,
-        life: 1.35,
+        life: 1.5,
         knockbackXY: 90,
         knockbackZ: 70,
         pierce: 12,
@@ -68,6 +68,8 @@ export class GaleShurikenBehavior implements WeaponBehavior {
       if (chakram) {
         chakram.isShuriken = true;
         chakram.shurikenChakram = true;
+        chakram.shurikenChakramResetDone = false;
+        chakram.shurikenLaunchAngle = angle;
         chakram.curveFactor = curveBase * 0.7;
         chakram.vacuumMode = true;
         chakram.shurikenSpin = 0;
@@ -119,6 +121,7 @@ export class GaleShurikenBehavior implements WeaponBehavior {
       });
       if (proj) {
         proj.isShuriken = true;
+        proj.shurikenLaunchAngle = proj.angle;
         proj.curveFactor = 2.6;
         proj.alpha = 0.86;
       }

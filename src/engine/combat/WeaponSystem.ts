@@ -410,6 +410,23 @@ export class WeaponSystem {
     }
     if (isEcho) proj.tags.push('echo');
 
+    // Recoil Surf (fan_reload): next non-echo shot becomes an empowered piercing slug!
+    if (!isEcho && !isAbility && world.player.recoilSurfReady) {
+      world.player.recoilSurfReady = false;
+      const surfStacks = Math.max(1, world.getMutationStacks('fan_reload'));
+      proj.isSurfSlug = true;
+      proj.damage *= 1.45 + (surfStacks - 1) * 0.2;
+      proj.pierceLeft += 4;
+      proj.speed *= 1.35;
+      proj.vx = Math.cos(proj.angle) * proj.speed;
+      proj.vy = Math.sin(proj.angle) * proj.speed;
+      proj.scale *= 1.35;
+      proj.radius *= 1.25;
+      proj.color = 0xfef08a;
+      proj.coreColor = 0xffffff;
+      world.spawnRingParticle(proj.x, proj.y, proj.z, 8, 42, 0xfef08a, 0.2, true);
+    }
+
     this.hooks.runOnFire(world, proj);
     world.relics.fire(proj);
     if (ray) return proj;

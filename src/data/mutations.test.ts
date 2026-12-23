@@ -365,6 +365,25 @@ describe('Pruned generic mutation patterns', () => {
     expect(grounded.calls.slipstream).toHaveLength(0);
   });
 
+  it('Still Eye empowers shots loosed while planted and sustains Focus', () => {
+    const def = MUTATION_MAP.still_eye!;
+    const params = { standStillFocusRate: 0, overdriveDamageBonus: 0, overdriveSustainDuration: 0 } as unknown as PassiveParams;
+    def.modifyPassive!(params, 2);
+    expect(params.standStillFocusRate).toBeCloseTo(0.4);
+    expect(params.overdriveDamageBonus).toBeCloseTo(0.4);
+    expect(params.overdriveSustainDuration).toBeGreaterThan(0);
+
+    const planted = makeCtx({ isStandingStill: true, stacks: 2 });
+    const proj = fakeProj();
+    def.onFire!(proj, planted.ctx);
+    expect(proj.damage).toBeCloseTo(25 * 1.5);
+
+    const moving = makeCtx({ isStandingStill: false, stacks: 2 });
+    const proj2 = fakeProj();
+    def.onFire!(proj2, moving.ctx);
+    expect(proj2.damage).toBe(25);
+  });
+
   it("Hunter's Sight marks longshots instead of granting flat crit stats", () => {
     const def = MUTATION_MAP.hunters_mark!;
     expect(def.modifyPassive).toBeUndefined();

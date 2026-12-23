@@ -186,7 +186,7 @@ export const WEAPONS = {
     tags: ['arrow', 'ranged'],
     stats: {
       damage: 8,
-      cooldown: 0.847,
+      cooldown: 1.129,
       range: 430,
       projectileSpeed: 1260,
       projectileCount: 1,
@@ -225,8 +225,8 @@ export const WEAPONS = {
     coreColor: 0xfef08a,
     tags: ['melee', 'launch'],
     stats: {
-      damage: 20,
-      cooldown: 0.62,
+      damage: 18,
+      cooldown: 0.729,
       range: 155,
       projectileSpeed: 980,
       projectileCount: 1,

@@ -1,4 +1,5 @@
 import { createDamageRequest } from '../../engine/combat/DamagePolicies';
+import { snapWireAnchor } from '../../engine/combat/LoadoutMechanics';
 import { applySlowEffect } from '../../engine/combat/StatusEffectSystem';
 import type { DamageRequest } from '../types';
 import type { AbilityBehavior } from './types';
@@ -14,16 +15,30 @@ const peelReq: DamageRequest = createDamageRequest('ability', {
 
 export const backstepFanBehavior: AbilityBehavior = {
   id: 'backstep_fan',
+  tryRecast(ctx) {
+    const p = ctx.world.player;
+    if ((p.wireAnchorTargetId ?? 0) > 0 && (p.wireAnchorTimer ?? 0) > 0) {
+      // Early recast triggers Wire Anchor snap-launch without spending a charge!
+      return snapWireAnchor(ctx.world as never, null, (x, y, r, dmg, col, excludeId, kbXY, kbZ) => {
+        ctx.dealRadialBurst(x, y, r, dmg, col, excludeId, kbXY, kbZ);
+      });
+    }
+    return false;
+  },
   onCast(ctx) {
     const { world, params, stats, aimAngle } = ctx;
     const p = world.player;
     const nimbleRank = world.getSkillRank('bf_ab1_1');
     const wideRank = world.getSkillRank('bf_ab1_2a');
     const peelRank = world.getSkillRank('bf_ab1_2b');
-    const caltropRank = world.getSkillRank('bf_ab1_3');
+    const briarRank = world.getSkillRank('bf_ab1_3');
     const frostStacks = world.getMutationStacks('fan_frost');
-    const pinStacks = world.getMutationStacks('fan_pin');
-    const reloadStacks = world.getMutationStacks('fan_reload');
+    const anchorStacks = world.getMutationStacks('wire_anchor');
+    const surfStacks = world.getMutationStacks('fan_reload');
+    const hasPendulum = world.hasSkill('bf_ab1_key');
+
+    const isDoubleFlip = hasPendulum && !!p.pendulumStep;
+    p.pendulumStep = hasPendulum ? !p.pendulumStep : false;
 
     const dirX = Math.cos(aimAngle);
     const dirY = Math.sin(aimAngle);
@@ -31,49 +46,68 @@ export const backstepFanBehavior: AbilityBehavior = {
     p.facingX = dirX;
     p.facingY = dirY;
 
+    const startX = p.x;
+    const startY = p.y;
     p.dashDirX = -dirX;
     p.dashDirY = -dirY;
-    p.dashDuration = 0.22;
-    p.dashTimer = 0.22;
-    p.dashSpeed = 760;
+    p.dashDuration = isDoubleFlip ? 0.28 : 0.22;
+    p.dashTimer = p.dashDuration;
+    p.dashSpeed = surfStacks > 0 ? 860 : 760;
     p.dashKind = 'backstep_fan';
     p.dashSlot = ctx.slot;
-    p.dashArcHeight = 52;
+    p.dashArcHeight = isDoubleFlip ? 92 : 52;
     p.dashTrailTimer = 0;
-    p.invulnTimer = Math.max(p.invulnTimer, 0.28);
+    p.invulnTimer = Math.max(p.invulnTimer, p.dashDuration + 0.08);
     p.attackPoseTimer = 0.24;
     p.attackPoseAngle = aimAngle;
     if (world.skillMechanics.ghostAnchor) {
       p.ghostAnchorTimer = 1.5;
     }
 
+    // Shatter Vault (fan_frost): leave a brittle shoot-through frost pane in front of Yumi!
+    if (frostStacks > 0) {
+      world.spawnFrostPane(
+        startX + dirX * 58,
+        startY + dirY * 58,
+        aimAngle,
+        74,
+        2.5,
+        Math.max(12, Math.round(stats.damage * (0.95 + frostStacks * 0.2))),
+      );
+    }
+
     const count = 5 + wideRank * 2;
     const totalSpread = 0.72 + wideRank * 0.12;
     const dmgBase = stats.damage * (1.2 + nimbleRank * 0.1) * params.damageMult;
-    for (let i = 0; i < count; i++) {
-      const u = count > 1 ? i / (count - 1) - 0.5 : 0;
-      const a = aimAngle + u * totalSpread;
-      const proj = ctx.fireProjectile(p.x + dirX * 14, p.y + dirY * 14, 24, a, i, false, true, {
-        damage: dmgBase,
-        area: stats.area * 1.15,
-        radius: 22 * stats.area,
-        speed: 1120,
-        life: 0.48,
-        knockbackXY: 290 * (1 + peelRank * 0.3),
-        knockbackZ: 95,
-        pierce: 2,
-        critChance: stats.critChance + 0.15 + pinStacks * 0.15,
-        critMultiplier: stats.critMultiplier,
-        procCoeff: 0.55,
-        color: frostStacks > 0 ? 0x67e8f9 : 0x34d399,
-        coreColor: 0xfef08a,
-      });
-      if (proj) proj.isBackstepArrow = true;
+    const sides = isDoubleFlip ? [0, Math.PI] : [0];
+    for (const sideOffset of sides) {
+      const baseA = aimAngle + sideOffset;
+      for (let i = 0; i < count; i++) {
+        const u = count > 1 ? i / (count - 1) - 0.5 : 0;
+        const a = baseA + u * totalSpread;
+        const proj = ctx.fireProjectile(p.x + Math.cos(baseA) * 14, p.y + Math.sin(baseA) * 14, 24, a, i, false, true, {
+          damage: dmgBase,
+          area: stats.area * 1.15,
+          radius: 22 * stats.area,
+          speed: 1120,
+          life: 0.48,
+          knockbackXY: 290 * (1 + peelRank * 0.3),
+          knockbackZ: 95,
+          pierce: 2,
+          critChance: stats.critChance + 0.15,
+          critMultiplier: stats.critMultiplier,
+          procCoeff: 0.55,
+          color: frostStacks > 0 ? 0x67e8f9 : isDoubleFlip ? 0xfef08a : 0x34d399,
+          coreColor: 0xfef08a,
+        });
+        if (proj) proj.isBackstepArrow = true;
+      }
     }
 
     const peelRange = 160;
     const peelCount = world.spatialHash.queryRadius(p.x + dirX * 70, p.y + dirY * 70, peelRange, world.queryScratch);
     let hitCount = 0;
+    let strongest: typeof world.queryScratch[number] | null = null;
     for (let i = 0; i < peelCount; i++) {
       const e = world.queryScratch[i]!;
       if (e.state !== 'alive' || e.spawnDelay > 0) continue;
@@ -84,6 +118,7 @@ export const backstepFanBehavior: AbilityBehavior = {
       const dot = (dx * dirX + dy * dirY) / Math.max(1, dist);
       if (dot < 0.15) continue;
       hitCount++;
+      if (!strongest || e.hp > strongest.hp) strongest = e;
       peelReq.target = e;
       peelReq.baseDamage = dmgBase * (0.45 + peelRank * 0.4);
       peelReq.dirX = dirX;
@@ -95,28 +130,59 @@ export const backstepFanBehavior: AbilityBehavior = {
       peelReq.critMultiplier = stats.critMultiplier;
       ctx.applyDamage(peelReq);
       if (frostStacks > 0) applySlowEffect(e, 2.0 + frostStacks * 0.5, 0.5);
-      if (pinStacks > 0) e.stunTimer = Math.max(e.stunTimer, 0.45 + pinStacks * 0.2);
     }
 
-    if (reloadStacks > 0 && hitCount >= 3) {
-      const ab0 = p.abilities[0];
-      if (ab0.charges < ab0.maxCharges) {
-        ab0.cooldownLeft = Math.max(0.05, ab0.cooldownLeft - 1.5 * reloadStacks);
+    // Wire Anchor: latch tether cord onto the strongest enemy in front!
+    if (anchorStacks > 0) {
+      if (!strongest) {
+        strongest = world.spatialHash.queryNearest(p.x + dirX * 140, p.y + dirY * 140, 210);
+      }
+      if (strongest && strongest.state === 'alive') {
+        p.wireAnchorTargetId = strongest.id;
+        p.wireAnchorTimer = 2.0;
+        strongest.wireAnchorTimer = 2.0;
+        applySlowEffect(strongest, 2.0, 0.55);
+        world.spawnRingParticle(strongest.x, strongest.y, strongest.z + 24, 8, 42, 0x2dd4bf, 0.24, true);
       }
     }
 
-    if (caltropRank > 0) {
-      const cCnt = world.spatialHash.queryRadius(p.x, p.y, 130, world.queryScratch);
-      for (let i = 0; i < cCnt; i++) {
-        const e = world.queryScratch[i]!;
-        if (e.state !== 'alive') continue;
-        applySlowEffect(e, 2.5 + caltropRank * 0.75, 0.45);
-      }
-      world.spawnRingParticle(p.x, p.y, 10, 12, 118, 0x6ee7b7, 0.34, true);
-      world.spawnDecal(p.x, p.y, 64, 0x065f46, 'scorch', 3.5, 0.32);
+    // Recoil Surf (fan_reload): close hit kicks farther back, resets weapon CD & arms piercing slug!
+    if (surfStacks > 0 && hitCount > 0) {
+      p.dashSpeed = 980;
+      p.weaponCooldownTimer = 0;
+      p.recoilSurfReady = true;
+      world.spawnRingParticle(p.x, p.y, 20, 10, 62, 0xfef08a, 0.22, true);
     }
 
-    if (world.hasSkill('bf_ab1_key')) p.weaponCooldownTimer = 0;
+    // Tripwire Briar (bf_ab1_3): lay a line of spiked spirit thorns along the leap path!
+    if (briarRank > 0) {
+      const endX = startX - dirX * 165;
+      const endY = startY - dirY * 165;
+      world.spawnAltWire(
+        'briar',
+        startX, startY,
+        endX, endY,
+        2.5 + briarRank * 0.75,
+        Math.max(8, Math.round(stats.damage * (0.45 * briarRank))),
+        0x34d399,
+        24,
+        0.25,
+      );
+      world.spawnDecal(startX, startY, 54, 0x065f46, 'scorch', 3.5, 0.3);
+    }
+
+    if (hasPendulum) p.weaponCooldownTimer = 0;
+
+    // Auto-Fuse Magazine (sr_wpn_key): detonate stuck repeater bolts immediately!
+    if (world.hasSkill('sr_wpn_key')) {
+      for (let i = 0; i < world.activeEnemyCount; i++) {
+        const e = world.enemies[i]!;
+        if (e.state !== 'alive' || (e.repeaterBurstTimer ?? 0) <= 0 || (e.repeaterBurstHits ?? 0) <= 0) continue;
+        ctx.dealRadialBurst(e.x, e.y, 108, stats.damage * 2.0, 0xfef08a, -1, 210, 130);
+        e.repeaterBurstHits = 0;
+        e.repeaterBurstTimer = 0;
+      }
+    }
 
     world.spawnRingParticle(p.x + dirX * 16, p.y + dirY * 16, 22, 10, 74, 0x34d399, 0.26, true);
     world.spawnParticleBurst(p.x, p.y, 12, 10, 0x6ee7b7, 80, 220, 1.8, 4, 0.14, 0.28, 90, 'spark', true);
