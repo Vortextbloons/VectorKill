@@ -1,6 +1,7 @@
 import type { Container, Graphics } from 'pixi.js';
 import { Graphics as PixiGraphics } from 'pixi.js';
 import type { World } from '../engine/world/World';
+import { isCombatPhase } from '../engine/RunPhases';
 import { ISO_SCALE_X, ISO_SCALE_Y, worldToScreenInto } from './IsoMath';
 import { MUTATION_SIGILS, type MutationSigilShape } from '../data/mutationVisuals';
 import {
@@ -32,7 +33,7 @@ export class MutationAuraRenderer {
   update(world: World, timeSec: number): void {
     const g = this.g;
     g.clear();
-    if (world.phase !== 'PLAYING') return;
+    if (!isCombatPhase(world.phase)) return;
     const p = world.player;
     if (p.hp <= 0) return;
 

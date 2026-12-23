@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Users, Volume2, VolumeX } from '@lucide/svelte';
+  import { Settings as SettingsIcon, Users, Volume2, VolumeX } from '@lucide/svelte';
   import { CHARACTERS } from '../data/characters';
   import { ITEMS } from '../data/items';
   import { getWeaponConfig } from '../data/weapons';
@@ -37,6 +37,16 @@
         <span class="font-bold text-white tabular-nums">{hud.bestKills} KO</span>
       </div>
     {/if}
+
+    <button
+      type="button"
+      class="flex h-10 cursor-pointer items-center gap-2 border border-white/15 bg-[#0b0e16]/75 px-3.5 text-[10px] font-bold tracking-[0.22em] text-zinc-200 uppercase backdrop-blur-sm transition hover:border-white/40 hover:bg-[#141a26]"
+      onclick={() => hudStore.openSettings()}
+      aria-label="Open settings"
+    >
+      <SettingsIcon size={14} class="text-sky-300" />
+      <span class="font-mono text-zinc-200">Settings</span>
+    </button>
 
     <button
       type="button"

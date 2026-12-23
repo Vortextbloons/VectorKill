@@ -86,6 +86,18 @@ export interface Projectile {
   prismPierceHits?: number;
   /** Optional angle-bend target id for Tri-Facet Optics Lance redirect. */
   prismCorridorChild?: boolean;
+  /** Kensei Gale Shuriken: curving arc projectile steered by player strafing. */
+  isShuriken?: boolean;
+  curveFactor?: number;
+  shurikenSpin?: number;
+  shurikenReturning?: boolean;
+  shurikenChakram?: boolean;
+  /** Yumi Spirit Repeater crossbow bolt marker for 3-hit Spirit Rupture. */
+  isRepeaterBolt?: boolean;
+  /** Yumi Backstep Fan peel bolt marker. */
+  isBackstepArrow?: boolean;
+  /** Raigo Furnace Pilebunker linear concussive blast marker. */
+  isPilebunker?: boolean;
   tags: WeaponTag[];
   /** Fixed-capacity hit tracking (no Set allocation per frame) */
   hitIds: Int32Array;

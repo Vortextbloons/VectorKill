@@ -132,15 +132,16 @@ describe('Weapon mutations & decoupled stat resolution', () => {
     expect(MUTATIONS.filter((m) => m.weaponId === 'kinetic_slash').length).toBe(6);
     expect(MUTATIONS.filter((m) => m.weaponId === 'spirit_bow').length).toBe(5);
     // Raigo runs 8 focused, behavior-changing weapon mutations + 6 kit mutations.
-    expect(MUTATIONS.filter((m) => m.weaponId === 'thruster_maul').length).toBe(8);
-    expect(MUTATIONS.filter((m) => m.weaponId === 'prism_lock_rifle').length).toBe(6);
-    expect(MUTATIONS.filter((m) => m.category === 'passive').length).toBe(11);
-    expect(MUTATIONS.filter((m) => m.category === 'ability').length).toBe(23);
-    expect(MUTATIONS.filter((m) => !m.weaponId && !m.characterId).length).toBe(10);
-    // Kensei, Yumi, and Kyoka each have 15 character-exclusive mutations;
+    const defaultMuts = MUTATIONS.filter((m) => !m.loadoutOptionId);
+    expect(defaultMuts.filter((m) => m.weaponId === 'thruster_maul').length).toBe(8);
+    expect(defaultMuts.filter((m) => m.weaponId === 'prism_lock_rifle').length).toBe(6);
+    expect(defaultMuts.filter((m) => m.category === 'passive').length).toBe(11);
+    expect(defaultMuts.filter((m) => m.category === 'ability').length).toBe(23);
+    expect(defaultMuts.filter((m) => !m.weaponId && !m.characterId).length).toBe(10);
+    // Kensei, Yumi, and Kyoka each have 15 character-exclusive default mutations;
     // Raigo has 14 (8 weapon + 2 passive + 4 ability).
     const exclusive = (weaponId: string, characterId: string) =>
-      MUTATIONS.filter((m) => m.weaponId === weaponId || m.characterId === characterId).length;
+      defaultMuts.filter((m) => m.weaponId === weaponId || m.characterId === characterId).length;
     expect(exclusive('kinetic_slash', 'kensei')).toBe(15);
     expect(exclusive('kinetic_slash', 'kensei')).toBe(exclusive('spirit_bow', 'yumi'));
     expect(exclusive('prism_lock_rifle', 'kyoka')).toBe(15);

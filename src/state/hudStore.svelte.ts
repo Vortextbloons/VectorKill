@@ -1,11 +1,12 @@
-import type { HudSnapshot } from '../data/types';
+import type { CharacterLoadoutSelection, HudSnapshot } from '../data/types';
+import type { BenchmarkPresetChoice } from '../engine/Benchmark';
 import { createInitialHudSnapshot } from '../engine/HudSnapshotBuilder';
 
 export interface GameIntentHandlers {
-  startGame: (characterId: string) => void;
+  startGame: (characterId: string, loadout?: Partial<CharacterLoadoutSelection>) => void;
   openCharacterSelect: () => void;
   closeCharacterSelect: () => void;
-  previewCharacter: (characterId: string) => void;
+  previewCharacter: (characterId: string, loadout?: Partial<CharacterLoadoutSelection>) => void;
   pickUpgrade: (id: string) => void;
   revealChest: () => void;
   triggerAbility: (slot: 0 | 1) => void;
@@ -16,6 +17,10 @@ export interface GameIntentHandlers {
   restart: () => void;
   returnToTitle: () => void;
   toggleMute: () => void;
+  openSettings: () => void;
+  closeSettings: () => void;
+  startBenchmark: (choice: BenchmarkPresetChoice) => void;
+  cancelBenchmark: () => void;
   /** Virtual touch-stick deflection in screen space (x right, y down, -1..1). */
   setMoveVector: (x: number, y: number) => void;
 }
@@ -38,8 +43,8 @@ export const hudStore = {
     snapshot = next;
   },
 
-  startGame(characterId = 'kensei'): void {
-    handlers?.startGame(characterId);
+  startGame(characterId = 'kensei', loadout?: Partial<CharacterLoadoutSelection>): void {
+    handlers?.startGame(characterId, loadout);
   },
 
   openCharacterSelect(): void {
@@ -50,8 +55,8 @@ export const hudStore = {
     handlers?.closeCharacterSelect();
   },
 
-  previewCharacter(characterId: string): void {
-    handlers?.previewCharacter(characterId);
+  previewCharacter(characterId: string, loadout?: Partial<CharacterLoadoutSelection>): void {
+    handlers?.previewCharacter(characterId, loadout);
   },
 
   pickUpgrade(id: string): void {
@@ -92,6 +97,22 @@ export const hudStore = {
 
   toggleMute(): void {
     handlers?.toggleMute();
+  },
+
+  openSettings(): void {
+    handlers?.openSettings();
+  },
+
+  closeSettings(): void {
+    handlers?.closeSettings();
+  },
+
+  startBenchmark(choice: BenchmarkPresetChoice): void {
+    handlers?.startBenchmark(choice);
+  },
+
+  cancelBenchmark(): void {
+    handlers?.cancelBenchmark();
   },
 
   setMoveVector(x: number, y: number): void {

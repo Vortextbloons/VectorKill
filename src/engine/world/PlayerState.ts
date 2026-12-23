@@ -201,6 +201,16 @@ export function createInitialPlayerState(char: CharacterConfig, map: MapConfig):
     wrathBuffTimer: 0,
     nullFieldPulseTimer: 0,
     chillTimer: 0,
+    shadowEchoCount: 0,
+    thermalActive: char.passive.id === 'refractive_overheat',
+    thermalHeat: 0,
+    thermalOverheated: false,
+    thermalVentTimer: 0,
+    thermalBand: 0,
+    thermalBandLockTimer: 0,
+    thermalBandLocked: 0,
+    thermalSuperchargeTimer: 0,
+    thermalDecayDelay: 0,
     currentZoneId: getZoneAt(map, 0, 0).id,
     abilities: [
       {

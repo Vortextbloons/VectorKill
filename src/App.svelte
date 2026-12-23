@@ -2,13 +2,16 @@
   import { onMount } from 'svelte';
   import { Game } from './engine/Game';
   import { Renderer } from './render/Renderer';
+  import { benchmarkActions } from './state/benchmarkStore.svelte';
   import { hudStore } from './state/hudStore.svelte';
+  import BenchmarkOverlay from './ui/BenchmarkOverlay.svelte';
   import CharacterScreen from './ui/CharacterScreen.svelte';
   import CharacterSelectScreen from './ui/CharacterSelectScreen.svelte';
   import GameHUD from './ui/GameHUD.svelte';
   import GameOverModal from './ui/GameOverModal.svelte';
   import LevelUpModal from './ui/LevelUpModal.svelte';
   import PauseModal from './ui/PauseModal.svelte';
+  import SettingsModal from './ui/SettingsModal.svelte';
   import SkillTreeModal from './ui/SkillTreeModal.svelte';
   import TitleScreen from './ui/TitleScreen.svelte';
   import TouchControls from './ui/TouchControls.svelte';
@@ -21,14 +24,16 @@
 
     const game = new Game({
       onSnapshot: (snap) => hudStore.applySnapshot(snap),
+      onBenchmarkLive: (live) => benchmarkActions.setLive(live),
+      onBenchmarkResult: (result, history) => benchmarkActions.applyResult(result, history),
     });
     const renderer = new Renderer();
 
     hudStore.registerHandlers({
-      startGame: (characterId) => game.startGame(characterId),
+      startGame: (characterId, loadout) => game.startGame(characterId, loadout),
       openCharacterSelect: () => game.openCharacterSelect(),
       closeCharacterSelect: () => game.closeCharacterSelect(),
-      previewCharacter: (characterId) => game.previewCharacter(characterId),
+      previewCharacter: (characterId, loadout) => game.previewCharacter(characterId, loadout),
       pickUpgrade: (id) => game.pickUpgrade(id),
       revealChest: () => game.revealChest(),
       triggerAbility: (slot) => game.triggerAbility(slot),
@@ -39,6 +44,10 @@
       restart: () => game.restart(),
       returnToTitle: () => game.returnToTitle(),
       toggleMute: () => game.toggleMute(),
+      openSettings: () => game.openSettings(),
+      closeSettings: () => game.closeSettings(),
+      startBenchmark: (choice) => game.startBenchmark(choice),
+      cancelBenchmark: () => game.cancelBenchmark(),
       setMoveVector: (x, y) => game.setTouchMoveVector(x, y),
     });
 
@@ -68,6 +77,10 @@
       <TitleScreen />
     {:else if phase === 'CHARACTER_SELECT'}
       <CharacterSelectScreen />
+    {:else if phase === 'SETTINGS'}
+      <SettingsModal />
+    {:else if phase === 'BENCHMARK'}
+      <BenchmarkOverlay />
     {:else}
       {#if phase === 'PLAYING'}
         <TouchControls />

@@ -264,6 +264,9 @@ export interface Enemy {
   refractTimer?: number;
   /** Kyoka Mirror Lens: cooldown preventing rapid re-trigger of pass-through knockback burst. */
   refractLensCd?: number;
+  /** Yumi Spirit Repeater: burst bolts landed within the rupture window (3 triggers Spirit Rupture!). */
+  repeaterBurstHits?: number;
+  repeaterBurstTimer?: number;
   /** Slow state */
   slowTimer: number;
   /** Fraction of movement speed removed while slowTimer > 0 (0.3 = 30% slow). */

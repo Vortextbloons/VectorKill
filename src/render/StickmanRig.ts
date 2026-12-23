@@ -664,6 +664,99 @@ export function drawPlayerStickman(
       const op = 0.7 + Math.sin(timeSec * 14) * 0.3;
       g.ellipse(0, -24, 18, 8).stroke({ width: 1.4, color: 0x34d399, alpha: 0.45 * op });
     }
+    // ---- Alternate Loadout Character Rig Visuals ----
+    if (char.passive.id === 'shadow_echo') {
+      // Kensei Shadow Echo: drifting violet-indigo spirit orbs + echo waist ring
+      const beats = player.shadowEchoCount ?? 0;
+      const eCol = beats === 2 ? 0xc084fc : 0x818cf8;
+      const ep = 0.72 + Math.sin(timeSec * 7) * 0.22;
+      g.ellipse(hipX, hipY + 4, 21, 9).stroke({ width: 1.6, color: eCol, alpha: 0.36 * ep });
+      const orbCount = Math.max(2, beats + 1);
+      for (let k = 0; k < orbCount; k++) {
+        const a = timeSec * 2.8 + (k * Math.PI * 2) / orbCount;
+        const ox = neckX - fDir * 8 + Math.cos(a) * 16;
+        const oy = neckY + 2 + Math.sin(a * 1.4) * 7;
+        g.moveTo(ox, oy - 6).lineTo(ox + 4.5, oy).lineTo(ox, oy + 6).lineTo(ox - 4.5, oy).closePath()
+          .fill({ color: eCol, alpha: 0.85 })
+          .stroke({ width: 1.0, color: 0xe0e7ff, alpha: 0.9 });
+      }
+    }
+    if (char.abilities[0]?.id === 'backstep_fan') {
+      // Yumi Backstep Fan: fanned teal spirit-feather shoulder wings + wind anklets
+      const flap = Math.sin(timeSec * 5.5) * 2.2;
+      for (const side of [-1, 1]) {
+        for (let k = 0; k < 3; k++) {
+          const sx = neckX + side * (5 + k * 2);
+          const sy = neckY + 2 + k * 3;
+          const ex = sx + side * (12 + k * 4.5);
+          const ey = sy - (10 - k * 4) + flap * (k === 0 ? 1 : 0.6);
+          g.moveTo(sx, sy).quadraticCurveTo(sx + side * 7, sy - 6, ex, ey)
+            .stroke({ width: 3.8 - k * 0.5, color: 0x064e3b, alpha: 0.88, cap: 'round' })
+            .moveTo(sx, sy).quadraticCurveTo(sx + side * 7, sy - 6, ex, ey)
+            .stroke({ width: 2.0 - k * 0.3, color: k === 1 ? 0x6ee7b7 : 0x2dd4bf, alpha: 0.92, cap: 'round' });
+        }
+      }
+      g.ellipse(lFootX, lFootY - 2, 5.5, 2.5).stroke({ width: 1.6, color: 0x2dd4bf, alpha: 0.85 });
+      g.ellipse(rFootX, rFootY - 2, 5.5, 2.5).stroke({ width: 1.6, color: 0x2dd4bf, alpha: 0.85 });
+    }
+    if (char.abilities[0]?.id === 'afterburner_vault') {
+      // Raigo Afterburner Vault: oversized twin downward jump-jet thruster pods + boot flames
+      const flare = player.vaultActive ? 1.8 : 0.75 + Math.sin(timeSec * 28) * 0.25;
+      for (const side of [-1, 1]) {
+        const px = hipX + side * 14 - fDir * 4;
+        const py = hipY - 8;
+        g.moveTo(px, py).lineTo(px + side * 3, py + 13)
+          .stroke({ width: 8.5, color: 0x111827, cap: 'round' })
+          .moveTo(px, py).lineTo(px + side * 3, py + 12)
+          .stroke({ width: 5.0, color: 0x64748b, cap: 'round' });
+        // Pilot flame exhaust pointing straight downward
+        const flameLen = (9 + Math.sin(timeSec * 36 + side) * 3) * flare;
+        g.moveTo(px + side * 3, py + 13).lineTo(px + side * 4, py + 13 + flameLen)
+          .stroke({ width: 5.5, color: 0xff7a18, alpha: 0.78, cap: 'round' })
+          .moveTo(px + side * 3, py + 13).lineTo(px + side * 4, py + 13 + flameLen * 0.58)
+          .stroke({ width: 2.6, color: 0xfef08a, alpha: 0.96, cap: 'round' });
+      }
+      g.circle(lFootX, lFootY - 2, 3.6).fill({ color: 0xff7a18, alpha: 0.82 });
+      g.circle(rFootX, rFootY - 2, 3.6).fill({ color: 0xff7a18, alpha: 0.82 });
+    }
+    if (char.passive.id === 'refractive_overheat') {
+      // Kyoka Refractive Overheat: dorsal thermal cooling radiator fins shifting color with heat band
+      const band = player.thermalBand ?? 0;
+      const heat = player.thermalHeat ?? 0;
+      const finCol = player.thermalOverheated
+        ? 0xf43f5e
+        : band === 2 ? 0xd946ef : band === 1 ? 0x818cf8 : 0x22d3ee;
+      const glowPulse = 0.75 + Math.sin(timeSec * (8 + heat * 0.16)) * 0.25;
+      for (const side of [-1, 1]) {
+        for (let k = 0; k < 2; k++) {
+          const bx = neckX + side * (8 + k * 4);
+          const by = neckY + 1 + k * 5;
+          const tx = bx + side * (9 + k * 3);
+          const ty = by - (10 - k * 3);
+          g.moveTo(bx, by).lineTo(tx, ty)
+            .stroke({ width: 4.8, color: 0x1e1b4b, cap: 'round' })
+            .moveTo(bx, by).lineTo(tx, ty)
+            .stroke({ width: 2.2, color: finCol, alpha: glowPulse, cap: 'round' });
+        }
+      }
+    }
+    if (char.abilities[1]?.id === 'prism_conduit') {
+      // Kyoka Prism Conduit: floating miniature crystalline tuning-fork spire over off-hand shoulder
+      const bobF = Math.sin(timeSec * 4.2) * 3;
+      const fx = neckX - fDir * 17;
+      const fy = neckY - 12 + bobF;
+      const fCol = 0x22d3ee;
+      g.moveTo(fx, fy + 10).lineTo(fx, fy + 3)
+        .moveTo(fx - 4, fy + 3).lineTo(fx + 4, fy + 3)
+        .moveTo(fx - 4, fy + 3).lineTo(fx - 4.5, fy - 7)
+        .moveTo(fx + 4, fy + 3).lineTo(fx + 4.5, fy - 7)
+        .stroke({ width: 3.4, color: 0x1e1b4b, cap: 'round' })
+        .moveTo(fx, fy + 10).lineTo(fx, fy + 3)
+        .moveTo(fx - 4, fy + 3).lineTo(fx - 4.5, fy - 7)
+        .moveTo(fx + 4, fy + 3).lineTo(fx + 4.5, fy - 7)
+        .stroke({ width: 1.5, color: fCol, cap: 'round' });
+      g.circle(fx, fy - 2, 2.2).fill({ color: 0xffffff, alpha: 0.95 });
+    }
     // Phoenix Ember active aura while revive is ready
     if (hasPhoenixAura) {
       const fp = 0.72 + Math.sin(timeSec * 12) * 0.28;

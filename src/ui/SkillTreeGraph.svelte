@@ -1,9 +1,15 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { Check, Lock, Sparkles, Zap } from '@lucide/svelte';
   import { TIER_BRANCH_INVESTMENT_REQUIREMENTS } from '../data/skillTrees';
   import type { HudSkillBranch, HudSkillNode } from '../data/types';
   import { hudStore } from '../state/hudStore.svelte';
+  import {
+    loadLastSkillBranch,
+    loadLastSkillNode,
+    rememberLastSkillBranch,
+    rememberLastSkillNode,
+  } from '../state/skillTreeMemory';
   import SkillNodeIcon from './SkillNodeIcon.svelte';
 
   interface Props {
@@ -17,6 +23,8 @@
     interactive?: boolean;
     /** Stacked, shrunk layout for narrow panels (character select dossier). */
     compact?: boolean;
+    /** Persists the last viewed branch tab + selected node per character across reopen. */
+    characterId?: string;
   }
 
   let {
@@ -28,12 +36,28 @@
     skillPoints = 0,
     interactive = true,
     compact = false,
+    characterId,
   }: Props = $props();
 
   const allNodes = $derived(branches.flatMap((b) => b.nodes));
   const nodeById = $derived(new Map(allNodes.map((n) => [n.id, n])));
 
-  let selectedId = $state<string | null>(null);
+  const initialCharacterId = untrack(() => characterId);
+  let selectedId = $state<string | null>(
+    initialCharacterId ? loadLastSkillNode(initialCharacterId) : null,
+  );
+  // Narrow-screen list mode branch tab; persisted per character so reopening keeps the last tree.
+  let listBranchId = $state<string | null>(
+    initialCharacterId ? loadLastSkillBranch(initialCharacterId) : null,
+  );
+
+  let loadedCharacterId = initialCharacterId;
+  $effect(() => {
+    if (characterId === loadedCharacterId) return;
+    loadedCharacterId = characterId;
+    listBranchId = characterId ? loadLastSkillBranch(characterId) : null;
+    selectedId = characterId ? loadLastSkillNode(characterId) : null;
+  });
 
   const activeNode = $derived.by<HudSkillNode | null>(() => {
     if (selectedId) {
@@ -130,6 +154,10 @@
 
   function handleNodeClick(node: HudSkillNode): void {
     selectedId = node.id;
+    if (characterId) {
+      rememberLastSkillBranch(characterId, node.branchId);
+      rememberLastSkillNode(characterId, node.id);
+    }
     if (interactive && node.canUnlock) {
       investedId = node.id;
       hudStore.unlockSkill(node.id);
@@ -164,7 +192,6 @@
     node.canUnlock || (!interactive && node.prereqIds.length === 0);
 
   // ---- Narrow-screen list mode (branch tabs + vertical path, no sideways pan) ----
-  let listBranchId = $state<string | null>(null);
   const listBranch = $derived(
     branches.find((b) => b.id === listBranchId) ??
       branches.find((b) => b.nodes.some((n) => n.canUnlock)) ??
@@ -215,8 +242,12 @@
           aria-selected={isActiveBranch}
           onclick={() => {
             listBranchId = branch.id;
+            if (characterId) rememberLastSkillBranch(characterId, branch.id);
             const firstOpen = branch.nodes.find((n) => n.canUnlock) ?? branch.nodes[0];
-            if (firstOpen) selectedId = firstOpen.id;
+            if (firstOpen) {
+              selectedId = firstOpen.id;
+              if (characterId) rememberLastSkillNode(characterId, firstOpen.id);
+            }
           }}
           class="vk-chamfer-sm vk-tap flex shrink-0 cursor-pointer flex-col items-start justify-center border px-3 py-1.5 text-left transition {isActiveBranch
             ? 'bg-white/10'
@@ -243,7 +274,13 @@
           <div class="relative mb-2">
             <button
               type="button"
-              onclick={() => (selectedId = node.id)}
+              onclick={() => {
+                selectedId = node.id;
+                if (characterId) {
+                  rememberLastSkillBranch(characterId, node.branchId);
+                  rememberLastSkillNode(characterId, node.id);
+                }
+              }}
               aria-expanded={expanded}
               aria-label="{node.name}, {tierLabel(node)}, rank {node.rank} of {node.maxRank}"
               class="vk-tap flex w-full cursor-pointer items-center gap-3 border p-2.5 text-left transition {expanded ? 'bg-[#121826]' : 'bg-[#0d1017]/92'}"

@@ -3,6 +3,8 @@ import type { ChestSource, ItemRarity } from './item';
 export type RunPhase =
   | 'TITLE'
   | 'CHARACTER_SELECT'
+  | 'SETTINGS'
+  | 'BENCHMARK'
   | 'PLAYING'
   | 'LEVEL_UP'
   | 'CHEST_OPENING'

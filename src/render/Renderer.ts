@@ -38,8 +38,25 @@ import { OrdnanceRenderer } from './OrdnanceRenderer';
 import { MutationAuraRenderer } from './MutationAuraRenderer';
 import { getMutationDefinition } from '../data/mutations';
 import { MUTATION_SIGILS } from '../data/mutationVisuals';
+import { isCombatPhase } from '../engine/RunPhases';
+import { resolveRenderHzWithSetting } from '../engine/GameTiming';
+import {
+  settingsStore as engineSettingsStore,
+  type FrameRateSetting,
+  type GameSettings,
+  type QualityPreset,
+} from '../engine/SettingsStore';
 
 const MAX_AFTERIMAGES = 8;
+
+/** Title/character showcase framing, including Settings opened over the title. */
+function isShowcasePhase(world: World): boolean {
+  return (
+    world.phase === 'TITLE' ||
+    world.phase === 'CHARACTER_SELECT' ||
+    (world.phase === 'SETTINGS' && world.returnPhase === 'TITLE')
+  );
+}
 
 function createPoseSnapshot(): PlayerPoseSnapshot {
   return {
@@ -54,6 +71,15 @@ function createPoseSnapshot(): PlayerPoseSnapshot {
 
 export class Renderer implements GameRenderHost {
   private readonly quality = new RenderQuality();
+  private touch = false;
+  private settings: GameSettings = engineSettingsStore.get();
+  private worldRef: World | null = null;
+  private settingsUnsub: (() => void) | null = null;
+  private benchmarkQualityOverride: QualityPreset | null = null;
+  private benchmarkHzOverride: FrameRateSetting | null = null;
+  private appliedPreset: QualityPreset | null = null;
+  private appliedHz: FrameRateSetting | null = null;
+  private shakeScale = 1;
   private bloom: BloomFilter | null = null;
   private readonly inactive = new Container();
   private readonly app = new Application();
@@ -137,7 +163,10 @@ export class Renderer implements GameRenderHost {
 
   async init(canvas: HTMLCanvasElement, world: World): Promise<void> {
     const coarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-    this.quality.init(coarsePointer);
+    this.touch = coarsePointer;
+    this.settings = engineSettingsStore.get();
+    this.quality.init(coarsePointer, resolveRenderHzWithSetting(this.settings.frameRate));
+    this.quality.applyPreset(this.settings.quality, coarsePointer);
     await this.app.init({
       canvas,
       background: world.map.palette.voidBg,
@@ -287,7 +316,67 @@ export class Renderer implements GameRenderHost {
 
     this.resetCamera(world);
     this.syncQualityTier(world);
+    this.worldRef = world;
     this.ready = true;
+    this.appliedPreset = this.settings.quality;
+    this.appliedHz = this.settings.frameRate;
+    this.applySettingsVisuals();
+    this.settingsUnsub = engineSettingsStore.subscribe(() => this.onSettingsChanged());
+  }
+
+  /** Applies frame-rate-independent visual settings fields (shake strength, HUD blur tier). */
+  private applySettingsVisuals(): void {
+    this.shakeScale =
+      this.settings.screenShake === 'off' ? 0 : this.settings.screenShake === 'reduced' ? 0.4 : 1;
+  }
+
+  private onSettingsChanged(): void {
+    this.settings = engineSettingsStore.get();
+    this.applySettingsVisuals();
+    this.applyEffectiveQuality();
+  }
+
+  /** Reconciles settings + benchmark overrides with the live quality tier and canvas buffer. */
+  private applyEffectiveQuality(): void {
+    const preset = this.benchmarkQualityOverride ?? this.settings.quality;
+    const hz = this.benchmarkHzOverride ?? resolveRenderHzWithSetting(this.settings.frameRate);
+    const presetChanged = preset !== this.appliedPreset;
+    const hzChanged = hz !== this.appliedHz;
+    this.quality.setCadence(hz);
+    if (presetChanged) {
+      this.quality.applyPreset(preset, this.touch);
+      this.appliedPreset = preset;
+    }
+    this.appliedHz = hz;
+    if (presetChanged && this.ready && this.worldRef) {
+      this.resizeForQuality();
+      this.syncQualityTier(this.worldRef);
+    }
+  }
+
+  private resizeForQuality(): void {
+    const hostEl = this.app.canvas.parentElement;
+    const hostW = hostEl?.clientWidth ?? (typeof window !== 'undefined' ? window.innerWidth : 0);
+    const hostH = hostEl?.clientHeight ?? (typeof window !== 'undefined' ? window.innerHeight : 0);
+    if (hostW <= 0 || hostH <= 0) return;
+    this.lastHostW = hostW;
+    this.lastHostH = hostH;
+    this.lastDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    this.app.renderer.resize(hostW, hostH, this.quality.resolution);
+  }
+
+  setQualityOverride(preset: QualityPreset | null): void {
+    this.benchmarkQualityOverride = preset;
+    this.applyEffectiveQuality();
+  }
+
+  setFrameRateOverride(hz: FrameRateSetting | null): void {
+    this.benchmarkHzOverride = hz;
+    this.applyEffectiveQuality();
+  }
+
+  getQualityTier(): number {
+    return this.quality.tier;
   }
 
   private visualRandom(): number {
@@ -320,7 +409,7 @@ export class Renderer implements GameRenderHost {
 
   resetCamera(world: World): void {
     const p = worldToScreen(world.player.x, world.player.y, 0);
-    const isShowcase = world.phase === 'TITLE' || world.phase === 'CHARACTER_SELECT';
+    const isShowcase = isShowcasePhase(world);
     const viewW = this.app.screen?.width ?? 1280;
     const viewH = this.app.screen?.height ?? 720;
     const fitZoom = fitCameraZoom(viewW, viewH);
@@ -355,7 +444,7 @@ export class Renderer implements GameRenderHost {
       this.lastDpr = dpr;
       this.app.renderer.resize(hostW, hostH, this.quality.resolution);
     }
-    if (world.phase === 'PLAYING' && this.quality.sample(frameDt)) {
+    if (isCombatPhase(world.phase) && this.quality.sample(frameDt)) {
       // Fractional pixel ratios round the backing buffer. Reuse the layout size to avoid drift.
       this.app.renderer.resize(hostW || window.innerWidth,
         hostH || window.innerHeight, this.quality.resolution);
@@ -365,7 +454,7 @@ export class Renderer implements GameRenderHost {
     const p = world.player;
     const target = worldToScreen(p.x, p.y, 0);
 
-    const isTitle = world.phase === 'TITLE' || world.phase === 'CHARACTER_SELECT';
+    const isTitle = isShowcasePhase(world);
     const isDefeat = world.player.hp <= 0 || world.phase === 'GAME_OVER';
     const viewW = this.app.screen.width;
     const viewH = this.app.screen.height;
@@ -399,16 +488,17 @@ export class Renderer implements GameRenderHost {
     this.camX += (goalCamX - this.camX) * lerpFactor;
     this.camY += (goalCamY - this.camY) * lerpFactor;
 
-    // Directional decaying camera shake
+    // Directional decaying camera shake (scaled by the screen-shake accessibility setting)
     let shakeX = 0;
     let shakeY = 0;
-    if (world.shakeMag > 0.1) {
+    const shakeMag = world.shakeMag * this.shakeScale;
+    if (shakeMag > 0.1) {
       const jitter = (this.visualRandom() - 0.5) * 0.7;
       const sxDir = world.shakeDirX - world.shakeDirY;
       const syDir = (world.shakeDirX + world.shakeDirY) * 0.5;
       const sLen = Math.hypot(sxDir, syDir) || 1;
-      shakeX = ((sxDir / sLen) + jitter) * world.shakeMag;
-      shakeY = ((syDir / sLen) + jitter) * world.shakeMag;
+      shakeX = ((sxDir / sLen) + jitter) * shakeMag;
+      shakeY = ((syDir / sLen) + jitter) * shakeMag;
     }
 
     this.worldRoot.scale.set(this.camZoom);
@@ -672,14 +762,15 @@ export class Renderer implements GameRenderHost {
     this.aura.update(world, this.timeSec);
     this.renderTitleAtmosphere(isTitle, target.sx, target.sy, frameDt);
 
-    // 7) Damage numbers
-    this.damageTextPool.update(world, this.view, this.quality.current.numbers);
+    // 7) Damage numbers (can be disabled in settings)
+    const damageNumberLimit = this.settings.damageNumbers ? this.quality.current.numbers : 0;
+    this.damageTextPool.update(world, this.view, damageNumberLimit);
 
     // 8) Screen flash overlay (player hurt / level up) + subtle low-HP danger pulse
     // Simulation decays the flash in EffectsPhysics while PLAYING/CHEST_OPENING;
     // in paused/modal phases it never runs, so decay by render dt here at the
     // same rate instead of freezing the tint for the whole modal.
-    if (world.phase !== 'PLAYING' && world.phase !== 'CHEST_OPENING') {
+    if (!isCombatPhase(world.phase) && world.phase !== 'CHEST_OPENING') {
       if (world.screenFlashAlpha > 0.005) {
         world.screenFlashAlpha *= Math.exp(-10 * frameDt);
       } else {
@@ -692,7 +783,7 @@ export class Renderer implements GameRenderHost {
         .rect(0, 0, viewW, viewH)
         .fill({ color: world.screenFlashColor, alpha: world.screenFlashAlpha });
     }
-    if (world.phase === 'PLAYING' && p.hp > 0 && p.hp / Math.max(1, p.maxHp) < 0.3) {
+    if (isCombatPhase(world.phase) && p.hp > 0 && p.hp / Math.max(1, p.maxHp) < 0.3) {
       const danger = 0.22 + (Math.sin(this.timeSec * 6.5) * 0.5 + 0.5) * 0.26;
       const edge = 36;
       this.flashOverlay
@@ -701,7 +792,7 @@ export class Renderer implements GameRenderHost {
         .rect(0, 0, edge, viewH).fill({ color: 0xef4444, alpha: danger * 0.45 })
         .rect(viewW - edge, 0, edge, viewH).fill({ color: 0xef4444, alpha: danger * 0.45 });
     }
-    if (world.phase === 'PLAYING' && p.hp > 0) {
+    if (isCombatPhase(world.phase) && p.hp > 0) {
       if (isInsideNullField(world, p.x, p.y)) {
         // Nullified: violet interference vignette + flickering scan edges.
         const pulse = 0.55 + Math.sin(this.timeSec * 9) * 0.45;
@@ -736,7 +827,7 @@ export class Renderer implements GameRenderHost {
     const pp = worldToScreen(world.player.x, world.player.y, 0);
     const ps = shadowScaleForHeight(world.player.z);
     g.ellipse(pp.sx, pp.sy, 17 * ps, 8.5 * ps).fill({ color: 0x05060a, alpha: 0.48 * ps });
-    if (world.player.chillTimer > 0 && world.phase === 'PLAYING') {
+    if (world.player.chillTimer > 0 && isCombatPhase(world.phase)) {
       const cPulse = 0.7 + Math.sin(this.timeSec * 12) * 0.25;
       g.ellipse(pp.sx, pp.sy, 27, 13.5).stroke({ width: 2.2, color: 0x67e8f9, alpha: 0.62 * cPulse });
       g.ellipse(pp.sx, pp.sy, 20, 10).stroke({ width: 1.2, color: 0xe0f7ff, alpha: 0.5 * cPulse });
@@ -745,7 +836,7 @@ export class Renderer implements GameRenderHost {
         g.circle(pp.sx + Math.cos(a) * 27, pp.sy + Math.sin(a) * 13.5, 2.2).fill({ color: 0xe0f7ff, alpha: 0.8 });
       }
     }
-    if (world.phase === 'PLAYING' && isInsideNullField(world, world.player.x, world.player.y)) {
+    if (isCombatPhase(world.phase) && isInsideNullField(world, world.player.x, world.player.y)) {
       const nPulse = 0.6 + Math.sin(this.timeSec * 7) * 0.3;
       g.ellipse(pp.sx, pp.sy, 30, 15).stroke({ width: 2.2, color: 0x8b5cf6, alpha: 0.7 * nPulse });
       for (let k = 0; k < 4; k++) {
@@ -800,6 +891,45 @@ export class Renderer implements GameRenderHost {
         const sy = pp.sy + Math.sin(a) * 17 * bPulse;
         g.poly([sx, sy - 4, sx + 4, sy, sx, sy + 4, sx - 4, sy]).fill({ color: 0xfef08a, alpha: 0.85 });
       }
+    }
+
+    // Raigo Afterburner Vault: glowing steerable landing zone reticle on ground (z = 0)
+    if (world.player.vaultActive && world.player.dashTimer > 0) {
+      const vp = worldToScreen(world.player.x, world.player.y, 0);
+      const vr = 175 * (1 + world.getSkillRank('av_ab1_2a') * 0.22);
+      const rx = vr * ISO_SCALE_X;
+      const ry = vr * ISO_SCALE_Y;
+      const vPulse = 0.72 + Math.sin(this.timeSec * 22) * 0.28;
+      const progress = Math.max(0, Math.min(1, 1 - world.player.dashTimer / Math.max(0.05, world.player.vaultDuration ?? 0.82)));
+      g.ellipse(vp.sx, vp.sy, rx, ry)
+        .fill({ color: 0xff7a18, alpha: 0.12 + progress * 0.14 })
+        .stroke({ width: 3.0, color: 0xff7a18, alpha: 0.85 * vPulse });
+      g.ellipse(vp.sx, vp.sy, rx * (1 - progress * 0.75), ry * (1 - progress * 0.75))
+        .stroke({ width: 2.0, color: 0xfef08a, alpha: 0.9 });
+      g.moveTo(vp.sx - 12, vp.sy).lineTo(vp.sx + 12, vp.sy)
+        .moveTo(vp.sx, vp.sy - 6).lineTo(vp.sx, vp.sy + 6)
+        .stroke({ width: 2, color: 0xffffff, alpha: 0.9 });
+    }
+
+    // Kensei Shadow Echo wind-ghost silhouettes with shrinking countdown rings
+    for (let i = 0; i < world.shadowEchoes.length; i++) {
+      const echo = world.shadowEchoes[i]!;
+      if (!echo.active) continue;
+      const ep = worldToScreen(echo.x, echo.y, 0);
+      const u = Math.max(0, Math.min(1, echo.timer / Math.max(0.05, echo.maxTimer)));
+      const rad = (20 + u * 34) * echo.areaMult;
+      g.ellipse(ep.sx, ep.sy, rad * ISO_SCALE_X, rad * ISO_SCALE_Y)
+        .stroke({ width: 2.4, color: 0x818cf8, alpha: 0.82 });
+      g.ellipse(ep.sx, ep.sy, 16, 8).fill({ color: 0x6366f1, alpha: 0.35 });
+      // Spectral stickman ghost silhouette
+      g.moveTo(ep.sx, ep.sy - 2).lineTo(ep.sx, ep.sy - 28)
+        .stroke({ width: 5, color: 0x818cf8, alpha: 0.65, cap: 'round' });
+      g.circle(ep.sx, ep.sy - 36, 7.5)
+        .fill({ color: 0xa5b4fc, alpha: 0.58 })
+        .stroke({ width: 1.6, color: 0xffffff, alpha: 0.85 });
+      g.moveTo(ep.sx, ep.sy - 24)
+        .lineTo(ep.sx + Math.cos(echo.angle) * 20, ep.sy - 24 + Math.sin(echo.angle) * 12)
+        .stroke({ width: 3.2, color: 0xe0e7ff, alpha: 0.78, cap: 'round' });
     }
 
     // Pillar shadows (angled subtly to match light direction)
@@ -1618,6 +1748,8 @@ export class Renderer implements GameRenderHost {
 
   destroy(): void {
     this.destroyed = true;
+    this.settingsUnsub?.();
+    this.settingsUnsub = null;
     if (this.ready) {
       this.inactive.destroy({ children: true });
       this.bloom?.destroy();

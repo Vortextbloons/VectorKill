@@ -51,7 +51,7 @@
           class="vk-chamfer-sm flex h-11 w-11 items-center justify-center border bg-black/50 sm:h-14 sm:w-14"
           style:border-color={`${hud.passiveAccentHex}66`}
         >
-          <CharacterPortrait characterId={hud.characterId} size={48} class="h-full w-full" />
+          <CharacterPortrait characterId={hud.characterId} size={48} class="h-full w-full" loadout={hud.loadout} />
         </div>
         <div>
           <div class="flex items-center gap-2 font-mono text-[10px] font-bold tracking-[0.26em] text-zinc-400 uppercase">
@@ -470,6 +470,7 @@
                   accentHex={hud.passiveAccentHex}
                   skillPoints={hud.skillPoints}
                   interactive={true}
+                  characterId={hud.characterId}
                 />
               </div>
             </section>

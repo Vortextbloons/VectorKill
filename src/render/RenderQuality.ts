@@ -1,4 +1,5 @@
 import { resolveRenderHz, type RenderCadenceHz } from '../engine/GameTiming';
+import type { QualityPreset } from '../engine/SettingsStore';
 
 const levels = [
   { resolution: 0.85, particles: 200, numbers: 35, trail: 3 },
@@ -25,19 +26,46 @@ export class RenderQuality {
   private tailFrames = 0;
   private maxFrameMs = 0;
   private cadenceHz: RenderCadenceHz = 60;
+  private forcedTier: 0 | 1 | 2 | null = null;
 
   get current() { return levels[this.level]!; }
   get resolution() { return Math.min(window.devicePixelRatio || 1, this.current.resolution); }
   get bloom() { return this.level === 2; }
   /** Current tier index (0 low, 1 balanced, 2 ultra); additive accessor for tier-change side effects. */
   get tier() { return this.level; }
+  /** True when adaptive sampling may change tiers (Auto preset only). */
+  get adaptive() { return this.forcedTier === null; }
 
-  init(touch: boolean): void {
+  init(touch: boolean, cadenceHz: RenderCadenceHz = resolveRenderHz()): void {
     // Balanced startup everywhere; touch caps below ultra so bloom/high resolution never engage on mobile.
     this.level = 1;
     this.ceiling = touch ? 1 : 2;
+    this.forcedTier = null;
     this.fastSeconds = 0;
-    this.cadenceHz = resolveRenderHz();
+    this.cadenceHz = cadenceHz;
+    this.resetWindow();
+  }
+
+  /** Applies a settings preset. Fixed presets lock the tier; Auto restores adaptive sampling. */
+  applyPreset(preset: QualityPreset, touch: boolean): void {
+    if (preset === 'auto') {
+      this.forcedTier = null;
+      this.level = 1;
+      this.ceiling = touch ? 1 : 2;
+    } else {
+      const tier = preset === 'low' ? 0 : preset === 'balanced' ? 1 : 2;
+      this.forcedTier = tier;
+      this.level = tier;
+      this.ceiling = tier;
+    }
+    this.fastSeconds = 0;
+    this.resetWindow();
+  }
+
+  setCadence(cadenceHz: RenderCadenceHz): void {
+    if (this.cadenceHz === cadenceHz) return;
+    this.cadenceHz = cadenceHz;
+    this.fastSeconds = 0;
     this.resetWindow();
   }
 
@@ -49,6 +77,7 @@ export class RenderQuality {
   }
 
   sample(dt: number): boolean {
+    if (this.forcedTier !== null) return false;
     if (!(dt > 0) || !Number.isFinite(dt)) return false;
     const expectedMs = 1000 / this.cadenceHz;
     const frameMs = dt * 1000;

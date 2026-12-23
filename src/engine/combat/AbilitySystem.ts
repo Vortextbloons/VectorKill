@@ -1,7 +1,9 @@
 import { getAbilityBehavior, type AbilityContext } from '../../data/abilities';
 import type { TimeGhost } from '../../data/types';
 import type { World } from '../world/World';
+import { isCombatPhase } from '../RunPhases';
 import type { CombatHooks } from './CombatHooks';
+import { recordShadowEchoAction } from './LoadoutMechanics';
 import type { DamageSystem } from './DamageSystem';
 import type { WeaponSystem } from './WeaponSystem';
 
@@ -41,7 +43,7 @@ export class AbilitySystem {
   }
 
   triggerAbility(world: World, slot: 0 | 1): boolean {
-    if (world.phase !== 'PLAYING' || world.player.hp <= 0) return false;
+    if (!isCombatPhase(world.phase) || world.player.hp <= 0) return false;
     const p = world.player;
     if (p.chargeTimer > 0) return false;
     const cfg = world.character.abilities[slot];
@@ -102,6 +104,7 @@ export class AbilitySystem {
     world.travel.cast(world, slot);
     world.arts.cast(world, this.damage, slot);
     this.hooks.runOnAbilityCast(world, slot);
+    recordShadowEchoAction(world, slot === 0 ? 'ability0' : 'ability1', aimAngle);
     return true;
   }
 

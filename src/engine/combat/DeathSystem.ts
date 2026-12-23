@@ -175,27 +175,42 @@ export class DeathSystem {
       // No skill points here: levels divisible by 3 are the sole source.
       if (arch.boss) {
         world.bossKills++;
-        world.spawnRingParticle(enemy.x, enemy.y, 9, 28, 260, accentColor, 0.72, true);
-        world.addShake(19, dirX, dirY);
-        world.addHitStop(0.09);
+        world.spawnDecal(enemy.x, enemy.y, enemy.radius * 2.8, 0x09040c, 'scorch', 28, 0.72);
+        world.spawnRingParticle(enemy.x, enemy.y, 9, 24, 150, 0xffffff, 0.38, true);
+        world.spawnRingParticle(enemy.x, enemy.y, 12, 32, 260, accentColor, 0.68, true);
+        world.spawnRingParticle(enemy.x, enemy.y, 16, 40, 380, 0xfef08a, 0.88, true);
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2;
+          world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 32, a, 120 + (k % 2) * 36, k % 2 === 0 ? 0xffffff : accentColor, 0.34);
+        }
+        world.spawnParticleBurst(enemy.x, enemy.y, 32, 38, accentColor, 150, 440, 3.5, 8.5, 0.32, 0.78, 280, 'spark', true);
+        world.spawnParticleBurst(enemy.x, enemy.y, 28, 24, 0xfbbf24, 120, 360, 3, 7, 0.28, 0.68, 120, 'ember', true);
+        world.spawnParticleBurst(enemy.x, enemy.y, 26, 20, 0x1e293b, 60, 210, 8, 18, 0.4, 0.85, 20, 'dust', false);
+        world.addShake(22, dirX, dirY);
+        world.addHitStop(0.11);
+        world.addScreenFlash(0xffffff, 0.48);
       }
       const greater = enemy.eliteModifier2 !== 'none';
       const secondCfg = greater && enemy.eliteModifier2 !== 'none' ? ELITE_MODIFIERS[enemy.eliteModifier2] : undefined;
-      world.addHitStop(greater ? 0.075 : 0.055);
-      world.addShake(greater ? 13 : 11.5, dirX, dirY);
-      world.addScreenFlash(greater ? 0xffd166 : 0xfbbf24, greater ? 0.28 : 0.22);
+      world.addHitStop(greater ? 0.08 : 0.058);
+      world.addShake(greater ? 14.5 : 12.5, dirX, dirY);
+      world.addScreenFlash(greater ? 0xffd166 : 0xfbbf24, greater ? 0.32 : 0.24);
       world.events.push('elite_death', enemy.x, enemy.y, enemy.z + 28, dirX, dirY, greater ? 2 : 1, 0xfbbf24);
-      world.spawnRingParticle(enemy.x, enemy.y, 12, 14, 86, 0xfbbf24, 0.36, true);
-      world.spawnRingParticle(enemy.x, enemy.y, 10, 8, 50, 0xfef08a, 0.24, true);
+      world.spawnDecal(enemy.x, enemy.y, enemy.radius * 1.9, 0x120b05, 'scorch', 16, 0.55);
+      world.spawnRingParticle(enemy.x, enemy.y, 12, 16, 118, 0xfbbf24, 0.42, true);
+      world.spawnRingParticle(enemy.x, enemy.y, 10, 8, 66, 0xffffff, 0.24, true);
       if (secondCfg) {
-        world.spawnRingParticle(enemy.x, enemy.y, 16, 10, 118, secondCfg.ringColor, 0.42, true);
-        world.spawnParticleBurst(enemy.x, enemy.y, 30, 16, secondCfg.ringColor, 110, 330, 3, 7, 0.24, 0.55, 320, 'spark', true);
+        world.spawnRingParticle(enemy.x, enemy.y, 16, 12, 146, secondCfg.ringColor, 0.48, true);
+        world.spawnParticleBurst(enemy.x, enemy.y, 30, 18, secondCfg.ringColor, 115, 350, 3, 7.5, 0.24, 0.58, 300, 'spark', true);
       }
-      world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 28, enemy.deathSplitAngle, 52, 0xfef08a, 0.24);
-      world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 28, enemy.deathSplitAngle + 1.57, 40, 0xfbbf24, 0.2);
-      world.spawnParticleBurst(enemy.x, enemy.y, 26, 20, 0xfbbf24, 130, 350, 3, 7, 0.25, 0.58, 280, 'spark', true);
-      world.spawnParticleBurst(enemy.x, enemy.y, 24, 14, accentColor, 90, 270, 3, 7.5, 0.28, 0.62, 420, 'shard', true);
-      world.spawnParticleBurst(enemy.x, enemy.y, 8, 6, 0x1e293b, 50, 140, 6, 12, 0.3, 0.55, 30, 'dust', false);
+      world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 28, enemy.deathSplitAngle, 68, 0xffffff, 0.26);
+      world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 28, enemy.deathSplitAngle + 1.57, 54, 0xfbbf24, 0.22);
+      world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 28, enemy.deathSplitAngle + 0.78, 44, accentColor, 0.2);
+      world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 28, enemy.deathSplitAngle - 0.78, 44, accentColor, 0.2);
+      world.spawnParticleBurst(enemy.x, enemy.y, 26, 26, 0xfbbf24, 140, 380, 3, 7.5, 0.25, 0.62, 260, 'spark', true);
+      world.spawnParticleBurst(enemy.x, enemy.y, 22, 12, 0xfef08a, 90, 260, 2.4, 5.4, 0.22, 0.5, 110, 'ember', true);
+      world.spawnParticleBurst(enemy.x, enemy.y, 24, 16, accentColor, 95, 290, 3, 8, 0.28, 0.65, 420, 'shard', true);
+      world.spawnParticleBurst(enemy.x, enemy.y, 8, 10, 0x1e293b, 55, 165, 7, 15, 0.34, 0.62, 25, 'dust', false);
 
       spawnXpGem(world, enemy.x, enemy.y, enemy.xpValue);
       spawnChest(world, enemy.x, enemy.y, 'elite');
@@ -218,15 +233,20 @@ export class DeathSystem {
         world.events.push('death', enemy.x, enemy.y, enemy.z + 18, dirX, dirY, kind === 'bisect' ? 2 : 1, accentColor);
       }
       if (kind === 'bisect') {
-        world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 22, enemy.deathSplitAngle + 0.2, 34, 0xffffff, 0.18);
-        world.spawnParticleBurst(enemy.x, enemy.y, enemy.z + 22, 8, accentColor, 90, 240, 2, 4.5, 0.16, 0.36, 300, 'spark', true);
+        world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 18, 6, enemy.radius * 1.4, accentColor, 0.18, true);
+        world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 22, enemy.deathSplitAngle + 0.18, 44, 0xffffff, 0.2);
+        world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 22, enemy.deathSplitAngle - 0.12, 30, accentColor, 0.16);
+        world.spawnParticleBurst(enemy.x, enemy.y, enemy.z + 22, 11, accentColor, 100, 265, 2.2, 5, 0.16, 0.38, 280, 'spark', true);
       } else if (kind === 'shatter') {
-        world.spawnRingParticle(enemy.x, enemy.y, 8, 8, enemy.radius * 1.25, accentColor, 0.2, true);
-        world.spawnParticleBurst(enemy.x, enemy.y, enemy.z + 24, 12, accentColor, 100, 280, 3, 6.5, 0.22, 0.5, 420, 'shard', true);
-        world.spawnParticleBurst(enemy.x, enemy.y, 8, 4, 0x1e293b, 40, 120, 5, 10, 0.24, 0.44, 30, 'dust', false);
+        world.spawnRingParticle(enemy.x, enemy.y, 10, 8, enemy.radius * 1.75, accentColor, 0.24, true);
+        world.spawnRingParticle(enemy.x, enemy.y, 14, 4, enemy.radius * 1.0, 0xffffff, 0.16, true);
+        world.spawnParticleBurst(enemy.x, enemy.y, enemy.z + 24, 16, accentColor, 110, 310, 3, 7, 0.22, 0.52, 400, 'shard', true);
+        world.spawnParticleBurst(enemy.x, enemy.y, 8, 6, 0x1e293b, 45, 140, 6, 12, 0.26, 0.48, 25, 'dust', false);
+      } else {
+        world.spawnRingParticle(enemy.x, enemy.y, 8, 6, enemy.radius * 1.3, accentColor, 0.18, true);
       }
-      world.spawnParticleBurst(enemy.x, enemy.y, enemy.z + 20, 7, accentColor, 70, 210, 2, 4.8, 0.16, 0.38, 360, 'shard', true);
-      world.spawnParticleBurst(enemy.x, enemy.y, 8, 3, 0x111520, 35, 95, 6, 11, 0.24, 0.44, 20, 'dust', false);
+      world.spawnParticleBurst(enemy.x, enemy.y, enemy.z + 20, 9, accentColor, 80, 235, 2.2, 5.2, 0.16, 0.4, 340, 'shard', true);
+      world.spawnParticleBurst(enemy.x, enemy.y, 8, 5, 0x111520, 40, 115, 6, 12, 0.26, 0.48, 20, 'dust', false);
     }
 
     // Centralized onKill hook dispatch for ALL player kills. Cascade gating is the

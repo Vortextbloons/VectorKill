@@ -4,7 +4,7 @@ import { applyBurnStack } from '../engine/combat/StatusEffectSystem';
 import { ITEM_MAP } from './items';
 import { countAilments } from './statusEffects';
 import { childProcCoeff, isAirborne } from './procScaling';
-import { getSkillTreeForCharacter } from './skillTrees';
+import { resolveSkillTree } from './loadouts';
 import type { DamageSource, Enemy, ItemRarity, Projectile } from './types';
 
 export const FLASK_RADIUS = 145;
@@ -96,7 +96,7 @@ export class RelicItems {
   level(w: World) {
     if (!w.getItemStacks('scholars_inkpot') || ++this.levels < 3) return;
     this.levels = 0;
-    const tree = getSkillTreeForCharacter(w.character.id);
+    const tree = resolveSkillTree(w.character.id, w.loadout);
     if (tree.branches.some(b => b.nodes.some(node => w.getSkillRank(node.id) < node.maxRank))) {
       w.player.skillPoints++;
       w.events.push('skill_point', w.player.x, w.player.y, 56, 0, 0, 1, gold);
@@ -133,7 +133,7 @@ export class RelicItems {
     this.cue(w, 0x67e8f9, 247, 92);
     while (this.arcs > 0) {
       this.arcs--;
-      damage.chainLightning(w, w.player.x, w.player.y, 25, -1, w.computedWeaponStats.damage * (0.6 + 0.2 * (n - 1)), 1 + n, 0.8, 0, true, 'static_loom');
+      damage.chainLightning(w, w.player.x, w.player.y, 25, -1, w.computedWeaponStats.damage * (0.6 + 0.2 * (n - 1)), 1 + n, 0.8, 0, 'static_loom');
     }
   }
 
@@ -217,7 +217,7 @@ export class RelicItems {
     p.moveSpeed *= 1 + this.ailments * (0.02 / 3);
     const ledgerStacks = w.getItemStacks('ailment_ledger');
     const ledger = ledgerStacks ? this.ailments * (0.01 + Math.floor((ledgerStacks - 1) / 2) * 0.01) : 0;
-    if (silk || ledger) stats.cooldown = Math.max(0.1, stats.cooldown / (1 + silk + ledger));
+    if (silk || ledger) stats.cooldown = Math.max(0.04, stats.cooldown / (1 + silk + ledger));
     const compass = w.getItemStacks('mercury_compass');
     const speed = compass ? Math.max(0, p.moveSpeed / w.character.moveSpeed - 1) * (1 + Math.floor((compass - 1) / 2)) * 0.5 : 0;
     const abacus = w.getItemStacks('ironclad_abacus');

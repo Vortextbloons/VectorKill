@@ -266,12 +266,6 @@
                     {choice.description}
                   </p>
 
-                  {#if choice.locksOut}
-                    <p class="mt-2 text-[11px] font-medium text-amber-300/90">
-                      Can't combine with {choice.locksOut}
-                    </p>
-                  {/if}
-
                   <div class="mt-4 mb-5 flex items-center gap-2">
                     {#if choice.infinite}
                       <span
@@ -397,11 +391,6 @@
                       {choice.description}
                     </p>
 
-                    {#if choice.locksOut}
-                      <p class="mt-1.5 text-[10px] font-medium text-amber-300/90">
-                        Can't combine with {choice.locksOut}
-                      </p>
-                    {/if}
                   </div>
                 </div>
 

@@ -1,6 +1,13 @@
 import { pickWeighted } from './weightedRoll';
 import { canProc, childProcCoeff, critProcScale, isAirborne } from './procScaling';
 import { enemyHasTag, extendAilments } from './statusEffects';
+import {
+  MORTAR_BASE_DMG,
+  MORTAR_STACK_DMG,
+  PAPER_DART_DMG_MULT,
+  PAPER_DART_STACK_DMG,
+  SPRING_DMG_MULT,
+} from './ordnanceItems';
 import { NO_HIT_OVERRIDE, normalizeUpgradeRegistry } from './upgradeDefinitions';
 import type {
   ActiveUpgrade,
@@ -227,7 +234,7 @@ export interface ItemHookContext {
   ) => void;
   reduceWeaponCooldownRatio: (ratio: number) => void;
   reduceAbilityCooldownRatio: (ratio: number) => void;
-  triggerChainLightning: (x: number, y: number, z: number, excludeId: number, damage: number, bounces: number) => void;
+  triggerChainLightning: (x: number, y: number, z: number, excludeId: number, damage: number, bounces: number, itemProcId?: string) => void;
   applyBleed: (enemy: Enemy, dps: number, duration: number, stackBonus: number) => void;
   applyBurn: (enemy: Enemy, dps: number, duration: number) => void;
   refreshNearbyBurns: (x: number, y: number, radius: number, duration: number, excludeId?: number) => void;
@@ -265,6 +272,14 @@ export interface ItemHookContext {
   ) => void;
   /** Fires a one-shot thunderclap burst centered on a target (Storm Coil bridge proc). */
   triggerThunderclap: (x: number, y: number, radius: number, damage: number) => void;
+  /** Fires a delayed/on-hit ordnance item's proc directly on a target (Chimera Spool bridge). */
+  triggerOrdnanceProc: (
+    itemId: 'paper_dart' | 'spring_trap_nail' | 'sky_mortar_seal',
+    enemy: Enemy,
+    damage: number,
+    procCoeff: number,
+    critTier: number,
+  ) => void;
   /** True while the triggering hit is one of Split-Reed Whistle's echoes. */
   isMicroEcho: boolean;
 }
@@ -331,7 +346,7 @@ export const ITEM_REGISTRY = normalizeUpgradeRegistry<ItemDefinition>()({
     procKind: 'lightning',
     fireProc: (enemy, ctx) => {
       const dmg = Math.max(12, Math.round(ctx.weaponDamage * (0.6 + (ctx.stacks - 1) * 0.2)));
-      ctx.triggerChainLightning(enemy.x, enemy.y, enemy.z + 22, -1, dmg, 1 + ctx.stacks);
+      ctx.triggerChainLightning(enemy.x, enemy.y, enemy.z + 22, -1, dmg, 1 + ctx.stacks, 'static_loom');
     },
   },
   mercury_compass: {
@@ -539,7 +554,7 @@ export const ITEM_REGISTRY = normalizeUpgradeRegistry<ItemDefinition>()({
       const scale = critProcScale(ctx.procCritTier);
       const bounces = (1 + ctx.stacks) * scale;
       const dmg = Math.max(8, Math.round(ctx.damageDealt * (CHAIN_BASE_DMG + (ctx.stacks - 1) * CHAIN_STACK_DMG) * (1 + 0.5 * (scale - 1))));
-      ctx.triggerChainLightning(enemy.x, enemy.y, enemy.z + 22, enemy.id, dmg, bounces);
+      ctx.triggerChainLightning(enemy.x, enemy.y, enemy.z + 22, enemy.id, dmg, bounces, 'chain_spark');
       ctx.notifyItemProc(enemy, 'chain_spark');
       return NO_HIT_OVERRIDE;
     },
@@ -548,7 +563,7 @@ export const ITEM_REGISTRY = normalizeUpgradeRegistry<ItemDefinition>()({
       const scale = critProcScale(ctx.procCritTier);
       const bounces = (1 + ctx.stacks) * scale;
       const dmg = Math.max(8, Math.round(base * (CHAIN_BASE_DMG + (ctx.stacks - 1) * CHAIN_STACK_DMG) * (1 + 0.5 * (scale - 1))));
-      ctx.triggerChainLightning(enemy.x, enemy.y, enemy.z + 22, -1, dmg, bounces);
+      ctx.triggerChainLightning(enemy.x, enemy.y, enemy.z + 22, -1, dmg, bounces, 'chain_spark');
     },
   },
   crimson_needle: {
@@ -1014,6 +1029,11 @@ export const ITEM_REGISTRY = normalizeUpgradeRegistry<ItemDefinition>()({
     rarity: 'common',
     tags: ['item'],
     accentColor: '#e2e8f0',
+    procKind: 'shatter',
+    fireProc: (enemy, ctx) => {
+      const dmg = Math.max(8, Math.round(ctx.weaponDamage * (PAPER_DART_DMG_MULT + (ctx.stacks - 1) * PAPER_DART_STACK_DMG)));
+      ctx.triggerOrdnanceProc('paper_dart', enemy, dmg, childProcCoeff(ctx.procCoeff, 0.5), ctx.critTier);
+    },
   },
   tattered_banner: {
     name: 'Tattered Banner',
@@ -1042,6 +1062,11 @@ export const ITEM_REGISTRY = normalizeUpgradeRegistry<ItemDefinition>()({
     rarity: 'rare',
     tags: ['item', 'launch'],
     accentColor: '#2dd4bf',
+    procKind: 'shatter',
+    fireProc: (enemy, ctx) => {
+      const dmg = Math.max(8, Math.round(ctx.weaponDamage * SPRING_DMG_MULT));
+      ctx.triggerOrdnanceProc('spring_trap_nail', enemy, dmg, childProcCoeff(ctx.procCoeff, 0.45), ctx.critTier);
+    },
   },
   sky_mortar_seal: {
     name: 'Sky-Mortar Seal',
@@ -1049,6 +1074,11 @@ export const ITEM_REGISTRY = normalizeUpgradeRegistry<ItemDefinition>()({
     rarity: 'legendary',
     tags: ['item', 'ember', 'launch'],
     accentColor: '#fbbf24',
+    procKind: 'shatter',
+    fireProc: (enemy, ctx) => {
+      const dmg = Math.max(25, Math.round(ctx.weaponDamage * (MORTAR_BASE_DMG + (ctx.stacks - 1) * MORTAR_STACK_DMG)));
+      ctx.triggerOrdnanceProc('sky_mortar_seal', enemy, dmg, childProcCoeff(ctx.procCoeff, 0.6), ctx.critTier);
+    },
   },
   powder_keg_core: {
     name: 'Powder-Keg Core',

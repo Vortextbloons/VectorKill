@@ -111,9 +111,12 @@ export function playSkyArrowCall(core: AudioCore): void {
 
 export function playSolarNova(core: AudioCore): void {
   if (!core.canPlay('solar_nova', 90)) return;
-  core.tone(210, 44, 0, 0.3, 0.28, 'triangle');
-  core.tone(660, 1320, 0, 0.14, 0.09, 'sine');
-  core.noiseSweep(3200, 320, 0.24, 0.22);
+  core.tone(210, 32, 0, 0.38, 0.36, 'triangle');
+  core.tone(86, 26, 0.015, 0.42, 0.24, 'sine');
+  core.tone(660, 1320, 0, 0.16, 0.11, 'sine');
+  core.tone(1320, 1980, 0.02, 0.22, 0.06, 'triangle');
+  core.noiseSweep(4400, 220, 0.32, 0.26, 'lowpass', 1.0);
+  core.noiseSweep(6400, 1600, 0.12, 0.16, 'highpass', 0.8);
 }
 
 export function playVolleyFan(core: AudioCore): void {
@@ -200,7 +203,9 @@ export function playZeroGDrop(core: AudioCore): void {
 
 export function playHuntersCompass(core: AudioCore): void {
   if (!core.canPlay('hunters_compass', 120)) return;
-  core.tone(1174.66, 1568, 0, 0.075, 0.06, 'sine');
+  core.tone(1174.66, 1568, 0, 0.11, 0.08, 'sine');
+  core.tone(2349.32, 1760, 0.02, 0.1, 0.04, 'triangle');
+  core.noiseSweep(4600, 2200, 0.045, 0.055, 'bandpass', 2.4);
 }
 
 export function playJadeWardShatter(core: AudioCore): void {

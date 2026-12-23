@@ -2,62 +2,27 @@ import type { AudioCore } from "./AudioCore";
 
 export function playStarfall(core: AudioCore): void {
   if (!core.canPlay('starfall', 160)) return;
-  const ctx = core.ctx!;
-  const out = core.compressor!;
-  const t = ctx.currentTime;
-  const osc = ctx.createOscillator();
-  const g = ctx.createGain();
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(1280, t);
-  osc.frequency.exponentialRampToValueAtTime(340, t + 0.32);
-  g.gain.setValueAtTime(0.001, t);
-  g.gain.linearRampToValueAtTime(0.12, t + 0.03);
-  g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
-  osc.connect(g);
-  g.connect(out);
-  osc.start(t);
-  osc.stop(t + 0.36);
-  core.trackVoice(0.36);
+  core.tone(1320, 320, 0, 0.36, 0.135, 'sine');
+  core.tone(2640, 880, 0.02, 0.28, 0.065, 'triangle');
+  core.noiseSweep(4600, 620, 0.34, 0.16, 'bandpass', 1.6);
+  core.tone(210, 68, 0.08, 0.28, 0.16, 'triangle');
 }
 
 export function playLightning(core: AudioCore): void {
   if (!core.canPlay('lightning', 75)) return;
-  const ctx = core.ctx!;
-  const out = core.compressor!;
-  const t = ctx.currentTime;
-  const osc = ctx.createOscillator();
-  const g = ctx.createGain();
-  osc.type = 'sawtooth';
-  osc.frequency.setValueAtTime(1600, t);
-  osc.frequency.exponentialRampToValueAtTime(240, t + 0.08);
-  g.gain.setValueAtTime(0.08, t);
-  g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
-  osc.connect(g);
-  g.connect(out);
-  osc.start(t);
-  osc.stop(t + 0.1);
-  core.trackVoice(0.1);
+  const j = 0.9 + Math.random() * 0.2;
+  core.tone(1900 * j, 180 * j, 0, 0.11, 0.11, 'sawtooth');
+  core.tone(210 * j, 48, 0, 0.12, 0.18, 'triangle');
+  core.noiseSweep(7800, 900, 0.11, 0.2, 'highpass', 0.8);
 }
 
 export function playShrineCharge(core: AudioCore, progress: number): void {
   if (!core.canPlay('shrine_charge', 180)) return;
-  const ctx = core.ctx!;
-  const out = core.compressor!;
-  const t = ctx.currentTime;
-  const osc = ctx.createOscillator();
-  const g = ctx.createGain();
-  osc.type = 'sine';
-  const base = 320 + Math.min(1, Math.max(0, progress)) * 520;
-  osc.frequency.setValueAtTime(base, t);
-  osc.frequency.exponentialRampToValueAtTime(base * 1.18, t + 0.14);
-  g.gain.setValueAtTime(0.001, t);
-  g.gain.linearRampToValueAtTime(0.11, t + 0.015);
-  g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
-  osc.connect(g);
-  g.connect(out);
-  osc.start(t);
-  osc.stop(t + 0.18);
-  core.trackVoice(0.18);
+  const pr = Math.min(1, Math.max(0, progress));
+  const base = 320 + pr * 540;
+  core.tone(base, base * 1.18, 0, 0.17, 0.11, 'sine');
+  core.tone(base * 1.5, base * 1.77, 0.015, 0.15, 0.06 + pr * 0.03, 'triangle');
+  core.noiseSweep(900 + pr * 1600, 2200 + pr * 2200, 0.12, 0.04 + pr * 0.04, 'bandpass', 2.4);
 }
 
 export function playShrineActivate(core: AudioCore): void {
@@ -130,109 +95,34 @@ export function playWindstreamBoost(core: AudioCore): void {
 
 export function playBrazierExplode(core: AudioCore): void {
   if (!core.canPlay('brazier_explode', 65)) return;
-  const ctx = core.ctx!;
-  const out = core.compressor!;
-  const t = ctx.currentTime;
-
-  const osc = ctx.createOscillator();
-  const g = ctx.createGain();
-  osc.type = 'sawtooth';
-  const lp = ctx.createBiquadFilter();
-  lp.type = 'lowpass';
-  lp.frequency.setValueAtTime(420, t);
-  lp.frequency.exponentialRampToValueAtTime(85, t + 0.3);
-
-  osc.frequency.setValueAtTime(118, t);
-  osc.frequency.exponentialRampToValueAtTime(28, t + 0.32);
-  g.gain.setValueAtTime(0.38, t);
-  g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
-  osc.connect(lp);
-  lp.connect(g);
-  g.connect(out);
-  osc.start(t);
-  osc.stop(t + 0.36);
-  core.trackVoice(0.36);
-
-  if (core.noiseBuffer) {
-    const src = ctx.createBufferSource();
-    src.buffer = core.noiseBuffer;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(1150, t);
-    filter.frequency.exponentialRampToValueAtTime(260, t + 0.28);
-    const ng = ctx.createGain();
-    ng.gain.setValueAtTime(0.3, t);
-    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
-    src.connect(filter);
-    filter.connect(ng);
-    ng.connect(out);
-    src.start(t);
-    src.stop(t + 0.32);
-    core.trackVoice(0.32);
-  }
+  // Thunderous fiery blast: sub-bass drop + distorted saw roar + wide fire noise + debris snap
+  core.tone(128, 24, 0, 0.46, 0.44, 'triangle');
+  core.tone(66, 20, 0.015, 0.54, 0.34, 'sine');
+  core.tone(160, 36, 0, 0.34, 0.24, 'sawtooth');
+  core.noiseSweep(4600, 95, 0.46, 0.36, 'lowpass', 1.0);
+  core.noiseSweep(6800, 1200, 0.16, 0.24, 'highpass', 0.8);
 }
 
 export function playZoneEnter(core: AudioCore): void {
   if (!core.canPlay('zone_enter', 900)) return;
-  const ctx = core.ctx!;
-  const out = core.compressor!;
-  const t = ctx.currentTime;
-
-  const osc = ctx.createOscillator();
-  const g = ctx.createGain();
-  osc.type = 'triangle';
-  osc.frequency.setValueAtTime(392, t);
-  osc.frequency.exponentialRampToValueAtTime(523.25, t + 0.14);
-  g.gain.setValueAtTime(0.001, t);
-  g.gain.linearRampToValueAtTime(0.075, t + 0.03);
-  g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
-  osc.connect(g);
-  g.connect(out);
-  osc.start(t);
-  osc.stop(t + 0.38);
-  core.trackVoice(0.38);
+  core.tone(392, 523.25, 0, 0.38, 0.085, 'triangle');
+  core.tone(587.33, 783.99, 0.05, 0.44, 0.06, 'sine');
+  core.noiseSweep(600, 2200, 0.32, 0.055, 'bandpass', 2.0);
 }
 
 export function playVacuumPulse(core: AudioCore): void {
   if (!core.canPlay('vacuum', 90)) return;
-  const ctx = core.ctx!;
-  const out = core.compressor!;
-  const t = ctx.currentTime;
-
-  const osc = ctx.createOscillator();
-  const g = ctx.createGain();
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(420, t);
-  osc.frequency.exponentialRampToValueAtTime(110, t + 0.16);
-  g.gain.setValueAtTime(0.001, t);
-  g.gain.linearRampToValueAtTime(0.12, t + 0.04);
-  g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
-  osc.connect(g);
-  g.connect(out);
-  osc.start(t);
-  osc.stop(t + 0.19);
-  core.trackVoice(0.19);
+  core.tone(480, 92, 0, 0.22, 0.16, 'sine');
+  core.tone(240, 62, 0.02, 0.2, 0.12, 'triangle');
+  core.noiseSweep(2800, 320, 0.2, 0.15, 'bandpass', 2.2);
 }
 
 export function playAbilityReady(core: AudioCore, slotNum = 1): void {
   if (!core.canPlay('ability_ready_' + Math.round(slotNum), 260)) return;
-  const ctx = core.ctx!;
-  const out = core.compressor!;
-  const t = ctx.currentTime;
   const base = slotNum >= 2 ? 784 : 659.25;
-  const osc = ctx.createOscillator();
-  const g = ctx.createGain();
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(base, t);
-  osc.frequency.setValueAtTime(base * 1.25, t + 0.045);
-  g.gain.setValueAtTime(0.001, t);
-  g.gain.linearRampToValueAtTime(0.075, t + 0.01);
-  g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
-  osc.connect(g);
-  g.connect(out);
-  osc.start(t);
-  osc.stop(t + 0.2);
-  core.trackVoice(0.2);
+  core.tone(base, base, 0, 0.11, 0.08, 'sine');
+  core.tone(base * 1.25, base * 1.25, 0.042, 0.18, 0.085, 'triangle');
+  core.tone(base * 2.5, base * 2.5, 0.048, 0.2, 0.045, 'sine');
 }
 
 export function playFlowState(core: AudioCore): void {
@@ -287,9 +177,10 @@ export function playVelocityEdge(core: AudioCore): void {
 
 export function playStormAegisPulse(core: AudioCore): void {
   if (!core.canPlay('storm_aegis_pulse', 120)) return;
-  core.tone(196, 58, 0, 0.34, 0.3, 'triangle');
+  core.tone(196, 48, 0, 0.36, 0.34, 'triangle');
   core.tone(659, 988, 0.02, 0.3, 0.12, 'sine');
-  core.tone(1318, 1760, 0.05, 0.22, 0.07, 'sine');
+  core.tone(1318, 1760, 0.05, 0.24, 0.075, 'sine');
+  core.noiseSweep(5200, 420, 0.26, 0.2, 'bandpass', 1.2);
 }
 
 export function playAegisOverflow(core: AudioCore): void {
@@ -300,8 +191,9 @@ export function playAegisOverflow(core: AudioCore): void {
 
 export function playStoredKinetic(core: AudioCore): void {
   if (!core.canPlay('stored_kinetic', 150)) return;
-  core.tone(320, 980, 0, 0.18, 0.12, 'triangle');
-  core.tone(1440, 1920, 0.04, 0.14, 0.07, 'sine');
+  core.tone(320, 980, 0, 0.2, 0.14, 'triangle');
+  core.tone(1440, 1920, 0.04, 0.16, 0.08, 'sine');
+  core.noiseSweep(1600, 5600, 0.14, 0.12, 'bandpass', 1.8);
 }
 
 export function playSkybreakerSlam(core: AudioCore): void {

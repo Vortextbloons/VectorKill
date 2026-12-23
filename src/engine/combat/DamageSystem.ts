@@ -1,4 +1,3 @@
-import { spawnXpGem } from '../LootSystem';
 import { WARD_RECHARGE_DELAY } from '../../data/items';
 import { ELITE_MODIFIERS, getEnemyArchetype } from '../../data/enemies';
 import { getPassiveBehavior, type PassiveContext, type PassiveHitModifier } from '../../data/passives';
@@ -16,7 +15,10 @@ import {
 } from '../../data/procScaling';
 import { PRISM_REFRACT_KB_MULT } from '../../data/weapons/prismLock';
 import type { World } from '../world/World';
+import { createProjectileSlot } from '../world/EntityFactories';
+import { isCombatPhase } from '../RunPhases';
 import type { CombatHooks } from './CombatHooks';
+import { triggerPrismConduitProc } from './LoadoutMechanics';
 import { applyDamagePolicyInto, createDamageRequest } from './DamagePolicies';
 import { normalizeDirection, type DeathSystem } from './DeathSystem';
 import { getEnemySlowFraction, outgoingDamage, type StatusEffectSystem } from './StatusEffectSystem';
@@ -89,7 +91,9 @@ export class DamageSystem {
   }
 
   private readonly mechanics: UpgradeMechanics;
-  private readonly stageCtx: DamageStageContext = {
+  // Depth-indexed damage stage contexts: nested procs (e.g. a crit shard fired
+  // from onCrit) re-enter applyDamage and must never clobber the outer hit.
+  private readonly stagePool: DamageStageContext[] = Array.from({ length: 16 }, () => ({
     world: null!,
     req: null!,
     proj: null,
@@ -107,7 +111,126 @@ export class DamageSystem {
     finalDamage: 0,
     procCoeff: 1,
     procCritTier: 0,
-  };
+  }));
+  private stageDepth = 0;
+  // Synthetic hit projectiles let non-projectile player damage run the same
+  // onHit mutation/item hooks as weapon shots without allocating per hit.
+  private readonly syntheticHitPool: Projectile[] = Array.from({ length: 16 }, (_, i) =>
+    createProjectileSlot(-1000 - i),
+  );
+  private syntheticHitDepth = 0;
+
+  private acquireStage(): DamageStageContext {
+    const stage = this.stagePool[Math.min(this.stageDepth, this.stagePool.length - 1)]!;
+    this.stageDepth++;
+    return stage;
+  }
+
+  private releaseStage(): void {
+    if (this.stageDepth > 0) this.stageDepth--;
+  }
+
+  private acquireSyntheticHit(
+    world: World,
+    req: DamageRequest,
+    enemy: Enemy,
+    dirX: number,
+    dirY: number,
+    procCoeff: number,
+  ): Projectile {
+    const p = this.syntheticHitPool[Math.min(this.syntheticHitDepth, this.syntheticHitPool.length - 1)]!;
+    this.syntheticHitDepth++;
+    const stats = world.computedWeaponStats;
+    const prof = world.weapon.projectile;
+    p.body = null;
+    p.uppercut = false;
+    p.bounces = 0;
+    p.refreshed = false;
+    p.id = -1000 - this.syntheticHitDepth;
+    p.active = true;
+    p.kind = world.weapon.kind;
+    p.x = enemy.x;
+    p.y = enemy.y;
+    p.z = enemy.z;
+    p.startX = enemy.x;
+    p.startY = enemy.y;
+    p.vx = 0;
+    p.vy = 0;
+    p.angle = Math.atan2(dirY, dirX);
+    p.baseAngle = p.angle;
+    p.speed = stats.projectileSpeed;
+    p.radius = prof.radius * stats.area;
+    p.collisionScale = prof.collisionScale;
+    p.trailInterval = prof.trailInterval;
+    p.arcWidth = prof.arcWidth;
+    p.damage = stats.damage;
+    p.critChance = req.critChance ?? stats.critChance;
+    p.critMultiplier = req.critMultiplier ?? stats.critMultiplier;
+    p.knockbackXY = req.knockbackXY ?? stats.knockbackXY;
+    p.knockbackZ = req.knockbackZ ?? stats.knockbackZ;
+    p.pierceLeft = 1;
+    p.ricochetLeft = 0;
+    p.life = p.maxLife = Math.max(0.01, stats.duration);
+    p.color = req.color ?? world.weapon.color;
+    p.coreColor = req.coreColor ?? world.weapon.coreColor;
+    p.alpha = 1;
+    p.scale = stats.area;
+    p.verdant = false;
+    p.isEcho = false;
+    p.isSplitChild = false;
+    p.isAbility = req.source === 'ability';
+    p.hasSplit = false;
+    p.orbitActive = false;
+    p.orbitAngle = 0;
+    p.orbitRadius = 0;
+    p.orbitSpeed = 0;
+    p.orbitRadialSpeed = 0;
+    p.swingIndex = 0;
+    p.attackId = world.player.attackCounter;
+    p.vacuumMode = false;
+    p.impactPopMode = false;
+    p.emberMode = false;
+    p.isChargedShot = false;
+    p.chargeBlastRadius = 0;
+    p.homing = false;
+    p.boomerangMode = false;
+    p.boomerangState = 0;
+    p.boomerangPauseTimer = 0;
+    p.boomerangReturnCritBonus = 0;
+    p.isOverkillBolt = false;
+    p.procCoeff = procCoeff;
+    p.pinballDamageMult = 1;
+    p.pinballScaleMult = 1;
+    p.isDawnLance = false;
+    p.isSquall = false;
+    p.squallTickTimer = 0;
+    p.squallKills = 0;
+    p.bindingMode = false;
+    p.prismFacet = -1;
+    p.lensMask = 0;
+    p.prismBoosted = false;
+    p.prismPierceHits = 0;
+    p.prismCorridorChild = false;
+    p.isShuriken = false;
+    p.curveFactor = 0;
+    p.shurikenSpin = 0;
+    p.shurikenReturning = false;
+    p.shurikenChakram = false;
+    p.isRepeaterBolt = false;
+    p.isBackstepArrow = false;
+    p.isPilebunker = false;
+    p.tags.length = 0;
+    for (let i = 0; i < world.weapon.tags.length; i++) p.tags.push(world.weapon.tags[i]!);
+    p.hitCount = 0;
+    p.trailStart = 0;
+    p.trailCount = 0;
+    p.trailTimer = 0;
+    return p;
+  }
+
+  private releaseSyntheticHit(): void {
+    if (this.syntheticHitDepth > 0) this.syntheticHitDepth--;
+  }
 
   constructor(
     private readonly hooks: CombatHooks,
@@ -127,6 +250,8 @@ export class DamageSystem {
   reset(): void {
     this.swingKills.clear();
     this.scratchDepth = 0;
+    this.stageDepth = 0;
+    this.syntheticHitDepth = 0;
     this.mechanics.reset();
   }
 
@@ -197,7 +322,8 @@ export class DamageSystem {
     const isFullPassive = world.player.momentum >= 0.99 || world.player.passiveOverdriveTimer > 0;
     // Full Momentum/Focus/Pressure supercharges every proc you trigger (+50% coefficient).
     const effectiveProcCoeff = req.fromPlayer ? boostedProcCoeff(procCoeffOf(req), isFullPassive) : procCoeffOf(req);
-    const stage = this.stageCtx;
+    const stage = this.acquireStage();
+    try {
     stage.world = world;
     stage.req = req;
     stage.proj = proj;
@@ -216,8 +342,9 @@ export class DamageSystem {
     bonusCrit = stage.bonusCrit;
     isLongshot = stage.isLongshot;
 
-    // Conditional mutation & item damage multiplier hooks
-    if (req.applySourceModifiers) {
+    // Conditional mutation & item damage multiplier hooks apply to every
+    // player-sourced hit, not just weapon projectiles.
+    if (req.fromPlayer) {
       dmgMult *= this.hooks.runGetDamageMult(world, enemy);
     }
 
@@ -249,14 +376,16 @@ export class DamageSystem {
     this.mechanics.modifyCritMultiplier(stage);
     critMult = stage.critMult;
 
-    if (isCrit && req.triggerPassiveHit) {
-      const passiveBehavior = getPassiveBehavior(world.character.passive.id);
-      if (passiveBehavior.onProjectileCrit) {
-        this.dirtyWorldRef = world;
-        this.passiveCtxScratch.player = world.player;
-        this.passiveCtxScratch.params = world.passiveParams;
-        passiveBehavior.onProjectileCrit(this.passiveCtxScratch);
-        this.dirtyWorldRef = null;
+    if (isCrit) {
+      if (req.fromPlayer) {
+        const passiveBehavior = getPassiveBehavior(world.character.passive.id);
+        if (passiveBehavior.onProjectileCrit) {
+          this.dirtyWorldRef = world;
+          this.passiveCtxScratch.player = world.player;
+          this.passiveCtxScratch.params = world.passiveParams;
+          passiveBehavior.onProjectileCrit(this.passiveCtxScratch);
+          this.dirtyWorldRef = null;
+        }
       }
       this.mechanics.onCrit(stage);
     }
@@ -302,6 +431,15 @@ export class DamageSystem {
     if (req.fromPlayer) {
       enemy.lastHitByPlayer = true;
       world.recordPlayerHitDealt(finalDmg, isCrit);
+      if (isCrit && world.character.id === 'kyoka' && req.source !== 'ability') {
+        const conduits = world.prismConduits;
+        for (let ci = 0; ci < conduits.length; ci++) {
+          if (conduits[ci]!.active) {
+            triggerPrismConduitProc(world, enemy.x, enemy.y, enemy.z, req.color || 0x22d3ee, world.computedWeaponStats.damage * 1.15, this, null);
+            break;
+          }
+        }
+      }
     }
 
     // Volatile elite: absorbs N player hits, then primes a telegraphed retaliation blast.
@@ -337,8 +475,18 @@ export class DamageSystem {
     this.kbScratch.xy = req.knockbackXY ?? 0;
     this.kbScratch.z = req.knockbackZ ?? 0;
 
-    if (req.triggerOnHitHooks && proj && canProc(finalProcCoeff)) {
-      this.hooks.runOnHit(world, proj, enemy, hookCritTier, finalDmg, this.kbScratch, dirX, dirY, finalProcCoeff, req.isMicroEcho === true);
+    if (req.triggerOnHitHooks && canProc(finalProcCoeff) && req.fromPlayer) {
+      const rolledCritTier = isCrit ? critTier : 0;
+      if (proj) {
+        this.hooks.runOnHit(world, proj, enemy, rolledCritTier, finalDmg, this.kbScratch, dirX, dirY, finalProcCoeff, req.isMicroEcho === true, hookCritTier);
+      } else {
+        const hitProj = this.acquireSyntheticHit(world, req, enemy, dirX, dirY, finalProcCoeff);
+        try {
+          this.hooks.runOnHit(world, hitProj, enemy, rolledCritTier, finalDmg, this.kbScratch, dirX, dirY, finalProcCoeff, req.isMicroEcho === true, hookCritTier);
+        } finally {
+          this.releaseSyntheticHit();
+        }
+      }
     }
 
     // Allow item hooks (e.g. Seismic Anvil) to augment launches from abilities
@@ -501,6 +649,7 @@ export class DamageSystem {
         hookCritTier,
         damageSource,
         req.triggerOnHitHooks,
+        this.hooks,
       );
     }
     res.applied = true;
@@ -520,6 +669,9 @@ export class DamageSystem {
     res.knockbackZ = this.kbScratch.z;
     res.procCoeff = finalProcCoeff;
     return res;
+    } finally {
+      this.releaseStage();
+    }
   }
 
 
@@ -537,15 +689,37 @@ export class DamageSystem {
     source: DamageSource = 'radial_burst',
     procCoeff?: number,
     inheritedCritTier = 0,
+    critChance = 0,
+    critMultiplier = 0,
   ): void {
     const burstCoeff = procCoeff ?? SOURCE_PROC_COEFF[source];
     if (damage > 0) {
       world.ordnance.queueFuse(world, x, y, radius, damage, color, source);
     }
     if (!skipRing) {
-      world.spawnRingParticle(x, y, 8, 12, radius, color, 0.26, true);
+      world.spawnRingParticle(x, y, 8, 12, radius, color, 0.3, true);
+      if (radius >= 80) {
+        world.spawnRingParticle(x, y, 14, 6, radius * 0.56, 0xffffff, 0.2, true);
+      }
     }
-    world.spawnParticleBurst(x, y, 16, 8, color, 70, 220, 2, 4.5, 0.14, 0.3, 200, 'spark', true);
+    const big = radius >= 100;
+    world.spawnParticleBurst(x, y, 16, big ? 16 : 10, color, 85, big ? 310 : 240, 2.2, big ? 6 : 4.8, 0.16, big ? 0.42 : 0.32, 210, 'spark', true);
+    if (radius >= 80) {
+      world.spawnParticleBurst(x, y, 14, big ? 10 : 6, 0xfef08a, 65, 220, 2, 4.4, 0.16, 0.34, 150, 'ember', true);
+      world.spawnParticleBurst(x, y, 6, big ? 7 : 4, 0x1e293b, 40, 140, 6, big ? 14 : 10, 0.28, 0.52, 25, 'dust', false);
+    }
+    if (big) {
+      for (let k = 0; k < 4; k++) {
+        const a = (k / 4) * Math.PI * 2 + 0.38;
+        world.spawnSlashLine(x + Math.cos(a) * 10, y + Math.sin(a) * 10, 16, a, radius * 0.48, k % 2 === 0 ? 0xffffff : color, 0.2);
+      }
+      if (radius >= 115) {
+        world.spawnDecal(x, y, radius * 0.5, 0x1a0f0a, 'scorch', 9, 0.44);
+      }
+      if (!skipRing) {
+        world.addShake(Math.min(7.5, radius * 0.042), 0, -1);
+      }
+    }
 
     const scratch = this.acquireScratch();
     try {
@@ -564,6 +738,9 @@ export class DamageSystem {
           color,
           procCoeff: burstCoeff,
           inheritedCritTier: inheritedCritTier || undefined,
+          canCrit: critChance > 0,
+          critChance,
+          critMultiplier: critMultiplier > 0 ? critMultiplier : undefined,
         }));
       }
     } finally {
@@ -585,7 +762,6 @@ export class DamageSystem {
     bounces: number,
     parentProcCoeff = 1,
     parentCritTier = 0,
-    dropMiniGem = false,
     itemProcId?: string,
   ): void {
     let cx = startX;
@@ -669,9 +845,11 @@ export class DamageSystem {
         this.chainHitIds[hitCount++] = best.id;
       }
 
-      world.spawnLightningBolt(cx, cy, cz, best.x, best.y, best.z + 24, 0x7dd3fc, 0.16);
+      world.spawnLightningBolt(cx, cy, cz, best.x, best.y, best.z + 24, 0x7dd3fc, 0.18);
+      world.spawnRingParticle(best.x, best.y, best.z + 20, 6, 30, 0x7dd3fc, 0.16, true);
+      world.spawnParticleBurst(best.x, best.y, best.z + 24, 5, 0xe0f2fe, 75, 220, 1.8, 3.8, 0.1, 0.22, 80, 'spark', true);
 
-      const hit = this.applyDamage(world, applyDamagePolicyInto(this.chainReq, 'secondaryEffect', {
+      this.applyDamage(world, applyDamagePolicyInto(this.chainReq, 'secondaryEffect', {
         source: 'chain_lightning',
         target: best,
         baseDamage: damage,
@@ -683,7 +861,6 @@ export class DamageSystem {
         inheritedCritTier: parentCritTier || undefined,
       }));
 
-      if (dropMiniGem && hit.killed) spawnXpGem(world, best.x, best.y, 1);
       if (itemProcId) this.hooks.notifyItemProc(world, best, itemProcId, hopCoeff, parentCritTier);
       cx = best.x;
       cy = best.y;
@@ -745,7 +922,7 @@ export class DamageSystem {
 
   hurtPlayer(world: World, damage: number, fromX: number, fromY: number, launchVz = 0): boolean {
     const p = world.player;
-    if (p.invulnTimer > 0 || world.phase !== 'PLAYING') return false;
+    if (p.invulnTimer > 0 || !isCombatPhase(world.phase)) return false;
 
     // Displacement: landed hits shove the player (and optionally launch them),
     // scaled down by displacement resist (Iron Bracer / Titan Retaliation).
@@ -826,11 +1003,15 @@ export class DamageSystem {
 
     p.invulnTimer = 0.65;
     p.hitFlashTimer = 0.16;
-    world.addShake(11.5, fromX, fromY);
-    world.addHitStop(0.032);
-    world.addScreenFlash(0xef4444, 0.38);
-    world.spawnParticleBurst(p.x, p.y, 24, 9, 0xef4444, 90, 240, 2, 4.8, 0.16, 0.36, 260, 'spark', true);
-    world.spawnRingParticle(p.x, p.y, 12, 10, 44, 0xef4444, 0.2, true);
+    world.addShake(13, fromX, fromY);
+    world.addHitStop(0.042);
+    world.addScreenFlash(0xef4444, 0.44);
+    world.spawnParticleBurst(p.x, p.y, 24, 15, 0xef4444, 100, 290, 2.2, 5.5, 0.18, 0.42, 260, 'spark', true);
+    world.spawnParticleBurst(p.x, p.y, 20, 7, 0x7f1d1d, 70, 190, 3, 6, 0.22, 0.44, 340, 'shard', false);
+    world.spawnRingParticle(p.x, p.y, 12, 10, 68, 0xef4444, 0.26, true);
+    world.spawnRingParticle(p.x, p.y, 18, 6, 40, 0xfef2f2, 0.18, true);
+    world.spawnSlashLine(p.x, p.y, 26, Math.atan2(fromY, fromX) + 0.35, 48, 0xef4444, 0.2);
+    world.spawnSlashLine(p.x, p.y, 26, Math.atan2(fromY, fromX) - 0.55, 34, 0xfca5a5, 0.16);
     const fl = Math.hypot(fromX, fromY) || 1;
     world.playerDeathDirX = fromX / fl;
     world.playerDeathDirY = fromY / fl;

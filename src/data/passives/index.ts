@@ -1,6 +1,8 @@
 import { prismChamberPassive } from './prismChamber';
 import { keenSightPassive } from './keenSight';
 import { momentumPassive } from './momentum';
+import { shadowEchoPassive } from './shadowEcho';
+import { refractiveOverheatPassive } from './refractiveOverheat';
 import type { PassiveBehavior } from './types';
 
 export * from './types';
@@ -29,6 +31,8 @@ export const PASSIVE_BEHAVIORS = {
   momentum: momentumPassive,
   keen_sight: keenSightPassive,
   prism_chamber: prismChamberPassive,
+  shadow_echo: shadowEchoPassive,
+  refractive_overheat: refractiveOverheatPassive,
 } as const satisfies Record<string, PassiveBehavior>;
 
 export function getPassiveBehavior(id: string): PassiveBehavior {

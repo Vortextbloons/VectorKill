@@ -328,19 +328,19 @@ export class StatResolver {
 
     // Phoenix Ember active aura: +20% attack speed per stack while revive is ready
     if (this.hasReviveItem && player.phoenixKillsLeft <= 0 && this.phoenixEmberStacks > 0) {
-      this.finalStats.cooldown = Math.max(0.1, this.finalStats.cooldown / (1 + PHOENIX_AURA_ASPD * this.phoenixEmberStacks));
+      this.finalStats.cooldown = Math.max(0.04, this.finalStats.cooldown / (1 + PHOENIX_AURA_ASPD * this.phoenixEmberStacks));
     }
 
     // Tempo Metronome: +12% attack speed per stack for 2.5s after casting SPACE or E
     if (player.metronomeTimer > 0 && this.tempoMetronomeStacks > 0) {
-      this.finalStats.cooldown = Math.max(0.1, this.finalStats.cooldown / (1 + METRONOME_ASPD_BONUS * this.tempoMetronomeStacks));
+      this.finalStats.cooldown = Math.max(0.04, this.finalStats.cooldown / (1 + METRONOME_ASPD_BONUS * this.tempoMetronomeStacks));
     }
 
     // Stored Kinetic: +20% attack speed for every unused Gale Step charge banked.
     if (this.skillMechanics.storedKinetic) {
       const banked = player.abilities[0].charges;
       if (banked > 0) {
-        this.finalStats.cooldown = Math.max(0.1, this.finalStats.cooldown / (1 + 0.2 * banked));
+        this.finalStats.cooldown = Math.max(0.04, this.finalStats.cooldown / (1 + 0.2 * banked));
       }
     }
 
@@ -364,7 +364,7 @@ export class StatResolver {
 
     // Meltdown Redline heat steadily boosts swing speed while engaged in Overdrive
     if (player.redlineHeat > 0) {
-      this.finalStats.cooldown = Math.max(0.1, this.finalStats.cooldown / (1 + player.redlineHeat * 0.5));
+      this.finalStats.cooldown = Math.max(0.04, this.finalStats.cooldown / (1 + player.redlineHeat * 0.5));
     }
 
     const slipstreamMult = player.slipstreamTimer > 0 ? (player.slipstreamPower ?? 1.55) : 1;

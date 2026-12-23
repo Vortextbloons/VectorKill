@@ -6,6 +6,7 @@ import type { Projectile } from '../../data/types';
 import type { WeaponFireContext, WeaponUpdateContext } from '../../data/weaponBehavior';
 import { MAX_PROJ_HIT_IDS, type World } from '../world/World';
 import type { CombatHooks } from './CombatHooks';
+import { recordShadowEchoAction } from './LoadoutMechanics';
 
 export class WeaponSystem {
   private echoCoefficient = 0.5;
@@ -520,6 +521,7 @@ export class WeaponSystem {
       this.fireCtx.bloodDmgMult = 1 + BLOOD_OVERCHARGE_DMG_PER_STACK * bloodStacks;
       this.fireCtx.bloodSizeMult = 1 + BLOOD_OVERCHARGE_SIZE_PER_STACK * bloodStacks;
       behavior.onFire(this.fireCtx);
+      recordShadowEchoAction(world, 'weapon', aimAngle);
     } finally {
       this.echoCoefficient = 0.5;
       world.relics.roll = 0;

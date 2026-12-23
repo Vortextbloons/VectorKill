@@ -1,4 +1,5 @@
 import { isPrismWeapon, type WeaponCombatPort } from '../../data/weaponBehavior';
+import { handleSpiritRepeaterHit, triggerPrismConduitProc, updateGaleShurikenCurve } from './LoadoutMechanics';
 import type { DamageRequest, Enemy, Projectile, StormCoil } from '../../data/types';
 import { childProcCoeff } from '../../data/procScaling';
 import {
@@ -223,6 +224,9 @@ export class ProjectileSystem {
           proj.vy = Math.sin(proj.angle) * proj.speed;
         }
       }
+      if (proj.isShuriken) {
+        updateGaleShurikenCurve(world, proj, dt);
+      }
 
       proj.x += proj.vx * dt;
       proj.y += proj.vy * dt;
@@ -385,6 +389,7 @@ export class ProjectileSystem {
 
         if (isPrismWeapon(world.weaponBehavior)) {
           this.activeWorld = world;
+          const prevMarks = enemy.fractureMarks ?? 0;
           world.weaponBehavior.onProjectileHit?.(
             world,
             proj,
@@ -395,9 +400,20 @@ export class ProjectileSystem {
             hitResult.finalDamage,
             this.prismPort,
           );
+          if ((enemy.fractureMarks ?? 0) > prevMarks) {
+            triggerPrismConduitProc(world, enemy.x, enemy.y, enemy.z, 0x22d3ee, world.computedWeaponStats.damage * 1.15, this.damage, this.weapons);
+          }
           if (hitResult.killed) {
             world.weaponBehavior.onProjectileKill?.(world, enemy, this.prismPort);
           }
+        }
+
+        if (proj.isRepeaterBolt && !proj.isEcho && enemy.state === 'alive') {
+          handleSpiritRepeaterHit(world, enemy, this.damage, this.weapons);
+        }
+
+        if (proj.isRepeaterBolt && !proj.isEcho && enemy.state === 'alive') {
+          handleSpiritRepeaterHit(world, enemy, this.damage, this.weapons);
         }
 
         if (proj.isDawnLance && world.player.dawnLancePending) {
@@ -686,6 +702,10 @@ export class ProjectileSystem {
           sa.isFinal ? 210 : 70,
           sa.isFinal,
           'ability',
+          undefined,
+          0,
+          sa.critChance,
+          sa.critMultiplier,
         );
         if (sa.slowDuration > 0 || sa.burnDuration > 0) {
           const hitCnt = world.spatialHash.queryRadius(sa.x, sa.y, sa.radius, this.skyScratch);

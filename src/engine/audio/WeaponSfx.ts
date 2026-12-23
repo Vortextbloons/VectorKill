@@ -190,23 +190,10 @@ export function playFrostShatter(core: AudioCore): void {
 
 export function playCrossCut(core: AudioCore): void {
   if (!core.canPlay('cross_cut', 55)) return;
-  const ctx = core.ctx!;
-  const out = core.compressor!;
-  const t = ctx.currentTime;
-  for (const f of [1320, 1760]) {
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(f, t);
-    osc.frequency.exponentialRampToValueAtTime(480, t + 0.09);
-    g.gain.setValueAtTime(0.09, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
-    osc.connect(g);
-    g.connect(out);
-    osc.start(t);
-    osc.stop(t + 0.11);
-    core.trackVoice(0.11);
-  }
+  core.tone(1380, 440, 0, 0.11, 0.11, 'triangle');
+  core.tone(1820, 520, 0.014, 0.1, 0.095, 'triangle');
+  core.noiseSweep(6800, 1200, 0.085, 0.18, 'highpass', 0.9);
+  core.noiseSweep(4800, 900, 0.08, 0.14, 'bandpass', 1.5, 0.018);
 }
 
 export function playTetherPin(core: AudioCore): void {
@@ -423,27 +410,8 @@ export function playBrittleFrost(core: AudioCore): void {
 
 export function playCinderTick(core: AudioCore): void {
   if (!core.canPlay('cinder_tick', 110)) return;
-  const ctx = core.ctx!;
-  const out = core.compressor!;
-  const t = ctx.currentTime;
-  if (core.noiseBuffer) {
-    const src = ctx.createBufferSource();
-    src.buffer = core.noiseBuffer;
-    const f = ctx.createBiquadFilter();
-    f.type = 'bandpass';
-    f.Q.value = 3;
-    f.frequency.setValueAtTime(2200, t);
-    f.frequency.exponentialRampToValueAtTime(900, t + 0.05);
-    const ng = ctx.createGain();
-    ng.gain.setValueAtTime(0.045, t);
-    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
-    src.connect(f);
-    f.connect(ng);
-    ng.connect(out);
-    src.start(t);
-    src.stop(t + 0.07);
-    core.trackVoice(0.07);
-  }
+  core.noiseSweep(2800, 820, 0.065, 0.075, 'bandpass', 2.4);
+  core.tone(640, 220, 0, 0.045, 0.04, 'triangle');
 }
 
 export function playCinderProc(core: AudioCore): void {

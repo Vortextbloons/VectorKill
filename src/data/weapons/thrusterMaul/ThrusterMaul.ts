@@ -816,6 +816,8 @@ export class ThrusterMaul implements ForgeWeaponPort {
       p.attackCounter++;
     }
     // Hammer Throw: launch the maul out on a rocket chain instead of swinging locally.
+    const baseDuration = w.weapon.stats.duration > 0 ? w.weapon.stats.duration : 0.48;
+    const flightMult = Math.max(0.5, Math.min(2.5, stats.duration / baseDuration));
     const throwRank = !echo && !isParryCounter ? w.getMutationStacks('hammer_throw') : 0;
     if (throwRank) {
       this.thrownMaulOut = true;
@@ -853,7 +855,7 @@ export class ThrusterMaul implements ForgeWeaponPort {
         radius: q?.radius ?? w.weapon.projectile.radius * stats.area, scale: stats.area,
       } as unknown as Projectile;
       const dmg = baseDmg * this.swingPower * (this.hot || p.momentum >= 0.75 ? 1.2 : 1) * (1 + 0.2 * (throwRank - 1));
-      const maxDur = 0.72 + Math.min(0.45, (throwRank - 1) * 0.08);
+      const maxDur = (0.72 + Math.min(0.45, (throwRank - 1) * 0.08)) * flightMult;
       this.place('thrown_maul', p.x + dx * 28, p.y + dy * 28, maxDur, 36 * w.relics.attackSize, dmg, angle, null, 0);
       w.spawnParticleBurst(p.x + dx * 24, p.y + dy * 24, 22, 12, fire, 90, 280, 2, 5, 0.12, 0.3, 140, 'ember', true);
       w.events.push('maul_throw', p.x, p.y, 22, dx, dy, throwRank, fire);
@@ -888,64 +890,72 @@ export class ThrusterMaul implements ForgeWeaponPort {
     const push = (q?.knockbackXY ?? stats.knockbackXY) * (this.hot || p.momentum >= 0.5 ? 1.2 : 1) * overKbMult * pitRimBoost;
     const liftBase = (q?.knockbackZ ?? stats.knockbackZ) * pitRimBoost;
     const charge = w.getMutationStacks('thermite_core');
+    // Multi-shot weapons stats fan the maul's arc; duration scales launch carry.
+    const shots = Math.max(1, Math.floor(stats.projectileCount));
+    const bonusPierce = Math.max(0, Math.floor(stats.pierce) - Math.floor(w.weapon.stats.pierce));
     let count = 0;
     let tips = 0;
-    for (let i = 0; i < w.activeEnemyCount; i++) {
-      const e = w.enemies[i]!;
-      if (e.state !== 'alive' || e.spawnDelay > 0) continue;
-      const u = e.x - p.x;
-      const v = e.y - p.y;
-      const dist = Math.hypot(u, v);
-      if (dist > r || u * dx + v * dy < dist * Math.cos(half)) continue;
-      const tip = isParryCounter || dist >= r * 0.75;
-      const heavy = e.isElite || e.archetypeId === 'brute' || e.displacementResist >= 0.5;
-      const airborne = isAirborne(e) || e.vz > 20;
-      const mult = (tip ? 1.5 : 1) * (heavy ? 1 + e.displacementResist * 0.5 : 1);
-      const wasBurning = e.burnTimer > 0;
-      // Live Grenade: swinging at an already-charged enemy detonates it immediately and spreads fresh charges!
-      const detonated = this.detonateChargeOn(w, e, true);
-      if (charge && !detonated) {
-        this.place('charge', e.x, e.y, 1.5, 92, stats.damage * charge * 0.85, 0, e);
-      }
+    for (let shot = 0; shot < shots; shot++) {
+      const shotAngle = shots > 1 ? angle + (shot - (shots - 1) * 0.5) * stats.spreadAngle : angle;
+      const sdx = Math.cos(shotAngle);
+      const sdy = Math.sin(shotAngle);
+      for (let i = 0; i < w.activeEnemyCount; i++) {
+        const e = w.enemies[i]!;
+        if (e.state !== 'alive' || e.spawnDelay > 0) continue;
+        const u = e.x - p.x;
+        const v = e.y - p.y;
+        const dist = Math.hypot(u, v);
+        if (dist > r || u * sdx + v * sdy < dist * Math.cos(half)) continue;
+        const tip = isParryCounter || dist >= r * 0.75;
+        const heavy = e.isElite || e.archetypeId === 'brute' || e.displacementResist >= 0.5;
+        const airborne = isAirborne(e) || e.vz > 20;
+        const mult = (tip ? 1.5 : 1) * (heavy ? 1 + e.displacementResist * 0.5 : 1);
+        const wasBurning = e.burnTimer > 0;
+        // Live Grenade: swinging at an already-charged enemy detonates it immediately and spreads fresh charges!
+        const detonated = this.detonateChargeOn(w, e, true);
+        if (charge && !detonated) {
+          this.place('charge', e.x, e.y, 1.5, 92, stats.damage * charge * 0.85, 0, e);
+        }
 
-      const hitPush = tip && homeRun ? push * (3.0 + 0.5 * homeRun) : push * (tip ? 2 : 1);
-      const hitLift = tip && homeRun ? Math.min(liftBase, 85) : liftBase;
-      const bonusSpike = airborne && meteorSpike ? stats.damage * (0.25 * meteorSpike) : 0;
+        const hitPush = tip && homeRun ? push * (3.0 + 0.5 * homeRun) : push * (tip ? 2 : 1);
+        const hitLift = tip && homeRun ? Math.min(liftBase, 85) : liftBase;
+        const bonusSpike = airborne && meteorSpike ? stats.damage * (0.25 * meteorSpike) : 0;
 
-      this.hit(e, power * mult + bonusSpike, u || dx * 0.001, v || dy * 0.001, hitPush, hitLift, q);
-      if (this.result.killed) {
-        e.deathTimer = e.deathMaxTime = Math.max(e.deathTimer, 0.55 + e.vz / 360);
-      }
-      e.maulFlight = tip && homeRun ? 2.1 : 1.8;
-      e.maulLastTarget = -1;
-      e.maulChain = e.maulCooldown = e.maulHang = e.maulBounces = 0;
+        this.hit(e, power * mult + bonusSpike, u || sdx * 0.001, v || sdy * 0.001, hitPush, hitLift, q);
+        if (this.result.killed) {
+          e.deathTimer = e.deathMaxTime = Math.max(e.deathTimer, 0.55 + e.vz / 360);
+        }
+        e.maulFlight = (tip && homeRun ? 2.1 : 1.8) * flightMult;
+        e.maulLastTarget = -1;
+        e.maulChain = e.maulCooldown = e.maulHang = e.maulBounces = 0;
 
-      if (tip && homeRun) {
-        e.maulHomeRun = true;
-        e.maulPierceLeft = 2 * homeRun;
-        w.spawnRingParticle(e.x, e.y, 20, 10, 48, 0xfff3c4, 0.22, true);
-      } else {
-        e.maulHomeRun = false;
-        e.maulPierceLeft = 0;
-      }
+        if (tip && (homeRun || bonusPierce > 0)) {
+          e.maulHomeRun = homeRun > 0;
+          e.maulPierceLeft = 2 * homeRun + bonusPierce;
+          w.spawnRingParticle(e.x, e.y, 20, 10, 48, 0xfff3c4, 0.22, true);
+        } else {
+          e.maulHomeRun = false;
+          e.maulPierceLeft = 0;
+        }
 
-      // Meteor Spike: hitting an airborne enemy spikes them straight into the floor.
-      if (airborne && meteorSpike && e.state === 'alive') {
-        e.vz = -780;
-        e.maulSpiked = meteorSpike;
-        e.maulFlight = Math.max(e.maulFlight, 0.65);
-        w.spawnParticleBurst(e.x, e.y, e.z + 12, 8, 0xffd166, 60, 200, 2, 5, 0.14, 0.3, 420, 'spark', true);
-      }
+        // Meteor Spike: hitting an airborne enemy spikes them straight into the floor.
+        if (airborne && meteorSpike && e.state === 'alive') {
+          e.vz = -780;
+          e.maulSpiked = meteorSpike;
+          e.maulFlight = Math.max(e.maulFlight, 0.65 * flightMult);
+          w.spawnParticleBurst(e.x, e.y, e.z + 12, 8, 0xffd166, 60, 200, 2, 5, 0.14, 0.3, 420, 'spark', true);
+        }
 
-      if (wasBurning && (slam || this.hot)) {
-        this.detonateSlagAt(w, e);
-      }
+        if (wasBurning && (slam || this.hot)) {
+          this.detonateSlagAt(w, e);
+        }
 
-      if (tip) {
-        tips++;
-        w.spawnParticleBurst(e.x, e.y, 22, 9, gold, 90, 350, 2, 5, 0.18, 0.4, 180, 'spark', true);
+        if (tip) {
+          tips++;
+          w.spawnParticleBurst(e.x, e.y, 22, 9, gold, 90, 350, 2, 5, 0.18, 0.4, 180, 'spark', true);
+        }
+        count++;
       }
-      count++;
     }
     if (q) {
       for (let i = 0; !echo && i < w.activeMirrorSilhouetteCount; i++) {

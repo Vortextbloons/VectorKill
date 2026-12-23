@@ -220,6 +220,32 @@ export interface PlayerState {
   prismAmmoRatio?: number;
   prismTriadActive?: boolean;
   prismShiftFlash?: number;
+  // ---- Alternate Loadout Runtime State (zero-alloc) ----
+  /** Kensei Shadow Echo passive: 0..2 choreography beats before spawning a wind-ghost. */
+  shadowEchoCount?: number;
+  shadowEchoLastKind?: 'weapon' | 'ability0' | 'ability1';
+  shadowEchoLastAngle?: number;
+  /** Yumi Spirit Repeater: queued follow-up bolts in the current 3-bolt burst. */
+  repeaterBurstLeft?: number;
+  repeaterBurstTimer?: number;
+  repeaterBurstAngle?: number;
+  /** Raigo Afterburner Vault: airborne slam steering state. */
+  vaultActive?: boolean;
+  vaultTargetX?: number;
+  vaultTargetY?: number;
+  vaultDuration?: number;
+  vaultTimer?: number;
+  vaultStartZ?: number;
+  /** Kyoka Refractive Overheat: continuous 0..100 heat gauge + band lock + forced vent. */
+  thermalActive?: boolean;
+  thermalHeat?: number;
+  thermalOverheated?: boolean;
+  thermalVentTimer?: number;
+  thermalBand?: 0 | 1 | 2;
+  thermalBandLockTimer?: number;
+  thermalBandLocked?: 0 | 1 | 2;
+  thermalSuperchargeTimer?: number;
+  thermalDecayDelay?: number;
   currentZoneId: string;
   abilities: [AbilityRuntimeState, AbilityRuntimeState];
 }

@@ -21,45 +21,86 @@
   const hud = $derived(hudStore.state);
   const spec = $derived(getPassiveHudSpec(hud.passiveId));
   const isPrism = $derived(spec.gauge === 'prism');
+  const isEcho = $derived(spec.gauge === 'echo');
+  const isThermal = $derived(spec.gauge === 'thermal');
+  const echoBeats = $derived(hud.shadowEchoCount ?? 0);
+  const thermalHeat = $derived(Math.max(0, Math.min(100, hud.thermalHeat ?? 0)));
+  const thermalBand = $derived(hud.thermalBand ?? 0);
+  const thermalOverheated = $derived(Boolean(hud.thermalOverheated));
+  const thermalLock = $derived(hud.thermalBandLockSeconds ?? 0);
+  const THERMAL_META = [
+    { name: 'Primer', color: '#22d3ee' },
+    { name: 'Lance', color: '#818cf8' },
+    { name: 'Detonator', color: '#d946ef' },
+  ] as const;
+  const thermalMeta = $derived(THERMAL_META[thermalBand] ?? THERMAL_META[0]);
   const prismFacetIdx = $derived(hud.prismFacet ?? 0);
   const prismMeta = $derived(PRISM_FACET_META[prismFacetIdx] ?? PRISM_FACET_META[0]);
   const prismReloading = $derived(Boolean(hud.prismReloading));
   const prismTriad = $derived((hud.prismTriadSeconds ?? 0) > 0);
   const prismAmmo = $derived(hud.prismAmmo ?? 0);
   const prismMaxAmmo = $derived(Math.max(1, hud.prismMaxAmmo ?? 30));
-  const accent = $derived(isPrism ? (prismTriad ? '#d946ef' : prismMeta.color) : hud.passiveAccentHex);
-  const overdrive = $derived(hud.passiveOverdrive || prismTriad);
+  const accent = $derived(
+    isThermal
+      ? (thermalOverheated ? '#f43f5e' : thermalMeta.color)
+      : isPrism
+        ? (prismTriad ? '#d946ef' : prismMeta.color)
+        : hud.passiveAccentHex,
+  );
+  const overdrive = $derived(hud.passiveOverdrive || prismTriad || Boolean(hud.thermalSupercharged));
   const clamped = $derived(Math.max(0, Math.min(1, hud.momentum)));
   const pct = $derived(getPassivePercent(hud.momentum));
 
-  const title = $derived(isPrism ? (prismTriad ? 'Triad Lock' : prismMeta.name) : overdrive ? hud.passiveActiveTitle : spec.title);
+  const title = $derived(
+    isEcho
+      ? 'Shadow Echo'
+      : isThermal
+        ? (thermalOverheated ? 'Venting' : thermalMeta.name)
+        : isPrism
+          ? (prismTriad ? 'Triad Lock' : prismMeta.name)
+          : overdrive ? hud.passiveActiveTitle : spec.title,
+  );
   const valueLabel = $derived(
-    isPrism
-      ? (prismTriad
-          ? `${(hud.prismTriadSeconds ?? 0).toFixed(1)}s`
-          : prismReloading
-            ? `${Math.round((hud.prismReloadProgress ?? 0) * 100)}%`
-            : `${prismAmmo}/${prismMaxAmmo}`)
-      : getPassiveValueLabel(overdrive, hud.passiveOverdriveSeconds, hud.momentum),
+    isEcho
+      ? `${echoBeats}/3`
+      : isThermal
+        ? `${Math.round(thermalHeat)}%`
+        : isPrism
+          ? (prismTriad
+              ? `${(hud.prismTriadSeconds ?? 0).toFixed(1)}s`
+              : prismReloading
+                ? `${Math.round((hud.prismReloadProgress ?? 0) * 100)}%`
+                : `${prismAmmo}/${prismMaxAmmo}`)
+          : getPassiveValueLabel(overdrive, hud.passiveOverdriveSeconds, hud.momentum),
   );
   const stateLabel = $derived(
-    isPrism
-      ? (prismTriad
-          ? 'All facets'
-          : prismReloading
-            ? 'Reloading'
-            : prismAmmo <= Math.ceil(prismMaxAmmo * 0.25)
-              ? 'Low clip'
-              : (hud.prismActiveLenses ?? 0) > 0
-                ? `${hud.prismActiveLenses} Lens`
-                : 'Loaded')
-      : getPassiveStateLabel(
-          spec,
-          overdrive,
-          hud.passiveOverdriveSeconds,
-          hud.momentum,
-          hud.passiveTrend,
-        ),
+    isEcho
+      ? (echoBeats === 2 ? 'Next: Echo!' : '3-Beat Ghost')
+      : isThermal
+        ? (thermalOverheated
+            ? 'Overheated'
+            : thermalLock > 0
+              ? `Locked ${thermalLock.toFixed(1)}s`
+              : hud.thermalSupercharged
+                ? 'Supercharged!'
+                : thermalBand === 2 ? 'High Band' : thermalBand === 1 ? 'Mid Band' : 'Low Band')
+        : isPrism
+          ? (prismTriad
+              ? 'All facets'
+              : prismReloading
+                ? 'Reloading'
+                : prismAmmo <= Math.ceil(prismMaxAmmo * 0.25)
+                  ? 'Low clip'
+                  : (hud.prismActiveLenses ?? 0) > 0
+                    ? `${hud.prismActiveLenses} Lens`
+                    : 'Loaded')
+          : getPassiveStateLabel(
+              spec,
+              overdrive,
+              hud.passiveOverdriveSeconds,
+              hud.momentum,
+              hud.passiveTrend,
+            ),
   );
   const trendLit = $derived(overdrive || hud.passiveTrend > 0);
   const hintWarning = $derived(
@@ -171,6 +212,37 @@
             class="pointer-events-none absolute inset-y-0 right-0 w-[5px] border-t-2 border-b-2 border-r-2"
             style:border-color={`${accent}99`}
           ></span>
+        {:else if spec.gauge === 'echo'}
+          <div class="absolute inset-x-0 top-1/2 flex h-[9px] -translate-y-1/2 items-center gap-2">
+            {#each PRISM_PIPS as b (b)}
+              {@const lit = b < echoBeats}
+              <span
+                class="relative h-[8px] flex-1 -skew-x-[20deg] border transition-all duration-150"
+                style:border-color={lit ? '#e0e7ff' : 'rgba(255,255,255,0.18)'}
+                style:background-color={lit ? (echoBeats === 2 ? '#c084fc' : '#818cf8') : 'rgba(24,24,27,0.85)'}
+                style:box-shadow={lit ? `0 0 8px ${echoBeats === 2 ? '#c084fc' : '#818cf8'}` : undefined}
+              ></span>
+            {/each}
+          </div>
+        {:else if spec.gauge === 'thermal'}
+          <div class="absolute inset-x-0 top-1/2 h-[8px] -translate-y-1/2 overflow-hidden bg-zinc-900/95">
+            <!-- 3 colored heat bands: Primer 0-40 | Lance 40-75 | Detonator 75-100 -->
+            <div class="absolute inset-y-0 left-0 w-[40%] bg-cyan-500/20 border-r border-white/25"></div>
+            <div class="absolute inset-y-0 left-[40%] w-[35%] bg-indigo-500/20 border-r border-white/25"></div>
+            <div class="absolute inset-y-0 left-[75%] w-[25%] bg-fuchsia-500/25"></div>
+            <div
+              class="relative h-full transition-[width] duration-75 ease-linear"
+              style:width={`${thermalHeat}%`}
+              style:background={thermalOverheated
+                ? 'linear-gradient(90deg, #f43f5e, #fef08a)'
+                : 'linear-gradient(90deg, #22d3ee 0%, #818cf8 55%, #d946ef 100%)'}
+              style:box-shadow={`0 0 8px ${accent}`}
+            ></div>
+            <span
+              class="absolute top-0 bottom-0 w-[2px] bg-white shadow-[0_0_6px_#ffffff]"
+              style:left={`calc(${thermalHeat}% - 1px)`}
+            ></span>
+          </div>
         {:else if spec.gauge === 'prism'}
           <div class="absolute inset-x-0 top-1/2 flex h-[8px] -translate-y-1/2 items-center gap-1.5">
             <div class="flex shrink-0 items-center gap-[3px]" aria-hidden="true">

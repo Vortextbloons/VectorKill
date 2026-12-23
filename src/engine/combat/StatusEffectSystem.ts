@@ -103,7 +103,7 @@ export function getAggregateBurnDps(enemy: Enemy): number {
 export function getBurnTickInterval(world: World): number {
   if (!world.skillMechanics.cinderCadence) return TICK_INTERVAL;
   const stats = world.computedWeaponStats;
-  const attacksPerSec = 1 / Math.max(0.1, stats.cooldown);
+  const attacksPerSec = 1 / Math.max(0.04, stats.cooldown);
   const rankBonus = 1 + 0.5 * Math.max(0, world.skillMechanics.cinderCadenceRank - 1);
   const haste = Math.max(0.5, attacksPerSec * rankBonus);
   return Math.max(0.08, Math.min(TICK_INTERVAL, TICK_INTERVAL / haste));

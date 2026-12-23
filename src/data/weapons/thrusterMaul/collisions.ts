@@ -45,7 +45,7 @@ export function resolveMaulCollision(host: MaulCollisionHost, w: WeaponWorld, e:
     const bounceAmp = ricochet ? RICOCHET_MAUL_DAMAGE_KEEP ** bounceCount : 1;
     const damage = base * (1 + (isHomeRun ? 0.35 * homeRun : 0)) * bounceAmp;
 
-    if (isHomeRun && other && (e.maulPierceLeft ?? 0) > 0) {
+    if (other && (e.maulPierceLeft ?? 0) > 0) {
       e.maulPierceLeft = (e.maulPierceLeft ?? 0) - 1;
       e.maulCooldown = 0.065;
     } else {

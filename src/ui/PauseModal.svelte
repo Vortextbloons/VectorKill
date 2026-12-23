@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Settings as SettingsIcon } from '@lucide/svelte';
   import { formatRunTime, hudStore } from '../state/hudStore.svelte';
   import UpgradeIcon from './UpgradeIcon.svelte';
 
@@ -138,6 +139,15 @@
         >
           <span>Restart run</span>
           <span class="text-zinc-500">↺</span>
+        </button>
+
+        <button
+          type="button"
+          class="vk-chamfer-sm flex min-h-[50px] cursor-pointer items-center justify-between border border-white/14 bg-[#10141e]/90 px-5 py-3 text-xs font-bold tracking-[0.2em] text-zinc-100 uppercase transition hover:border-white/35 hover:bg-[#19202f]"
+          onclick={() => hudStore.openSettings()}
+        >
+          <span>Settings</span>
+          <SettingsIcon size={14} class="text-zinc-400" />
         </button>
 
         <button

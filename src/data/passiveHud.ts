@@ -61,6 +61,34 @@ export const PASSIVE_HUD_SPECS = {
     },
     tip: 'Fires 30 hard-light shards before reloading. Press SPACE to cycle between Primer, Detonator, and Lance and refill the clip immediately.',
   },
+  shadow_echo: {
+    title: 'Shadow Echo',
+    activeTitle: 'Echo Ready',
+    icon: 'k_pas_2b',
+    gauge: 'echo',
+    states: {
+      building: 'Chaining',
+      holding: 'Choreographed',
+      decaying: 'Reset',
+      idle: '0/3 Actions',
+      active: 'Replaying',
+    },
+    tip: 'Every 3rd attack or ability leaves a wind-ghost that repeats your previous action 0.5s later.',
+  },
+  refractive_overheat: {
+    title: 'Thermal Band',
+    activeTitle: 'Detonator Band',
+    icon: 'ky_mag_key',
+    gauge: 'thermal',
+    states: {
+      building: 'Heating',
+      holding: 'Stable',
+      decaying: 'Cooling',
+      idle: 'Primer Band',
+      active: 'High Heat',
+    },
+    tip: 'No magazine or reload. Heat 0–40% fires Primer, 40–75% fires Lance, 75–100% fires Detonator. SPACE vents 35% heat and locks your band.',
+  },
 } as const satisfies Record<PassiveBehaviorId, PassiveHudSpec>;
 
 export function getPassiveHudSpec(id: string): PassiveHudSpec {

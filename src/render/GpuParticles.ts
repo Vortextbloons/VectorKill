@@ -151,24 +151,24 @@ void main(void) {
   float alphaMul = 1.0;
   float kind = aMisc2.z;
   if (kind < 0.5) {
-    float expand = aMisc.z + aMisc.z * 0.9 * pow(lifeT, 0.7);
-    quad = vec2(expand * 2.0, expand * 1.24);
-    alphaMul = 0.38;
+    float expand = aMisc.z + aMisc.z * 1.1 * pow(lifeT, 0.65);
+    quad = vec2(expand * 2.15, expand * 1.32);
+    alphaMul = 0.44;
   } else if (kind < 1.5) {
-    float dx = (velNow.x - velNow.y) * 0.028;
-    float dy = (velNow.x + velNow.y) * 0.014 - vzNow * 0.02;
-    float wdt = max(1.2, size);
-    quad = vec2(2.0 * length(vec2(dx, dy)) + wdt, wdt);
+    float dx = (velNow.x - velNow.y) * 0.032;
+    float dy = (velNow.x + velNow.y) * 0.016 - vzNow * 0.024;
+    float wdt = max(1.5, size * 1.18);
+    quad = vec2(2.2 * length(vec2(dx, dy)) + wdt, wdt);
     rot = atan(dy, dx);
   } else if (kind < 2.5) {
-    float r = max(1.6, size);
-    quad = vec2(r * 3.9, r * 1.36);
+    float r = max(1.8, size * 1.12);
+    quad = vec2(r * 4.2, r * 1.48);
     rot = ang;
-    alphaMul = 0.94;
+    alphaMul = 0.96;
   } else {
     float flicker = 0.72 + sin(age * 30.0 + ang * 5.0) * 0.28;
-    float r = max(1.2, size * 1.25);
-    quad = vec2(r * 1.5, r * 2.0);
+    float r = max(1.4, size * 1.42);
+    quad = vec2(r * 1.7, r * 2.25);
     alphaMul = flicker;
   }
   float cs = cos(rot);
@@ -197,18 +197,25 @@ in float vKind;
 out vec4 finalColor;
 void main(void) {
   float shape = 1.0;
+  vec3 rgb = vColor.rgb;
   if (vKind < 0.5) {
-    shape = 1.0 - smoothstep(0.94, 1.0, length(vLocal * 2.0));
+    float d = length(vLocal * 2.0);
+    shape = 1.0 - smoothstep(0.55, 1.0, d);
   } else if (vKind < 1.5) {
     vec2 px = vec2(vLocal.x * 32.0, vLocal.y * 8.0);
     vec2 b = vec2(12.0, 0.0);
     vec2 d2 = abs(px) - b;
     float sdf = length(max(d2, 0.0)) + min(max(d2.x, d2.y), 0.0) - 4.0;
-    shape = 1.0 - smoothstep(-0.75, 0.25, sdf);
+    shape = 1.0 - smoothstep(-0.75, 0.55, sdf);
+    float hot = 1.0 - smoothstep(-2.4, 0.4, sdf);
+    rgb = mix(rgb, vec3(vColor.a), hot * 0.48);
   } else {
-    shape = 1.0 - smoothstep(0.46, 0.5, abs(vLocal.x) + abs(vLocal.y));
+    float m = abs(vLocal.x) + abs(vLocal.y);
+    shape = 1.0 - smoothstep(0.42, 0.5, m);
+    float hot = 1.0 - smoothstep(0.08, 0.28, m);
+    rgb = mix(rgb, vec3(vColor.a), hot * 0.4);
   }
-  finalColor = vec4(vColor.rgb * shape, vColor.a * shape);
+  finalColor = vec4(rgb * shape, vColor.a * shape);
 }`;
 
 export const GPU_PARTICLE_WGSL_VERTEX = `
@@ -310,24 +317,24 @@ fn main(
     var alphaMul = 1.0;
     let kind = aMisc2.z;
     if (kind < 0.5) {
-        let expand = aMisc.z + aMisc.z * 0.9 * pow(lifeT, 0.7);
-        quad = vec2<f32>(expand * 2.0, expand * 1.24);
-        alphaMul = 0.38;
+        let expand = aMisc.z + aMisc.z * 1.1 * pow(lifeT, 0.65);
+        quad = vec2<f32>(expand * 2.15, expand * 1.32);
+        alphaMul = 0.44;
     } else if (kind < 1.5) {
-        let dx = (velNow.x - velNow.y) * 0.028;
-        let dy = (velNow.x + velNow.y) * 0.014 - vzNow * 0.02;
-        let wdt = max(1.2, size);
-        quad = vec2<f32>(2.0 * length(vec2<f32>(dx, dy)) + wdt, wdt);
+        let dx = (velNow.x - velNow.y) * 0.032;
+        let dy = (velNow.x + velNow.y) * 0.016 - vzNow * 0.024;
+        let wdt = max(1.5, size * 1.18);
+        quad = vec2<f32>(2.2 * length(vec2<f32>(dx, dy)) + wdt, wdt);
         rot = atan2(dy, dx);
     } else if (kind < 2.5) {
-        let r = max(1.6, size);
-        quad = vec2<f32>(r * 3.9, r * 1.36);
+        let r = max(1.8, size * 1.12);
+        quad = vec2<f32>(r * 4.2, r * 1.48);
         rot = ang;
-        alphaMul = 0.94;
+        alphaMul = 0.96;
     } else {
         let flicker = 0.72 + sin(age * 30.0 + ang * 5.0) * 0.28;
-        let r = max(1.2, size * 1.25);
-        quad = vec2<f32>(r * 1.5, r * 2.0);
+        let r = max(1.4, size * 1.42);
+        quad = vec2<f32>(r * 1.7, r * 2.25);
         alphaMul = flicker;
     }
     let cs = cos(rot);
@@ -360,17 +367,24 @@ struct FSInput {
 @fragment
 fn main(input: FSInput) -> @location(0) vec4<f32> {
     var shape = 1.0;
+    var rgb = input.color.rgb;
     if (input.kind < 0.5) {
-        shape = 1.0 - smoothstep(0.94, 1.0, length(input.local * 2.0));
+        let d = length(input.local * 2.0);
+        shape = 1.0 - smoothstep(0.55, 1.0, d);
     } else if (input.kind < 1.5) {
         let px = vec2<f32>(input.local.x * 32.0, input.local.y * 8.0);
         let b = vec2<f32>(12.0, 0.0);
         let d2 = abs(px) - b;
         let sdf = length(max(d2, vec2<f32>(0.0))) + min(max(d2.x, d2.y), 0.0) - 4.0;
-        shape = 1.0 - smoothstep(-0.75, 0.25, sdf);
+        shape = 1.0 - smoothstep(-0.75, 0.55, sdf);
+        let hot = 1.0 - smoothstep(-2.4, 0.4, sdf);
+        rgb = mix(rgb, vec3<f32>(input.color.a), hot * 0.48);
     } else {
-        shape = 1.0 - smoothstep(0.46, 0.5, abs(input.local.x) + abs(input.local.y));
+        let m = abs(input.local.x) + abs(input.local.y);
+        shape = 1.0 - smoothstep(0.42, 0.5, m);
+        let hot = 1.0 - smoothstep(0.08, 0.28, m);
+        rgb = mix(rgb, vec3<f32>(input.color.a), hot * 0.4);
     }
-    return vec4<f32>(input.color.rgb * shape, input.color.a * shape);
+    return vec4<f32>(rgb * shape, input.color.a * shape);
 }`;
 

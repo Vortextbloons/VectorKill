@@ -494,11 +494,179 @@ const prismLockPresentation: WeaponPresentation = {
   },
 };
 
+const galeShurikenPresentation: WeaponPresentation = {
+  drawsHeadband: true,
+  outlineWidth: 7.2,
+  bodyWidth: 4.2,
+  computeHands(ctx, out) {
+    const aim = ctx.baseAtkAngle;
+    const nx = Math.cos(aim);
+    const ny = Math.sin(aim);
+    const throwExt = ctx.attackT * 10;
+    out.rHandX = ctx.neckX + nx * (11 + throwExt) + ctx.fDir * 4;
+    out.rHandY = ctx.neckY + 7 + ny * (11 + throwExt);
+    out.lHandX = ctx.neckX - ctx.fDir * 10;
+    out.lHandY = ctx.neckY + 10 + ctx.lift * 1.5;
+    out.aimAngle = aim;
+    out.pull = throwExt;
+  },
+  drawBackAccessory(g, ctx) {
+    // Ninja kunai bandolier across Kensei's back
+    const sx0 = ctx.neckX - ctx.fDir * 5;
+    const sy0 = ctx.neckY + 4;
+    const sx1 = ctx.hipX + ctx.fDir * 6;
+    const sy1 = ctx.hipY - 2;
+    g.moveTo(sx0, sy0).lineTo(sx1, sy1)
+      .stroke({ width: 3.4, color: 0x0f172a, alpha: ctx.blinkAlpha * 0.9, cap: 'round' });
+    for (let k = 0; k < 3; k++) {
+      const u = 0.25 + k * 0.25;
+      const kx = sx0 + (sx1 - sx0) * u;
+      const ky = sy0 + (sy1 - sy0) * u;
+      g.moveTo(kx - 2, ky - 5).lineTo(kx + 2, ky + 5)
+        .stroke({ width: 2, color: 0x06b6d4, alpha: ctx.blinkAlpha * 0.95, cap: 'round' });
+    }
+  },
+  drawWeapon(g, ctx) {
+    const { rHandX, rHandY, timeSec, blinkAlpha, player } = ctx;
+    const spin = timeSec * 14;
+    const col = player.wrathBuffTimer > 0 ? 0xf97316 : ctx.weaponTint || 0x06b6d4;
+    const r = 11 + ctx.attackT * 4;
+    for (let k = 0; k < 4; k++) {
+      const a = spin + k * Math.PI * 0.5;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const pa = -sa;
+      const pb = ca;
+      g.moveTo(rHandX, rHandY)
+        .lineTo(rHandX + ca * r * 0.35 + pa * 3.5, rHandY + sa * r * 0.35 + pb * 3.5)
+        .lineTo(rHandX + ca * r, rHandY + sa * r)
+        .lineTo(rHandX + ca * r * 0.35 - pa * 3.5, rHandY + sa * r * 0.35 - pb * 3.5)
+        .closePath()
+        .fill({ color: col, alpha: blinkAlpha * 0.95 })
+        .stroke({ width: 1.0, color: 0xecfeff, alpha: blinkAlpha });
+    }
+    g.circle(rHandX, rHandY, 2.8).fill({ color: 0x0f172a, alpha: blinkAlpha });
+    g.circle(rHandX, rHandY, 1.3).fill({ color: 0xffffff, alpha: blinkAlpha });
+  },
+  drawDroppedWeapon: drawDefaultDroppedWeapon,
+};
+
+const spiritRepeaterPresentation: WeaponPresentation = {
+  drawsHeadband: true,
+  outlineWidth: 7.2,
+  bodyWidth: 4.2,
+  computeHands(ctx, out) {
+    const aim = ctx.baseAtkAngle;
+    const nx = Math.cos(aim);
+    const ny = Math.sin(aim);
+    const kick = ctx.attackT * 4;
+    out.rHandX = ctx.neckX + nx * (10 - kick);
+    out.rHandY = ctx.neckY + 7 + ny * (10 - kick);
+    out.lHandX = ctx.neckX + nx * (20 - kick * 0.5);
+    out.lHandY = ctx.neckY + 8 + ny * (20 - kick * 0.5);
+    out.aimAngle = aim;
+    out.pull = kick;
+  },
+  drawBackAccessory: spiritBowPresentation.drawBackAccessory,
+  drawWeapon(g, ctx) {
+    const { rHandX, rHandY, aimAngle, blinkAlpha, player, attackT } = ctx;
+    const col = player.wrathBuffTimer > 0 ? 0xf97316 : ctx.weaponTint || 0x10b981;
+    const nx = Math.cos(aimAngle);
+    const ny = Math.sin(aimAngle);
+    const px = -ny;
+    const py = nx;
+    const tipX = rHandX + nx * 24;
+    const tipY = rHandY + ny * 24;
+    // Crossbow stock & rail
+    g.moveTo(rHandX - nx * 8, rHandY - ny * 8).lineTo(tipX, tipY)
+      .stroke({ width: 5.5, color: 0x064e3b, alpha: blinkAlpha, cap: 'round' })
+      .moveTo(rHandX - nx * 4, rHandY - ny * 4).lineTo(tipX, tipY)
+      .stroke({ width: 2.2, color: 0xecfdf5, alpha: blinkAlpha, cap: 'round' });
+    // Horizontal spirit limbs (bow arms perpendicular to rail)
+    const lx1 = rHandX + nx * 16 + px * 14;
+    const ly1 = rHandY + ny * 16 + py * 14;
+    const lx2 = rHandX + nx * 16 - px * 14;
+    const ly2 = rHandY + ny * 16 - py * 14;
+    g.moveTo(lx1, ly1).quadraticCurveTo(tipX, tipY, lx2, ly2)
+      .stroke({ width: 4.2, color: 0x064e3b, alpha: blinkAlpha, cap: 'round' })
+      .moveTo(lx1, ly1).quadraticCurveTo(tipX, tipY, lx2, ly2)
+      .stroke({ width: 2.1, color: col, alpha: blinkAlpha, cap: 'round' });
+    // Glowing 3-bolt rail magazine pips
+    for (let k = 0; k < 3; k++) {
+      const mx = rHandX + nx * (4 + k * 5) + px * 3.5;
+      const my = rHandY + ny * (4 + k * 5) + py * 3.5;
+      g.circle(mx, my, 1.8).fill({ color: attackT > 0.2 ? 0xfef08a : 0x6ee7b7, alpha: blinkAlpha });
+    }
+  },
+  drawDroppedWeapon: drawDefaultDroppedWeapon,
+};
+
+const furnacePilebunkerPresentation: WeaponPresentation = {
+  drawsHeadband: false,
+  stanceWidth: 12,
+  outlineWidth: 9.4,
+  bodyWidth: 5.9,
+  computeHands(ctx, out) {
+    const aim = ctx.baseAtkAngle;
+    const nx = Math.cos(aim);
+    const ny = Math.sin(aim);
+    const thrust = ctx.attackT > 0 ? Math.sin(ctx.attackT * Math.PI) * 14 : 0;
+    out.rHandX = ctx.neckX + nx * (12 + thrust) + ctx.fDir * 4;
+    out.rHandY = ctx.neckY + 7 + ny * (12 + thrust);
+    out.lHandX = ctx.neckX - ctx.fDir * 11;
+    out.lHandY = ctx.neckY + 9;
+    out.aimAngle = aim;
+    out.pull = thrust;
+  },
+  drawBackAccessory: thrusterMaulPresentation.drawBackAccessory,
+  drawBodyOverlay: thrusterMaulPresentation.drawBodyOverlay,
+  drawWeapon(g, ctx) {
+    const { rHandX, rHandY, aimAngle, blinkAlpha, pull, timeSec } = ctx;
+    const nx = Math.cos(aimAngle);
+    const ny = Math.sin(aimAngle);
+    const px = -ny;
+    const py = nx;
+    const backX = rHandX - nx * 12;
+    const backY = rHandY - ny * 12;
+    const barrelX = rHandX + nx * 18;
+    const barrelY = rHandY + ny * 18;
+    const spikeLen = 14 + pull * 1.4;
+    const spikeX = barrelX + nx * spikeLen;
+    const spikeY = barrelY + ny * spikeLen;
+
+    // Heavy armored hydraulic sleeve
+    g.moveTo(backX, backY).lineTo(barrelX, barrelY)
+      .stroke({ width: 12, color: 0x111827, alpha: blinkAlpha, cap: 'round' })
+      .moveTo(backX, backY).lineTo(barrelX, barrelY)
+      .stroke({ width: 8, color: 0x475569, alpha: blinkAlpha, cap: 'round' });
+    // Glowing orange furnace vent stripes
+    for (let k = 0; k < 2; k++) {
+      const vx = rHandX + nx * (2 + k * 7);
+      const vy = rHandY + ny * (2 + k * 7);
+      g.moveTo(vx - px * 4.5, vy - py * 4.5).lineTo(vx + px * 4.5, vy + py * 4.5)
+        .stroke({ width: 2.3, color: 0xff7a18, alpha: blinkAlpha });
+    }
+    // Telescoping heated piston spike
+    g.moveTo(barrelX, barrelY).lineTo(spikeX, spikeY)
+      .stroke({ width: 5.2, color: 0x111827, alpha: blinkAlpha, cap: 'round' })
+      .moveTo(barrelX, barrelY).lineTo(spikeX, spikeY)
+      .stroke({ width: 2.8, color: pull > 4 ? 0xfef08a : 0xff7a18, alpha: blinkAlpha, cap: 'round' });
+    // Muzzle blast ring on punch
+    if (pull > 5) {
+      g.circle(spikeX, spikeY, 6 + Math.sin(timeSec * 40) * 2).fill({ color: 0xffd166, alpha: 0.72 });
+    }
+  },
+  drawDroppedWeapon: drawDefaultDroppedWeapon,
+};
+
 export const WEAPON_PRESENTATIONS = {
   kinetic_slash: kineticSlashPresentation,
   spirit_bow: spiritBowPresentation,
   thruster_maul: thrusterMaulPresentation,
   prism_lock_rifle: prismLockPresentation,
+  gale_shuriken: galeShurikenPresentation,
+  spirit_repeater: spiritRepeaterPresentation,
+  furnace_pilebunker: furnacePilebunkerPresentation,
 } as const satisfies Record<WeaponId, WeaponPresentation>;
 
 export function getWeaponPresentation(weaponId: WeaponId): WeaponPresentation {

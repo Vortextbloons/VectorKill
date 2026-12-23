@@ -10,12 +10,14 @@ export function playWaxBombStick(core: AudioCore): void {
   core.noiseSweep(4800, 2200, 0.09, 0.06);
 }
 
-/** Wax-Seal Bomb pop: snappy ember burst with warm low pop. */
+/** Wax-Seal Bomb pop: punchy ember blast with deep pop and crisp debris crack. */
 export function playWaxBombPop(core: AudioCore): void {
   if (!core.canPlay('wax_bomb_pop', 75)) return;
-  core.tone(210, 48, 0, 0.2, 0.24, 'triangle');
-  core.noiseSweep(3600, 260, 0.18, 0.22);
-  core.tone(680, 220, 0.01, 0.09, 0.07, 'sawtooth');
+  core.tone(210, 34, 0, 0.28, 0.32, 'triangle');
+  core.tone(92, 26, 0.01, 0.32, 0.22, 'sine');
+  core.noiseSweep(4800, 160, 0.28, 0.28, 'lowpass', 1.0);
+  core.noiseSweep(6200, 1300, 0.1, 0.18, 'highpass', 0.8);
+  core.tone(680, 180, 0.01, 0.11, 0.085, 'sawtooth');
 }
 
 /** Paper Dart launch: crisp origami flutter snap. */
@@ -95,19 +97,22 @@ export function playMortarWhistle(core: AudioCore): void {
   core.noiseSweep(3200, 640, 0.45, 0.06);
 }
 
-/** Sky-Mortar Seal detonation: thunderous deep crater explosion. */
+/** Sky-Mortar Seal detonation: colossal deep crater explosion with rolling tail. */
 export function playMortarBoom(core: AudioCore): void {
   if (!core.canPlay('mortar_boom', 110)) return;
-  core.tone(160, 28, 0, 0.48, 0.38, 'triangle');
-  core.tone(96, 32, 0.03, 0.42, 0.24, 'sawtooth');
-  core.noiseSweep(5400, 95, 0.42, 0.32);
+  core.tone(155, 22, 0, 0.62, 0.44, 'triangle');
+  core.tone(72, 19, 0.02, 0.72, 0.34, 'sine');
+  core.tone(112, 28, 0.03, 0.48, 0.26, 'sawtooth');
+  core.noiseSweep(5800, 82, 0.62, 0.36, 'lowpass', 0.9);
+  core.noiseSweep(7400, 1400, 0.18, 0.26, 'highpass', 0.8);
+  core.noiseSweep(1600, 95, 0.48, 0.2, 'lowpass', 1.1, 0.14);
 }
 
-/** Powder-Keg Core splash: tight crackly pop. */
+/** Powder-Keg Core splash: tight crackly ember pop. */
 export function playPowderSplash(core: AudioCore): void {
   if (!core.canPlay('powder_splash', 60)) return;
-  core.noiseSweep(4600, 480, 0.09, 0.12);
-  core.tone(240, 72, 0, 0.1, 0.12, 'triangle');
+  core.noiseSweep(5200, 420, 0.12, 0.15, 'bandpass', 1.1);
+  core.tone(260, 62, 0, 0.12, 0.15, 'triangle');
 }
 
 /** Powder-Keg Core fuse lit: sizzling gunpowder spark hiss. */
@@ -117,10 +122,12 @@ export function playPowderFuseLight(core: AudioCore): void {
   core.tone(540, 320, 0, 0.09, 0.05, 'triangle');
 }
 
-/** Powder-Keg Core secondary boom: chunky double-detonation keg blast. */
+/** Powder-Keg Core secondary boom: heavy cannon-barrel keg detonation. */
 export function playPowderFuseBoom(core: AudioCore): void {
   if (!core.canPlay('powder_fuse_boom', 85)) return;
-  core.tone(180, 34, 0, 0.34, 0.3, 'triangle');
-  core.noiseSweep(4400, 140, 0.3, 0.26);
-  core.tone(110, 40, 0.04, 0.26, 0.18, 'sawtooth');
+  core.tone(175, 26, 0, 0.44, 0.38, 'triangle');
+  core.tone(78, 22, 0.02, 0.5, 0.28, 'sine');
+  core.tone(125, 34, 0.03, 0.32, 0.22, 'sawtooth');
+  core.noiseSweep(5200, 110, 0.42, 0.32, 'lowpass', 1.0);
+  core.noiseSweep(6800, 1300, 0.15, 0.22, 'highpass', 0.8);
 }

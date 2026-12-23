@@ -813,6 +813,18 @@ export const SKILL_NODE_MAP: Record<string, SkillNodeConfig> = Object.fromEntrie
   ALL_SKILL_NODES.map((n) => [n.id, n]),
 );
 
+const EXTERNAL_BRANCH_NODE_IDS: Record<string, string[]> = {};
+
+/** Registers nodes from an alternate loadout skill branch so lookup & unlock work seamlessly. */
+export function registerLoadoutBranch(branch: SkillBranchConfig): void {
+  for (const node of branch.nodes) {
+    SKILL_NODE_MAP[node.id] = node;
+    const key = `${node.characterId}:${node.branchId}`;
+    const list = (EXTERNAL_BRANCH_NODE_IDS[key] ??= []);
+    if (!list.includes(node.id)) list.push(node.id);
+  }
+}
+
 export function getSkillTreeForCharacter(characterId: string): SkillTreeConfig {
   return SKILL_TREES[characterId] ?? SKILL_TREES.kensei!;
 }
@@ -896,10 +908,14 @@ export function getBranchInvestedPoints(
   branchId: string,
   skillRanks: Readonly<Record<string, number>>,
 ): number {
-  const ids = BRANCH_NODE_IDS[`${characterId}:${branchId}`];
-  if (!ids) return 0;
+  const key = `${characterId}:${branchId}`;
+  // Alternate loadout branches reuse the base slot's branchId, so count both node sets:
+  // ranks only ever land on the equipped branch's ids, and tier gates must see them.
+  const baseIds = BRANCH_NODE_IDS[key] ?? [];
+  const altIds = EXTERNAL_BRANCH_NODE_IDS[key] ?? [];
   let total = 0;
-  for (let i = 0; i < ids.length; i++) total += skillRanks[ids[i]!] ?? 0;
+  for (let i = 0; i < baseIds.length; i++) total += skillRanks[baseIds[i]!] ?? 0;
+  for (let i = 0; i < altIds.length; i++) total += skillRanks[altIds[i]!] ?? 0;
   return total;
 }
 

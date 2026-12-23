@@ -113,6 +113,7 @@
       accentHex={hud.passiveAccentHex}
       skillPoints={hud.skillPoints}
       interactive={true}
+      characterId={hud.characterId}
     />
 
     <!-- Footer -->

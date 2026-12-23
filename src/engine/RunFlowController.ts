@@ -1,6 +1,7 @@
+import { getLoadoutOptionIds, resolveSkillTree } from '../data/loadouts';
 import { rollItemChoices } from '../data/items';
 import { getNextMutationRollMode, rollMutationChoices } from '../data/mutations';
-import { canUnlockSkillNode, getSkillTreeForCharacter } from '../data/skillTrees';
+import { canUnlockSkillNode } from '../data/skillTrees';
 import type { ItemRarity, RunPhase } from '../data/types';
 import type { World } from './world/World';
 
@@ -157,10 +158,11 @@ export class RunFlowController {
       w.progression.lastMutationWasNew,
     );
     let mode: 'new' | 'upgrade' = preferredMode;
-    let choices = rollMutationChoices(w.activeMutations, w.weapon.id, 3, Math.random, w.character.id, mode);
+    const loadoutIds = getLoadoutOptionIds(w.character.id, w.loadout);
+    let choices = rollMutationChoices(w.activeMutations, w.weapon.id, 3, Math.random, w.character.id, mode, loadoutIds);
     if (choices.length === 0) {
       mode = preferredMode === 'new' ? 'upgrade' : 'new';
-      choices = rollMutationChoices(w.activeMutations, w.weapon.id, 3, Math.random, w.character.id, mode);
+      choices = rollMutationChoices(w.activeMutations, w.weapon.id, 3, Math.random, w.character.id, mode, loadoutIds);
     }
     if (choices.length === 0) {
       return this.openChestModal('rare');
@@ -213,7 +215,7 @@ export class RunFlowController {
   hasSpendableSkillPoint(): boolean {
     const w = this.host.world;
     if (w.player.skillPoints <= 0) return false;
-    const tree = getSkillTreeForCharacter(w.character.id);
+    const tree = resolveSkillTree(w.character.id, w.loadout);
     return tree.branches.some((b) =>
       b.nodes.some((n) => canUnlockSkillNode(w.character.id, n.id, w.player.skillRanks, w.player.skillPoints)),
     );

@@ -2,18 +2,8 @@ import type { PassiveBehavior } from './types';
 
 export const prismChamberPassive: PassiveBehavior = {
   id: 'prism_chamber',
-  onUpdate({ player }) {
-    // Mirror the magazine fill ratio (or reload progress while reloading) into momentum
-    // so generic passive gauges/bars stay smoothly animated.
-    if (player.prismTriadActive) {
-      player.momentum = 1;
-      player.passiveOverdriveTimer = Math.max(player.passiveOverdriveTimer, 0.1);
-      return;
-    }
-    player.momentum = player.prismReloading
-      ? (player.prismReloadProgress ?? 0)
-      : (player.prismAmmoRatio ?? 1);
-  },
+  // The magazine gauge is rendered from prismAmmo/reload fields directly; it must
+  // never feed player.momentum, which drives generic full-passive proc bonuses.
   getStatBonuses({ player }, out) {
     out.attackRateBonus = player.prismSurgeTimer && player.prismSurgeTimer > 0
       ? (player.prismSurgeAspdBonus ?? 0)

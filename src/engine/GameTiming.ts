@@ -10,3 +10,13 @@ export function resolveRenderHz(search: string = locationSearch()): RenderCadenc
   const raw = new URLSearchParams(search).get('renderHz');
   return raw !== null && Number(raw) === 30 ? 30 : 60;
 }
+
+/** URL override wins when present; otherwise the persisted settings cadence applies. */
+export function resolveRenderHzWithSetting(
+  configured: RenderCadenceHz,
+  search: string = locationSearch(),
+): RenderCadenceHz {
+  const raw = new URLSearchParams(search).get('renderHz');
+  if (raw !== null) return Number(raw) === 30 ? 30 : 60;
+  return configured === 30 ? 30 : 60;
+}

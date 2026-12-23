@@ -10,3 +10,4 @@ export * from './mutation';
 export * from './effects';
 export * from './map';
 export * from './hud';
+export * from './loadout';

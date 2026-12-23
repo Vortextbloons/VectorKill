@@ -1,6 +1,15 @@
 import { BURN_DURATION, WILDFIRE_REFRESH_BASE_RADIUS, WILDFIRE_REFRESH_STACK_RADIUS } from '../data/items';
-import type { DamageSource, Enemy, HudChoice, HudSnapshot, RunPhase } from '../data/types';
+import { loadLoadoutSelection, saveLoadoutSelection } from '../data/loadouts';
+import type { CharacterLoadoutSelection, DamageSource, Enemy, HudChoice, HudSnapshot, RunPhase } from '../data/types';
 import { AudioManager } from './AudioManager';
+import {
+  BenchmarkSession,
+  prepareBenchmarkScenario,
+  saveBenchmarkResult,
+  type BenchmarkLiveState,
+  type BenchmarkPresetChoice,
+  type BenchmarkResult,
+} from './Benchmark';
 import { CombatSystem } from './combat/CombatSystem';
 import { applyDamagePolicyInto, createDamageRequest } from './combat/DamagePolicies';
 import { SOURCE_PROC_COEFF } from '../data/procScaling';
@@ -9,11 +18,13 @@ import { buildHudSnapshot } from './HudSnapshotBuilder';
 import { InputManager } from './InputManager';
 import { LootSystem } from './LootSystem';
 import { PhysicsSystem, type PhysicsCallbacks } from './PhysicsSystem';
+import { isCombatPhase } from './RunPhases';
 import { RunFlowController, SKILL_TREE_AUTO_CLOSE_SEC } from './RunFlowController';
 import { loadBestScores, saveBestScores } from './ScorePersistence';
+import { settingsStore, type FrameRateSetting, type QualityPreset } from './SettingsStore';
 import { WaveDirector } from './WaveDirector';
 import { World } from './world/World';
-import { resolveRenderHz } from './GameTiming';
+import { resolveRenderHzWithSetting } from './GameTiming';
 
 export const FIXED_DT = 1 / 60;
 const MAX_STEPS = 4;
@@ -25,13 +36,28 @@ const HIT_STOP_IMPACT_EPSILON = 1e-4; // re-arm immediate hit-stop frame when ti
 
 /** Phases with a live animated scene; all others are frozen modals behind a scrim. */
 function isDynamicPhase(phase: RunPhase): boolean {
-  return phase === 'PLAYING' || phase === 'TITLE' || phase === 'CHARACTER_SELECT' || phase === 'CHEST_OPENING';
+  return (
+    phase === 'PLAYING' ||
+    phase === 'BENCHMARK' ||
+    phase === 'TITLE' ||
+    phase === 'CHARACTER_SELECT' ||
+    phase === 'CHEST_OPENING'
+  );
 }
 
 export interface GameRenderHost {
   render(world: World, frameDt: number): void;
   resetCamera(world: World): void;
   destroy(): void;
+  setQualityOverride?(preset: QualityPreset | null): void;
+  setFrameRateOverride?(hz: FrameRateSetting | null): void;
+  getQualityTier?(): number;
+}
+
+export interface GameCallbacks {
+  onSnapshot?: (snap: HudSnapshot) => void;
+  onBenchmarkLive?: (state: BenchmarkLiveState | null) => void;
+  onBenchmarkResult?: (result: BenchmarkResult, history: BenchmarkResult[]) => void;
 }
 
 export class Game {
@@ -46,6 +72,10 @@ export class Game {
 
   private renderer: GameRenderHost | null = null;
   private onSnapshot?: (snap: HudSnapshot) => void;
+  private onBenchmarkLive?: (state: BenchmarkLiveState | null) => void;
+  private onBenchmarkResult?: (result: BenchmarkResult, history: BenchmarkResult[]) => void;
+  private benchmark: BenchmarkSession | null = null;
+  private settingsUnsub: (() => void) | null = null;
   private rafId: number | null = null;
   private lastTimestamp = 0;
   private accumulator = 0;
@@ -55,7 +85,7 @@ export class Game {
   private nextRenderTime = 0;
   private lastSubmitTime = 0;
   private lastRenderPhase: RunPhase | null = null;
-  private readonly renderInterval: number;
+  private renderInterval: number;
   private lastHitStopTimer = 0;
   private lastViewportW = 0;
   private lastViewportH = 0;
@@ -88,22 +118,41 @@ export class Game {
   private readonly physicsCallbacks: PhysicsCallbacks;
   private readonly rafTick = (now: number): void => {
     if (!this.running) return;
-    const rawDt = (now - this.lastTimestamp) / 1000;
+    const rawDtMs = Math.max(0, now - this.lastTimestamp);
+    const rawDt = rawDtMs / 1000;
     this.lastTimestamp = now;
     const frameDt = Math.max(0, Math.min(MAX_FRAME_DT, rawDt));
 
+    const benchmark = this.benchmark;
+    if (benchmark) benchmark.beginFrame(rawDtMs, this);
+    const cpuStart = benchmark ? performance.now() : 0;
     this.frame(frameDt);
+    if (benchmark) {
+      const cpuMs = performance.now() - cpuStart;
+      if (benchmark.endFrame(cpuMs, this)) this.completeBenchmark();
+    }
     this.rafId = requestAnimationFrame(this.rafTick);
   };
   private readonly handleVisibilityChange = (): void => {
-    if (typeof document !== 'undefined' && document.hidden && this.world.phase === 'PLAYING') {
-      this.transitionTo('PAUSED', null);
+    if (typeof document !== 'undefined' && document.hidden) {
+      if (this.world.phase === 'BENCHMARK') this.cancelBenchmark();
+      else if (this.world.phase === 'PLAYING') this.transitionTo('PAUSED', null);
     }
   };
 
-  constructor(callbacks?: { onSnapshot?: (snap: HudSnapshot) => void }) {
+  constructor(callbacks?: GameCallbacks) {
     this.onSnapshot = callbacks?.onSnapshot;
-    this.renderInterval = 1 / resolveRenderHz();
+    this.onBenchmarkLive = callbacks?.onBenchmarkLive;
+    this.onBenchmarkResult = callbacks?.onBenchmarkResult;
+    this.renderInterval = 1 / resolveRenderHzWithSetting(settingsStore.get().frameRate);
+    const initialSettings = settingsStore.get();
+    this.audio.setMuted(initialSettings.muted);
+    this.audio.setVolume(initialSettings.masterVolume / 100);
+    this.settingsUnsub = settingsStore.subscribe((settings) => {
+      this.audio.setMuted(settings.muted);
+      this.audio.setVolume(settings.masterVolume / 100);
+      this.applyRenderInterval(settings.frameRate);
+    });
     this.flow = new RunFlowController({
       world: this.world,
       unlockAudio: () => this.audio.unlock(),
@@ -228,6 +277,9 @@ export class Game {
 
   destroy(): void {
     this.running = false;
+    this.benchmark = null;
+    this.settingsUnsub?.();
+    this.settingsUnsub = null;
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
@@ -238,6 +290,11 @@ export class Game {
     this.input.detach();
     this.renderer?.destroy();
     this.renderer = null;
+  }
+
+  private applyRenderInterval(frameRate: FrameRateSetting = settingsStore.get().frameRate): void {
+    const hz = this.benchmark ? 60 : resolveRenderHzWithSetting(frameRate);
+    this.renderInterval = 1 / hz;
   }
 
   private frame(frameDt: number): void {
@@ -256,7 +313,7 @@ export class Game {
 
     this.flow.tick(frameDt);
 
-    if (w.phase === 'PLAYING') {
+    if (isCombatPhase(w.phase)) {
       const frozen = Math.min(frameDt, w.hitStopTimer);
       if (frozen > 0) {
         w.hitStopTimer -= frozen;
@@ -267,22 +324,28 @@ export class Game {
         this.accumulator += frameDt - frozen;
         let steps = 0;
         while (this.accumulator >= FIXED_DT && steps < MAX_STEPS) {
+          const simStart = this.benchmark ? performance.now() : 0;
           this.stepSimulation(FIXED_DT);
+          if (this.benchmark) this.benchmark.recordSimStep(performance.now() - simStart);
           this.accumulator -= FIXED_DT;
           steps++;
-          if (w.phase !== 'PLAYING') {
+          if (!isCombatPhase(w.phase)) {
             this.accumulator = 0;
             break;
           }
         }
       }
 
-      w.events.drain(this.handleAudioEvent);
-
-      this.hudTimer += frameDt;
-      if (this.hudTimer >= HUD_PUSH_INTERVAL) {
-        this.hudTimer = 0;
-        this.pushSnapshot();
+      if (w.phase === 'BENCHMARK') {
+        // Events are muted during the benchmark so stress results are not skewed by audio synthesis.
+        w.events.clear();
+      } else {
+        w.events.drain(this.handleAudioEvent);
+        this.hudTimer += frameDt;
+        if (this.hudTimer >= HUD_PUSH_INTERVAL) {
+          this.hudTimer = 0;
+          this.pushSnapshot();
+        }
       }
     } else if (w.phase === 'TITLE' || w.phase === 'CHARACTER_SELECT') {
       w.player.stridePhase = 0;
@@ -322,9 +385,9 @@ export class Game {
     if (phaseChanged && dynamic && prevPhase !== null && !isDynamicPhase(prevPhase)) {
       this.renderElapsedDt = frameDt;
     }
-    const hitStopNow = phase === 'PLAYING' ? this.world.hitStopTimer : 0;
+    const hitStopNow = isCombatPhase(phase) ? this.world.hitStopTimer : 0;
     const hitStopImpact =
-      phase === 'PLAYING' && hitStopNow > this.lastHitStopTimer + HIT_STOP_IMPACT_EPSILON;
+      isCombatPhase(phase) && hitStopNow > this.lastHitStopTimer + HIT_STOP_IMPACT_EPSILON;
     this.lastHitStopTimer = hitStopNow;
     const renderer = this.renderer;
     if (!renderer) {
@@ -382,12 +445,14 @@ export class Game {
 
     w.elapsedSeconds += dt;
 
+    if (w.phase === 'BENCHMARK') this.benchmark?.tickSimulation(this, dt);
+
     const move = this.input.getWorldMoveVector();
     this.physics.updatePlayer(w, move, dt, this.physicsCallbacks);
 
     w.spatialHash.rebuild(w.enemies, w.activeEnemyCount);
 
-    this.waves.update(w, dt);
+    if (w.phase !== 'BENCHMARK') this.waves.update(w, dt);
     this.combat.updateAutoFire(w, dt);
     this.combat.updateProjectiles(w, dt);
     this.combat.updateSkyArrows(w, dt);
@@ -430,11 +495,20 @@ export class Game {
   }
 
   private handleEscape(): void {
-    if (this.world.phase === 'CHARACTER_SELECT') {
+    const phase = this.world.phase;
+    if (phase === 'BENCHMARK') {
+      this.cancelBenchmark();
+      return;
+    }
+    if (phase === 'SETTINGS') {
+      this.closeSettings();
+      return;
+    }
+    if (phase === 'CHARACTER_SELECT') {
       this.closeCharacterSelect();
       return;
     }
-    if (this.world.phase === 'SKILL_TREE' || this.world.phase === 'CHARACTER_SHEET') {
+    if (phase === 'SKILL_TREE' || phase === 'CHARACTER_SHEET') {
       this.flow.closeOverlay();
       return;
     }
@@ -443,9 +517,11 @@ export class Game {
 
   // ---- UI Intents ----
 
-  startGame(characterId = 'kensei'): void {
+  startGame(characterId = 'kensei', loadout?: Partial<CharacterLoadoutSelection>): void {
     this.audio.unlock();
-    this.world.reset(characterId);
+    const resolved = loadout ? { ...loadLoadoutSelection(characterId), ...loadout } : loadLoadoutSelection(characterId);
+    saveLoadoutSelection(characterId, resolved);
+    this.world.reset(characterId, resolved);
     this.recentRewards = [];
     this.rewardsUntil = 0;
     this.combat.reset();
@@ -459,7 +535,7 @@ export class Game {
   }
 
   restart(): void {
-    this.startGame(this.world.character.id);
+    this.startGame(this.world.character.id, this.world.loadout);
   }
 
   returnToTitle(): void {
@@ -476,6 +552,96 @@ export class Game {
     this.renderer?.resetCamera(this.world);
   }
 
+  // ---- Settings & Benchmark ----
+
+  openSettings(): void {
+    const phase = this.world.phase;
+    if (phase !== 'TITLE' && phase !== 'PAUSED') return;
+    this.audio.unlock();
+    this.transitionTo('SETTINGS', phase);
+    this.renderer?.resetCamera(this.world);
+  }
+
+  closeSettings(): void {
+    if (this.world.phase !== 'SETTINGS') return;
+    if (this.world.returnPhase === 'PAUSED') {
+      this.transitionTo('PAUSED', null);
+      return;
+    }
+    // Settings/benchmark came from the title: reset the showcase world cleanly.
+    this.world.reset(this.world.character.id);
+    this.combat.reset();
+    this.waves.reset();
+    this.recentRewards = [];
+    this.rewardsUntil = 0;
+    this.accumulator = 0;
+    this.hudTimer = 0;
+    this.input.reset();
+    this.transitionTo('TITLE', null);
+    this.renderer?.resetCamera(this.world);
+  }
+
+  startBenchmark(choice: BenchmarkPresetChoice): void {
+    this.audio.unlock();
+    const characterId = this.world.character.id;
+    const session = new BenchmarkSession(choice, characterId);
+    this.world.reset(characterId);
+    this.combat.reset();
+    this.waves.reset();
+    this.recentRewards = [];
+    this.rewardsUntil = 0;
+    this.accumulator = 0;
+    this.hudTimer = 0;
+    this.input.reset();
+    prepareBenchmarkScenario(this);
+    this.benchmark = session;
+    this.renderer?.setQualityOverride?.(session.preset);
+    this.renderer?.setFrameRateOverride?.(60);
+    this.applyRenderInterval();
+    this.transitionTo('BENCHMARK', 'SETTINGS');
+    this.lastTimestamp = typeof performance !== 'undefined' ? performance.now() : 0;
+    this.resetRenderSchedule();
+    this.renderer?.resetCamera(this.world);
+  }
+
+  cancelBenchmark(): void {
+    if (this.world.phase !== 'BENCHMARK') return;
+    this.benchmark = null;
+    this.renderer?.setQualityOverride?.(null);
+    this.renderer?.setFrameRateOverride?.(null);
+    this.applyRenderInterval();
+    this.input.reset();
+    this.world.events.clear();
+    this.onBenchmarkLive?.(null);
+    this.transitionTo('SETTINGS', 'TITLE');
+    this.renderer?.resetCamera(this.world);
+  }
+
+  private completeBenchmark(): void {
+    const session = this.benchmark;
+    if (!session) return;
+    this.benchmark = null;
+    const result = session.finish(this);
+    const history = saveBenchmarkResult(result);
+    this.renderer?.setQualityOverride?.(null);
+    this.renderer?.setFrameRateOverride?.(null);
+    this.applyRenderInterval();
+    this.input.reset();
+    this.world.events.clear();
+    this.onBenchmarkLive?.(null);
+    this.onBenchmarkResult?.(result, history);
+    this.transitionTo('SETTINGS', 'TITLE');
+    this.renderer?.resetCamera(this.world);
+  }
+
+  emitBenchmarkLive(state: BenchmarkLiveState): void {
+    this.onBenchmarkLive?.(state);
+  }
+
+  getQualityTier(): number | null {
+    return this.renderer?.getQualityTier?.() ?? null;
+  }
+
   openCharacterSelect(): void {
     this.audio.unlock();
     if (this.world.phase !== 'TITLE') return;
@@ -489,16 +655,30 @@ export class Game {
     this.transitionTo('TITLE', null);
   }
 
-  previewCharacter(characterId: string): void {
+  previewCharacter(characterId: string, loadout?: Partial<CharacterLoadoutSelection>): void {
     if (this.world.phase !== 'TITLE' && this.world.phase !== 'CHARACTER_SELECT') return;
-    if (this.world.character.id === characterId) return;
+    const resolved = loadout ? { ...loadLoadoutSelection(characterId), ...loadout } : loadLoadoutSelection(characterId);
+    const sameChar = this.world.character.id === characterId;
+    const sameLoadout =
+      this.world.loadout.weapon === resolved.weapon &&
+      this.world.loadout.passive === resolved.passive &&
+      this.world.loadout.ability1 === resolved.ability1 &&
+      this.world.loadout.ability2 === resolved.ability2;
+    if (sameChar && sameLoadout) return;
+    if (loadout) saveLoadoutSelection(characterId, resolved);
     const prevPhase = this.world.phase;
-    this.world.reset(characterId);
+    const prevWeapon = this.world.weapon.id;
+    this.world.reset(characterId, resolved);
     this.renderer?.resetCamera(this.world);
     this.transitionTo(prevPhase, this.world.returnPhase);
     const previewSound = this.world.weaponBehavior.previewSound;
-    if (previewSound) {
+    if (previewSound && (!sameChar || this.world.weapon.id !== prevWeapon)) {
+      this.audio.unlock();
       this.world.events.push(previewSound, 0, 0, 0);
+      this.world.events.drain(this.handleAudioEvent);
+    } else if (!sameLoadout) {
+      this.audio.unlock();
+      this.world.events.push('skill_unlock', 0, 0, 0);
       this.world.events.drain(this.handleAudioEvent);
     }
   }
@@ -567,7 +747,7 @@ export class Game {
 
   toggleMute(): void {
     this.audio.unlock();
-    this.audio.toggleMute();
+    settingsStore.update({ muted: !settingsStore.get().muted });
     this.pushSnapshot();
   }
 

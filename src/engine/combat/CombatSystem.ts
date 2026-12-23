@@ -10,6 +10,7 @@ import { DeathSystem } from './DeathSystem';
 import { EnemyAttackSystem } from './EnemyAttackSystem';
 import { ProjectileSystem } from './ProjectileSystem';
 import { applySlowEffect, StatusEffectSystem } from './StatusEffectSystem';
+import { triggerPrismConduitProc, updatePrismConduits, updateShadowEchoes } from './LoadoutMechanics';
 import { WeaponSystem } from './WeaponSystem';
 
 /**
@@ -60,17 +61,22 @@ export class CombatSystem {
         const w = this.resolveWorld();
         if (!w) return;
         // Blood-lotus crimson detonation for Mark of Ruin kills.
-        w.spawnRingParticle(x, y, 12, 12, radius, 0xf43f5e, 0.3, true);
-        w.spawnRingParticle(x, y, 16, 6, radius * 0.62, 0xfef08a, 0.22, true);
-        w.spawnSlashLine(x, y, 22, 0.78, radius * 0.65, 0xf43f5e, 0.22);
-        w.spawnSlashLine(x, y, 22, -0.78, radius * 0.65, 0xfb7185, 0.22);
+        w.spawnRingParticle(x, y, 12, 12, radius * 1.12, 0xf43f5e, 0.36, true);
+        w.spawnRingParticle(x, y, 16, 6, radius * 0.65, 0xfef08a, 0.24, true);
+        w.spawnSlashLine(x, y, 22, 0.78, radius * 0.72, 0xf43f5e, 0.24);
+        w.spawnSlashLine(x, y, 22, -0.78, radius * 0.72, 0xfb7185, 0.24);
+        w.spawnParticleBurst(x, y, 18, 12, 0xf97316, 85, 250, 2.2, 5.2, 0.18, 0.42, 140, 'ember', true);
+        w.addShake(5.2, 0, -1);
         this.damage.dealRadialBurst(w, x, y, radius, damage, 0xf97316, -1, 140, 120, true, 'radial_burst', childProcCoeff(this.hooks.currentProcCoeff(), SOURCE_PROC_COEFF.radial_burst), this.hooks.currentProcCritTier());
       },
       spawnFrostBurst: (x, y, radius, damage, excludeId) => {
         const w = this.resolveWorld();
         if (!w) return;
-        w.spawnRingParticle(x, y, 16, 10, radius, 0x67e8f9, 0.28, true);
-        w.spawnParticleBurst(x, y, 18, 10, 0xbae6fd, 80, 240, 2, 5, 0.16, 0.34, 180, 'shard', true);
+        w.spawnRingParticle(x, y, 16, 10, radius * 1.08, 0x67e8f9, 0.34, true);
+        w.spawnRingParticle(x, y, 18, 4, radius * 0.56, 0xffffff, 0.2, true);
+        w.spawnSlashLine(x, y, 22, 0.52, radius * 0.58, 0xe0f2fe, 0.2);
+        w.spawnSlashLine(x, y, 22, -0.52, radius * 0.58, 0x67e8f9, 0.2);
+        w.spawnParticleBurst(x, y, 18, 14, 0xbae6fd, 90, 260, 2.2, 5.4, 0.18, 0.38, 180, 'shard', true);
         w.events.push('frost_shatter', x, y, 18, 0, 0, 1, 0x67e8f9);
         this.damage.dealRadialBurst(w, x, y, radius, damage, 0x67e8f9, excludeId, 110, 75, true, 'shatter', childProcCoeff(this.hooks.currentProcCoeff(), SOURCE_PROC_COEFF.radial_burst), this.hooks.currentProcCritTier());
       },
@@ -208,14 +214,24 @@ export class CombatSystem {
           SOURCE_PROC_COEFF.radial_burst;
         this.damage.dealRadialBurst(w, x, y, radius, damage, color, -1, kbXY, kbZ, skipBaseRing, 'radial_burst', childProcCoeff(this.hooks.currentProcCoeff(), shockOwn), this.hooks.currentProcCritTier());
       },
-      triggerChainLightning: (x, y, z, excludeId, damage, bounces, procCoeff, critTier) => {
+      triggerChainLightning: (x, y, z, excludeId, damage, bounces, procCoeff, critTier, itemProcId) => {
         const w = this.resolveWorld();
-        if (w) this.damage.chainLightning(w, x, y, z, excludeId, damage, bounces, procCoeff ?? this.hooks.currentProcCoeff(), critTier ?? this.hooks.currentProcCritTier());
+        if (w) this.damage.chainLightning(w, x, y, z, excludeId, damage, bounces, procCoeff ?? this.hooks.currentProcCoeff(), critTier ?? this.hooks.currentProcCritTier(), itemProcId);
       },
-      applyBleed: (enemy, dps, duration, stackBonus) =>
-        this.statuses.applyBleed(enemy, dps, duration, stackBonus),
-      applyBurn: (enemy, dps, duration) =>
-        this.statuses.applyBurn(enemy, dps, duration),
+      applyBleed: (enemy, dps, duration, stackBonus) => {
+        this.statuses.applyBleed(enemy, dps, duration, stackBonus);
+        const w = this.resolveWorld();
+        if (w?.character.id === 'kyoka') {
+          triggerPrismConduitProc(w, enemy.x, enemy.y, enemy.z, 0xf43f5e, w.computedWeaponStats.damage, this.damage, this.weapons);
+        }
+      },
+      applyBurn: (enemy, dps, duration) => {
+        this.statuses.applyBurn(enemy, dps, duration);
+        const w = this.resolveWorld();
+        if (w?.character.id === 'kyoka') {
+          triggerPrismConduitProc(w, enemy.x, enemy.y, enemy.z, 0xf97316, w.computedWeaponStats.damage, this.damage, this.weapons);
+        }
+      },
       refreshNearbyBurns: (x, y, radius, duration, excludeId) => {
         const w = this.resolveWorld();
         if (w) this.statuses.refreshNearbyBurns(w, x, y, radius, duration, excludeId);
@@ -223,11 +239,13 @@ export class CombatSystem {
       triggerGravityPull: (x, y, radius, strength, projectileStall = 0) => {
         const w = this.resolveWorld();
         if (!w) return;
-        w.spawnRingParticle(x, y, 16, radius, 18, 0xa855f7, 0.36, true);
-        w.spawnRingParticle(x, y, 12, radius * 0.72, 10, 0x581c87, 0.42, true);
+        w.spawnRingParticle(x, y, 16, radius, 18, 0xa855f7, 0.4, true);
+        w.spawnRingParticle(x, y, 12, radius * 0.72, 10, 0x581c87, 0.46, true);
+        w.spawnParticleBurst(x, y, 14, 12, 0xc084fc, 60, 180, 2.2, 4.8, 0.22, 0.42, -30, 'shard', true);
+        w.spawnParticleBurst(x, y, 8, 8, 0x1e1b4b, 40, 120, 7, 15, 0.28, 0.56, 15, 'dust', false);
         for (let k = 0; k < 6; k++) {
           const a = (k / 6) * Math.PI * 2 + w.elapsedSeconds * 2;
-          w.spawnLightningBolt(x + Math.cos(a) * radius * 0.85, y + Math.sin(a) * radius * 0.85, 16, x, y, 22, 0xc084fc, 0.22);
+          w.spawnLightningBolt(x + Math.cos(a) * radius * 0.85, y + Math.sin(a) * radius * 0.85, 16, x, y, 22, 0xc084fc, 0.24);
         }
         w.events.push('rift_pull', x, y, 18, 0, 0, 1.3, 0xa855f7);
         const cnt = w.spatialHash.queryRadius(x, y, radius, w.queryScratch);
@@ -370,21 +388,34 @@ export class CombatSystem {
         const w = this.resolveWorld();
         if (!w) return;
         w.events.pushOnce(sound, x, y);
-        if (sound === 'shrapnel') {
-          w.spawnRingParticle(x, y, 14, 6, radius * 0.55, 0xffffff, 0.16, true);
-          w.spawnParticleBurst(x, y, 18, 12, 0xfb923c, 130, 340, 2.5, 5.5, 0.18, 0.4, 240, 'shard', true);
+        w.addShake(sound === 'shrapnel' ? 6.2 : 7.4, 0, -1);
+        w.spawnRingParticle(x, y, 14, 10, radius * 1.12, 0xfb923c, 0.34, true);
+        w.spawnRingParticle(x, y, 16, 6, radius * 0.58, 0xffffff, 0.2, true);
+        for (let k = 0; k < 4; k++) {
+          const a = (k / 4) * Math.PI * 2 + 0.3;
+          w.spawnSlashLine(x, y, 18, a, radius * 0.6, k % 2 === 0 ? 0xfef08a : 0xfb923c, 0.2);
         }
-        this.damage.dealRadialBurst(w, x, y, radius, damage, 0xfb923c, excludeId, 175, 110, false, 'shatter', childProcCoeff(this.hooks.currentProcCoeff(), SOURCE_PROC_COEFF.radial_burst), this.hooks.currentProcCritTier());
+        if (sound === 'shrapnel') {
+          w.spawnParticleBurst(x, y, 18, 16, 0xfb923c, 130, 360, 2.8, 6.2, 0.2, 0.44, 240, 'shard', true);
+        } else {
+          w.spawnParticleBurst(x, y, 18, 14, 0xf97316, 100, 280, 2.4, 5.4, 0.2, 0.42, 130, 'ember', true);
+        }
+        w.spawnParticleBurst(x, y, 8, 7, 0x1e293b, 45, 145, 6, 14, 0.28, 0.54, 22, 'dust', false);
+        this.damage.dealRadialBurst(w, x, y, radius, damage, 0xfb923c, excludeId, 175, 110, true, 'shatter', childProcCoeff(this.hooks.currentProcCoeff(), SOURCE_PROC_COEFF.radial_burst), this.hooks.currentProcCritTier());
       },
       triggerStaticShock: (x, y, radius, damage) => {
         const w = this.resolveWorld();
         if (!w) return;
         w.events.push('static_release', x, y, 20, 0, 0, 1.3, 0x38bdf8);
-        w.spawnDecal(x, y, radius * 0.42, 0x0b1a2e, 'scorch', 4.5, 0.38);
-        w.spawnRingParticle(x, y, 14, 12, radius, 0x38bdf8, 0.28, true);
+        w.addShake(6.4, 0, -1);
+        w.addScreenFlash(0x38bdf8, 0.12);
+        w.spawnDecal(x, y, radius * 0.48, 0x0b1a2e, 'scorch', 5.5, 0.42);
+        w.spawnRingParticle(x, y, 14, 12, radius * 1.1, 0x38bdf8, 0.34, true);
+        w.spawnRingParticle(x, y, 18, 6, radius * 0.58, 0xffffff, 0.22, true);
+        w.spawnParticleBurst(x, y, 20, 16, 0x7dd3fc, 100, 310, 2.2, 5.2, 0.16, 0.36, 120, 'spark', true);
         for (let k = 0; k < 7; k++) {
-          const a = (k / 7) * Math.PI * 2 + Math.random() * 0.35;
-          w.spawnLightningBolt(x, y, 24, x + Math.cos(a) * radius * 0.92, y + Math.sin(a) * radius * 0.92, 16, k % 2 === 0 ? 0x7dd3fc : 0xffffff, 0.2);
+          const a = (k / 7) * Math.PI * 2 + 0.25;
+          w.spawnLightningBolt(x, y, 24, x + Math.cos(a) * radius * 0.94, y + Math.sin(a) * radius * 0.94, 16, k % 2 === 0 ? 0x7dd3fc : 0xffffff, 0.22);
         }
         this.damage.dealRadialBurst(w, x, y, radius, damage, 0x38bdf8, -1, 140, 100, true, 'chain_lightning', childProcCoeff(this.hooks.currentProcCoeff(), 0.4), this.hooks.currentProcCritTier());
       },
@@ -395,12 +426,17 @@ export class CombatSystem {
       triggerThunderclap: (x, y, radius, damage) => {
         const w = this.resolveWorld();
         if (!w) return;
-        w.spawnLightningBolt(x, y, 260, x, y, 48, 0x38bdf8, 0.2);
-        w.spawnRingParticle(x, y, 10, 12, radius, 0x38bdf8, 0.32, true);
-        w.spawnRingParticle(x, y, 14, 8, radius * 0.58, 0xe0f2fe, 0.22, true);
-        w.spawnParticleBurst(x, y, 42, 14, 0x7dd3fc, 95, 290, 2, 4.8, 0.16, 0.34, 130, 'spark', true);
-        w.spawnDecal(x, y, radius * 0.35, 0x0c192c, 'scorch', 6, 0.35);
-        w.addShake(4.2, 0, -1);
+        w.spawnLightningBolt(x, y, 290, x, y, 48, 0x38bdf8, 0.24);
+        w.spawnRingParticle(x, y, 10, 14, radius * 1.15, 0x38bdf8, 0.38, true);
+        w.spawnRingParticle(x, y, 14, 8, radius * 0.62, 0xe0f2fe, 0.24, true);
+        for (let k = 0; k < 4; k++) {
+          const a = (k / 4) * Math.PI * 2 + 0.4;
+          w.spawnSlashLine(x, y, 24, a, radius * 0.6, k % 2 === 0 ? 0xffffff : 0x7dd3fc, 0.2);
+        }
+        w.spawnParticleBurst(x, y, 42, 18, 0x7dd3fc, 105, 320, 2.2, 5.4, 0.16, 0.38, 130, 'spark', true);
+        w.spawnDecal(x, y, radius * 0.42, 0x0c192c, 'scorch', 7, 0.42);
+        w.addShake(6.5, 0, -1);
+        w.addScreenFlash(0x7dd3fc, 0.12);
         w.events.push('coil_thunderclap', x, y, 24, 0, 0, 1.2, 0x38bdf8);
         this.damage.dealRadialBurst(
           w,
@@ -417,6 +453,19 @@ export class CombatSystem {
           childProcCoeff(this.hooks.currentProcCoeff(), SOURCE_PROC_COEFF.chain_lightning),
           this.hooks.currentProcCritTier(),
         );
+      },
+      triggerOrdnanceProc: (itemId, enemy, damage, procCoeff, critTier) => {
+        const w = this.resolveWorld();
+        if (!w) return;
+        if (itemId === 'paper_dart') {
+          w.ordnance.firePaperDart(w, enemy, damage, procCoeff, critTier);
+        } else if (itemId === 'spring_trap_nail') {
+          const dx = enemy.x - w.player.x;
+          const dy = enemy.y - w.player.y;
+          w.ordnance.snapSpring(w, this.damage, enemy, dx, dy, damage, procCoeff, critTier);
+        } else if (itemId === 'sky_mortar_seal') {
+          w.ordnance.callMortar(w, enemy.x, enemy.y, damage, procCoeff, critTier);
+        }
       },
     });
   }
@@ -969,6 +1018,16 @@ export class CombatSystem {
   /** Ticks persistent item entities (Storm Coils, Time Ghosts, Mirror Silhouettes, Micro-Echoes, Ordnance). */
   updateItemEntities(world: World, dt: number): void {
     world.ordnance.update(world, dt, this.damage, this.hooks);
+    updateShadowEchoes(world, dt, this.damage, this.weapons);
+    updatePrismConduits(world, dt);
+    // Decay Spirit Repeater burst timers on active enemies
+    for (let k = 0; k < world.activeEnemyCount; k++) {
+      const e = world.enemies[k]!;
+      if ((e.repeaterBurstTimer ?? 0) > 0) {
+        e.repeaterBurstTimer = Math.max(0, (e.repeaterBurstTimer ?? 0) - dt);
+        if (e.repeaterBurstTimer === 0) e.repeaterBurstHits = 0;
+      }
+    }
     let ei = 0;
     while (ei < world.activeMicroEchoCount) {
       const echo = world.microEchoes[ei]!;

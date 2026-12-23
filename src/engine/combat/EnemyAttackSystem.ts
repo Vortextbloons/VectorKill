@@ -274,12 +274,20 @@ export class EnemyAttackSystem {
           continue;
         }
         if (tg.kind === 'elite_blast') {
-          world.addShake(9.5, 0, -1);
-          world.spawnRingParticle(tg.x, tg.y, 10, 18, tg.radius, tg.color, 0.36, true);
-          world.spawnParticleBurst(tg.x, tg.y, 18, 22, tg.color, 120, 360, 3, 7, 0.25, 0.55, 220, 'spark', true);
-          world.spawnParticleBurst(tg.x, tg.y, 8, 10, 0xfff1e6, 70, 220, 2, 4.5, 0.16, 0.34, 200, 'spark', true);
-          world.spawnDecal(tg.x, tg.y, tg.radius * 0.65, 0x1c120d, 'scorch', 14, 0.55);
-          world.events.push('elite_blast', tg.x, tg.y, 12, 0, 0, 1, tg.color);
+          world.addShake(13, 0, -1);
+          world.addHitStop(0.036);
+          world.addScreenFlash(tg.color, 0.22);
+          world.spawnRingParticle(tg.x, tg.y, 10, 20, tg.radius * 1.15, tg.color, 0.42, true);
+          world.spawnRingParticle(tg.x, tg.y, 16, 10, tg.radius * 0.68, 0xffffff, 0.24, true);
+          for (let k = 0; k < 6; k++) {
+            const a = (k / 6) * Math.PI * 2 + 0.25;
+            world.spawnSlashLine(tg.x + Math.cos(a) * 14, tg.y + Math.sin(a) * 14, 18, a, tg.radius * 0.68, k % 2 === 0 ? 0xffffff : tg.color, 0.24);
+          }
+          world.spawnParticleBurst(tg.x, tg.y, 18, 28, tg.color, 130, 390, 3.2, 7.5, 0.25, 0.58, 220, 'spark', true);
+          world.spawnParticleBurst(tg.x, tg.y, 14, 14, 0xfff1e6, 80, 260, 2.2, 5.2, 0.18, 0.38, 170, 'ember', true);
+          world.spawnParticleBurst(tg.x, tg.y, 10, 12, 0x1c120d, 55, 190, 7, 16, 0.32, 0.64, 25, 'dust', false);
+          world.spawnDecal(tg.x, tg.y, tg.radius * 0.72, 0x1c120d, 'scorch', 16, 0.62);
+          world.events.push('elite_blast', tg.x, tg.y, 12, 0, 0, 1.2, tg.color);
 
           const pDist = Math.hypot(p.x - tg.x, p.y - tg.y);
           world.travel.graze(world, pDist - tg.radius - p.radius * 0.5);
@@ -937,11 +945,23 @@ export class EnemyAttackSystem {
   }
 
   private impact(world: World, x: number, y: number, radius: number, damage: number, color: number, hazard: boolean): void {
-    world.addShake(radius >= 150 ? 10 : 6);
-    world.spawnDecal(x, y, radius * 0.58, 0x0b0712, 'scorch', 10, 0.48);
-    world.spawnRingParticle(x, y, 6, 16, radius, color, 0.34, true);
-    world.spawnParticleBurst(x, y, hazard ? 38 : 8, 16, color, 100, 270, 2.5, 5.2, 0.2, 0.42, 340, 'spark', true);
-    world.spawnParticleBurst(x, y, 6, 8, 0x262133, 60, 180, 7, 15, 0.28, 0.55, 60, 'dust', false);
+    const huge = radius >= 140;
+    world.addShake(huge ? 13 : 8.5, 0, -1);
+    if (huge) {
+      world.addHitStop(0.032);
+      world.addScreenFlash(color, 0.16);
+    }
+    world.spawnDecal(x, y, radius * 0.65, 0x0b0712, 'scorch', 12, 0.54);
+    world.spawnRingParticle(x, y, 6, 16, radius * 1.08, color, 0.38, true);
+    world.spawnRingParticle(x, y, 14, 8, radius * 0.6, 0xffffff, 0.22, true);
+    const rays = huge ? 6 : 4;
+    for (let k = 0; k < rays; k++) {
+      const a = (k / rays) * Math.PI * 2 + 0.3;
+      world.spawnSlashLine(x + Math.cos(a) * 12, y + Math.sin(a) * 12, 16, a, radius * 0.58, k % 2 === 0 ? 0xffffff : color, 0.22);
+    }
+    world.spawnParticleBurst(x, y, hazard ? 38 : 10, huge ? 24 : 18, color, 110, 310, 2.6, 6, 0.2, 0.46, 320, 'spark', true);
+    world.spawnParticleBurst(x, y, 16, huge ? 12 : 8, color, 90, 250, 2.8, 6, 0.22, 0.48, 380, 'shard', true);
+    world.spawnParticleBurst(x, y, 6, huge ? 14 : 10, 0x262133, 65, 210, 7, 17, 0.3, 0.6, 40, 'dust', false);
     world.events.push(hazard ? 'enemy_hazard' : 'brute_slam', x, y, 4, 0, 0, 1, color);
     const p = world.player;
     const dx = p.x - x;
@@ -1027,11 +1047,22 @@ export class EnemyAttackSystem {
     }
     const fueled = fuelDps > 0;
     const blastR = fueled ? b.blastRadius * 1.3 : b.blastRadius;
-    world.spawnRingParticle(b.x, b.y, 12, 22, blastR, 0xf97316, 0.38, true);
-    world.spawnRingParticle(b.x, b.y, 14, 14, blastR * 0.65, 0xfef08a, 0.24, true);
-    world.spawnParticleBurst(b.x, b.y, 22, fueled ? 34 : 26, 0xf97316, 130, 390, 3, 7.5, 0.24, 0.56, 260, 'spark', true);
-    world.spawnParticleBurst(b.x, b.y, 18, 12, 0xfef08a, 90, 250, 2.5, 5, 0.16, 0.36, 180, 'ember', true);
-    world.spawnDecal(b.x, b.y, blastR * 0.52, 0x1a0f0a, 'scorch', 18, 0.58);
+    world.addShake(fueled ? 16 : 13.5, 0, 1);
+    world.addHitStop(fueled ? 0.042 : 0.032);
+    world.addScreenFlash(0xf97316, fueled ? 0.28 : 0.2);
+    world.spawnRingParticle(b.x, b.y, 12, 22, blastR * 1.12, 0xf97316, 0.44, true);
+    world.spawnRingParticle(b.x, b.y, 16, 12, blastR * 0.68, 0xfef08a, 0.28, true);
+    world.spawnRingParticle(b.x, b.y, 20, 6, blastR * 0.42, 0xffffff, 0.18, true);
+    const rays = fueled ? 8 : 6;
+    for (let k = 0; k < rays; k++) {
+      const a = (k / rays) * Math.PI * 2 + 0.2;
+      world.spawnSlashLine(b.x + Math.cos(a) * 14, b.y + Math.sin(a) * 14, 22, a, blastR * 0.66, k % 2 === 0 ? 0xfef08a : 0xf97316, 0.24);
+    }
+    world.spawnParticleBurst(b.x, b.y, 22, fueled ? 40 : 30, 0xf97316, 140, 420, 3.2, 8, 0.26, 0.6, 240, 'spark', true);
+    world.spawnParticleBurst(b.x, b.y, 18, fueled ? 18 : 14, 0xfef08a, 95, 290, 2.5, 5.5, 0.2, 0.44, 150, 'ember', true);
+    world.spawnParticleBurst(b.x, b.y, 24, 12, 0x3f2e24, 110, 320, 3.5, 7.5, 0.28, 0.56, 420, 'shard', false);
+    world.spawnParticleBurst(b.x, b.y, 10, fueled ? 16 : 12, 0x1a0f0a, 60, 210, 8, 19, 0.36, 0.72, 15, 'dust', false);
+    world.spawnDecal(b.x, b.y, blastR * 0.62, 0x1a0f0a, 'scorch', 20, 0.66);
     world.events.push('brazier_explode', b.x, b.y, 18, 0, 0, fueled ? 1.3 : 1, 0xf97316);
     world.ordnance.queueFuse(world, b.x, b.y, blastR, b.blastDamage, 0xf97316, 'brazier');
 
@@ -1077,10 +1108,18 @@ export class EnemyAttackSystem {
     s.cooldownLeft = s.cooldown;
     world.shrinesActivated++;
 
-    world.addShake(11, 0, -1);
-    world.addScreenFlash(s.color, 0.28);
-    world.spawnRingParticle(s.x, s.y, 16, 20, 320, s.color, 0.55, true);
-    world.spawnParticleBurst(s.x, s.y, 28, 28, s.color, 120, 360, 3, 7, 0.3, 0.72, 220, 'spark', true);
+    world.addShake(12.5, 0, -1);
+    world.addScreenFlash(s.color, 0.32);
+    world.spawnLightningBolt(s.x, s.y, 340, s.x, s.y, 24, s.color, 0.32);
+    world.spawnRingParticle(s.x, s.y, 12, 20, 340, s.color, 0.62, true);
+    world.spawnRingParticle(s.x, s.y, 16, 12, 210, 0xffffff, 0.42, true);
+    world.spawnRingParticle(s.x, s.y, 20, 8, 120, s.color, 0.3, true);
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      world.spawnSlashLine(s.x, s.y, 26, a, 125, k % 2 === 0 ? 0xffffff : s.color, 0.28);
+    }
+    world.spawnParticleBurst(s.x, s.y, 28, 34, s.color, 130, 390, 3, 7.5, 0.3, 0.76, 180, 'spark', true);
+    world.spawnParticleBurst(s.x, s.y, 20, 14, 0xffffff, 70, 220, 2.2, 5, 0.28, 0.62, -90, 'ember', true);
     world.events.push('shrine_activate', s.x, s.y, 28, 0, 0, 1, s.color);
 
     if (s.kind === 'wrath') {

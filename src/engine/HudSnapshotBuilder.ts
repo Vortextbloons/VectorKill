@@ -1,5 +1,6 @@
 import { HUD_BUFF_DEFS } from '../data/buffs';
 import { getCharacterConfig } from '../data/characters';
+import { resolveSkillTree } from '../data/loadouts';
 import { getEnemyArchetype } from '../data/enemies';
 import { getItemDefinition } from '../data/items';
 import { DOJO_MAP, getZoneAt } from '../data/maps';
@@ -129,10 +130,14 @@ function buildSkillBranches(world: World): {
   totalInvested: number;
   totalMax: number;
 } {
-  const tree = getSkillTreeForCharacter(world.character.id);
+  const tree = resolveSkillTree(world.character.id, world.loadout);
   const p = world.player;
   let totalInvested = 0;
-  const totalMax = getSkillPointCap(world.character.id);
+  const totalMax = tree.branches
+    .map((b) => b.nodes.reduce((sum, n) => sum + n.maxRank, 0))
+    .sort((a, b) => b - a)
+    .slice(0, 2)
+    .reduce((s, v) => s + v, 0);
 
   const branches: HudSkillBranch[] = tree.branches.map((b) => {
     let investedPoints = 0;
@@ -364,7 +369,6 @@ function buildProgression(w: World) {
         id: u.id,
         name: def?.name ?? u.id,
         description: def?.description ?? '',
-        locksOut: def?.locksOut,
         slotBadge,
         stacks: u.stacks,
         maxStacks: def?.maxStacks ?? 999,
@@ -493,6 +497,13 @@ export function buildHudSnapshot(
     prismReloading: prism ? prism.isReloading() : undefined,
     prismTriadSeconds: prism ? prism.getTriadTimer() : undefined,
     prismActiveLenses: prism ? prism.getActiveLensCount() : undefined,
+    shadowEchoCount: p.shadowEchoCount ?? 0,
+    thermalHeat: p.thermalActive ? (p.thermalHeat ?? 0) : undefined,
+    thermalOverheated: p.thermalActive ? Boolean(p.thermalOverheated) : undefined,
+    thermalBand: p.thermalActive ? (p.thermalBand ?? 0) : undefined,
+    thermalBandLockSeconds: p.thermalActive ? (p.thermalBandLockTimer ?? 0) : undefined,
+    thermalSupercharged: p.thermalActive ? ((p.thermalSuperchargeTimer ?? 0) > 0) : undefined,
+    loadout: { ...w.loadout },
     buffs: buildHudBuffs(w),
     elapsedSeconds: w.elapsedSeconds,
     kills: w.kills,

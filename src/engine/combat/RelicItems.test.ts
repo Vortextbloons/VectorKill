@@ -134,8 +134,8 @@ describe('Relic item interactions', () => {
     new LootSystem().update(w, 0.01);
     w.relics.discharge(w, c.damage);
     expect(w.kills).toBe(2);
-    // 2 normal kill gems on top of the 2 gems left from setup (no bonus mini-gems).
-    expect(w.activeGemCount).toBe(4);
+    // Setup gems were collected by the pickup pulse; only the 2 kill gems remain.
+    expect(w.activeGemCount).toBe(2);
     expect(w.relics.echoCount).toBe(1);
     w.player.weaponCooldownTimer = 1;
     w.player.facingAngle = Math.PI;

@@ -6,7 +6,6 @@ export interface HudChoice {
   id: string;
   name: string;
   description: string;
-  locksOut?: string;
   category?: 'weapon' | 'passive' | 'ability' | 'universal';
   slotBadge?: string;
   kind: 'mutation' | 'item';
@@ -24,7 +23,6 @@ export interface HudActiveUpgrade {
   id: string;
   name: string;
   description: string;
-  locksOut?: string;
   slotBadge?: string;
   synergyHint?: string;
   stacks: number;
@@ -109,7 +107,7 @@ export interface HudBuff {
   fraction: number;
 }
 
-export type PassiveGaugeKind = 'chevrons' | 'reticle' | 'furnace' | 'prism';
+export type PassiveGaugeKind = 'chevrons' | 'reticle' | 'furnace' | 'prism' | 'echo' | 'thermal';
 
 export interface PassiveHudSpec {
   title: string;
@@ -214,6 +212,21 @@ export interface HudSnapshot {
   prismReloading?: boolean;
   prismTriadSeconds?: number;
   prismActiveLenses?: number;
+  /** Optional Kensei Shadow Echo beat count (0..2). */
+  shadowEchoCount?: number;
+  /** Optional Kyoka Refractive Overheat readout. */
+  thermalHeat?: number;
+  thermalOverheated?: boolean;
+  thermalBand?: 0 | 1 | 2;
+  thermalBandLockSeconds?: number;
+  thermalSupercharged?: boolean;
+  /** Active loadout selection ids for character sheet / HUD sync. */
+  loadout?: {
+    weapon: string;
+    passive: string;
+    ability1: string;
+    ability2: string;
+  };
   buffs: readonly HudBuff[];
   hp: number;
   maxHp: number;

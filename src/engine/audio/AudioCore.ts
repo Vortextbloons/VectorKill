@@ -1,4 +1,4 @@
-const MAX_CONCURRENT_VOICES = 16;
+const MAX_CONCURRENT_VOICES = 28;
 export const PENTATONIC_RATIOS = [1, 1.125, 1.25, 1.5, 1.667, 2, 2.25, 2.5];
 
 /**
@@ -11,6 +11,8 @@ export class AudioCore {
   private masterGain: GainNode | null = null;
   noiseBuffer: AudioBuffer | null = null;
   muted = false;
+  /** Master volume multiplier (0..1), applied on top of the base 0.42 output gain. */
+  volume = 1;
   activeVoices = 0;
 
   readonly lastPlayed = new Map<string, number>();
@@ -23,11 +25,28 @@ export class AudioCore {
   }
 
   toggleMute(): boolean {
-    this.muted = !this.muted;
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.42, this.ctx.currentTime, 0.02);
-    }
+    this.setMuted(!this.muted);
     return this.muted;
+  }
+
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    this.applyGain();
+  }
+
+  setVolume(volume: number): void {
+    this.volume = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 1));
+    this.applyGain();
+  }
+
+  private targetGain(): number {
+    return this.muted ? 0 : 0.42 * this.volume;
+  }
+
+  private applyGain(): void {
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(this.targetGain(), this.ctx.currentTime, 0.02);
+    }
   }
 
   unlock(): void {
@@ -45,14 +64,14 @@ export class AudioCore {
       this.compressor.release.value = 0.12;
 
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : 0.42;
+      this.masterGain.gain.value = this.targetGain();
 
       this.compressor.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
 
-      // Reusable 0.4s white noise buffer for filtered slash / impact bursts
+      // Reusable 0.9s white noise buffer for full-tail explosion, rumble & slash bursts
       const sampleRate = this.ctx.sampleRate;
-      const len = Math.floor(sampleRate * 0.4);
+      const len = Math.floor(sampleRate * 0.9);
       this.noiseBuffer = this.ctx.createBuffer(1, len, sampleRate);
       const data = this.noiseBuffer.getChannelData(0);
       for (let i = 0; i < len; i++) {
@@ -82,25 +101,35 @@ export class AudioCore {
     }, Math.ceil(durationSec * 1000) + 20);
   }
 
-  noiseSweep(startHz: number, endHz: number, duration: number, volume: number): void {
+  noiseSweep(
+    startHz: number,
+    endHz: number,
+    duration: number,
+    volume: number,
+    filterType: BiquadFilterType = 'bandpass',
+    q = 1.2,
+    delay = 0,
+  ): void {
     if (!this.noiseBuffer || this.activeVoices >= MAX_CONCURRENT_VOICES) return;
     const ctx = this.ctx!;
-    const t = ctx.currentTime;
+    const t = ctx.currentTime + delay;
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(startHz, t);
-    filter.frequency.exponentialRampToValueAtTime(endHz, t + duration);
+    filter.type = filterType;
+    filter.Q.value = q;
+    filter.frequency.setValueAtTime(Math.max(30, startHz), t);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(30, endHz), t + Math.max(0.01, duration));
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(volume, t);
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.linearRampToValueAtTime(volume, t + Math.min(0.008, duration * 0.2));
     gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
     src.connect(filter);
     filter.connect(gain);
     gain.connect(this.compressor!);
     src.start(t);
     src.stop(t + duration);
-    this.trackVoice(duration);
+    this.trackVoice(delay + duration);
   }
 
   tone(startHz: number, endHz: number, delay: number, duration: number, volume: number, wave: OscillatorType = 'sine'): void {

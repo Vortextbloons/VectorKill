@@ -228,11 +228,17 @@ export function updateEnemies(
             e.hangTimeSlamming = false;
             const craterR = 110 + (hangStacks - 1) * 24;
             const craterDmg = Math.max(16, Math.round(world.computedWeaponStats.damage * (0.85 + (hangStacks - 1) * 0.3)));
-            world.spawnRingParticle(e.x, e.y, 8, craterR, 14, 0x818cf8, 0.34, true);
-            world.spawnDecal(e.x, e.y, craterR * 0.52, 0x1e1b4b, 'scorch', 6, 0.42);
-            world.spawnParticleBurst(e.x, e.y, 12, 10, 0xa5b4fc, 80, 240, 2, 4.5, 0.16, 0.34, 180, 'shard', true);
+            world.spawnRingParticle(e.x, e.y, 8, craterR, 14, 0x818cf8, 0.36, true);
+            world.spawnRingParticle(e.x, e.y, 14, 8, craterR * 0.72, 0xe0e7ff, 0.24, true);
+            for (let k = 0; k < 4; k++) {
+              const a = (k / 4) * Math.PI * 2 + 0.35;
+              world.spawnSlashLine(e.x, e.y, 14, a, craterR * 0.55, k % 2 === 0 ? 0xe0e7ff : 0x818cf8, 0.22);
+            }
+            world.spawnDecal(e.x, e.y, craterR * 0.58, 0x1e1b4b, 'scorch', 7, 0.48);
+            world.spawnParticleBurst(e.x, e.y, 12, 14, 0xa5b4fc, 90, 270, 2.2, 5.2, 0.18, 0.38, 180, 'shard', true);
+            world.spawnParticleBurst(e.x, e.y, 8, 8, 0x1e1b4b, 50, 150, 6, 13, 0.28, 0.52, 20, 'dust', false);
             world.events.pushOnce('hang_time_slam', e.x, e.y, 10);
-            world.addShake(4.8, 0, 1);
+            world.addShake(6.2, 0, 1);
             const pullCnt = spatialHash.queryRadius(e.x, e.y, craterR, queryScratch);
             for (let pi = 0; pi < pullCnt; pi++) {
               const other = queryScratch[pi]!;
@@ -439,8 +445,13 @@ export function updateEnemies(
     }
     if (slamNeighbor && e.state === 'alive') {
       e.wallSlamCooldown = 0.45;
+      const sx = (e.x + slamNeighbor.x) * 0.5;
+      const sy = (e.y + slamNeighbor.y) * 0.5;
+      world.spawnRingParticle(sx, sy, e.z + 18, 6, 46, 0xfbbf24, 0.22, true);
+      world.spawnSlashLine(sx, sy, e.z + 22, Math.atan2(-slamNy, -slamNx) + 1.57, 36, 0xfef08a, 0.18);
+      world.spawnParticleBurst(sx, sy, e.z + 20, 10, 0xfbbf24, 85, 250, 2, 4.6, 0.14, 0.3, 180, 'spark', true);
       world.events.push('wall_slam', e.x, e.y, e.z + 24, -slamNx, -slamNy, 1, 0xfbbf24);
-      world.addShake(4.2, -slamNx, -slamNy);
+      world.addShake(5.0, -slamNx, -slamNy);
       const bonusDmg = WALL_SLAM_BONUS_DAMAGE + ricochetStacks * Math.max(RICOCHET_SLAM_BONUS, world.computedWeaponStats.damage * 0.6);
       const slamCoeff = childProcCoeff(e.lastProcCoeff, SOURCE_PROC_COEFF.wall_slam);
       callbacks.onEnemyDamage?.(e, bonusDmg, -slamNx, -slamNy, 'wall_slam', true, slamCoeff, e.lastCritTier);
@@ -504,8 +515,12 @@ export function updateEnemies(
       wallSpeed > WALL_SLAM_SPEED_THRESHOLD
     ) {
       e.wallSlamCooldown = 0.45;
+      world.spawnRingParticle(e.x, e.y, e.z + 18, 8, 52, 0xfbbf24, 0.24, true);
+      world.spawnSlashLine(e.x, e.y, e.z + 22, Math.atan2(-wallNy, -wallNx) + 1.57, 42, 0xffffff, 0.2);
+      world.spawnParticleBurst(e.x, e.y, e.z + 20, 12, 0xfbbf24, 90, 270, 2.2, 5, 0.14, 0.34, 220, 'spark', true);
+      world.spawnParticleBurst(e.x, e.y, e.z + 10, 5, 0x64748b, 50, 140, 5, 11, 0.22, 0.42, 40, 'dust', false);
       world.events.push('wall_slam', e.x, e.y, e.z + 24, -wallNx, -wallNy, 1, 0xfbbf24);
-      world.addShake(4.8, -wallNx, -wallNy);
+      world.addShake(5.6, -wallNx, -wallNy);
       const bonusDmg = WALL_SLAM_BONUS_DAMAGE + ricochetStacks * Math.max(RICOCHET_SLAM_BONUS, world.computedWeaponStats.damage * 0.6);
       const slamCoeff = childProcCoeff(e.lastProcCoeff, SOURCE_PROC_COEFF.wall_slam);
       callbacks.onEnemyDamage?.(e, bonusDmg, -wallNx, -wallNy, 'wall_slam', true, slamCoeff, e.lastCritTier);
@@ -545,8 +560,12 @@ export function updateEnemies(
           e.lastHitByPlayer
         ) {
           e.wallSlamCooldown = 0.45;
+          world.spawnRingParticle(e.x, e.y, e.z + 18, 8, 52, 0xfbbf24, 0.24, true);
+          world.spawnSlashLine(e.x, e.y, e.z + 22, Math.atan2(-ny, -nx) + 1.57, 42, 0xfef08a, 0.2);
+          world.spawnParticleBurst(e.x, e.y, e.z + 20, 12, 0xfbbf24, 90, 260, 2.2, 5, 0.14, 0.34, 240, 'spark', true);
+          world.spawnParticleBurst(e.x, e.y, e.z + 10, 5, 0x64748b, 50, 140, 5, 11, 0.22, 0.42, 40, 'dust', false);
           world.events.push('wall_slam', e.x, e.y, e.z + 24, -nx, -ny, 1, 0xfbbf24);
-          world.addShake(4.5, -nx, -ny);
+          world.addShake(5.4, -nx, -ny);
           damagePillar(world, pil, 18, -nx, -ny);
           notifyWeaponCollision(world, e, null, -nx, -ny, pil);
           e.vx += nx * 160;

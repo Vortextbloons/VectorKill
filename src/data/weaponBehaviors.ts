@@ -3,6 +3,9 @@ import type { DamageRequest, Projectile } from './types';
 import type { WeaponId } from './types/ids';
 import { PrismLockRifle } from './weapons/prismLock';
 import { ThrusterMaul } from './weapons/thrusterMaul';
+import { GaleShurikenBehavior } from './weapons/galeShuriken';
+import { SpiritRepeaterBehavior } from './weapons/spiritRepeater';
+import { FurnacePilebunkerBehavior } from './weapons/furnacePilebunker';
 import type { WeaponBehavior, WeaponFireContext } from './weaponBehavior';
 
 // Shared reusable DamageRequest for Momentum Sheathe (zero per-hit allocation).
@@ -231,6 +234,9 @@ export const WEAPON_BEHAVIORS = {
   spirit_bow: () => new SpiritBowBehavior(),
   thruster_maul: () => new ThrusterMaul(),
   prism_lock_rifle: () => new PrismLockRifle(),
+  gale_shuriken: () => new GaleShurikenBehavior(),
+  spirit_repeater: () => new SpiritRepeaterBehavior(),
+  furnace_pilebunker: () => new FurnacePilebunkerBehavior(),
 } as const satisfies Record<WeaponId, () => WeaponBehavior>;
 
 export function createWeaponBehavior(id: WeaponId): WeaponBehavior {

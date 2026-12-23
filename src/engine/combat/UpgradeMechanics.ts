@@ -173,8 +173,23 @@ export class UpgradeMechanics {
 
     // Eagle Sovereign / Horizon Piercer: route refracting spirit shard through DamageSystem so it crits, flashes, shows numbers, and kills cleanly.
     if ((mech.eagleSovereign && ctx.isFullPassive) || (mech.horizonScaling && ctx.isLongshot)) {
-      const shardTarget = world.spatialHash.queryNearest(enemy.x, enemy.y, 260);
-      if (shardTarget && shardTarget.id !== enemy.id && shardTarget.state === 'alive') {
+      // queryNearest at the struck enemy's position returns that enemy itself
+      // (distance 0), so scan the radius and exclude it explicitly.
+      let shardTarget: Enemy | null = null;
+      let bestDSq = 260 * 260;
+      const shardCount = world.spatialHash.queryRadius(enemy.x, enemy.y, 260, world.queryScratch);
+      for (let i = 0; i < shardCount; i++) {
+        const cand = world.queryScratch[i]!;
+        if (cand.id === enemy.id || cand.state !== 'alive' || cand.spawnDelay > 0) continue;
+        const dx = cand.x - enemy.x;
+        const dy = cand.y - enemy.y;
+        const dSq = dx * dx + dy * dy;
+        if (dSq <= bestDSq) {
+          bestDSq = dSq;
+          shardTarget = cand;
+        }
+      }
+      if (shardTarget) {
         const shardColor = mech.eagleSovereign && ctx.isFullPassive ? 0xfef08a : 0x34d399;
         world.spawnLightningBolt(enemy.x, enemy.y, enemy.z + 20, shardTarget.x, shardTarget.y, shardTarget.z + 20, shardColor, 0.18);
         world.spawnRingParticle(shardTarget.x, shardTarget.y, shardTarget.z + 18, 4, 32, shardColor, 0.2, true);
@@ -196,7 +211,7 @@ export class UpgradeMechanics {
 
     // Marked Prey: crits at full Focus drop a bonus sky arrow directly onto target
     if (mech.markedPrey && ctx.isFullPassive && world.player.markedPreyCd <= 0) {
-      world.player.markedPreyCd = 0.5;
+      world.player.markedPreyCd = Math.max(0.2, 0.5 - (Math.max(1, mech.markedPreyRank) - 1) * 0.25);
       const sa = world.acquireSkyArrow();
       if (sa) {
         sa.x = enemy.x;
@@ -301,14 +316,14 @@ export class UpgradeMechanics {
 
   /** Launch-time skill/mutation reactions (Hang-Time Anchor and Skybreaker impact). */
   onEnemyLaunched(ctx: DamageStageContext): void {
-    const { world, req, enemy } = ctx;
+    const { world, enemy } = ctx;
     if (world.getMutationStacks('hang_time_anchor') > 0 && !enemy.hangTimeSlamming && enemy.hangTimeTimer <= 0) {
       enemy.hangTimeArmed = true;
     }
     const mech = world.skillMechanics;
-    // Skybreaker: launched enemies carry a pending landing impact scaled by
+    // Skybreaker: any launched enemy carries a pending landing impact scaled by
     // launch height (peak from vz under 720 gravity) and their Max HP.
-    if (mech.skybreaker && req.source === 'ability' && enemy.vz > 30) {
+    if (mech.skybreaker && enemy.vz > 30) {
       const peak = (enemy.vz * enemy.vz) / (2 * 720);
       const pct = 0.10 + Math.min(0.10, peak * 0.0014);
       const impact = Math.min(
@@ -438,14 +453,19 @@ export class UpgradeMechanics {
     const canDomino = seismicStacks > 0 && canProc(landingCoeff) && source.seismicChainDepth < 2 && source.lastLaunchVz > 95;
     const dominoZ = canDomino ? Math.max(105, source.lastLaunchVz * SEISMIC_DOMINO_HEIGHT_RATIO) : 80;
 
-    world.spawnRingParticle(source.x, source.y, 6, 10, r, 0xf97316, 0.3, true);
+    world.spawnRingParticle(source.x, source.y, 6, 10, r * 1.1, 0xf97316, 0.34, true);
     if (canDomino) {
-      world.spawnRingParticle(source.x, source.y, 10, 14, r * 0.72, 0xfef08a, 0.24, true);
-      world.spawnDecal(source.x, source.y, r * 0.48, 0x1a120a, 'scorch', 6, 0.35);
+      world.spawnRingParticle(source.x, source.y, 10, 14, r * 0.72, 0xfef08a, 0.26, true);
+      for (let k = 0; k < 4; k++) {
+        const a = (k / 4) * Math.PI * 2 + 0.3;
+        world.spawnSlashLine(source.x, source.y, 14, a, r * 0.52, k % 2 === 0 ? 0xfef08a : 0xf97316, 0.2);
+      }
+      world.spawnDecal(source.x, source.y, r * 0.55, 0x1a120a, 'scorch', 7, 0.42);
       world.events.push('seismic_domino', source.x, source.y, 8, 0, 0, dominoZ, 0xfbbf24);
     }
-    world.spawnParticleBurst(source.x, source.y, 8, canDomino ? 12 : 8, 0xfb923c, 80, 240, 2, 5, 0.15, 0.32, 240, 'spark', true);
-    world.addShake(canDomino ? 5.2 : 3.8, 0, 1);
+    world.spawnParticleBurst(source.x, source.y, 8, canDomino ? 16 : 10, 0xfb923c, 90, 270, 2.2, 5.4, 0.16, 0.36, 240, 'spark', true);
+    world.spawnParticleBurst(source.x, source.y, 6, canDomino ? 8 : 5, 0x292524, 45, 140, 6, 13, 0.26, 0.48, 25, 'dust', false);
+    world.addShake(canDomino ? 7.2 : 4.6, 0, 1);
     world.events.push('landing_aoe', source.x, source.y, 6, 0, 0, dmg, 0xf97316);
 
     const scratch = this.acquireScratch();
@@ -485,13 +505,15 @@ export class UpgradeMechanics {
     const hasAir = enemyHasStatus(source, 'airborne');
     const fractureCoeff = childProcCoeff(source.lastProcCoeff, SOURCE_PROC_COEFF.radial_burst);
 
-    world.spawnRingParticle(source.x, source.y, source.z + 10, 12, radius, 0xfbbf24, 0.34, true);
-    world.spawnRingParticle(source.x, source.y, source.z + 14, 8, radius * 0.65, hasBurn ? 0xf97316 : hasSlow ? 0x67e8f9 : 0xf43f5e, 0.25, true);
-    world.spawnSlashLine(source.x, source.y, source.z + 24, 0.78, 42, 0xffffff, 0.2);
-    world.spawnSlashLine(source.x, source.y, source.z + 24, -0.78, 42, 0xfbbf24, 0.2);
-    world.spawnParticleBurst(source.x, source.y, source.z + 22, 16, 0xfef08a, 100, 290, 2, 5.5, 0.16, 0.36, 180, 'shard', true);
+    world.spawnRingParticle(source.x, source.y, source.z + 10, 12, radius * 1.12, 0xfbbf24, 0.38, true);
+    world.spawnRingParticle(source.x, source.y, source.z + 14, 8, radius * 0.65, hasBurn ? 0xf97316 : hasSlow ? 0x67e8f9 : 0xf43f5e, 0.26, true);
+    world.spawnSlashLine(source.x, source.y, source.z + 24, 0.78, Math.max(46, radius * 0.56), 0xffffff, 0.22);
+    world.spawnSlashLine(source.x, source.y, source.z + 24, -0.78, Math.max(46, radius * 0.56), 0xfbbf24, 0.22);
+    world.spawnParticleBurst(source.x, source.y, source.z + 22, 20, 0xfef08a, 110, 320, 2.4, 6, 0.18, 0.4, 180, 'shard', true);
+    world.spawnParticleBurst(source.x, source.y, source.z + 8, 6, 0x1e293b, 40, 130, 6, 12, 0.26, 0.48, 22, 'dust', false);
     world.run.addImpactStop();
-    world.addShake(3.6, 0, 1);
+    world.addShake(radius >= 160 ? 6.8 : 4.6, 0, 1);
+    if (radius >= 160) world.addScreenFlash(0xfbbf24, 0.12);
     world.events.pushOnce('catalyst_fracture', source.x, source.y, source.z + 20);
 
     const scratch = this.acquireScratch();
@@ -527,10 +549,14 @@ export class UpgradeMechanics {
   /** Skybreaker: a launched enemy slams into the ground for heavy self-impact damage on touchdown. */
   handleSkyImpact(world: World, enemy: Enemy, damage: number): void {
     const dmg = Math.max(1, Math.round(damage));
-    world.spawnRingParticle(enemy.x, enemy.y, 6, 10, 68, 0xf43f5e, 0.3, true);
-    world.spawnParticleBurst(enemy.x, enemy.y, 8, 10, 0xfb7185, 90, 240, 2, 5, 0.15, 0.34, 240, 'spark', true);
-    world.spawnDecal(enemy.x, enemy.y, enemy.radius * 1.5, 0x1a0b12, 'rubble', 7, 0.4);
-    world.addShake(5, 0, 1);
+    world.spawnRingParticle(enemy.x, enemy.y, 6, 10, 78, 0xf43f5e, 0.34, true);
+    world.spawnRingParticle(enemy.x, enemy.y, 12, 4, 42, 0xffffff, 0.2, true);
+    world.spawnSlashLine(enemy.x, enemy.y, 16, 0.4, 46, 0xf43f5e, 0.2);
+    world.spawnSlashLine(enemy.x, enemy.y, 16, -0.4, 46, 0xfef2f2, 0.2);
+    world.spawnParticleBurst(enemy.x, enemy.y, 8, 14, 0xfb7185, 100, 275, 2.2, 5.4, 0.16, 0.36, 240, 'spark', true);
+    world.spawnParticleBurst(enemy.x, enemy.y, 6, 6, 0x1a0b12, 40, 130, 5, 12, 0.24, 0.46, 20, 'dust', false);
+    world.spawnDecal(enemy.x, enemy.y, enemy.radius * 1.65, 0x1a0b12, 'rubble', 8, 0.46);
+    world.addShake(6.5, 0, 1);
     world.events.push('skybreaker_slam', enemy.x, enemy.y, 8, 0, 0, dmg, 0xf43f5e);
     this.damage.applyDamage(world, createDamageRequest('secondaryEffect', {
       source: 'landing_aoe',
@@ -575,12 +601,18 @@ export class UpgradeMechanics {
     p.hp = Math.round(p.maxHp * reviveRatio);
     p.invulnTimer = 1.6;
     world.revivesUsed++;
-    world.addHitStop(0.06);
-    world.addShake(14, 0, -1);
-    world.addScreenFlash(0xfbbf24, 0.55);
-    world.spawnRingParticle(p.x, p.y, 16, 20, blastRadius, 0xfbbf24, 0.52, true);
-    world.spawnRingParticle(p.x, p.y, 18, 10, blastRadius * 0.63, 0xfef08a, 0.36, true);
-    world.spawnParticleBurst(p.x, p.y, 26, 28, 0xfbbf24, 140, 380, 3, 7, 0.25, 0.65, 160, 'spark', true);
+    world.addHitStop(0.085);
+    world.addShake(18, 0, -1);
+    world.addScreenFlash(0xfbbf24, 0.62);
+    world.spawnRingParticle(p.x, p.y, 16, 20, blastRadius * 1.15, 0xfbbf24, 0.58, true);
+    world.spawnRingParticle(p.x, p.y, 18, 10, blastRadius * 0.68, 0xfef08a, 0.4, true);
+    world.spawnRingParticle(p.x, p.y, 22, 6, blastRadius * 0.38, 0xffffff, 0.24, true);
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      world.spawnSlashLine(p.x, p.y, 26, a, blastRadius * 0.68, k % 2 === 0 ? 0xffffff : 0xf97316, 0.3);
+    }
+    world.spawnParticleBurst(p.x, p.y, 26, 36, 0xfbbf24, 150, 420, 3.2, 7.8, 0.28, 0.72, 130, 'spark', true);
+    world.spawnParticleBurst(p.x, p.y, 24, 20, 0xf97316, 95, 290, 2.8, 6.2, 0.26, 0.64, -70, 'ember', true);
     world.events.push('phoenix', p.x, p.y, 24, 0, 0, 1, 0xfbbf24);
     world.acquireDamageNumber(p.x, p.y, 60, p.hp, false, false, true);
     this.damage.dealRadialBurst(world, p.x, p.y, blastRadius, blastDamage, 0xf97316, -1, 360, 200, true, 'revive');

@@ -3,6 +3,11 @@ import { RelicItems } from '../../data/relicItems';
 import { TravelItems } from '../../data/travelItems';
 import { WeaponArts } from '../../data/weaponArts';
 import { getCharacterConfig } from '../../data/characters';
+import {
+  getDefaultLoadout,
+  normalizeLoadoutSelection,
+  resolveCharacterConfig,
+} from '../../data/loadouts';
 import { DOJO_MAP } from '../../data/maps';
 import { getSkillNode, canUnlockSkillNode } from '../../data/skillTrees';
 import { createWeaponBehavior } from '../../data/weaponBehaviors';
@@ -13,6 +18,7 @@ import type {
   BloodOrb,
   BrazierState,
   CharacterConfig,
+  CharacterLoadoutSelection,
   Chest,
   ChestRevealStage,
   ChestSource,
@@ -122,9 +128,66 @@ export class World {
   readonly braziers: BrazierState[];
 
   character: CharacterConfig = getCharacterConfig('kensei');
+  loadout: CharacterLoadoutSelection = getDefaultLoadout('kensei');
   weaponBehavior: WeaponBehavior;
   weapon: WeaponConfig = getWeaponConfig('kinetic_slash');
   player: PlayerState;
+
+  // Zero-allocation pools for alternate loadout mechanics
+  readonly shadowEchoes: {
+    active: boolean;
+    x: number;
+    y: number;
+    angle: number;
+    timer: number;
+    maxTimer: number;
+    actionKind: 'weapon' | 'ability0' | 'ability1';
+    powerMult: number;
+    areaMult: number;
+  }[] = Array.from({ length: 8 }, () => ({
+    active: false,
+    x: 0,
+    y: 0,
+    angle: 0,
+    timer: 0,
+    maxTimer: 0.5,
+    actionKind: 'weapon' as const,
+    powerMult: 0.65,
+    areaMult: 1,
+  }));
+
+  readonly prismConduits: {
+    active: boolean;
+    x: number;
+    y: number;
+    radius: number;
+    life: number;
+    maxLife: number;
+    facet: 0 | 1 | 2;
+    spin: number;
+    flashTimer: number;
+    relayFlashTimer: number;
+    relayTargetIdx: number;
+    procCount: number;
+    procCooldown: number;
+    plantedAt: number;
+  }[] = Array.from({ length: 4 }, () => ({
+    active: false,
+    x: 0,
+    y: 0,
+    radius: 185,
+    life: 0,
+    maxLife: 10,
+    facet: 0 as 0 | 1 | 2,
+    spin: 0,
+    flashTimer: 0,
+    relayFlashTimer: 0,
+    relayTargetIdx: -1,
+    procCount: 0,
+    procCooldown: 0,
+    plantedAt: 0,
+  }));
+  private nextConduitOrder = 1;
 
   constructor() {
     this.effects = new EffectSpawner(this.pools);
@@ -330,10 +393,14 @@ export class World {
   get skillMechanics() { return this.statResolver.skillMechanics; }
   get synergyMask(): number { return this.statResolver.synergyMask; }
 
-  reset(characterId = 'kensei'): void {
-    this.character = getCharacterConfig(characterId);
+  reset(characterId = 'kensei', loadout?: Partial<CharacterLoadoutSelection>): void {
+    this.loadout = normalizeLoadoutSelection(characterId, loadout);
+    this.character = resolveCharacterConfig(characterId, this.loadout);
     this.weapon = getWeaponConfig(this.character.weaponId);
     this.weaponBehavior = createWeaponBehavior(this.character.weaponId);
+    for (let i = 0; i < this.shadowEchoes.length; i++) this.shadowEchoes[i]!.active = false;
+    for (let i = 0; i < this.prismConduits.length; i++) this.prismConduits[i]!.active = false;
+    this.nextConduitOrder = 1;
     this.arts = new WeaponArts();
     this.ordnance = new OrdnanceItems();
     this.relics = new RelicItems();
@@ -382,6 +449,78 @@ export class World {
     this.player = createInitialPlayerState(this.character, this.map);
     this.statResolver.reset(this.weapon.stats, this.character);
     this.recomputeStats(true);
+  }
+
+  /** Spawns a Shadow Echo wind-ghost at (x, y) that replays `actionKind` after `delay` seconds. */
+  spawnShadowEcho(
+    x: number,
+    y: number,
+    angle: number,
+    actionKind: 'weapon' | 'ability0' | 'ability1',
+    delay = 0.5,
+  ): void {
+    let slot = this.shadowEchoes[0]!;
+    for (let i = 0; i < this.shadowEchoes.length; i++) {
+      if (!this.shadowEchoes[i]!.active) {
+        slot = this.shadowEchoes[i]!;
+        break;
+      }
+      if (this.shadowEchoes[i]!.timer < slot.timer) {
+        slot = this.shadowEchoes[i]!;
+      }
+    }
+    slot.active = true;
+    slot.x = x;
+    slot.y = y;
+    slot.angle = angle;
+    slot.timer = delay;
+    slot.maxTimer = delay;
+    slot.actionKind = actionKind;
+    slot.powerMult = 0.65 + this.getSkillRank('se_pas_1') * 0.12;
+    slot.areaMult = 1 + this.getSkillRank('se_pas_2b') * 0.25 + this.getMutationStacks('wind_converge') * 0.2;
+  }
+
+  /** Plants a spinning Prism Conduit tuning-fork relay into the arena (up to `maxActive`). */
+  plantPrismConduit(
+    x: number,
+    y: number,
+    radius: number,
+    duration: number,
+    maxActive: number,
+    facet: 0 | 1 | 2,
+  ): void {
+    let activeCount = 0;
+    let freeIdx = -1;
+    let oldestIdx = 0;
+    let oldestOrder = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < this.prismConduits.length; i++) {
+      const c = this.prismConduits[i]!;
+      if (c.active) {
+        activeCount++;
+        if (c.plantedAt < oldestOrder) {
+          oldestOrder = c.plantedAt;
+          oldestIdx = i;
+        }
+      } else if (freeIdx < 0) {
+        freeIdx = i;
+      }
+    }
+    const targetIdx = activeCount >= maxActive ? oldestIdx : (freeIdx >= 0 ? freeIdx : oldestIdx);
+    const slot = this.prismConduits[targetIdx]!;
+    slot.active = true;
+    slot.x = x;
+    slot.y = y;
+    slot.radius = radius;
+    slot.life = duration;
+    slot.maxLife = duration;
+    slot.facet = facet;
+    slot.spin = 0;
+    slot.flashTimer = 0.35;
+    slot.relayFlashTimer = 0;
+    slot.relayTargetIdx = -1;
+    slot.procCount = 0;
+    slot.procCooldown = 0;
+    slot.plantedAt = this.nextConduitOrder++;
   }
 
   hasSkill(id: string): boolean {

@@ -71,10 +71,10 @@ export class VfxRenderer {
   private readonly trailPts = new Float32Array(PROJ_TRAIL_LENGTH * 2);
   private readonly ribbonWidths = new Float32Array(PROJ_TRAIL_LENGTH);
   private readonly ribbonAlphas = new Float32Array(PROJ_TRAIL_LENGTH);
-  // Lightning polyline scratch (start, two jitter mids, end)
-  private readonly boltPts = new Float32Array(8);
-  private readonly boltWidths = new Float32Array(4);
-  private readonly boltAlphas = new Float32Array(4);
+  // Lightning polyline scratch (start, four jitter mids, end)
+  private readonly boltPts = new Float32Array(12);
+  private readonly boltWidths = new Float32Array(6);
+  private readonly boltAlphas = new Float32Array(6);
   // Sampled boomerang return-guide scratch (up to 11 points)
   private readonly curvePts = new Float32Array(22);
   private readonly curveWidths = new Float32Array(11);
@@ -373,14 +373,32 @@ export class VfxRenderer {
         } else {
           const fade = 1 - progress;
           const bend = Math.sin(tg.x + tg.y) * 16;
-          g.moveTo(p.sx + bend * 1.8, p.sy - 170)
-            .lineTo(p.sx - 13, p.sy - 115).lineTo(p.sx + 16, p.sy - 72)
-            .lineTo(p.sx - 9, p.sy - 35).lineTo(p.sx, p.sy)
-            .stroke({ width: 9 * fade + 1, color: tg.color, alpha: fade * 0.85, cap: 'round' });
-          g.moveTo(p.sx + bend * 1.8, p.sy - 170)
-            .lineTo(p.sx - 13, p.sy - 115).lineTo(p.sx + 16, p.sy - 72)
-            .lineTo(p.sx - 9, p.sy - 35).lineTo(p.sx, p.sy)
-            .stroke({ width: 2.6, color: 0xffffff, alpha: fade, cap: 'round' });
+          // Ground impact flash disc + shock ring
+          g.ellipse(p.sx, p.sy, rx * (0.45 + progress * 0.55), ry * (0.45 + progress * 0.55))
+            .fill({ color: tg.color, alpha: fade * 0.38 });
+          g.ellipse(p.sx, p.sy, rx * (0.3 + progress * 0.35), ry * (0.3 + progress * 0.35))
+            .fill({ color: 0xffffff, alpha: fade * fade * 0.72 });
+          g.ellipse(p.sx, p.sy, rx * (0.6 + progress * 0.45), ry * (0.6 + progress * 0.45))
+            .stroke({ width: 4 * fade + 1, color: tg.color, alpha: fade * 0.8 });
+          // Sky bolt with wide electric halo, saturated mid, and bright core
+          const topX = p.sx + bend * 1.8;
+          const topY = p.sy - 210;
+          g.moveTo(topX, topY)
+            .lineTo(p.sx - 18, p.sy - 148).lineTo(p.sx + 22, p.sy - 102)
+            .lineTo(p.sx - 14, p.sy - 56).lineTo(p.sx + 10, p.sy - 26).lineTo(p.sx, p.sy)
+            .stroke({ width: 22 * fade + 3, color: tg.color, alpha: fade * 0.3, cap: 'round', join: 'round' });
+          g.moveTo(topX, topY)
+            .lineTo(p.sx - 18, p.sy - 148).lineTo(p.sx + 22, p.sy - 102)
+            .lineTo(p.sx - 14, p.sy - 56).lineTo(p.sx + 10, p.sy - 26).lineTo(p.sx, p.sy)
+            .stroke({ width: 10 * fade + 1.5, color: tg.color, alpha: fade * 0.9, cap: 'round', join: 'round' });
+          g.moveTo(topX, topY)
+            .lineTo(p.sx - 18, p.sy - 148).lineTo(p.sx + 22, p.sy - 102)
+            .lineTo(p.sx - 14, p.sy - 56).lineTo(p.sx + 10, p.sy - 26).lineTo(p.sx, p.sy)
+            .stroke({ width: 3.6 * fade + 1, color: 0xffffff, alpha: fade, cap: 'round', join: 'round' });
+          // Secondary side fork
+          g.moveTo(p.sx + 22, p.sy - 102)
+            .lineTo(p.sx + 44, p.sy - 68).lineTo(p.sx + 32, p.sy - 34)
+            .stroke({ width: 4.5 * fade + 0.5, color: tg.color, alpha: fade * 0.58, cap: 'round', join: 'round' });
         }
       } else if (tg.kind === 'starfall') {
         const pulse = 0.78 + Math.sin(timeSec * 14) * 0.22;
@@ -1085,6 +1103,30 @@ export class VfxRenderer {
       }
 
       if (proj.kind === 'arrow') {
+        if (proj.isShuriken) {
+          // Gale Shuriken / Typhoon Chakram: spinning 4-blade ninja star with sweeping wind arc
+          const sp = this.proj(proj.x, proj.y, proj.z);
+          const spin = proj.shurikenSpin ?? timeSec * 22;
+          const r = (proj.shurikenChakram ? 28 : 13) * Math.min(1.6, proj.scale);
+          this.pushEllipseStroke(g, b, sp.sx, sp.sy, r * 0.95, r * 0.5, proj.shurikenChakram ? 3.2 : 1.6, proj.color, alpha * 0.45, ringSeg);
+          for (let k = 0; k < 4; k++) {
+            const a = spin + k * Math.PI * 0.5;
+            const ca = Math.cos(a);
+            const sa = Math.sin(a) * 0.72;
+            const pa = -Math.sin(a) * 0.72;
+            const pb = Math.cos(a);
+            this.pushFilledQuad(
+              g, b,
+              sp.sx, sp.sy,
+              sp.sx + ca * r * 0.34 + pa * r * 0.24, sp.sy + sa * r * 0.34 + pb * r * 0.18,
+              sp.sx + ca * r * 1.15, sp.sy + sa * r * 1.15,
+              sp.sx + ca * r * 0.34 - pa * r * 0.24, sp.sy + sa * r * 0.34 - pb * r * 0.18,
+              proj.color, alpha * 0.96,
+            );
+          }
+          this.pushCircle(g, b, sp.sx, sp.sy, r * 0.24, proj.coreColor, alpha, 12);
+          continue;
+        }
         const prismFacet = proj.prismFacet ?? -1;
         if (prismFacet >= 0) {
           const tip = this.scr0;
@@ -1489,22 +1531,22 @@ export class VfxRenderer {
           const blendMode = pt.additive ? 'add' as const : 'normal' as const;
           if (pt.kind === 'dust') {
             // Soft expanding smoke/dust puff (normal blend unless spawned additive steam)
-            const expand = pt.size + pt.size * 0.9 * Math.pow(t, 0.7);
-            dust.draw(this.textures.disc, s.sx, s.sy, expand * 2, expand * 1.24, pt.color, pt.alpha * 0.38, 0, blendMode);
+            const expand = pt.size + pt.size * 1.1 * Math.pow(t, 0.65);
+            dust.draw(this.textures.disc, s.sx, s.sy, expand * 2.15, expand * 1.32, pt.color, pt.alpha * 0.44, 0, blendMode);
           } else if (pt.kind === 'shard') {
-            // Spinning angular vector splinter diamond
-            const r = Math.max(1.6, size);
-            sparks.draw(this.textures.diamond, s.sx, s.sy, r * 3.9, r * 1.36, pt.color, pt.alpha * 0.94, pt.angle, blendMode);
+            // Spinning angular vector splinter diamond with hot glint
+            const r = Math.max(1.8, size * 1.12);
+            sparks.draw(this.textures.diamond, s.sx, s.sy, r * 4.2, r * 1.48, pt.color, pt.alpha * 0.96, pt.angle, blendMode);
           } else if (pt.kind === 'ember') {
             const flicker = 0.72 + Math.sin(timeSec * 30 + pt.angle * 5) * 0.28;
-            const r = Math.max(1.2, size * 1.25);
-            sparks.draw(this.textures.diamond, s.sx, s.sy, r * 1.5, r * 2, pt.color, pt.alpha * flicker, 0, blendMode);
+            const r = Math.max(1.4, size * 1.42);
+            sparks.draw(this.textures.diamond, s.sx, s.sy, r * 1.7, r * 2.25, pt.color, pt.alpha * flicker, 0, blendMode);
           } else {
             // Velocity-stretched glowing spark
-            const dx = (pt.vx - pt.vy) * 0.028;
-            const dy = (pt.vx + pt.vy) * 0.014 - pt.vz * 0.02;
-            const width = Math.max(1.2, size);
-            sparks.draw(this.textures.streak, s.sx, s.sy, 2 * Math.hypot(dx, dy) + width,
+            const dx = (pt.vx - pt.vy) * 0.032;
+            const dy = (pt.vx + pt.vy) * 0.016 - pt.vz * 0.024;
+            const width = Math.max(1.5, size * 1.18);
+            sparks.draw(this.textures.streak, s.sx, s.sy, 2.2 * Math.hypot(dx, dy) + width,
               width, pt.color, pt.alpha, Math.atan2(dy, dx), blendMode);
           }
         }
@@ -1517,64 +1559,116 @@ export class VfxRenderer {
       if (pt.kind !== 'lightning' && !this.view.contains(s.sx, s.sy, size * 2 + 64)) continue;
       // Preserve impact cues and lightning even when decorative sparks saturate the pool.
       if (pt.kind === 'ring') {
-        const rx = size * ISO_SCALE_X;
-        const ry = size * ISO_SCALE_Y;
-        const large = Math.max(pt.size, pt.endSize) >= 70;
-        const ringW = Math.max(1.0, 2.8 * (1 - t));
+        const rx = Math.max(2, size * ISO_SCALE_X);
+        const ry = Math.max(1, size * ISO_SCALE_Y);
+        const peakR = Math.max(pt.size, pt.endSize);
+        const large = peakR >= 70;
+        const massive = peakR >= 140;
+        const expanding = pt.endSize > pt.size;
+        const segs = massive ? 32 : large ? 28 : 20;
+        const ringW = Math.max(1.2, (massive ? 7.2 : large ? 5.6 : 3.8) * (1 - t * 0.72));
+        // Initial hot blast flash disc on expanding shockwaves
+        if (expanding && t < 0.3) {
+          const f = 1 - t / 0.3;
+          const f2 = f * f;
+          const discAlpha = (massive ? 0.42 : large ? 0.34 : 0.24) * f2;
+          if (!b.pushEllipseDisc(s.sx, s.sy, rx * 0.92, ry * 0.92, pt.color, discAlpha, large ? 24 : 20)) {
+            g.ellipse(s.sx, s.sy, rx * 0.92, ry * 0.92).fill({ color: pt.color, alpha: discAlpha });
+          }
+          const coreAlpha = (massive ? 0.58 : large ? 0.48 : 0.36) * f2 * f;
+          if (!b.pushEllipseDisc(s.sx, s.sy, rx * 0.48, ry * 0.48, 0xffffff, coreAlpha, 12)) {
+            g.ellipse(s.sx, s.sy, rx * 0.48, ry * 0.48).fill({ color: 0xffffff, alpha: coreAlpha });
+          }
+        }
+        // Soft wide outer glow halo so shockwaves pop strongly without bloom
+        const glowW = ringW * 3.1;
+        const glowA = pt.alpha * (large ? 0.28 : 0.22);
+        if (!b.pushEllipseRing(s.sx, s.sy, rx, ry, glowW, pt.color, glowA, segs)) {
+          g.ellipse(s.sx, s.sy, rx, ry).stroke({ width: glowW, color: pt.color, alpha: glowA });
+        }
         // Rings are impact cues: if the batch ever saturates, fall back to
         // the Graphics stroke rather than dropping the shockwave.
-        if (!b.pushEllipseRing(
-          s.sx, s.sy, Math.max(2, rx), Math.max(1, ry),
-          ringW, pt.color, pt.alpha * 0.85, large ? 28 : 20,
-        )) {
-          g.ellipse(s.sx, s.sy, Math.max(2, rx), Math.max(1, ry)).stroke({
-            width: ringW, color: pt.color, alpha: pt.alpha * 0.85,
-          });
+        if (!b.pushEllipseRing(s.sx, s.sy, rx, ry, ringW, pt.color, pt.alpha * 0.95, segs)) {
+          g.ellipse(s.sx, s.sy, rx, ry).stroke({ width: ringW, color: pt.color, alpha: pt.alpha * 0.95 });
         }
-        // Subtle inner ripple only for larger AoE shockwaves
-        if (large && t < 0.55) {
-          const ripW = Math.max(0.8, 1.5 * (1 - t));
-          const ripA = pt.alpha * (1 - t / 0.55) * 0.38;
+        // White-hot leading snap edge during the first 40% of expansion
+        if (t < 0.42) {
+          const hot = 1 - t / 0.42;
+          const rimW = Math.max(1.0, ringW * 0.48);
+          const rimA = pt.alpha * hot * 0.78;
+          if (!b.pushEllipseRing(s.sx, s.sy, rx, ry, rimW, 0xffffff, rimA, segs)) {
+            g.ellipse(s.sx, s.sy, rx, ry).stroke({ width: rimW, color: 0xffffff, alpha: rimA });
+          }
+        }
+        // Punchy inner ripple on larger AoE shockwaves + 3rd echo ring on massive blasts
+        if (large && t < 0.62) {
+          const ripF = 1 - t / 0.62;
+          const ripW = Math.max(1.0, (massive ? 3.4 : 2.5) * ripF);
+          const ripA = pt.alpha * ripF * 0.52;
           if (!b.pushEllipseRing(
-            s.sx, s.sy, Math.max(1.5, rx * 0.78), Math.max(1, ry * 0.78),
+            s.sx, s.sy, Math.max(1.5, rx * 0.76), Math.max(1, ry * 0.76),
             ripW, 0xffffff, ripA, 20,
           )) {
-            g.ellipse(s.sx, s.sy, Math.max(1.5, rx * 0.78), Math.max(1, ry * 0.78)).stroke({
+            g.ellipse(s.sx, s.sy, Math.max(1.5, rx * 0.76), Math.max(1, ry * 0.76)).stroke({
               width: ripW, color: 0xffffff, alpha: ripA,
             });
           }
         }
+        if (massive && t < 0.48) {
+          const echoF = 1 - t / 0.48;
+          const echoW = Math.max(1.0, 2.2 * echoF);
+          const echoA = pt.alpha * echoF * 0.42;
+          if (!b.pushEllipseRing(
+            s.sx, s.sy, Math.max(1.5, rx * 0.52), Math.max(1, ry * 0.52),
+            echoW, pt.color, echoA, 20,
+          )) {
+            g.ellipse(s.sx, s.sy, Math.max(1.5, rx * 0.52), Math.max(1, ry * 0.52)).stroke({
+              width: echoW, color: pt.color, alpha: echoA,
+            });
+          }
+        }
       } else if (pt.kind === 'slashLine') {
-        // Razor tapered cross-cut hit flare
-        const len = size * (0.65 + t * 0.45);
+        // Razor tapered cross-cut hit flare with additive glow sheath & epicenter flash
+        const len = size * (0.72 + t * 0.48);
         const cs = Math.cos(pt.angle);
         const sn = Math.sin(pt.angle) * 0.55;
-        const thick = Math.max(0.8, (1 - t) * 3.4);
+        const thick = Math.max(1.0, (1 - t) * 4.4);
         const ax = s.sx - cs * len;
         const ay = s.sy - sn * len;
         const bx = s.sx + cs * len;
         const by = s.sy + sn * len;
         const nx = -sn * thick;
         const ny = cs * thick * 0.6;
+        // Soft wide glow sheath behind the razor flare
+        if (!b.pushThickLine(ax, ay, bx, by, thick * 2.6, pt.color, pt.alpha * 0.28)) {
+          g.moveTo(ax, ay).lineTo(bx, by).stroke({ width: thick * 2.6, color: pt.color, alpha: pt.alpha * 0.28, cap: 'round' });
+        }
         if (!b.pushQuad(
           ax, ay, s.sx + nx, s.sy + ny, bx, by, s.sx - nx, s.sy - ny,
-          pt.color, pt.alpha * 0.85,
+          pt.color, pt.alpha * 0.92,
         )) {
           g.moveTo(ax, ay)
             .lineTo(s.sx + nx, s.sy + ny)
             .lineTo(bx, by)
             .lineTo(s.sx - nx, s.sy - ny)
             .closePath()
-            .fill({ color: pt.color, alpha: pt.alpha * 0.85 });
+            .fill({ color: pt.color, alpha: pt.alpha * 0.92 });
         }
         if (!b.pushThickLine(
           ax * 0.72 + s.sx * 0.28, ay * 0.72 + s.sy * 0.28,
           bx * 0.72 + s.sx * 0.28, by * 0.72 + s.sy * 0.28,
-          Math.max(1, thick * 0.45), 0xffffff, pt.alpha,
+          Math.max(1.2, thick * 0.52), 0xffffff, pt.alpha,
         )) {
           g.moveTo(ax * 0.72 + s.sx * 0.28, ay * 0.72 + s.sy * 0.28)
             .lineTo(bx * 0.72 + s.sx * 0.28, by * 0.72 + s.sy * 0.28)
-            .stroke({ width: Math.max(1, thick * 0.45), color: 0xffffff, alpha: pt.alpha, cap: 'round' });
+            .stroke({ width: Math.max(1.2, thick * 0.52), color: 0xffffff, alpha: pt.alpha, cap: 'round' });
+        }
+        if (t < 0.36) {
+          const pop = (1 - t / 0.36);
+          const pr = Math.max(2.5, thick * 2.1 * pop);
+          if (!b.pushEllipseDisc(s.sx, s.sy, pr, pr, 0xffffff, pt.alpha * pop * 0.85, 12)) {
+            g.circle(s.sx, s.sy, pr).fill({ color: 0xffffff, alpha: pt.alpha * pop * 0.85 });
+          }
         }
       } else if (pt.kind === 'lightning') {
         const ex = pt.tx ?? 0;
@@ -1583,40 +1677,63 @@ export class VfxRenderer {
         const end = this.endpoint;
         worldToScreenInto(pt.x + ex, pt.y + ey, pt.z + ez, end);
         // Segment cull (jitter slack included) so bolts crossing the view draw.
-        if (!segmentVisible(this.view, s.sx, s.sy, end.sx, end.sy, 16)) continue;
-        const mx1 = s.sx + (end.sx - s.sx) * 0.33 + (this.nextVisualRandom() - 0.5) * 18;
-        const my1 = s.sy + (end.sy - s.sy) * 0.33 + (this.nextVisualRandom() - 0.5) * 18;
-        const mx2 = s.sx + (end.sx - s.sx) * 0.66 + (this.nextVisualRandom() - 0.5) * 18;
-        const my2 = s.sy + (end.sy - s.sy) * 0.66 + (this.nextVisualRandom() - 0.5) * 18;
+        if (!segmentVisible(this.view, s.sx, s.sy, end.sx, end.sy, 24)) continue;
+        const span = Math.hypot(end.sx - s.sx, end.sy - s.sy);
+        const jitterAmp = Math.min(26, Math.max(12, span * 0.14));
+        const dx = end.sx - s.sx;
+        const dy = end.sy - s.sy;
         this.boltPts[0] = s.sx;
         this.boltPts[1] = s.sy;
-        this.boltPts[2] = mx1;
-        this.boltPts[3] = my1;
-        this.boltPts[4] = mx2;
-        this.boltPts[5] = my2;
-        this.boltPts[6] = end.sx;
-        this.boltPts[7] = end.sy;
-        for (let j = 0; j < 4; j++) {
-          this.boltWidths[j] = 4.8 * (1 - t * 0.4) * 0.5;
-          this.boltAlphas[j] = pt.alpha * 0.55;
+        for (let m = 1; m <= 4; m++) {
+          const f = m / 5;
+          this.boltPts[m * 2] = s.sx + dx * f + (this.nextVisualRandom() - 0.5) * jitterAmp;
+          this.boltPts[m * 2 + 1] = s.sy + dy * f + (this.nextVisualRandom() - 0.5) * jitterAmp;
         }
-        if (!b.pushStrip(this.boltPts, 0, 4, this.boltWidths, this.boltAlphas, pt.color)) {
-          g.moveTo(s.sx, s.sy)
-            .lineTo(mx1, my1)
-            .lineTo(mx2, my2)
-            .lineTo(end.sx, end.sy)
-            .stroke({ width: 4.8 * (1 - t * 0.4), color: pt.color, alpha: pt.alpha * 0.55, cap: 'round', join: 'round' });
+        this.boltPts[10] = end.sx;
+        this.boltPts[11] = end.sy;
+        const shrink = 1 - t * 0.45;
+        // 1) Wide soft electric glow halo
+        for (let j = 0; j < 6; j++) {
+          this.boltWidths[j] = 13 * shrink * 0.5;
+          this.boltAlphas[j] = pt.alpha * 0.22;
         }
-        for (let j = 0; j < 4; j++) {
-          this.boltWidths[j] = 2.0 * (1 - t * 0.4) * 0.5;
+        if (!b.pushStrip(this.boltPts, 0, 6, this.boltWidths, this.boltAlphas, pt.color)) {
+          g.moveTo(this.boltPts[0]!, this.boltPts[1]!);
+          for (let j = 1; j < 6; j++) g.lineTo(this.boltPts[j * 2]!, this.boltPts[j * 2 + 1]!);
+          g.stroke({ width: 13 * shrink, color: pt.color, alpha: pt.alpha * 0.22, cap: 'round', join: 'round' });
+        }
+        // 2) Saturated mid-arc
+        for (let j = 0; j < 6; j++) {
+          this.boltWidths[j] = 5.6 * shrink * 0.5;
+          this.boltAlphas[j] = pt.alpha * 0.72;
+        }
+        if (!b.pushStrip(this.boltPts, 0, 6, this.boltWidths, this.boltAlphas, pt.color)) {
+          g.moveTo(this.boltPts[0]!, this.boltPts[1]!);
+          for (let j = 1; j < 6; j++) g.lineTo(this.boltPts[j * 2]!, this.boltPts[j * 2 + 1]!);
+          g.stroke({ width: 5.6 * shrink, color: pt.color, alpha: pt.alpha * 0.72, cap: 'round', join: 'round' });
+        }
+        // 3) Crisp white-hot core
+        for (let j = 0; j < 6; j++) {
+          this.boltWidths[j] = 2.2 * shrink * 0.5;
           this.boltAlphas[j] = pt.alpha;
         }
-        if (!b.pushStrip(this.boltPts, 0, 4, this.boltWidths, this.boltAlphas, 0xffffff)) {
-          g.moveTo(s.sx, s.sy)
-            .lineTo(mx1, my1)
-            .lineTo(mx2, my2)
-            .lineTo(end.sx, end.sy)
-            .stroke({ width: 2.0 * (1 - t * 0.4), color: 0xffffff, alpha: pt.alpha, cap: 'round', join: 'round' });
+        if (!b.pushStrip(this.boltPts, 0, 6, this.boltWidths, this.boltAlphas, 0xffffff)) {
+          g.moveTo(this.boltPts[0]!, this.boltPts[1]!);
+          for (let j = 1; j < 6; j++) g.lineTo(this.boltPts[j * 2]!, this.boltPts[j * 2 + 1]!);
+          g.stroke({ width: 2.2 * shrink, color: 0xffffff, alpha: pt.alpha, cap: 'round', join: 'round' });
+        }
+        // 4) Flickering secondary side branch on longer arcs
+        if (span > 70 && t < 0.7) {
+          const bx = this.boltPts[4]!;
+          const by = this.boltPts[5]!;
+          const fx = bx + (this.nextVisualRandom() - 0.5) * 44 + dx * 0.12;
+          const fy = by + (this.nextVisualRandom() - 0.5) * 34 + dy * 0.12;
+          if (!b.pushThickLine(bx, by, fx, fy, 2.2 * shrink, pt.color, pt.alpha * 0.55)) {
+            g.moveTo(bx, by).lineTo(fx, fy).stroke({ width: 2.2 * shrink, color: pt.color, alpha: pt.alpha * 0.55, cap: 'round' });
+          }
+          if (!b.pushThickLine(bx, by, fx, fy, 1.0 * shrink, 0xffffff, pt.alpha * 0.65)) {
+            g.moveTo(bx, by).lineTo(fx, fy).stroke({ width: 1.0 * shrink, color: 0xffffff, alpha: pt.alpha * 0.65, cap: 'round' });
+          }
         }
       }
     }

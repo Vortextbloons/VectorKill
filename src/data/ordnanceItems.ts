@@ -383,12 +383,16 @@ export class OrdnanceItems {
     critTier: number,
     source: DamageSource,
     triggerOnHitHooks: boolean,
+    hooks: CombatHooks,
   ): void {
+    // Every ordnance proc is a real on-hit trigger: DoTs and other non-hit
+    // damage never roll bombs, darts, springs, or mortars.
+    if (!triggerOnHitHooks) return;
     const wDmg = world.computedWeaponStats.damage;
 
     // Powder-Keg Core splash on primary weapon/ability hits
     const powderStacks = world.getItemStacks('powder_keg_core');
-    if (powderStacks > 0 && !this.inPowderSplash && triggerOnHitHooks && (source === 'projectile' || source === 'ability')) {
+    if (powderStacks > 0 && !this.inPowderSplash && (source === 'projectile' || source === 'ability')) {
       const splashMult = POWDER_SPLASH_BASE + (powderStacks - 1) * POWDER_SPLASH_STACK;
       const splashDmg = Math.max(4, Math.round(damageDealt * splashMult));
       this.inPowderSplash = true;
@@ -427,6 +431,7 @@ export class OrdnanceItems {
       const chance = Math.min(1, WAX_BOMB_CHANCE + (bombStacks - 1) * WAX_BOMB_STACK_CHANCE);
       if (Math.random() < chance) {
         this.stickBomb(world, enemy, wDmg * WAX_BOMB_DMG_MULT, childProcCoeff(procCoeff, 0.5), critTier);
+        hooks.notifyItemProc(world, enemy, 'wax_seal_bomb', procCoeff, critTier);
       }
     }
 
@@ -437,6 +442,7 @@ export class OrdnanceItems {
       if (Math.random() < chance) {
         const dmg = wDmg * (PAPER_DART_DMG_MULT + (dartStacks - 1) * PAPER_DART_STACK_DMG);
         this.firePaperDart(world, enemy, dmg, childProcCoeff(procCoeff, 0.5), critTier);
+        hooks.notifyItemProc(world, enemy, 'paper_dart', procCoeff, critTier);
       }
     }
 
@@ -446,6 +452,7 @@ export class OrdnanceItems {
       const chance = Math.min(1, SPRING_CHANCE + (springStacks - 1) * SPRING_STACK_CHANCE);
       if (Math.random() < chance) {
         this.snapSpring(world, damage, enemy, dirX, dirY, wDmg * SPRING_DMG_MULT, childProcCoeff(procCoeff, 0.45), critTier);
+        hooks.notifyItemProc(world, enemy, 'spring_trap_nail', procCoeff, critTier);
       }
     }
 
@@ -456,6 +463,7 @@ export class OrdnanceItems {
       if (Math.random() < chance) {
         const dmg = wDmg * (MORTAR_BASE_DMG + (mortarStacks - 1) * MORTAR_STACK_DMG);
         this.callMortar(world, enemy.x, enemy.y, dmg, childProcCoeff(procCoeff, 0.6), critTier);
+        hooks.notifyItemProc(world, enemy, 'sky_mortar_seal', procCoeff, critTier);
       }
     }
   }
@@ -567,8 +575,10 @@ export class OrdnanceItems {
     slot.life = 0.45;
     slot.maxLife = 0.45;
 
-    world.spawnRingParticle(enemy.x, enemy.y, 4, 6, 46, 0x2dd4bf, 0.24, true);
-    world.spawnParticleBurst(enemy.x, enemy.y, 8, 7, 0x99f6e4, 70, 210, 1.8, 3.8, 0.14, 0.3, 240, 'spark', true);
+    world.spawnRingParticle(enemy.x, enemy.y, 4, 6, 56, 0x2dd4bf, 0.28, true);
+    world.spawnSlashLine(enemy.x, enemy.y, 24, -Math.PI * 0.5, 42, 0xccfbf1, 0.2);
+    world.spawnParticleBurst(enemy.x, enemy.y, 8, 11, 0x99f6e4, 80, 240, 2, 4.4, 0.14, 0.34, 220, 'spark', true);
+    world.spawnParticleBurst(enemy.x, enemy.y, 6, 4, 0x134e4a, 40, 120, 5, 10, 0.2, 0.38, 25, 'dust', false);
     world.events.push('spring_snap', enemy.x, enemy.y, 12, bx, by, 1, 0x2dd4bf);
 
     damage.applyDamage(world, applyDamagePolicyInto(this.hitReq, 'secondaryEffect', {
@@ -852,7 +862,8 @@ export class OrdnanceItems {
           s.hoverTimer = SAWBLADE_HOVER_TIME;
           s.hitIds.fill(0);
           s.hitTimers.fill(0);
-          world.spawnRingParticle(s.x, s.y, s.z, 10, 52, 0xfbbf24, 0.2, true);
+          world.spawnRingParticle(s.x, s.y, s.z, 10, 64, 0xfbbf24, 0.26, true);
+          world.spawnParticleBurst(s.x, s.y, s.z, 10, 0xfde68a, 90, 260, 2, 4.2, 0.12, 0.26, 160, 'spark', true);
         }
       } else if (s.phase === 1) {
         s.hoverTimer -= dt;
@@ -974,12 +985,18 @@ export class OrdnanceItems {
         b.active = false;
         this.inBombPop = true;
         try {
-          world.spawnRingParticle(b.x, b.y, 12, 8, b.radius, 0xf97316, 0.28, true);
-          world.spawnRingParticle(b.x, b.y, 14, 4, b.radius * 0.58, 0xfef08a, 0.18, true);
-          world.spawnParticleBurst(b.x, b.y, 18, 12, 0xf97316, 95, 290, 2, 5, 0.16, 0.34, 220, 'spark', true);
-          world.spawnParticleBurst(b.x, b.y, 14, 6, 0xdc2626, 60, 170, 2.4, 4.8, 0.16, 0.34, 260, 'shard', true);
-          world.spawnDecal(b.x, b.y, b.radius * 0.45, 0x2a0f0a, 'scorch', 6, 0.45);
-          world.addShake(3.8, 0, -1);
+          world.spawnRingParticle(b.x, b.y, 12, 8, b.radius * 1.12, 0xf97316, 0.34, true);
+          world.spawnRingParticle(b.x, b.y, 14, 4, b.radius * 0.62, 0xfef08a, 0.22, true);
+          for (let k = 0; k < 4; k++) {
+            const a = (k / 4) * Math.PI * 2 + 0.35;
+            world.spawnSlashLine(b.x, b.y, 18, a, b.radius * 0.56, k % 2 === 0 ? 0xfef08a : 0xf97316, 0.2);
+          }
+          world.spawnParticleBurst(b.x, b.y, 18, 18, 0xf97316, 110, 330, 2.4, 5.8, 0.18, 0.4, 210, 'spark', true);
+          world.spawnParticleBurst(b.x, b.y, 18, 9, 0xfef08a, 75, 220, 2, 4.4, 0.16, 0.34, 130, 'ember', true);
+          world.spawnParticleBurst(b.x, b.y, 14, 9, 0xdc2626, 70, 210, 2.6, 5.4, 0.18, 0.38, 260, 'shard', true);
+          world.spawnParticleBurst(b.x, b.y, 8, 7, 0x1e293b, 45, 135, 6, 13, 0.28, 0.52, 20, 'dust', false);
+          world.spawnDecal(b.x, b.y, b.radius * 0.52, 0x2a0f0a, 'scorch', 8, 0.5);
+          world.addShake(5.5, 0, -1);
           world.events.push('wax_bomb_pop', b.x, b.y, 16, 0, 0, 1, 0xf97316);
           damage.dealRadialBurst(
             world, b.x, b.y, b.radius, b.damage, 0xf97316, -1, 165, 95, true, 'shatter',
@@ -1067,15 +1084,21 @@ export class OrdnanceItems {
       }
       if (m.timer <= 0) {
         m.active = false;
-        world.spawnDecal(m.x, m.y, m.radius * 0.72, 0x1c0f08, 'scorch', 12, 0.65);
-        world.spawnRingParticle(m.x, m.y, 10, 14, m.radius * 1.15, 0xf97316, 0.42, true);
-        world.spawnRingParticle(m.x, m.y, 18, 8, m.radius * 0.72, 0xfef08a, 0.28, true);
-        world.spawnParticleBurst(m.x, m.y, 20, 22, 0xf97316, 120, 380, 2.8, 6.8, 0.22, 0.54, 280, 'spark', true);
-        world.spawnParticleBurst(m.x, m.y, 16, 14, 0xfbbf24, 80, 260, 2.4, 5.2, 0.2, 0.46, 220, 'ember', true);
-        world.spawnParticleBurst(m.x, m.y, 8, 8, 0x1e293b, 45, 130, 6, 12, 0.3, 0.6, 25, 'dust', false);
-        world.addShake(10.5, 0, 1);
-        world.addHitStop(0.028);
-        world.addScreenFlash(0xf97316, 0.12);
+        world.spawnDecal(m.x, m.y, m.radius * 0.82, 0x1c0f08, 'scorch', 15, 0.72);
+        world.spawnRingParticle(m.x, m.y, 10, 16, m.radius * 1.25, 0xf97316, 0.48, true);
+        world.spawnRingParticle(m.x, m.y, 18, 10, m.radius * 0.78, 0xfef08a, 0.32, true);
+        world.spawnRingParticle(m.x, m.y, 22, 6, m.radius * 0.45, 0xffffff, 0.2, true);
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2 + 0.18;
+          world.spawnSlashLine(m.x + Math.cos(a) * 14, m.y + Math.sin(a) * 14, 22, a, m.radius * 0.72, k % 2 === 0 ? 0xfef08a : 0xf97316, 0.26);
+        }
+        world.spawnParticleBurst(m.x, m.y, 20, 32, 0xf97316, 135, 420, 3, 7.6, 0.24, 0.6, 260, 'spark', true);
+        world.spawnParticleBurst(m.x, m.y, 16, 18, 0xfbbf24, 90, 290, 2.6, 5.8, 0.22, 0.52, 180, 'ember', true);
+        world.spawnParticleBurst(m.x, m.y, 22, 14, 0x451a03, 110, 330, 3.2, 7.2, 0.28, 0.58, 420, 'shard', false);
+        world.spawnParticleBurst(m.x, m.y, 8, 14, 0x1e293b, 55, 190, 8, 18, 0.34, 0.72, 20, 'dust', false);
+        world.addShake(14, 0, 1);
+        world.addHitStop(0.036);
+        world.addScreenFlash(0xf97316, 0.22);
         world.events.push('mortar_boom', m.x, m.y, 16, 0, 0, 1.3, 0xf97316);
         damage.dealRadialBurst(
           world, m.x, m.y, m.radius, m.damage, 0xfbbf24, -1, 260, 310, true, 'shatter',
@@ -1099,11 +1122,19 @@ export class OrdnanceItems {
         f.active = false;
         this.inSecondaryFuse = true;
         try {
-          world.spawnRingParticle(f.x, f.y, 12, 12, f.radius * 1.05, 0xef4444, 0.34, true);
-          world.spawnRingParticle(f.x, f.y, 16, 6, f.radius * 0.62, 0xfef08a, 0.22, true);
-          world.spawnParticleBurst(f.x, f.y, 18, 16, 0xef4444, 105, 320, 2.5, 5.8, 0.18, 0.42, 240, 'spark', true);
-          world.spawnDecal(f.x, f.y, f.radius * 0.5, 0x240b09, 'scorch', 8, 0.5);
-          world.addShake(6.2, 0, -1);
+          world.spawnRingParticle(f.x, f.y, 12, 12, f.radius * 1.18, 0xef4444, 0.4, true);
+          world.spawnRingParticle(f.x, f.y, 16, 6, f.radius * 0.66, 0xfef08a, 0.26, true);
+          for (let k = 0; k < 4; k++) {
+            const a = (k / 4) * Math.PI * 2 + 0.42;
+            world.spawnSlashLine(f.x, f.y, 18, a, f.radius * 0.62, k % 2 === 0 ? 0xfef08a : 0xef4444, 0.22);
+          }
+          world.spawnParticleBurst(f.x, f.y, 18, 22, 0xef4444, 115, 360, 2.6, 6.4, 0.2, 0.46, 230, 'spark', true);
+          world.spawnParticleBurst(f.x, f.y, 18, 12, 0xf97316, 85, 250, 2.2, 5, 0.18, 0.4, 140, 'ember', true);
+          world.spawnParticleBurst(f.x, f.y, 16, 8, 0x7f1d1d, 75, 230, 2.8, 6, 0.2, 0.42, 320, 'shard', false);
+          world.spawnParticleBurst(f.x, f.y, 8, 8, 0x1e293b, 48, 150, 6, 14, 0.3, 0.58, 22, 'dust', false);
+          world.spawnDecal(f.x, f.y, f.radius * 0.58, 0x240b09, 'scorch', 10, 0.58);
+          world.addShake(8.5, 0, -1);
+          world.addScreenFlash(0xef4444, 0.14);
           world.events.push('powder_fuse_boom', f.x, f.y, 16, 0, 0, 1.1, 0xef4444);
           damage.dealRadialBurst(world, f.x, f.y, f.radius, f.damage, f.color, -1, 195, 135, true, f.source, 0.35, 0);
         } finally {

@@ -40,7 +40,7 @@ export interface CombatHookDelegate {
     kbZ: number,
     style?: ShockwaveStyle,
   ) => void;
-  triggerChainLightning: (x: number, y: number, z: number, excludeId: number, damage: number, bounces: number, procCoeff?: number, critTier?: number) => void;
+  triggerChainLightning: (x: number, y: number, z: number, excludeId: number, damage: number, bounces: number, procCoeff?: number, critTier?: number, itemProcId?: string) => void;
   applyBleed: (enemy: Enemy, dps: number, duration: number, stackBonus: number) => void;
   applyBurn: (enemy: Enemy, dps: number, duration: number) => void;
   refreshNearbyBurns: (x: number, y: number, radius: number, duration: number, excludeId?: number) => void;
@@ -54,6 +54,7 @@ export interface CombatHookDelegate {
   markBountyTarget: (duration: number) => void;
   tryPhoenixRevive: (killsToRecharge: number, reviveRatio: number, blastRadius: number, blastDamage: number) => boolean;
   triggerThunderclap: (x: number, y: number, radius: number, damage: number) => void;
+  triggerOrdnanceProc: ItemHookContext['triggerOrdnanceProc'];
 }
 
 /**
@@ -213,8 +214,19 @@ export class CombatHooks {
     excludeId: number,
     damage: number,
     bounces: number,
+    itemProcId?: string,
   ): void => {
-    this.delegate.triggerChainLightning(x, y, z, excludeId, damage, bounces, this.currentProcCoeff(), this.currentProcCritTier());
+    this.delegate.triggerChainLightning(
+      x,
+      y,
+      z,
+      excludeId,
+      damage,
+      bounces,
+      this.currentProcCoeff(),
+      this.currentProcCritTier(),
+      itemProcId,
+    );
   };
   private readonly cbApplyBleed = (
     enemy: Enemy,
@@ -367,6 +379,15 @@ export class CombatHooks {
   };
   private readonly cbTriggerThunderclap = (x: number, y: number, radius: number, damage: number): void => {
     this.delegate.triggerThunderclap(x, y, radius, damage);
+  };
+  private readonly cbTriggerOrdnanceProc: ItemHookContext['triggerOrdnanceProc'] = (
+    itemId,
+    enemy,
+    damage,
+    procCoeff,
+    critTier,
+  ) => {
+    this.delegate.triggerOrdnanceProc(itemId, enemy, damage, procCoeff, critTier);
   };
   private readonly cbNotifyItemProc = (enemy: Enemy, itemId: string): void => {
     const w = this.currentWorld;
@@ -533,6 +554,7 @@ export class CombatHooks {
       notifyItemProc: this.cbNotifyItemProc,
       spawnMicroEchoes: this.cbSpawnMicroEchoes,
       triggerThunderclap: this.cbTriggerThunderclap,
+      triggerOrdnanceProc: this.cbTriggerOrdnanceProc,
       isMicroEcho: false,
     }));
   }
@@ -679,6 +701,7 @@ export class CombatHooks {
     hitDirX = 1,
     hitDirY = 0,
     procCoeff = 1,
+    procCritBasis = critTier,
   ): MutationHookContext {
     const idx = Math.min(HOOK_CONTEXT_CAPACITY - 1, this.mutDepth++);
     const ctx = this.mutContexts[idx]!;
@@ -689,7 +712,7 @@ export class CombatHooks {
     const fullPassive = world.player.momentum >= 0.99 || world.player.passiveOverdriveTimer > 0;
     // Coefficient arrives already boosted by DamageSystem — pass through unchanged.
     ctx.procCoeff = normalizeProcCoeff(procCoeff);
-    ctx.procCritTier = effectiveProcCritTier(critTier, fullPassive);
+    ctx.procCritTier = effectiveProcCritTier(procCritBasis, fullPassive);
     ctx.damageDealt = damageDealt;
     ctx.weaponDamage = world.computedWeaponStats.damage;
     ctx.damageSource = damageSource;
@@ -722,6 +745,7 @@ export class CombatHooks {
     killDepth: number,
     procCoeff = 1,
     isMicroEcho = false,
+    procCritBasis = critTier,
   ): ItemHookContext {
     const idx = Math.min(HOOK_CONTEXT_CAPACITY - 1, this.itemDepth++);
     const ctx = this.itemContexts[idx]!;
@@ -733,7 +757,7 @@ export class CombatHooks {
     const fullPassive = world.player.momentum >= 0.99 || world.player.passiveOverdriveTimer > 0;
     ctx.isFullPassive = fullPassive;
     ctx.procCoeff = normalizeProcCoeff(procCoeff);
-    ctx.procCritTier = effectiveProcCritTier(critTier, fullPassive);
+    ctx.procCritTier = effectiveProcCritTier(procCritBasis, fullPassive);
     ctx.damageDealt = damageDealt;
     ctx.weaponDamage = world.computedWeaponStats.damage;
     ctx.damageSource = damageSource;
@@ -880,16 +904,20 @@ export class CombatHooks {
     hitDirY = 0,
     procCoeff = 1,
     isMicroEcho = false,
+    inheritedCritTier = 0,
   ): void {
     const mutHooks = world.statResolver.mutationOnHitHooks;
     const itemHooks = world.statResolver.itemOnHitHooks;
     if (mutHooks.length === 0 && itemHooks.length === 0) return;
     const prev = this.enterWorld(world);
-    this.pushProc(procCoeff, critTier);
+    // Inherited crit tiers scale proc outcomes but never make a secondary hit
+    // count as a rolled critical hit for "on critical hit" item triggers.
+    const scaledCritTier = critTier > 0 ? critTier : inheritedCritTier;
+    this.pushProc(procCoeff, scaledCritTier);
     try {
       for (let i = 0; i < mutHooks.length; i++) {
         const entry = mutHooks[i]!;
-        const ctx = this.acquireMutCtx(world, entry.stacks, 'projectile', 0, critTier, damageDealt, 0, hitDirX, hitDirY, procCoeff);
+        const ctx = this.acquireMutCtx(world, entry.stacks, 'projectile', 0, critTier, damageDealt, 0, hitDirX, hitDirY, procCoeff, scaledCritTier);
         try {
           const result = entry.def.onHit!(proj, enemy, ctx);
           if (result.overrideKnockbackXY !== undefined) outKb.xy = result.overrideKnockbackXY;
@@ -900,7 +928,7 @@ export class CombatHooks {
       }
       for (let i = 0; i < itemHooks.length; i++) {
         const entry = itemHooks[i]!;
-        const ctx = this.acquireItemCtx(world, entry.stacks, critTier, damageDealt, 'projectile', 0, procCoeff, isMicroEcho);
+        const ctx = this.acquireItemCtx(world, entry.stacks, critTier, damageDealt, 'projectile', 0, procCoeff, isMicroEcho, scaledCritTier);
         try {
           const result = entry.def.onHit!(proj, enemy, ctx);
           if (result.overrideKnockbackXY !== undefined) outKb.xy = result.overrideKnockbackXY;

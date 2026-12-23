@@ -342,4 +342,60 @@ export function drawPrismWorld(
         .stroke({ width: 2.2, color: 0x22d3ee, alpha: 0.55 });
     }
   }
+
+  // 8) Prism Conduit spinning crystalline tuning-fork relays + Conduit-to-Conduit relay beams
+  for (let i = 0; i < world.prismConduits.length; i++) {
+    const c = world.prismConduits[i]!;
+    if (!c.active) continue;
+    worldToScreenInto(c.x, c.y, 0, sM);
+    const isoRx = c.radius * 0.72;
+    const isoRy = c.radius * 0.36;
+    const fade = Math.min(1, c.life / 0.8);
+    const flash = Math.min(1, c.flashTimer * 3.5);
+    const col = getFacetProfile(c.facet).color;
+    const pulse = 0.5 + 0.5 * Math.sin(timeSec * 5 + i * 2);
+
+    // Relay radius field on ground
+    g.ellipse(sM.sx, sM.sy, isoRx, isoRy)
+      .fill({ color: col, alpha: (0.06 + pulse * 0.03 + flash * 0.14) * fade })
+      .stroke({ width: 2.0 + flash * 1.4, color: flash > 0.2 ? 0xffffff : col, alpha: (0.68 + flash * 0.25) * fade });
+
+    // Conduit-to-Conduit ambient link beam
+    for (let j = i + 1; j < world.prismConduits.length; j++) {
+      const p2 = world.prismConduits[j]!;
+      if (!p2.active) continue;
+      worldToScreenInto(p2.x, p2.y, 44, sB);
+      worldToScreenInto(c.x, c.y, 44, sA);
+      const hot = Math.max(c.relayFlashTimer, p2.relayFlashTimer) > 0;
+      g.moveTo(sA.sx, sA.sy).lineTo(sB.sx, sB.sy)
+        .stroke({ width: hot ? 7 : 2.2, color: col, alpha: (hot ? 0.72 : 0.28) * fade, cap: 'round' })
+        .moveTo(sA.sx, sA.sy).lineTo(sB.sx, sB.sy)
+        .stroke({ width: hot ? 2.6 : 1, color: 0xffffff, alpha: (hot ? 0.95 : 0.4) * fade, cap: 'round' });
+    }
+
+    // Vertical tuning-fork pylon anchored at z=0 with twin vibrating crystalline tines
+    worldToScreenInto(c.x, c.y, 18, sA);
+    worldToScreenInto(c.x, c.y, 62, sB);
+    const spread = (9 + Math.sin(c.spin * 2) * 2 + flash * 4);
+    g.ellipse(sM.sx, sM.sy, 13, 6.5).fill({ color: 0x05060a, alpha: 0.48 * fade });
+    // Stem
+    g.moveTo(sM.sx, sM.sy).lineTo(sA.sx, sA.sy)
+      .stroke({ width: 6, color: 0x1e1b4b, alpha: fade, cap: 'round' })
+      .moveTo(sM.sx, sM.sy).lineTo(sA.sx, sA.sy)
+      .stroke({ width: 2.8, color: col, alpha: fade, cap: 'round' });
+    // Fork crossbar + twin vibrating tines
+    const wobble = Math.cos(c.spin) * spread;
+    g.moveTo(sA.sx - wobble, sA.sy).lineTo(sA.sx + wobble, sA.sy)
+      .stroke({ width: 4.5, color: 0x1e1b4b, alpha: fade, cap: 'round' });
+    g.moveTo(sA.sx - wobble, sA.sy).lineTo(sB.sx - wobble * 1.15, sB.sy)
+      .moveTo(sA.sx + wobble, sA.sy).lineTo(sB.sx + wobble * 1.15, sB.sy)
+      .stroke({ width: 5, color: 0x1e1b4b, alpha: fade, cap: 'round' })
+      .moveTo(sA.sx - wobble, sA.sy).lineTo(sB.sx - wobble * 1.15, sB.sy)
+      .moveTo(sA.sx + wobble, sA.sy).lineTo(sB.sx + wobble * 1.15, sB.sy)
+      .stroke({ width: 2.4, color: flash > 0.2 ? 0xffffff : col, alpha: fade, cap: 'round' });
+    // Resonating crystal core floating between the tines
+    const midY = (sA.sy + sB.sy) * 0.52;
+    g.circle(sA.sx, midY, 5 + flash * 4).fill({ color: col, alpha: 0.85 * fade });
+    g.circle(sA.sx, midY, 2.5 + flash * 2).fill({ color: 0xffffff, alpha: 0.96 * fade });
+  }
 }

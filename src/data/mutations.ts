@@ -181,11 +181,14 @@ export interface MutationDefinition {
   id: string;
   name: string;
   description: string;
-  locksOut?: string;
   category?: 'weapon' | 'passive' | 'ability' | 'universal';
   slotBadge?: string;
   characterId?: string;
   weaponId?: WeaponId;
+  /** When set, this mutation only rolls if the player's active loadout equips this option id. */
+  loadoutOptionId?: string;
+  /** When set, this mutation is excluded when any of these loadout option ids is equipped. */
+  excludedLoadoutOptions?: readonly string[];
   /** Weapons this mutation can never roll for, even though it declares no weapon of its own. */
   excludedWeaponIds?: WeaponId[];
   maxStacks: number;
@@ -601,6 +604,7 @@ export const MUTATION_REGISTRY = normalizeUpgradeRegistry<MutationDefinition>()(
     category: 'passive',
     slotBadge: 'PASSIVE',
     characterId: 'kensei',
+    excludedLoadoutOptions: ['shadow_echo'],
     tags: ['echo'],
     accentColor: '#a78bfa',
     modifyPassive: (params, stacks) => {
@@ -620,6 +624,7 @@ export const MUTATION_REGISTRY = normalizeUpgradeRegistry<MutationDefinition>()(
     category: 'passive',
     slotBadge: 'PASSIVE',
     characterId: 'kensei',
+    excludedLoadoutOptions: ['shadow_echo'],
     tags: ['echo'],
     accentColor: '#c084fc',
     modifyPassive: (params, stacks) => {
@@ -643,6 +648,7 @@ export const MUTATION_REGISTRY = normalizeUpgradeRegistry<MutationDefinition>()(
     category: 'passive',
     slotBadge: 'PASSIVE',
     characterId: 'kensei',
+    excludedLoadoutOptions: ['shadow_echo'],
     tags: ['crit', 'slash'],
     accentColor: '#fde047',
     onHit: (proj, enemy, ctx) => {
@@ -822,6 +828,7 @@ export const MUTATION_REGISTRY = normalizeUpgradeRegistry<MutationDefinition>()(
     category: 'ability',
     slotBadge: 'SPACE',
     characterId: 'yumi',
+    excludedLoadoutOptions: ['backstep_fan'],
     tags: ['arrow', 'volley'],
     accentColor: '#2dd4bf',
     modifyAbility: (id, params, stacks) => {
@@ -837,6 +844,7 @@ export const MUTATION_REGISTRY = normalizeUpgradeRegistry<MutationDefinition>()(
     category: 'ability',
     slotBadge: 'SPACE',
     characterId: 'yumi',
+    excludedLoadoutOptions: ['backstep_fan'],
     tags: ['arrow', 'ability'],
     accentColor: '#34d399',
     modifyAbility: (id, params, stacks) => {
@@ -846,8 +854,9 @@ export const MUTATION_REGISTRY = normalizeUpgradeRegistry<MutationDefinition>()(
         params.damageMult *= 1 + 0.1 * stacks;
       }
     },
-    onKill: (_proj, enemy, ctx) => {
-      if (ctx.damageSource !== 'ability' || !canProc(ctx.procCoeff)) return;
+    onKill: (proj, enemy, ctx) => {
+      const abilityKill = ctx.damageSource === 'ability' || proj?.isAbility === true || proj?.isChargedShot === true;
+      if (!abilityKill || !canProc(ctx.procCoeff)) return;
       ctx.spawnPrismShard(enemy.x, enemy.y, enemy.z + 18, enemy.id, Math.max(8, Math.round(ctx.weaponDamage * (0.3 + (ctx.stacks - 1) * 0.05))), 0x34d399);
     },
   },
@@ -896,6 +905,7 @@ export const MUTATION_REGISTRY = normalizeUpgradeRegistry<MutationDefinition>()(
     category: 'ability',
     slotBadge: 'SPACE',
     characterId: 'yumi',
+    excludedLoadoutOptions: ['backstep_fan'],
     tags: ['slash', 'defense'],
     accentColor: '#10b981',
     modifyAbility: (id, params, stacks) => {
@@ -914,6 +924,7 @@ export const MUTATION_REGISTRY = normalizeUpgradeRegistry<MutationDefinition>()(
     category: 'ability',
     slotBadge: 'SPACE',
     characterId: 'yumi',
+    excludedLoadoutOptions: ['backstep_fan'],
     tags: ['arrow', 'echo'],
     accentColor: '#f59e0b',
     modifyAbility: (id, params, stacks) => {
@@ -991,6 +1002,7 @@ export const MUTATION_REGISTRY = normalizeUpgradeRegistry<MutationDefinition>()(
     category: 'ability',
     slotBadge: 'SPACE',
     characterId: 'raigo',
+    excludedLoadoutOptions: ['afterburner_vault'],
     tags: ['launch', 'defense'],
     accentColor: '#ff7a18',
     incompatibleWith: ['tether_tow'],
@@ -1004,6 +1016,7 @@ export const MUTATION_REGISTRY = normalizeUpgradeRegistry<MutationDefinition>()(
     category: 'ability',
     slotBadge: 'SPACE',
     characterId: 'raigo',
+    excludedLoadoutOptions: ['afterburner_vault'],
     tags: ['launch', 'vacuum'],
     accentColor: '#ffb52a',
     incompatibleWith: ['rocket_harpoon'],
@@ -1109,6 +1122,7 @@ export const MUTATION_REGISTRY = normalizeUpgradeRegistry<MutationDefinition>()(
     category: 'passive',
     slotBadge: 'PASSIVE',
     characterId: 'kyoka',
+    excludedLoadoutOptions: ['refractive_overheat'],
     tags: ['mark', 'split'],
     accentColor: '#22d3ee',
   },
@@ -1118,6 +1132,7 @@ export const MUTATION_REGISTRY = normalizeUpgradeRegistry<MutationDefinition>()(
     category: 'passive',
     slotBadge: 'PASSIVE',
     characterId: 'kyoka',
+    excludedLoadoutOptions: ['refractive_overheat'],
     tags: ['crit', 'mark'],
     accentColor: '#fbbf24',
   },
@@ -1127,6 +1142,7 @@ export const MUTATION_REGISTRY = normalizeUpgradeRegistry<MutationDefinition>()(
     category: 'passive',
     slotBadge: 'PASSIVE',
     characterId: 'kyoka',
+    excludedLoadoutOptions: ['refractive_overheat'],
     tags: ['defense', 'mark'],
     accentColor: '#c084fc',
   },
@@ -1173,6 +1189,7 @@ export const MUTATION_REGISTRY = normalizeUpgradeRegistry<MutationDefinition>()(
     category: 'ability',
     slotBadge: 'E',
     characterId: 'kyoka',
+    excludedLoadoutOptions: ['prism_conduit'],
     tags: ['ability', 'defense'],
     accentColor: '#38bdf8',
     incompatibleWith: ['mirror_orbit'],
@@ -1188,6 +1205,7 @@ export const MUTATION_REGISTRY = normalizeUpgradeRegistry<MutationDefinition>()(
     category: 'ability',
     slotBadge: 'E',
     characterId: 'kyoka',
+    excludedLoadoutOptions: ['prism_conduit'],
     tags: ['ability', 'orbit'],
     accentColor: '#67e8f9',
     incompatibleWith: ['prism_dome'],
@@ -1198,8 +1216,324 @@ export const MUTATION_REGISTRY = normalizeUpgradeRegistry<MutationDefinition>()(
     category: 'ability',
     slotBadge: 'E',
     characterId: 'kyoka',
+    excludedLoadoutOptions: ['prism_conduit'],
     tags: ['ability', 'launch'],
     accentColor: '#818cf8',
+  },
+  // ---- LOADOUT ALTERNATE MUTATIONS ----
+  shuriken_whirl: {
+    name: 'Cyclone Stars',
+    description: 'Gale Shurikens deal 15% more damage and fly 12% longer per rank with wider sweeping arcs.',
+    category: 'weapon',
+    slotBadge: 'WEAPON',
+    characterId: 'kensei',
+    weaponId: 'gale_shuriken',
+    loadoutOptionId: 'gale_shuriken',
+    tags: ['ranged', 'arrow'],
+    accentColor: '#06b6d4',
+    modifyStatsMult: (s, n) => { s.damage *= 1 + 0.15 * n; s.duration *= 1 + 0.12 * n; },
+  },
+  needle_tempest: {
+    name: 'Needle Tempest',
+    description: 'Tightens the shuriken fan, adds +2 extra shurikens per rank, and increases flight speed.',
+    category: 'weapon',
+    slotBadge: 'WEAPON',
+    characterId: 'kensei',
+    weaponId: 'gale_shuriken',
+    loadoutOptionId: 'gale_shuriken',
+    tags: ['ranged', 'volley'],
+    accentColor: '#22d3ee',
+    modifyStatsMult: (s, n) => { s.cooldown *= Math.pow(0.92, n); },
+  },
+  serrated_stars: {
+    name: 'Serrated Stars',
+    description: 'Critical shuriken hits carve deep wind cuts that bleed enemies over 3 seconds.',
+    category: 'weapon',
+    slotBadge: 'WEAPON',
+    characterId: 'kensei',
+    weaponId: 'gale_shuriken',
+    loadoutOptionId: 'gale_shuriken',
+    tags: ['ranged', 'bleed', 'crit'],
+    accentColor: '#f43f5e',
+    onHit: (_proj, enemy, ctx) => {
+      if (ctx.isCrit) ctx.applyBurn(enemy, 10 + ctx.stacks * 8, 3.0);
+      return NO_HIT_OVERRIDE;
+    },
+  },
+  zephyr_ricochet: {
+    name: 'Zephyr Ricochet',
+    description: 'Shurikens bounce off enemies, walls, and pillars up to 2 extra times per rank.',
+    category: 'weapon',
+    slotBadge: 'WEAPON',
+    characterId: 'kensei',
+    weaponId: 'gale_shuriken',
+    loadoutOptionId: 'gale_shuriken',
+    tags: ['ranged', 'ricochet'],
+    accentColor: '#38bdf8',
+    modifyStatsFlat: (s, n) => { s.pierce += n; },
+  },
+  echo_severance: {
+    name: 'Echo Severance',
+    description: 'Deals 25% more damage per rank to enemies below 50% health.',
+    category: 'passive',
+    slotBadge: 'PASSIVE',
+    characterId: 'kensei',
+    loadoutOptionId: 'shadow_echo',
+    tags: ['echo', 'crit'],
+    accentColor: '#818cf8',
+    getDamageMult: (enemy, stacks) => enemy.hp / Math.max(1, enemy.maxHp) < 0.5 ? 1 + 0.25 * stacks : 1,
+  },
+  wind_converge: {
+    name: 'Wind Converge',
+    description: 'Shadow Echo bursts grow 20% larger per rank and pull nearby enemies inward before striking.',
+    category: 'passive',
+    slotBadge: 'PASSIVE',
+    characterId: 'kensei',
+    loadoutOptionId: 'shadow_echo',
+    tags: ['echo', 'vacuum'],
+    accentColor: '#6366f1',
+    modifyAbility: (_id, p, n) => { p.radiusMult *= 1 + 0.14 * n; },
+  },
+  spectral_haste: {
+    name: 'Spectral Haste',
+    description: 'Synchronizes your rhythm: attacks fire 9% faster per rank with +3% critical-hit chance.',
+    category: 'passive',
+    slotBadge: 'PASSIVE',
+    characterId: 'kensei',
+    loadoutOptionId: 'shadow_echo',
+    tags: ['echo'],
+    accentColor: '#a5b4fc',
+    modifyStatsMult: (s, n) => { s.cooldown *= Math.pow(0.91, n); },
+    modifyStatsFlat: (s, n) => { s.critChance += 0.03 * n; },
+  },
+  rupture_chain: {
+    name: 'Rupture Chain',
+    description: 'Spirit Rupture bursts grow 20% larger per rank and spread a bolt mark to nearby enemies.',
+    category: 'weapon',
+    slotBadge: 'WEAPON',
+    characterId: 'yumi',
+    weaponId: 'spirit_repeater',
+    loadoutOptionId: 'spirit_repeater',
+    tags: ['ranged', 'mark'],
+    accentColor: '#10b981',
+    modifyStatsMult: (s, n) => { s.area *= 1 + 0.18 * n; },
+  },
+  hair_trigger: {
+    name: 'Hair Trigger',
+    description: 'Snappier crossbow crank speeds up bursts so shots are ready again 10% sooner per rank.',
+    category: 'weapon',
+    slotBadge: 'WEAPON',
+    characterId: 'yumi',
+    weaponId: 'spirit_repeater',
+    loadoutOptionId: 'spirit_repeater',
+    tags: ['ranged', 'volley'],
+    accentColor: '#34d399',
+    modifyStatsMult: (s, n) => { s.cooldown *= Math.pow(0.9, n); },
+  },
+  emerald_fang: {
+    name: 'Emerald Fang',
+    description: 'Defeating an enemy restores 2 health per rank with a burst of spirit petals.',
+    category: 'weapon',
+    slotBadge: 'WEAPON',
+    characterId: 'yumi',
+    weaponId: 'spirit_repeater',
+    loadoutOptionId: 'spirit_repeater',
+    tags: ['ranged', 'defense'],
+    accentColor: '#6ee7b7',
+    onKill: (_p, enemy, ctx) => {
+      if (canProc(ctx.procCoeff)) {
+        ctx.healPlayer(2 * ctx.stacks);
+        ctx.pulse('vitality', enemy.x, enemy.y, 18, 0x34d399, 44);
+      }
+    },
+  },
+  scatter_quarrel: {
+    name: 'Scatter Quarrel',
+    description: 'Every burst looses 2 angled side quarrels that deal 45% weapon damage (+10% per rank).',
+    category: 'weapon',
+    slotBadge: 'WEAPON',
+    characterId: 'yumi',
+    weaponId: 'spirit_repeater',
+    loadoutOptionId: 'spirit_repeater',
+    tags: ['ranged', 'split'],
+    accentColor: '#fbbf24',
+  },
+  fan_frost: {
+    name: 'Frost Fletching',
+    description: 'Backstep Fan arrows chill and slow hit enemies by 50% for 2 seconds (+0.5 seconds per rank).',
+    category: 'ability',
+    slotBadge: 'SPACE',
+    characterId: 'yumi',
+    loadoutOptionId: 'backstep_fan',
+    tags: ['ability', 'arrow'],
+    accentColor: '#67e8f9',
+  },
+  fan_pin: {
+    name: 'Pinpoint Peel',
+    description: 'Point-blank Backstep Fan hits stun enemies briefly and gain +15% critical-hit chance per rank.',
+    category: 'ability',
+    slotBadge: 'SPACE',
+    characterId: 'yumi',
+    loadoutOptionId: 'backstep_fan',
+    tags: ['ability', 'crit'],
+    accentColor: '#a7f3d0',
+  },
+  fan_reload: {
+    name: 'Acrobat Reload',
+    description: 'Hitting 3 or more enemies with Backstep Fan makes it ready again 1.5 seconds sooner per rank.',
+    category: 'ability',
+    slotBadge: 'SPACE',
+    characterId: 'yumi',
+    loadoutOptionId: 'backstep_fan',
+    tags: ['ability'],
+    accentColor: '#34d399',
+  },
+  piston_chain: {
+    name: 'Bowling Chain',
+    description: 'Linear knockback rises 18% per rank and punched enemies slam harder through crowds.',
+    category: 'weapon',
+    slotBadge: 'WEAPON',
+    characterId: 'raigo',
+    weaponId: 'furnace_pilebunker',
+    loadoutOptionId: 'furnace_pilebunker',
+    tags: ['melee', 'launch'],
+    accentColor: '#f97316',
+    modifyStatsMult: (s, n) => { s.knockbackXY *= 1 + 0.18 * n; },
+  },
+  hydraulic_snap: {
+    name: 'Hydraulic Snap',
+    description: 'Overclocked valves fire faster punches with a sharper backward recoil kick.',
+    category: 'weapon',
+    slotBadge: 'WEAPON',
+    characterId: 'raigo',
+    weaponId: 'furnace_pilebunker',
+    loadoutOptionId: 'furnace_pilebunker',
+    tags: ['melee'],
+    accentColor: '#fb923c',
+    modifyStatsMult: (s, n) => { s.cooldown *= Math.pow(0.9, n); },
+  },
+  thermite_spike: {
+    name: 'Thermite Spike',
+    description: 'Direct piston punches ignite enemies for heavy burning damage.',
+    category: 'weapon',
+    slotBadge: 'WEAPON',
+    characterId: 'raigo',
+    weaponId: 'furnace_pilebunker',
+    loadoutOptionId: 'furnace_pilebunker',
+    tags: ['melee', 'ember'],
+    accentColor: '#ef4444',
+  },
+  concussive_flare: {
+    name: 'Concussive Flare',
+    description: 'Expands the superheated shock cone width, reach, and linear knockback per rank.',
+    category: 'weapon',
+    slotBadge: 'WEAPON',
+    characterId: 'raigo',
+    weaponId: 'furnace_pilebunker',
+    loadoutOptionId: 'furnace_pilebunker',
+    tags: ['melee', 'launch'],
+    accentColor: '#fbbf24',
+  },
+  vault_ember_rain: {
+    name: 'Ember Rain',
+    description: 'Rain burning slag droplets beneath you throughout Afterburner Vault.',
+    category: 'ability',
+    slotBadge: 'SPACE',
+    characterId: 'raigo',
+    loadoutOptionId: 'afterburner_vault',
+    tags: ['ability', 'ember'],
+    accentColor: '#ff7a18',
+  },
+  vault_shock_pop: {
+    name: 'Shock Pop',
+    description: 'Crater slams suspend enemies mid-air longer and launch them higher per rank.',
+    category: 'ability',
+    slotBadge: 'SPACE',
+    characterId: 'raigo',
+    loadoutOptionId: 'afterburner_vault',
+    tags: ['ability', 'launch'],
+    accentColor: '#ffd166',
+  },
+  vault_bunker_slam: {
+    name: 'Bunker Slam',
+    description: 'Touching down makes your weapon ready again right away for an instant follow-up punch.',
+    category: 'ability',
+    slotBadge: 'SPACE',
+    characterId: 'raigo',
+    loadoutOptionId: 'afterburner_vault',
+    tags: ['ability'],
+    accentColor: '#fb923c',
+  },
+  thermal_surge: {
+    name: 'Thermal Surge',
+    description: 'Fires 9% faster per rank as crystal heat channels smoothly through the barrel.',
+    category: 'passive',
+    slotBadge: 'PASSIVE',
+    characterId: 'kyoka',
+    loadoutOptionId: 'refractive_overheat',
+    tags: ['ranged'],
+    accentColor: '#c084fc',
+    modifyStatsMult: (s, n) => { s.cooldown *= Math.pow(0.91, n); },
+  },
+  cryo_sink: {
+    name: 'Cryo Sink',
+    description: 'Every enemy defeat cools your Thermal Gauge and restores slight shield energy.',
+    category: 'passive',
+    slotBadge: 'PASSIVE',
+    characterId: 'kyoka',
+    loadoutOptionId: 'refractive_overheat',
+    tags: ['ranged', 'defense'],
+    accentColor: '#22d3ee',
+    onKill: (_p, enemy, ctx) => {
+      ctx.pulse('verdant', enemy.x, enemy.y, 18, 0x22d3ee, 40);
+    },
+  },
+  slag_prism: {
+    name: 'Slag Prism',
+    description: 'High-heat Detonator shots ignite enemies for burning crystal damage.',
+    category: 'passive',
+    slotBadge: 'PASSIVE',
+    characterId: 'kyoka',
+    loadoutOptionId: 'refractive_overheat',
+    tags: ['ranged', 'ember'],
+    accentColor: '#d946ef',
+    onHit: (_p, enemy, ctx) => {
+      if (ctx.isCrit) ctx.applyBurn(enemy, 10 + ctx.stacks * 7, 2.5);
+      return NO_HIT_OVERRIDE;
+    },
+  },
+  conduit_magnet: {
+    name: 'Magnetic Tines',
+    description: 'Prism Conduits gain +12% radius per rank and pull nearby enemies inward on discharge.',
+    category: 'ability',
+    slotBadge: 'E',
+    characterId: 'kyoka',
+    loadoutOptionId: 'prism_conduit',
+    tags: ['ability', 'vacuum'],
+    accentColor: '#22d3ee',
+    modifyAbility: (id, p, n) => { if (id === 'prism_conduit') p.radiusMult *= 1 + 0.12 * n; },
+  },
+  conduit_sustain: {
+    name: 'Resonant Sustain',
+    description: 'Conduits recharge 10% faster per rank and extend their duration on every relay hit.',
+    category: 'ability',
+    slotBadge: 'E',
+    characterId: 'kyoka',
+    loadoutOptionId: 'prism_conduit',
+    tags: ['ability'],
+    accentColor: '#818cf8',
+    modifyAbility: (id, p, n) => { if (id === 'prism_conduit') p.cooldownMult *= Math.pow(0.9, n); },
+  },
+  conduit_prism_burst: {
+    name: 'Prism Nova',
+    description: 'Every 5th proc absorbed by a Conduit erupts in a prismatic nova (+15% ability damage per rank).',
+    category: 'ability',
+    slotBadge: 'E',
+    characterId: 'kyoka',
+    loadoutOptionId: 'prism_conduit',
+    tags: ['ability', 'split'],
+    accentColor: '#e879f9',
+    modifyAbility: (id, p, n) => { if (id === 'prism_conduit') p.damageMult *= 1 + 0.15 * n; },
   },
 });
 
@@ -1216,10 +1550,19 @@ export function isMutationEligible(
   activeMutations: ActiveUpgrade[],
   weaponId: string,
   characterId?: string,
+  activeLoadoutIds?: readonly string[],
 ): boolean {
   if (def.weaponId && def.weaponId !== weaponId) return false;
   if (def.excludedWeaponIds?.includes(weaponId as WeaponId)) return false;
   if (def.characterId && characterId && def.characterId !== characterId) return false;
+  if (activeLoadoutIds) {
+    if (def.loadoutOptionId && !activeLoadoutIds.includes(def.loadoutOptionId)) return false;
+    if (def.excludedLoadoutOptions && def.excludedLoadoutOptions.some((id) => activeLoadoutIds.includes(id))) {
+      return false;
+    }
+  } else if (def.loadoutOptionId) {
+    return false;
+  }
 
   const existing = activeMutations.find((u) => u.id === def.id);
   // Mutations stack infinitely, so an already-owned mutation is always eligible!
@@ -1265,9 +1608,10 @@ export function rollMutationChoices(
   rng: () => number = Math.random,
   characterId?: string,
   mode: MutationRollMode = 'any',
+  activeLoadoutIds?: readonly string[],
 ): HudChoice[] {
   const eligible = MUTATIONS.filter((def) => {
-    if (!isMutationEligible(def, activeMutations, weaponId, characterId)) return false;
+    if (!isMutationEligible(def, activeMutations, weaponId, characterId, activeLoadoutIds)) return false;
     if (mode === 'any') return true;
     const owned = activeMutations.some((u) => u.id === def.id);
     return mode === 'upgrade' ? owned : !owned;
@@ -1296,7 +1640,6 @@ export function rollMutationChoices(
       id: def.id,
       name: def.name,
       description: def.description,
-      locksOut: def.locksOut,
       category: cat,
       slotBadge,
       kind: 'mutation',

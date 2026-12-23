@@ -674,6 +674,45 @@ export class PrismLockRifle implements PrismWeaponPort {
       }
     }
 
+    // Refractive Overheat passive: continuous 0-100% thermal band engine (no mag / no reload!)
+    if (p.thermalActive) {
+      const heatSinks = world.getSkillRank('ro_pas_1');
+      if (p.thermalOverheated) {
+        p.thermalVentTimer = Math.max(0, (p.thermalVentTimer ?? 0) - dt);
+        p.thermalHeat = Math.max(0, (p.thermalHeat ?? 0) - dt * (70 + heatSinks * 10));
+        if (Math.random() < dt * 16) {
+          world.spawnParticleBurst(p.x, p.y, 26, 2, 0xe2e8f0, 40, 110, 2, 4.5, 0.14, 0.28, -40, 'dust', false);
+        }
+        if (p.thermalVentTimer <= 0 || p.thermalHeat <= 0) {
+          p.thermalOverheated = false;
+          p.thermalHeat = 0;
+          world.events.push('thermal_vent', p.x, p.y, 26, 0, 0, 0, 0x22d3ee);
+        }
+      } else {
+        if ((p.thermalDecayDelay ?? 0) > 0) {
+          p.thermalDecayDelay = Math.max(0, (p.thermalDecayDelay ?? 0) - dt);
+        } else if ((p.thermalHeat ?? 0) > 0) {
+          p.thermalHeat = Math.max(0, (p.thermalHeat ?? 0) - dt * (18 * (1 + heatSinks * 0.12)));
+        }
+      }
+      // Map heat band (0-40 Primer [0], 40-75 Lance [2], 75-100 Detonator [1])
+      const prevFacet = this.facet;
+      const heat = p.thermalHeat ?? 0;
+      const locked = (p.thermalBandLockTimer ?? 0) > 0;
+      const band: 0 | 1 | 2 = locked
+        ? (p.thermalBandLocked ?? 0)
+        : heat >= 75 ? 2 : heat >= 40 ? 1 : 0;
+      p.thermalBand = band;
+      this.facet = band === 0 ? 0 : band === 1 ? 2 : 1; // 0=Primer, 2=Lance, 1=Detonator
+      this.reloading = false;
+      this.ammo = this.maxAmmo;
+      if (this.facet !== prevFacet) {
+        world.events.pushOnce('thermal_band_shift', p.x, p.y, 26);
+        world.spawnRingParticle(p.x, p.y, 24, 10, 38, getFacetProfile(this.facet).color, 0.2, true);
+      }
+      this.syncPlayerFields(world);
+    }
+
     // Blink Shift glass decoy tick (blocks enemy shots; rank 3+ bursts in a crystal nova on expire/3 blocks!)
     if (this.decoy.active) {
       this.decoy.life -= dt;
@@ -927,6 +966,38 @@ export class PrismLockRifle implements PrismWeaponPort {
       return;
     }
 
+    // Refractive Overheat passive: bypass magazine/reload completely; build heat per shot
+    if (p.thermalActive) {
+      if (p.thermalOverheated) {
+        p.weaponCooldownTimer = 0.08;
+        p.attackPoseTimer = 0;
+        return;
+      }
+      this.ammo = this.maxAmmo;
+      p.thermalDecayDelay = 0.42;
+      const heatGain = p.thermalBand === 2 ? 6.2 : p.thermalBand === 1 ? 4.4 : 3.2;
+      const superActive = (p.thermalSuperchargeTimer ?? 0) > 0;
+      if (!superActive) {
+        p.thermalHeat = Math.min(100, (p.thermalHeat ?? 0) + heatGain);
+        if (p.thermalHeat >= 100) {
+          if (world.hasSkill('ro_pas_key')) {
+            // Thermal Equilibrium keystone: 1.5s supercharged Detonator before venting!
+            p.thermalSuperchargeTimer = 1.5;
+            p.thermalBandLocked = 2;
+            p.thermalBandLockTimer = 1.5;
+            p.thermalHeat = 99;
+            world.spawnRingParticle(p.x, p.y, 24, 14, 92, 0xd946ef, 0.34, true);
+          } else {
+            p.thermalOverheated = true;
+            p.thermalVentTimer = 1.5;
+            world.events.push('thermal_overheat', p.x, p.y, 24, 0, 0, 1, 0xf472b6);
+            world.spawnRingParticle(p.x, p.y, 20, 16, 118, 0xf472b6, 0.34, true);
+            world.spawnParticleBurst(p.x, p.y, 24, 14, 0xe2e8f0, 70, 210, 2.5, 5.5, 0.16, 0.34, -30, 'dust', false);
+          }
+        }
+      }
+    }
+
     const gambit = world.getMutationStacks('empty_chamber_gambit') > 0;
     if (this.ammo <= 0) {
       if (gambit) {
@@ -1085,6 +1156,42 @@ export class PrismLockRifle implements PrismWeaponPort {
 
   triggerPrismShift(world: WeaponWorld, port: WeaponCombatPort, angle: number): void {
     const p = world.player;
+
+    // Refractive Overheat transforms SPACE into Thermal Vent / Band-Lock!
+    if (p.thermalActive) {
+      const heatSinks = world.getSkillRank('ro_pas_1');
+      const flashVent = world.getSkillRank('ro_pas_3');
+      const currentBand: 0 | 1 | 2 = p.thermalBand ?? 0;
+      p.thermalOverheated = false;
+      p.thermalVentTimer = 0;
+      p.thermalHeat = Math.max(0, (p.thermalHeat ?? 0) - 35);
+      p.thermalBandLocked = currentBand;
+      p.thermalBandLockTimer = 3.0 + heatSinks * 0.5;
+      this.shiftFlash = 0.32;
+      const bandColor = currentBand === 2 ? 0xd946ef : currentBand === 1 ? 0x818cf8 : 0x22d3ee;
+
+      world.spawnRingParticle(p.x, p.y, 22, 12, flashVent > 0 ? 155 : 92, bandColor, 0.32, true);
+      world.spawnParticleBurst(p.x, p.y, 24, 12, 0xe2e8f0, 70, 210, 2.2, 4.8, 0.14, 0.3, -40, 'dust', false);
+      if (flashVent > 0) {
+        const vr = 135 + flashVent * 25;
+        const vCnt = world.spatialHash.queryRadius(p.x, p.y, vr, this.enemyScratch);
+        for (let k = 0; k < vCnt; k++) {
+          const e = this.enemyScratch[k]!;
+          if (e.state !== 'alive') continue;
+          const dx = e.x - p.x;
+          const dy = e.y - p.y;
+          const d = Math.hypot(dx, dy) || 1;
+          e.vx += (dx / d) * 320 * (1 - e.displacementResist);
+          e.vy += (dy / d) * 320 * (1 - e.displacementResist);
+          this.applyFractureMarks(world, e, flashVent);
+        }
+      }
+      world.addShake(4.5, 0, -1);
+      world.events.push('thermal_vent', p.x, p.y, 24, Math.cos(angle), Math.sin(angle), 1, bandColor);
+      this.syncPlayerFields(world);
+      return;
+    }
+
     const oldFacet = this.facet;
     const leftoverFrac = this.maxAmmo > 0 ? this.ammo / this.maxAmmo : 0;
 

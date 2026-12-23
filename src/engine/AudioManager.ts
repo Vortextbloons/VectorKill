@@ -1,6 +1,6 @@
 import type { SimEvent, SimEventType } from './Events';
 import { AudioCore } from './audio/AudioCore';
-import { playArrowShot, playCritOrBreak, playDash, playDeathPop, playEnemyShoot, playHeavySlam, playHit, playPlayerDefeat, playPlayerHurt, playSlash } from './audio/CombatSfx';
+import { playArrowShot, playCritOrBreak, playDash, playDeathPop, playEliteDeath, playEnemyShoot, playExplosion, playHeavySlam, playHit, playPillarBreak, playPillarHit, playPlayerDefeat, playPlayerHurt, playSlash, playWallSlam } from './audio/CombatSfx';
 import { playEliteBanner, playEliteChill, playEliteFrenzy, playEliteNova, playEliteSplit, playGreaterEliteSpawn, playJuggernautCharge, playJuggernautCrash, playNullCast, playNullCollapse, playNullPulse, playSummonCast, playSummonSpawn } from './audio/EnemySfx';
 import { playChestCardFlip, playChestCharge, playChestOpen, playChestRattle, playChestReveal, playChestSpawn, playGemPickup, playLevelUp, playSkillDenied, playSkillPoint, playSkillUnlock } from './audio/RewardSfx';
 import { playBastionDraw, playBrittleFrost, playChargeStart, playChargeTick, playChargedShot, playCinderProc, playCinderTick, playCrossCut, playFrostShatter, playGaleBurst, playGhostAnchor, playOverPierce, playTempestDraw, playTetherDetonate, playTetherPin } from './audio/WeaponSfx';
@@ -57,6 +57,22 @@ import {
   playTriadLock,
 } from './audio/PrismSfx';
 import { playAbilityReady, playAegisOverflow, playBrazierExplode, playCrimsonPrice, playFlowState, playLightning, playMomentumCashout, playShrineActivate, playShrineCharge, playSkybreakerSlam, playStarfall, playStoredKinetic, playStormAegisPulse, playVacuumPulse, playVelocityEdge, playWindstreamBoost, playZoneEnter } from './audio/WorldSfx';
+import {
+  playAfterburnerLaunch,
+  playAfterburnerSlam,
+  playBackstepFan,
+  playConduitPlant,
+  playConduitRelay,
+  playPilebunkerFire,
+  playRepeaterBolt,
+  playShadowEchoSpawn,
+  playShadowEchoTrigger,
+  playShurikenThrow,
+  playSpiritRupture,
+  playThermalBandShift,
+  playThermalOverheat,
+  playThermalVent,
+} from './audio/LoadoutSfx';
 import {
   playBannerPlant,
   playMortarBoom,
@@ -173,6 +189,20 @@ const SIM_AUDIO_REGISTRY: Record<SimEventType, SimAudioHandler> = {
     if (f === 110) core.tone(330, 440, 0.14, 1.4, 0.08, 'triangle');
   },
   'slash': (core, ev) => playSlash(core, ev.isEcho),
+  'shuriken_throw': (core) => playShurikenThrow(core),
+  'shadow_echo_spawn': (core) => playShadowEchoSpawn(core),
+  'shadow_echo_trigger': (core) => playShadowEchoTrigger(core),
+  'repeater_bolt': (core) => playRepeaterBolt(core),
+  'spirit_rupture': (core) => playSpiritRupture(core),
+  'backstep_fan': (core) => playBackstepFan(core),
+  'pilebunker_fire': (core) => playPilebunkerFire(core),
+  'afterburner_launch': (core) => playAfterburnerLaunch(core),
+  'afterburner_slam': (core) => playAfterburnerSlam(core),
+  'thermal_band_shift': (core) => playThermalBandShift(core),
+  'thermal_vent': (core) => playThermalVent(core),
+  'thermal_overheat': (core) => playThermalOverheat(core),
+  'conduit_plant': (core) => playConduitPlant(core),
+  'conduit_relay': (core) => playConduitRelay(core),
   'prism_primer': (core, ev) => playPrismPrimer(core, ev.magnitude),
   'prism_detonator': (core, ev) => playPrismDetonator(core, ev.magnitude),
   'prism_lance': (core, ev) => playPrismLance(core, ev.magnitude),
@@ -389,23 +419,30 @@ const SIM_AUDIO_REGISTRY: Record<SimEventType, SimAudioHandler> = {
     core.tone(1410, 1400, 0, 0.17, 0.045);
   },
   'bleed_apply': (core, ev) => {
-    if (core.canPlay(ev.type, 180)) core.tone(1850, 320, 0, 0.085, 0.07, 'triangle');
+    if (!core.canPlay(ev.type, 180)) return;
+    core.tone(1850, 320, 0, 0.085, 0.08, 'triangle');
+    core.noiseSweep(5200, 1400, 0.055, 0.09, 'highpass', 1.0);
   },
   'ignite': (core, ev) => {
-    if (core.canPlay(ev.type, 220)) core.noiseSweep(900, 5100, 0.16, 0.15);
+    if (!core.canPlay(ev.type, 220)) return;
+    core.noiseSweep(900, 5600, 0.2, 0.19, 'bandpass', 1.1);
+    core.tone(240, 580, 0, 0.14, 0.11, 'sawtooth');
   },
   'bonus_hit': (core, ev) => {
-    if (core.canPlay(ev.type, 230)) core.tone(980, 1470, 0.018, 0.085, 0.055);
+    if (!core.canPlay(ev.type, 230)) return;
+    core.tone(980, 1470, 0.012, 0.095, 0.07, 'triangle');
+    core.tone(1960, 2349, 0.025, 0.08, 0.04, 'sine');
   },
   'shrapnel': (core, ev) => {
     if (!core.canPlay(ev.type, 160)) return;
-    core.noiseSweep(6800, 650, 0.13, 0.23);
-    core.tone(240, 56, 0, 0.15, 0.19, 'triangle');
+    core.noiseSweep(7400, 480, 0.22, 0.28, 'highpass', 0.8);
+    core.noiseSweep(2200, 160, 0.24, 0.24, 'lowpass', 1.0);
+    core.tone(240, 42, 0, 0.24, 0.28, 'triangle');
+    core.tone(86, 28, 0.015, 0.26, 0.2, 'sine');
   },
   'ember_burst': (core, ev) => {
     if (!core.canPlay(ev.type, 210)) return;
-    core.noiseSweep(1800, 160, 0.32, 0.32);
-    core.tone(105, 40, 0.025, 0.24, 0.17);
+    playExplosion(core, 0.92, 'ember_burst', 0);
   },
   'heal': (core, ev) => {
     if (!core.canPlay(ev.type, 280)) return;
@@ -438,7 +475,8 @@ const SIM_AUDIO_REGISTRY: Record<SimEventType, SimAudioHandler> = {
   },
   'blood_orb_drop': (core, ev) => {
     if (!core.canPlay(ev.type, 140)) return;
-    core.tone(620, 940, 0, 0.09, 0.075, 'sine');
+    core.tone(620, 940, 0, 0.12, 0.09, 'sine');
+    core.tone(1240, 1480, 0.02, 0.12, 0.045, 'triangle');
   },
   'blood_orb_heal': (core, ev) => {
     if (!core.canPlay(ev.type, 180)) return;
@@ -460,18 +498,21 @@ const SIM_AUDIO_REGISTRY: Record<SimEventType, SimAudioHandler> = {
   },
   'wildfire_spread': (core, ev) => {
     if (!core.canPlay(ev.type, 190)) return;
-    core.noiseSweep(1200, 4200, 0.12, 0.12);
+    core.noiseSweep(1200, 4800, 0.16, 0.16, 'bandpass', 1.2);
+    core.tone(360, 680, 0, 0.1, 0.065, 'triangle');
   },
   'wildfire_flare': (core, ev) => {
     if (!core.canPlay(ev.type, 220)) return;
-    core.noiseSweep(2200, 220, 0.28, 0.28);
-    core.tone(160, 52, 0, 0.22, 0.22, 'triangle');
-    core.tone(520, 780, 0.02, 0.16, 0.06, 'sine');
+    core.noiseSweep(2800, 190, 0.32, 0.3, 'lowpass', 1.0);
+    core.tone(160, 42, 0, 0.28, 0.26, 'triangle');
+    core.tone(520, 880, 0.02, 0.18, 0.075, 'sine');
   },
   'seismic_domino': (core, ev) => {
     if (!core.canPlay(ev.type, 180)) return;
-    core.tone(110, 32, 0, 0.3, 0.3, 'triangle');
-    core.noiseSweep(680, 90, 0.24, 0.24);
+    core.tone(116, 26, 0, 0.36, 0.36, 'triangle');
+    core.tone(68, 22, 0.02, 0.38, 0.24, 'sine');
+    core.noiseSweep(920, 85, 0.32, 0.28, 'lowpass', 1.0);
+    core.noiseSweep(4800, 900, 0.14, 0.18, 'highpass', 0.8);
   },
   'time_ghost_spawn': (core, ev) => {
     if (!core.canPlay(ev.type, 160)) return;
@@ -561,7 +602,9 @@ const SIM_AUDIO_REGISTRY: Record<SimEventType, SimAudioHandler> = {
     core.noiseSweep(2800, 520, 0.14, 0.18);
   },
   'weaken': (core, ev) => {
-    if (core.canPlay(ev.type, 100)) core.tone(390, 160, 0, 0.09, 0.055, 'triangle');
+    if (!core.canPlay(ev.type, 100)) return;
+    core.tone(390, 145, 0, 0.12, 0.075, 'triangle');
+    core.noiseSweep(1400, 320, 0.09, 0.07, 'bandpass', 2.0);
   },
   'stagger': (core, ev) => {
     if (!core.canPlay(ev.type, 90)) return;
@@ -592,8 +635,10 @@ const SIM_AUDIO_REGISTRY: Record<SimEventType, SimAudioHandler> = {
   },
   'hang_time_slam': (core, ev) => {
     if (!core.canPlay(ev.type, 100)) return;
-    core.tone(135, 34, 0, 0.32, 0.32, 'triangle');
-    core.noiseSweep(1100, 120, 0.24, 0.26);
+    core.tone(135, 26, 0, 0.38, 0.38, 'triangle');
+    core.tone(72, 22, 0.02, 0.42, 0.26, 'sine');
+    core.noiseSweep(1600, 95, 0.32, 0.3, 'lowpass', 1.0);
+    core.noiseSweep(5200, 900, 0.14, 0.18, 'highpass', 0.8);
   },
   'sky_vault_launch': (core, ev) => {
     if (!core.canPlay(ev.type, 110)) return;
@@ -745,18 +790,20 @@ const SIM_AUDIO_REGISTRY: Record<SimEventType, SimAudioHandler> = {
     // Crit events carry their rolled tier in magnitude; pitch climbs with it.
     playCritOrBreak(core, Math.max(1, Math.round(ev.magnitude || 1)));
   },
-  'pillar_break': (core) => playCritOrBreak(core),
-  'wall_slam': (core) => playCritOrBreak(core),
-  'pillar_hit': (core) => playHit(core),
+  'pillar_break': (core) => playPillarBreak(core),
+  'wall_slam': (core) => playWallSlam(core),
+  'pillar_hit': (core) => playPillarHit(core),
   'landing_aoe': (core, ev) => {
     if (!core.canPlay(ev.type, 145)) return;
-    core.tone(155, 35, 0, 0.28, 0.29, 'triangle');
-    core.noiseSweep(960, 125, 0.22, 0.28);
+    core.tone(155, 28, 0, 0.34, 0.34, 'triangle');
+    core.tone(78, 24, 0.015, 0.36, 0.22, 'sine');
+    core.noiseSweep(1400, 110, 0.28, 0.3, 'lowpass', 1.0);
+    core.noiseSweep(4600, 1100, 0.12, 0.16, 'highpass', 0.8);
   },
   'death': (core, ev) => playDeathPop(core, ev.magnitude >= 2),
   'vacuum_pulse': (core) => playVacuumPulse(core),
-  'elite_death': (core) => playHeavySlam(core),
-  'elite_blast': (core) => playHeavySlam(core),
+  'elite_death': (core, ev) => playEliteDeath(core, ev.magnitude >= 2),
+  'elite_blast': (core) => playExplosion(core, 1.2, 'elite_blast', 70),
   'brute_slam': (core) => playHeavySlam(core),
   'gem_pickup': (core, ev) => playGemPickup(core, ev.magnitude),
   'level_up': (core) => playLevelUp(core),
@@ -817,6 +864,14 @@ export class AudioManager {
 
   toggleMute(): boolean {
     return this.core.toggleMute();
+  }
+
+  setMuted(muted: boolean): void {
+    this.core.setMuted(muted);
+  }
+
+  setVolume(volume: number): void {
+    this.core.setVolume(volume);
   }
 
   unlock(): void {

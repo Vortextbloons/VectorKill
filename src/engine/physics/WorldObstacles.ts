@@ -110,24 +110,30 @@ export function damagePillar(
     pillar.hp = 0;
     pillar.destroyed = true;
     world.pillarsBroken++;
-    world.addShake(11, dirX, dirY);
-    world.addHitStop(0.025);
+    world.addShake(13, dirX, dirY);
+    world.addHitStop(0.036);
+    world.addScreenFlash(0xfbbf24, 0.14);
     world.events.push('pillar_break', pillar.x, pillar.y, 50, dirX, dirY, 1, 0xfbbf24);
-    world.spawnDecal(pillar.x, pillar.y, pillar.radius * 1.65, world.map.palette.rubble, 'rubble', 999, 0.72);
-    world.spawnRingParticle(pillar.x, pillar.y, 8, pillar.radius * 0.6, pillar.radius * 2.8, 0xfbbf24, 0.34, true);
+    world.spawnDecal(pillar.x, pillar.y, pillar.radius * 1.85, world.map.palette.rubble, 'rubble', 999, 0.78);
+    world.spawnRingParticle(pillar.x, pillar.y, 8, pillar.radius * 0.6, pillar.radius * 3.2, 0xfbbf24, 0.38, true);
+    world.spawnRingParticle(pillar.x, pillar.y, 14, pillar.radius * 0.4, pillar.radius * 1.9, 0xffffff, 0.22, true);
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2 + 0.22;
+      world.spawnSlashLine(pillar.x, pillar.y, 28, a, pillar.radius * 1.65, k % 2 === 0 ? 0xfef08a : 0x94a3b8, 0.22);
+    }
     world.spawnParticleBurst(
       pillar.x,
       pillar.y,
       46,
-      20,
+      26,
       0x94a3b8,
-      140,
-      360,
+      150,
+      390,
       4,
-      10,
-      0.35,
-      0.75,
-      640,
+      11,
+      0.36,
+      0.78,
+      620,
       'shard',
       false,
     );
@@ -135,17 +141,33 @@ export function damagePillar(
       pillar.x,
       pillar.y,
       24,
-      12,
+      16,
       0xf59e0b,
-      90,
-      260,
-      2,
-      5,
+      100,
+      290,
+      2.4,
+      5.5,
       0.22,
-      0.45,
-      240,
+      0.48,
+      220,
       'spark',
       true,
+    );
+    world.spawnParticleBurst(
+      pillar.x,
+      pillar.y,
+      12,
+      14,
+      0x475569,
+      60,
+      210,
+      9,
+      20,
+      0.4,
+      0.78,
+      15,
+      'dust',
+      false,
     );
   }
 }

@@ -64,12 +64,20 @@ export const STATUS_DEFS: readonly StatusDef[] = [
     tags: ['ailment', 'dot'],
     isActive: (e) => e.bleedTimer > 0 || e.bleedStacks > 0,
     stacks: (e) => (e.bleedTimer > 0 || e.bleedStacks > 0 ? Math.max(1, e.bleedStacks) : 0),
-    extend: extendTimer(
-      (e) => e.bleedTimer,
-      (e, v) => {
-        e.bleedTimer = v;
-      },
-    ),
+    // Bleed stacks each carry their own expiry in bleedDurations; extending only
+    // the aggregate timer is overwritten on the next tick, so age every stack.
+    extend: (e, seconds) => {
+      if (seconds <= 0) return;
+      const n = Math.min(e.bleedStacks, e.bleedDurations.length);
+      if (n <= 0) return;
+      let maxRemaining = 0;
+      for (let i = 0; i < n; i++) {
+        const next = (e.bleedDurations[i] ?? 0) + seconds;
+        e.bleedDurations[i] = next;
+        if (next > maxRemaining) maxRemaining = next;
+      }
+      e.bleedTimer = Math.max(e.bleedTimer, maxRemaining);
+    },
   },
   {
     id: 'slow',

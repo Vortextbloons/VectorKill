@@ -17,6 +17,9 @@ export class InputManager {
   // Virtual touch stick in screen space, fed by the HUD joystick (already deadzone-shaped).
   private touchX = 0;
   private touchY = 0;
+  // Benchmark autopilot move vector (screen space); cleared on reset/finish.
+  private autoX = 0;
+  private autoY = 0;
   private readonly keydownHandler: (e: KeyboardEvent) => void;
   private readonly keyupHandler: (e: KeyboardEvent) => void;
   private readonly blurHandler: () => void;
@@ -108,6 +111,14 @@ export class InputManager {
     this.keys.clear();
     this.touchX = 0;
     this.touchY = 0;
+    this.autoX = 0;
+    this.autoY = 0;
+  }
+
+  /** Scripted screen-space move vector for the benchmark autopilot (bypasses user gesture unlock). */
+  setAutomatedMove(screenX: number, screenY: number): void {
+    this.autoX = screenX;
+    this.autoY = screenY;
   }
 
   detach(): void {
@@ -152,8 +163,12 @@ export class InputManager {
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) sy -= 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) sy += 1;
 
-    // Virtual touch stick wins while the thumb is down and deflected.
-    if (this.touchX !== 0 || this.touchY !== 0) {
+    // Benchmark autopilot wins, then the virtual touch stick while the thumb is down,
+    // then keyboard; gamepad is the fallback when all are idle.
+    if (this.autoX !== 0 || this.autoY !== 0) {
+      sx = this.autoX;
+      sy = this.autoY;
+    } else if (this.touchX !== 0 || this.touchY !== 0) {
       sx = this.touchX;
       sy = this.touchY;
     } else if (sx === 0 && sy === 0 && typeof navigator !== 'undefined' && navigator.getGamepads) {

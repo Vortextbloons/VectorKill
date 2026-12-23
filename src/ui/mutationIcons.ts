@@ -367,6 +367,149 @@ export const MUTATION_ICONS: Record<string, MutationIconPaths> = {
     'M20 24 L24 19 L28 24 L24 29 Z',
     'M3 24 H9 M39 24 H45 M10 10 L14 14 M38 10 L34 14',
   ],
+  // Loadout alternate mutations — Gale Shuriken
+  shuriken_whirl: [
+    'M24 3 L29 18 L45 24 L29 29 L24 45 L19 29 L3 24 L19 18 Z',
+    'M24 12 L28 20 L36 24 L28 28 L24 36 L20 28 L12 24 L20 20 Z',
+    'M8 8 Q24 2 40 8 M40 40 Q24 46 8 40 M24 21 a3 3 0 1 0 0 6 a3 3 0 1 0 0 -6',
+  ],
+  needle_tempest: [
+    'M4 12 L42 6 L18 18 Z M4 24 L45 24 L18 29 Z M4 36 L42 42 L18 33 Z',
+    'M14 12 L34 9 L20 15 Z M14 24 L37 24 L20 27 Z M14 36 L34 39 L20 33 Z',
+    'M3 12 H9 M3 24 H9 M3 36 H9',
+  ],
+  serrated_stars: [
+    'M24 2 L31 15 L45 12 L35 24 L45 36 L31 33 L24 46 L17 33 L3 36 L13 24 L3 12 L17 15 Z',
+    'M24 14 L29 20 L35 24 L29 28 L24 34 L19 28 L13 24 L19 20 Z',
+    'M10 10 L17 17 M38 10 L31 17 M38 38 L31 31 M10 38 L17 31',
+  ],
+  zephyr_ricochet: [
+    'M5 10 H12 V38 H5 Z M36 10 H43 V38 H36 Z M12 18 L24 28 L36 14 L24 21 Z',
+    'M18 20 L24 25 L30 18 L24 33 Z',
+    'M12 12 L24 24 L36 12 M12 36 L24 24 L36 36',
+  ],
+  // Shadow Echo
+  echo_severance: [
+    'M7 39 L21 15 L15 9 L39 7 L33 31 L27 25 Z',
+    'M14 34 L25 19 L29 23 Z',
+    'M5 24 H13 M24 5 V13 M35 35 L43 43',
+  ],
+  wind_converge: [
+    'M24 4 A20 20 0 1 1 6 18 L12 20 A14 14 0 1 0 24 10 Z',
+    'M24 16 L31 24 L24 32 L17 24 Z',
+    'M11 11 L18 18 M37 11 L30 18 M37 37 L30 30 M11 37 L18 30',
+  ],
+  spectral_haste: [
+    'M4 26 L18 10 L22 20 L40 8 L30 26 L44 24 L22 42 L26 28 Z',
+    'M14 26 L21 17 L24 23 L32 16 L26 30 Z',
+    'M4 12 H11 M4 38 H14 M36 38 H44',
+  ],
+  // Spirit Repeater
+  rupture_chain: [
+    'M14 14 L24 4 L34 14 L24 24 Z M4 34 L14 24 L24 34 L14 44 Z M24 34 L34 24 L44 34 L34 44 Z',
+    'M24 9 L29 14 L24 19 L19 14 Z M14 29 L19 34 L14 39 L9 34 Z M34 29 L39 34 L34 39 L29 34 Z',
+    'M19 19 L14 24 M29 19 L34 24 M24 34 H24',
+  ],
+  hair_trigger: [
+    'M14 6 H28 L38 22 L28 24 L34 42 H20 L18 28 H10 V14 Z',
+    'M18 12 H26 L30 20 H18 Z',
+    'M6 18 H12 M34 12 L42 8 M36 32 L44 34',
+  ],
+  emerald_fang: [
+    'M24 4 L39 22 L32 44 L24 32 L16 44 L9 22 Z',
+    'M24 12 L32 24 L24 36 L16 24 Z',
+    'M18 20 L24 26 L30 20 M24 4 V12',
+  ],
+  scatter_quarrel: [
+    'M6 24 L34 8 L30 19 L44 24 L30 29 L34 40 Z',
+    'M16 24 L28 17 L26 24 L28 31 Z',
+    'M34 12 L44 7 M34 36 L44 41 M4 24 H12',
+  ],
+  // Backstep Fan
+  fan_frost: [
+    'M8 38 L24 8 L40 38 L24 28 Z',
+    'M15 32 L24 16 L33 32 L24 26 Z',
+    'M16 14 L8 10 M32 14 L40 10 M24 4 V9',
+  ],
+  fan_pin: [
+    'M24 4 L32 18 L44 24 L32 30 L24 44 L16 30 L4 24 L16 18 Z',
+    'M24 13 L29 24 L24 35 L19 24 Z',
+    'M6 6 L14 14 M42 6 L34 14 M6 42 L14 34 M42 42 L34 34',
+  ],
+  fan_reload: [
+    'M24 6 A18 18 0 1 1 8 30 L14 28 A12 12 0 1 0 24 12 V18 L14 9 L24 0 Z',
+    'M24 16 L32 23 L24 32 L16 25 Z',
+    'M6 18 L12 22 M36 36 L42 42',
+  ],
+  // Furnace Pilebunker
+  piston_chain: [
+    'M4 18 H22 V10 L44 24 L22 38 V30 H4 Z',
+    'M8 21 H26 V16 L38 24 L26 32 V27 H8 Z',
+    'M12 13 V35 M18 13 V35 M4 10 L10 14 M4 38 L10 34',
+  ],
+  hydraulic_snap: [
+    'M6 14 H20 V8 L42 24 L20 40 V34 H6 Z',
+    'M12 20 H25 V15 L35 24 L25 33 V28 H12 Z',
+    'M4 24 H10 M28 8 L34 4 M28 40 L34 44',
+  ],
+  thermite_spike: [
+    'M8 40 L20 14 L26 22 L40 6 L34 26 L44 28 L22 44 Z',
+    'M18 32 L26 19 L30 25 L24 37 Z',
+    'M6 14 L12 18 M32 6 L30 12 M38 38 L44 42',
+  ],
+  concussive_flare: [
+    'M4 24 L28 6 L24 18 L44 24 L24 30 L28 42 Z',
+    'M12 24 L25 14 L22 24 L25 34 Z',
+    'M32 10 L42 5 M32 38 L42 43 M36 24 H46',
+  ],
+  // Afterburner Vault
+  vault_ember_rain: [
+    'M10 8 C6 18 14 22 10 32 M24 4 C18 16 30 20 24 36 M38 10 C34 20 42 24 38 34',
+    'M10 36 a4 4 0 1 0 0 8 a4 4 0 1 0 0 -8 M24 38 a5 5 0 1 0 0 8 a5 5 0 1 0 0 -8 M38 36 a4 4 0 1 0 0 8 a4 4 0 1 0 0 -8',
+    'M4 12 H16 M18 6 H30 M32 14 H44',
+  ],
+  vault_shock_pop: [
+    'M24 4 L34 22 H28 V34 H20 V22 H14 Z M6 38 H42 V44 H6 Z',
+    'M24 10 L30 20 H25 V30 H23 V20 H18 Z',
+    'M8 32 L14 28 M40 32 L34 28 M24 38 V44',
+  ],
+  vault_bunker_slam: [
+    'M12 6 H36 V22 L44 36 H4 L12 22 Z',
+    'M17 11 H31 V20 H17 Z M10 30 H38 L40 34 H8 Z',
+    'M6 42 H42 M18 24 L14 30 M30 24 L34 30',
+  ],
+  // Refractive Overheat
+  thermal_surge: [
+    'M6 28 Q24 4 42 28 L34 40 H14 Z',
+    'M14 28 Q24 14 34 28 L30 35 H18 Z',
+    'M24 4 V12 M10 12 L15 17 M38 12 L33 17',
+  ],
+  cryo_sink: [
+    'M24 3 L30 14 L42 10 L35 24 L42 38 L30 34 L24 45 L18 34 L6 38 L13 24 L6 10 L18 14 Z',
+    'M24 12 L31 24 L24 36 L17 24 Z',
+    'M24 3 V45 M6 24 H42',
+  ],
+  slag_prism: [
+    'M24 4 L40 16 L36 38 L24 45 L12 38 L8 16 Z',
+    'M24 13 L33 21 L30 34 L18 34 L15 21 Z',
+    'M24 4 V13 M8 16 L15 21 M40 16 L33 21',
+  ],
+  // Prism Conduit
+  conduit_magnet: [
+    'M10 6 H18 V24 A6 6 0 0 0 30 24 V6 H38 V24 A14 14 0 0 1 10 24 Z',
+    'M12 8 H16 V17 H12 Z M32 8 H36 V17 H32 Z',
+    'M24 38 V46 M18 42 H30',
+  ],
+  conduit_sustain: [
+    'M14 4 H20 V26 H28 V4 H34 V32 H26 V44 H22 V32 H14 Z',
+    'M20 12 H28 V24 H20 Z',
+    'M6 16 L12 20 M42 16 L36 20 M16 44 H32',
+  ],
+  conduit_prism_burst: [
+    'M24 2 L28 16 L42 8 L32 22 L46 24 L32 26 L42 40 L28 32 L24 46 L20 32 L6 40 L16 26 L2 24 L16 22 L6 8 L20 16 Z',
+    'M24 16 L30 24 L24 32 L18 24 Z',
+    'M24 2 V12 M24 36 V46 M2 24 H12 M36 24 H46',
+  ],
 };
 
 export function getMutationIcon(id: string): MutationIconPaths | undefined {
