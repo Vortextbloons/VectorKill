@@ -86,8 +86,8 @@ export function triggerPrismShift(
     world.spawnParticleBurst(p.x, p.y, 24, 12, 0xe2e8f0, 70, 210, 2.2, 4.8, 0.14, 0.3, -40, 'dust', false);
     // Implosion Vent (ro_pas_3): pull nearby enemies inward proportional to dumped Heat + deal heat-scaled crystal damage!
     if (implosionVent > 0) {
-      const vr = 155 + implosionVent * 28 + dumped * 1.4;
-      const pullForce = 260 + dumped * 6;
+      const vr = 147 + implosionVent * 36 + dumped * 1.4;
+      const pullForce = 260 + dumped * 6 + (implosionVent - 1) * 90;
       const vDmg = Math.max(8, Math.round(world.computedWeaponStats.damage * (0.08 * dumped * implosionVent)));
       const vCnt = world.spatialHash.queryRadius(p.x, p.y, vr, host.enemyScratch);
       for (let k = 0; k < vCnt; k++) {

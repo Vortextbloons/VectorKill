@@ -484,4 +484,112 @@ describe('Loadout System & 8 Alternate Modules', () => {
     expect(ye.repeaterBurstHits).toBe(0);
     expect(ye.hp).toBeLessThan(400);
   });
+
+  it('scales alternate rank-up bonuses past rank 1 (Return Gale pull, Splinter needles, Phantom Reach, Harmonic Echo marks)', () => {
+    const combat = new CombatSystem();
+
+    // Return Gale rank 2: the boomerang snap-back pulls a nearby enemy inward harder than rank 1 did
+    const k = new World();
+    k.reset('kensei', { weapon: 'gale_shuriken' });
+    k.player.skillRanks.gs_wpn_3 = 2;
+    const pulled = k.acquireEnemy()!;
+    pulled.active = true;
+    pulled.state = 'alive';
+    pulled.spawnDelay = 0;
+    pulled.hp = 300;
+    pulled.maxHp = 300;
+    pulled.x = 260;
+    pulled.y = 0;
+    const s = k.acquireProjectile()!;
+    s.isShuriken = true;
+    s.shurikenReturnDone = false;
+    s.x = 220;
+    s.y = 0;
+    s.angle = 0;
+    s.speed = 780;
+    s.maxLife = 1.0;
+    s.life = 0.35;
+    s.damage = 10;
+    k.spatialHash.rebuild(k.enemies, k.activeEnemyCount);
+    updateGaleShurikenCurve(k, s, 0.016);
+    expect(s.shurikenReturnDone).toBe(true);
+    expect(pulled.vx).toBeLessThan(-200);
+
+    // Splinter Rupture: needle count and damage both grow from rank 1 to rank 2
+    const needleDamages = (rank: number): number[] => {
+      const w = new World();
+      w.reset('yumi', { weapon: 'spirit_repeater' });
+      w.player.skillRanks.sr_wpn_3 = rank;
+      const e = w.acquireEnemy()!;
+      e.active = true;
+      e.state = 'alive';
+      e.spawnDelay = 0;
+      e.hp = 5000;
+      e.maxHp = 5000;
+      e.x = 60;
+      e.y = 0;
+      // Needles home to a second enemy: spawnPrismShard excludes the rupture source.
+      const other = w.acquireEnemy()!;
+      other.active = true;
+      other.state = 'alive';
+      other.spawnDelay = 0;
+      other.hp = 5000;
+      other.maxHp = 5000;
+      other.x = 140;
+      other.y = 0;
+      w.spatialHash.rebuild(w.enemies, w.activeEnemyCount);
+      handleSpiritRepeaterHit(w, e, combat.damage, combat.weapons);
+      handleSpiritRepeaterHit(w, e, combat.damage, combat.weapons);
+      handleSpiritRepeaterHit(w, e, combat.damage, combat.weapons);
+      const damages: number[] = [];
+      for (let i = 0; i < w.activeProjectileCount; i++) {
+        const proj = w.projectiles[i]!;
+        if (proj.splinterNeedle) damages.push(proj.damage);
+      }
+      return damages;
+    };
+    const needles1 = needleDamages(1);
+    const needles2 = needleDamages(2);
+    expect(needles1).toHaveLength(2);
+    expect(needles2).toHaveLength(4);
+    expect(needles2[0]).toBeGreaterThan(needles1[0]!);
+
+    // Phantom Reach: rank 2 pulls enemies into the replay harder than rank 1
+    const reachPull = (rank: number): number => {
+      const w = new World();
+      w.reset('kensei', { passive: 'shadow_echo' });
+      w.player.skillRanks.se_pas_2b = rank;
+      const e = w.acquireEnemy()!;
+      e.active = true;
+      e.state = 'alive';
+      e.spawnDelay = 0;
+      e.hp = 500;
+      e.maxHp = 500;
+      e.x = 100;
+      e.y = 0;
+      w.spatialHash.rebuild(w.enemies, w.activeEnemyCount);
+      w.spawnShadowEcho(0, 0, 0, 'weapon', 0.2);
+      updateShadowEchoes(w, 0.25, combat.damage, combat.weapons);
+      return e.vx;
+    };
+    expect(reachPull(2)).toBeLessThan(reachPull(1) - 50);
+
+    // Harmonic Echo rank 3: relay hits apply 3 Fracture Marks, and the every-3rd-trigger pulse marks the field
+    const pc = new World();
+    pc.reset('kyoka', { ability2: 'prism_conduit' });
+    pc.player.skillRanks.pc_ab2_3 = 3;
+    pc.plantPrismConduit(0, 0, 220, 10, 2, 0);
+    pc.plantPrismConduit(160, 0, 220, 10, 2, 0);
+    const pe = pc.acquireEnemy()!;
+    pe.active = true;
+    pe.state = 'alive';
+    pe.spawnDelay = 0;
+    pe.hp = 500;
+    pe.maxHp = 500;
+    pe.x = 80;
+    pe.y = 0;
+    pc.spatialHash.rebuild(pc.enemies, pc.activeEnemyCount);
+    triggerPrismConduitProc(pc, 20, 0, 10, 0x22d3ee, 25, combat.damage, combat.weapons);
+    expect(pe.fractureMarks).toBeGreaterThanOrEqual(3);
+  });
 });

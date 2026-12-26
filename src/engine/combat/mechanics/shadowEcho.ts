@@ -92,7 +92,7 @@ export function recordShadowEchoAction(world: World, kind: 'weapon' | 'ability0'
     // Twin Tempo (se_pas_1): spawning a ghost grants a quick spectral wind step!
     const tempoRank = world.getSkillRank('se_pas_1');
     if (tempoRank > 0) {
-      p.slipstreamTimer = Math.max(p.slipstreamTimer, 0.65);
+      p.slipstreamTimer = Math.max(p.slipstreamTimer, 0.5 + tempoRank * 0.15);
       p.slipstreamPower = Math.max(p.slipstreamPower ?? 1, 1.1 + tempoRank * 0.05);
     }
 
@@ -155,7 +155,7 @@ export function updateShadowEchoes(world: World, dt: number, damage: DamageSyste
 
     g.active = false;
     const decoyBoost = decoyRank > 0 ? 1 + g.absorbedShots * (0.2 * decoyRank) : 1;
-    const decoyArea = decoyRank > 0 ? 1 + Math.min(0.8, g.absorbedShots * 0.1) : 1;
+    const decoyArea = decoyRank > 0 ? 1 + Math.min(0.8, g.absorbedShots * (0.05 + 0.05 * decoyRank)) : 1;
     const areaMult = g.areaMult * decoyArea;
     const baseDmg = Math.max(12, Math.round(stats.damage * g.powerMult * decoyBoost));
     const dx = Math.cos(g.angle);
@@ -172,8 +172,8 @@ export function updateShadowEchoes(world: World, dt: number, damage: DamageSyste
         const px = g.x - e.x;
         const py = g.y - e.y;
         const pd = Math.hypot(px, py) || 1;
-        e.vx += (px / pd) * (160 + reachRank * 65) * (1 - e.displacementResist);
-        e.vy += (py / pd) * (160 + reachRank * 65) * (1 - e.displacementResist);
+        e.vx += (px / pd) * (140 + reachRank * 85) * (1 - e.displacementResist);
+        e.vy += (py / pd) * (140 + reachRank * 85) * (1 - e.displacementResist);
       }
       world.spawnRingParticle(g.x, g.y, 18, pullR * 0.72, 16, 0x818cf8, 0.2, true);
     }
@@ -288,11 +288,11 @@ export function updateShadowEchoes(world: World, dt: number, damage: DamageSyste
       for (let s = 0; s < 2; s++) {
         const ab = p.abilities[s]!;
         if (ab.charges < ab.maxCharges) {
-          ab.cooldownLeft = Math.max(0.05, ab.cooldownLeft - 0.75 * cadenceRank);
+          ab.cooldownLeft = Math.max(0.05, ab.cooldownLeft - cadenceRank);
         }
       }
       p.weaponCooldownTimer = 0;
-      const heal = 2 * cadenceRank;
+      const heal = 3 * cadenceRank;
       if (p.hp < p.maxHp) {
         p.hp = Math.min(p.maxHp, p.hp + heal);
       } else {

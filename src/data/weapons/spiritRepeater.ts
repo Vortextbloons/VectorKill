@@ -91,15 +91,15 @@ export class SpiritRepeaterBehavior implements WeaponBehavior {
       p.repeaterBurstLeft = totalBolts - 1;
     }
     p.pendulumCritReady = false;
-    p.repeaterBurstTimer = crankReady ? BURST_INTERVAL * 0.65 : BURST_INTERVAL;
+    const crankRank = world.getSkillRank('sr_wpn_2b');
+    p.repeaterBurstTimer = crankReady ? BURST_INTERVAL * (0.8 - 0.15 * crankRank) : BURST_INTERVAL;
     p.repeaterBurstAngle = angle;
 
-    const crankRank = world.getSkillRank('sr_wpn_2b');
     const streak = hairStacks > 0 ? (p.slamfireStreak ?? 0) : 0;
     const slamfireCap = Math.min(0.85, 0.6 + Math.max(0, hairStacks - 1) * 0.05);
     const slamfireReduct = Math.min(slamfireCap, streak * 0.2);
     if (crankRank > 0 || slamfireReduct > 0 || crankReady) {
-      const mult = Math.pow(0.88, crankRank) * (1 - slamfireReduct) * (crankReady ? 0.78 : 1);
+      const mult = Math.pow(0.88, crankRank) * (1 - slamfireReduct) * (crankReady ? 0.85 - 0.07 * crankRank : 1);
       p.weaponCooldownTimer = Math.max(0.18, p.weaponCooldownTimer * mult);
     }
   }

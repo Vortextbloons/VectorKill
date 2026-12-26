@@ -131,7 +131,7 @@ export function updatePrismConduits(world: World, dt: number, damage?: DamageSys
     // Resonant Tines (pc_ab2_1): ground field hums and slows enemies walking inside!
     if (tineRank > 0) {
       const sCnt = world.spatialHash.queryRadius(c.x, c.y, c.radius, world.queryScratch);
-      const slowAmt = Math.min(0.45, 0.2 + tineRank * 0.05);
+      const slowAmt = Math.min(0.5, 0.1 + tineRank * 0.15);
       for (let k = 0; k < sCnt; k++) {
         const e = world.queryScratch[k]!;
         if (e.state === 'alive') applySlowEffect(e, 0.25, slowAmt);
@@ -198,6 +198,7 @@ function triggerPrismConduitProcInner(
   const tineRank = world.getSkillRank('pc_ab2_1');
   const twinRank = world.getSkillRank('pc_ab2_2a');
   const overchargeRank = world.getSkillRank('pc_ab2_2b');
+  const echoRank = world.getSkillRank('pc_ab2_3');
   const capStacks = world.getMutationStacks('conduit_sustain');
   const splitStacks = world.getMutationStacks('conduit_prism_burst');
 
@@ -251,16 +252,16 @@ function triggerPrismConduitProcInner(
           relayReq.procCoeff = 0.25;
           relayReq.color = facetColor;
           damage.applyDamage(world, relayReq);
-          if (world.getSkillRank('pc_ab2_3') > 0) {
-            e.fractureMarks = Math.min(12, (e.fractureMarks ?? 0) + 1);
+          if (echoRank > 0) {
+            e.fractureMarks = Math.min(12, (e.fractureMarks ?? 0) + echoRank);
             e.fractureTimer = 4;
           }
           if (twinRank > 0 && k % 3 === 0) {
-            const chain = world.spatialHash.queryNearest(e.x, e.y, 130);
+            const chain = world.spatialHash.queryNearest(e.x, e.y, 110 + twinRank * 20);
             if (chain && chain.id !== e.id && chain.state === 'alive') {
               world.spawnLightningBolt(e.x, e.y, e.z + 22, chain.x, chain.y, chain.z + 22, facetColor, 0.16);
               relayReq.target = chain;
-              relayReq.baseDamage = relayDmg * 0.55;
+              relayReq.baseDamage = relayDmg * (0.4 + 0.15 * twinRank);
               damage.applyDamage(world, relayReq);
             }
           }
@@ -318,22 +319,35 @@ function triggerPrismConduitProcInner(
       // Overcharge Fork (pc_ab2_2b): guaranteed extra forked shards every trigger!
       if (overchargeRank > 0) {
         for (let f = 0; f < overchargeRank; f++) {
-          fireShard(relayDmg * 0.85);
+          fireShard(relayDmg * (0.7 + 0.15 * overchargeRank));
         }
         world.events.pushOnce('conduit_fork', c.x, c.y, 44);
       }
     }
 
-    // Harmonic Echo (pc_ab2_3): every 3rd relay trigger pulses an expanding Fracture-Mark wave!
-    if (world.getSkillRank('pc_ab2_3') > 0 && c.procCount % 3 === 0) {
+    // Harmonic Echo (pc_ab2_3): every 3rd relay trigger pulses a damaging Fracture-Mark wave across the field!
+    if (echoRank > 0 && c.procCount % 3 === 0) {
       world.spawnRingParticle(c.x, c.y, 18, 16, c.radius, 0xe879f9, 0.36, true);
       const hCnt = world.spatialHash.queryRadius(c.x, c.y, c.radius, world.queryScratch);
       for (let k = 0; k < hCnt; k++) {
         const e = world.queryScratch[k]!;
         if (e.state !== 'alive') continue;
-        e.fractureMarks = Math.min(16, (e.fractureMarks ?? 0) + 1);
+        e.fractureMarks = Math.min(16, (e.fractureMarks ?? 0) + echoRank);
         e.fractureTimer = 4;
       }
+      damage.dealRadialBurst(
+        world,
+        c.x,
+        c.y,
+        c.radius,
+        Math.max(10, Math.round(world.computedWeaponStats.damage * 0.35 * echoRank)),
+        0xe879f9,
+        -1,
+        160,
+        90,
+        true,
+        'ability',
+      );
       world.events.pushOnce('conduit_harmonic', c.x, c.y, 44);
     }
 

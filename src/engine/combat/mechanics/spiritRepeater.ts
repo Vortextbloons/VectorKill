@@ -249,7 +249,7 @@ export function triggerSpiritRupture(
       ruptureReq.critMultiplier = stats.critMultiplier;
       ruptureReq.procCoeff = 0.55;
       damage.applyDamage(world, ruptureReq);
-      if (volatileRank > 0 && t.state === 'alive') applySlowEffect(t, 1.2 + volatileRank * 0.4, 0.3);
+      if (volatileRank > 0 && t.state === 'alive') applySlowEffect(t, 1.2 + volatileRank * 0.4, 0.2 + volatileRank * 0.1);
     }
   }
 
@@ -262,7 +262,7 @@ export function triggerSpiritRupture(
         enemy.y,
         enemy.z + 22,
         enemy.id,
-        Math.round(stats.damage * 0.85),
+        Math.round(stats.damage * (0.7 + 0.15 * splinterRank)),
         0.35,
         0x6ee7b7,
       );
@@ -364,7 +364,7 @@ export function detonateAutoFuseFromAbility(ctx: AbilityContext): void {
       for (let k = 0; k < needles; k++) {
         const ang = (k / needles) * Math.PI * 2 + e.id;
         const proj = ctx.fireProjectile(e.x, e.y, e.z + 22, ang, k, true, true, {
-          damage: Math.round(stats.damage * 0.85),
+          damage: Math.round(stats.damage * (0.7 + 0.15 * splinterRank)),
           area: 0.9,
           radius: 16,
           speed: 1080,

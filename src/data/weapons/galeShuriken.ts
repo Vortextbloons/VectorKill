@@ -52,8 +52,10 @@ export class GaleShurikenBehavior implements WeaponBehavior {
       proj.color = bloodStacks > 0 ? 0xf43f5e : isOuterPincer ? 0x22d3ee : 0x06b6d4;
       proj.coreColor = bloodStacks > 0 ? 0xffe4e6 : 0xecfeff;
       if (isOuterPincer) {
-        proj.scale *= 1.18;
-        proj.radius *= 1.18;
+        const pincerScale = 1.08 + razorRank * 0.1;
+        proj.scale *= pincerScale;
+        proj.radius *= pincerScale;
+        proj.damage *= 1 + 0.12 * (razorRank - 1);
       }
       if (bloodStacks > 0) {
         proj.scale *= bloodSizeMult;
@@ -213,7 +215,7 @@ export class GaleShurikenBehavior implements WeaponBehavior {
     if ((enemy.crosswindTimer ?? 0) > 0) {
       enemy.crosswindTimer = 0;
       const blastDmg = world.computedWeaponStats.damage * (1.2 + cwRank * 0.45);
-      port.dealRadialBurst(enemy.x, enemy.y, 92 + cwRank * 16, blastDmg, 0x67e8f9, -1, 180, 260, true);
+      port.dealRadialBurst(enemy.x, enemy.y, 92 + cwRank * 16, blastDmg, 0x67e8f9, -1, 140 + cwRank * 40, 210 + cwRank * 50, true);
       world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 24, 0.78, 72, 0xffffff, 0.2);
       world.spawnSlashLine(enemy.x, enemy.y, enemy.z + 24, -0.78, 72, 0x22d3ee, 0.2);
       world.spawnRingParticle(enemy.x, enemy.y, enemy.z + 18, 10, 86, 0x67e8f9, 0.24, true);

@@ -78,10 +78,10 @@ export class FurnacePilebunkerBehavior implements WeaponBehavior {
           p.y,
           rx,
           ry,
-          1.8,
-          Math.max(10, stats.damage * 0.45 * recoilRank),
+          1.4 + 0.4 * recoilRank,
+          Math.max(10, stats.damage * (0.2 + 0.45 * recoilRank)),
           0xff7a18,
-          28,
+          22 + 6 * recoilRank,
           0.28,
         );
       }
@@ -219,7 +219,7 @@ export class FurnacePilebunkerBehavior implements WeaponBehavior {
       punchReq.procCoeff = isBunkerBreaker ? 1.15 : 0.9;
       ctx.applyDamage(punchReq);
 
-      e.maulFlight = Math.max(e.maulFlight ?? 0, 0.55 + bowlingRank * 0.15);
+      e.maulFlight = Math.max(e.maulFlight ?? 0, 0.55 + bowlingRank * 0.3);
       e.maulPierceLeft = Math.max(e.maulPierceLeft ?? 0, 3 + bowlingRank * 2);
       e.maulHomeRun = isBunkerBreaker || bowlingRank > 0;
       e.cradleChain = 0;
@@ -276,11 +276,12 @@ export class FurnacePilebunkerBehavior implements WeaponBehavior {
       blast.isPilebunker = true;
     }
 
-    // Shrapnel Cone (fp_wpn_3): jagged burning slag needles fanning out along the blast lane!
+    // Shrapnel Cone (fp_wpn_3): jagged burning slag needles fanning out along the blast lane, 2 more per rank!
     if (shrapnelRank > 0) {
-      const sideOffs = [-0.34, 0.34];
-      for (let s = 0; s < sideOffs.length; s++) {
-        const needle = ctx.fireProjectile(p.x + dirX * 18, p.y + dirY * 18, 22, angle + sideOffs[s]!, s + 1, true, false, {
+      const needleCount = shrapnelRank * 2;
+      for (let s = 0; s < needleCount; s++) {
+        const off = (needleCount > 1 ? s / (needleCount - 1) - 0.5 : 0) * 0.72;
+        const needle = ctx.fireProjectile(p.x + dirX * 18, p.y + dirY * 18, 22, angle + off, s + 1, true, false, {
           damage: dmg * (0.32 + shrapnelRank * 0.12),
           area: 0.85 * stats.area,
           radius: 16 * stats.area,
@@ -302,18 +303,18 @@ export class FurnacePilebunkerBehavior implements WeaponBehavior {
     if (recoilRank > 0) {
       const rx = p.x - dirX * 48;
       const ry = p.y - dirY * 48;
-      const rCnt = world.spatialHash.queryRadius(rx, ry, 76 + recoilRank * 18, world.queryScratch);
+      const rCnt = world.spatialHash.queryRadius(rx, ry, 64 + recoilRank * 30, world.queryScratch);
       for (let i = 0; i < rCnt; i++) {
         const e = world.queryScratch[i]!;
         if (e.state !== 'alive' || e.spawnDelay > 0) continue;
         recoilReq.target = e;
-        recoilReq.baseDamage = stats.damage * (0.45 * recoilRank);
+        recoilReq.baseDamage = stats.damage * (0.2 + 0.45 * recoilRank);
         recoilReq.dirX = -dirX;
         recoilReq.dirY = -dirY;
-        recoilReq.knockbackXY = 360;
-        recoilReq.knockbackZ = 160;
+        recoilReq.knockbackXY = 360 + recoilRank * 60;
+        recoilReq.knockbackZ = 160 + recoilRank * 40;
         ctx.applyDamage(recoilReq);
-        applyBurnStack(e, 8 * recoilRank, 2.2);
+        applyBurnStack(e, 4 + 7 * recoilRank, 2.2);
       }
       world.spawnParticleBurst(rx, ry, 20, 8, 0xe2e8f0, 80, 210, 3, 6.5, 0.16, 0.34, -40, 'dust', false);
     }

@@ -112,9 +112,10 @@ export function updateAltWorldEntities(world: World, dt: number, damage: DamageS
         wireReq.procCoeff = 0.25;
         damage.applyDamage(world, wireReq);
         if (w.kind === 'briar') {
-          applySlowEffect(e, 1.2, 0.55);
+          const briarRank = world.getSkillRank('bf_ab1_3');
+          applySlowEffect(e, 0.9 + 0.3 * briarRank, Math.min(0.7, 0.4 + 0.15 * briarRank));
           if (Math.hypot(e.vx, e.vy) > 220) {
-            wireReq.baseDamage = w.damage * 1.8;
+            wireReq.baseDamage = w.damage * (1.55 + 0.25 * briarRank);
             damage.applyDamage(world, wireReq);
             world.spawnRingParticle(e.x, e.y, 12, 6, 36, 0x34d399, 0.18, true);
           }
@@ -251,6 +252,7 @@ export function updateAltWorldEntities(world: World, dt: number, damage: DamageS
   const cradleStacks = world.getMutationStacks('piston_chain');
   const rivetStacks = world.getMutationStacks('thermite_spike');
   const railBowlingRank = world.getSkillRank('fp_wpn_2a');
+  const rampartRank = world.getSkillRank('av_ab1_2b');
   for (let i = 0; i < world.activeEnemyCount; i++) {
     const e = world.enemies[i]!;
     if (e.state !== 'alive') continue;
@@ -277,7 +279,7 @@ export function updateAltWorldEntities(world: World, dt: number, damage: DamageS
           e.cradleCd = 0.25;
           sp.hp--;
           wireReq.target = e;
-          wireReq.baseDamage = world.computedWeaponStats.damage * 1.4;
+          wireReq.baseDamage = world.computedWeaponStats.damage * (1.1 + 0.3 * rampartRank);
           wireReq.dirX = -e.vx;
           wireReq.dirY = -e.vy;
           wireReq.color = 0xffd166;
@@ -296,7 +298,7 @@ export function updateAltWorldEntities(world: World, dt: number, damage: DamageS
           e.cradleCd = 0.18;
           p.momentum = Math.min(1, p.momentum + 0.05 * railBowlingRank);
           wireReq.target = hit;
-          wireReq.baseDamage = world.computedWeaponStats.damage * (0.45 * railBowlingRank);
+          wireReq.baseDamage = world.computedWeaponStats.damage * (0.25 + 0.35 * railBowlingRank);
           wireReq.dirX = e.vx / speed;
           wireReq.dirY = e.vy / speed;
           wireReq.color = 0xfdba74;

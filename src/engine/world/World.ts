@@ -815,7 +815,7 @@ export class World {
     slot.damage = damage;
   }
 
-  spawnSlagPost(x: number, y: number, radius: number, life: number): void {
+  spawnSlagPost(x: number, y: number, radius: number, life: number, hp = 4): void {
     let slot = this.slagPosts[0]!;
     for (let i = 0; i < this.slagPosts.length; i++) {
       if (!this.slagPosts[i]!.active) {
@@ -830,7 +830,7 @@ export class World {
     slot.radius = radius;
     slot.life = life;
     slot.maxLife = life;
-    slot.hp = 4;
+    slot.hp = hp;
   }
 
   /** Plants a spinning Prism Conduit tuning-fork relay into the arena (up to `maxActive`). */

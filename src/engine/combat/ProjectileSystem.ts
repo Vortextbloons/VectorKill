@@ -293,7 +293,8 @@ export class ProjectileSystem {
           let diff = desired - proj.angle;
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
-          proj.angle += Math.max(-6.5 * dt, Math.min(6.5 * dt, diff));
+          const sweetTurn = (4.5 + 2.5 * world.getSkillRank('ro_pas_2a')) * dt;
+          proj.angle += Math.max(-sweetTurn, Math.min(sweetTurn, diff));
           proj.vx = Math.cos(proj.angle) * proj.speed;
           proj.vy = Math.sin(proj.angle) * proj.speed;
         }
@@ -493,9 +494,10 @@ export class ProjectileSystem {
           }
 
           if (proj.splinterNeedle && hitResult.isCrit) {
+            const splinterRefund = 0.15 + 0.1 * world.getSkillRank('sr_wpn_3');
             for (let s = 0; s < 2; s++) {
               const ab = world.player.abilities[s]!;
-              if (ab.charges < ab.maxCharges) ab.cooldownLeft = Math.max(0.05, ab.cooldownLeft - 0.25);
+              if (ab.charges < ab.maxCharges) ab.cooldownLeft = Math.max(0.05, ab.cooldownLeft - splinterRefund);
             }
           }
 
@@ -507,7 +509,10 @@ export class ProjectileSystem {
             (world.player.thermalHeat ?? 0) <= 65 &&
             world.getSkillRank('ro_pas_2a') > 0
           ) {
-            world.player.thermalHeatPauseTimer = Math.max(world.player.thermalHeatPauseTimer ?? 0, 0.18);
+            world.player.thermalHeatPauseTimer = Math.max(
+              world.player.thermalHeatPauseTimer ?? 0,
+              0.09 + 0.09 * world.getSkillRank('ro_pas_2a'),
+            );
           }
 
           if (proj.isDawnLance && world.player.dawnLancePending) {

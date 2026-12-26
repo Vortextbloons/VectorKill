@@ -492,7 +492,7 @@ export class PrismLockRifle implements PrismWeaponPort {
       const heatSinks = world.getSkillRank('ro_pas_1');
       if (p.thermalOverheated) {
         p.thermalVentTimer = Math.max(0, (p.thermalVentTimer ?? 0) - dt);
-        p.thermalHeat = Math.max(0, (p.thermalHeat ?? 0) - dt * (70 + heatSinks * 10));
+        p.thermalHeat = Math.max(0, (p.thermalHeat ?? 0) - dt * (55 + heatSinks * 25));
         if (world.rng.combat.next() < dt * 16) {
           world.spawnParticleBurst(p.x, p.y, 26, 2, 0xe2e8f0, 40, 110, 2, 4.5, 0.14, 0.28, -40, 'dust', false);
         }

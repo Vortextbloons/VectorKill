@@ -46,7 +46,7 @@ export const afterburnerVaultBehavior: AbilityBehavior = {
 
     if (igniteRank > 0) {
       const launchR = 115 + igniteRank * 22;
-      dealRadialBurst(p.x, p.y, launchR, stats.damage * (0.9 * igniteRank), 0xff7a18, -1, 240, 120);
+      dealRadialBurst(p.x, p.y, launchR, stats.damage * (0.9 * igniteRank), 0xff7a18, -1, 200 + 40 * igniteRank, 80 + 40 * igniteRank);
       w.spawnDecal(p.x, p.y, launchR * 0.65, 0x27120a, 'scorch', 4.5, 0.48);
       w.spawnParticleBurst(p.x, p.y, 18, 16, 0xffd166, 90, 260, 2.2, 5.2, 0.18, 0.42, -160, 'ember', true);
       const cnt = w.spatialHash.queryRadius(p.x, p.y, launchR, w.queryScratch);
@@ -110,7 +110,8 @@ export const afterburnerVaultBehavior: AbilityBehavior = {
     const p = w.player;
     w.spawnParticleBurst(x, y, Math.max(8, p.z - 6), 3, 0xff8c24, 30, 120, 2, 5, 0.14, 0.28, 320, 'ember', true);
     w.spawnParticleBurst(x, y, Math.max(8, p.z - 2), 2, 0xfef08a, 15, 70, 1.4, 3, 0.1, 0.2, 260, 'spark', true);
-    if (w.getSkillRank('av_ab1_1') > 0 && Math.random() < 0.4) {
+    const vectorRank = w.getSkillRank('av_ab1_1');
+    if (vectorRank > 0 && Math.random() < 0.25 + vectorRank * 0.15) {
       w.spawnRingParticle(x, y, Math.max(10, p.z - 8), 8, 36, 0xfb923c, 0.18, true);
     }
 
@@ -197,7 +198,7 @@ export const afterburnerVaultBehavior: AbilityBehavior = {
       p.craterAftershockTimer = 0.28;
       p.craterAftershockX = x;
       p.craterAftershockY = y;
-      p.craterAftershockRadius = radius * 1.18;
+      p.craterAftershockRadius = radius * (1.1 + 0.08 * rimRank);
       p.craterAftershockDamage = stats.damage * (1.1 + rimRank * 0.45);
     }
 
@@ -225,7 +226,7 @@ export const afterburnerVaultBehavior: AbilityBehavior = {
       for (let k = 0; k < postCount; k++) {
         const u = postCount > 1 ? k / (postCount - 1) - 0.5 : 0;
         const a = baseA + u * 1.45;
-        w.spawnSlagPost(x + Math.cos(a) * (radius * 0.58), y + Math.sin(a) * (radius * 0.58), 24, 6.5);
+        w.spawnSlagPost(x + Math.cos(a) * (radius * 0.58), y + Math.sin(a) * (radius * 0.58), 24, 5.5 + rampartRank, 2 + 2 * rampartRank);
       }
     }
 

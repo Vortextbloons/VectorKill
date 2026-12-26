@@ -213,10 +213,10 @@ export function updateGaleShurikenCurve(world: WeaponWorld, proj: Projectile, dt
     }
   }
 
-  // Edge Balance rank 2+: spinning shurikens slice away 1 enemy shot on contact!
+  // Edge Balance rank 2+: spinning shurikens slice away 1 enemy shot on contact, wider guard per extra rank!
   const edgeRank = world.getSkillRank('gs_wpn_1');
   if (edgeRank >= 2 && !proj.shurikenWhipTimer && world.activeEnemyProjectileCount > 0) {
-    const defR = proj.radius + (proj.shurikenChakram ? 22 : 10);
+    const defR = proj.radius + (proj.shurikenChakram ? 22 : 10) + (edgeRank - 2) * 9;
     for (let ei = 0; ei < world.activeEnemyProjectileCount; ei++) {
       const ep = world.enemyProjectiles[ei]!;
       const dx = ep.x - proj.x;
@@ -239,7 +239,7 @@ export function updateGaleShurikenCurve(world: WeaponWorld, proj: Projectile, dt
     const toPy = p.y - proj.y;
     const backAng = Math.atan2(toPy, toPx);
     proj.angle = backAng;
-    proj.speed *= 1.25;
+    proj.speed *= 1.15 + returnRank * 0.1;
     proj.vx = Math.cos(backAng) * proj.speed;
     proj.vy = Math.sin(backAng) * proj.speed;
     proj.hitCount = 0;
@@ -258,8 +258,8 @@ export function updateGaleShurikenCurve(world: WeaponWorld, proj: Projectile, dt
         const dx = proj.x - e.x;
         const dy = proj.y - e.y;
         const d = Math.hypot(dx, dy) || 1;
-        e.vx += (dx / d) * 190 * (1 - e.displacementResist);
-        e.vy += (dy / d) * 190 * (1 - e.displacementResist);
+        e.vx += (dx / d) * (80 + 80 * returnRank) * (1 - e.displacementResist);
+        e.vy += (dy / d) * (80 + 80 * returnRank) * (1 - e.displacementResist);
       }
     }
   }
@@ -285,7 +285,9 @@ export function updateGaleShurikenCurve(world: WeaponWorld, proj: Projectile, dt
     const dirX = Math.cos(proj.angle);
     const dirY = Math.sin(proj.angle);
     const lateral = (p.vy * dirX - p.vx * dirY) / Math.max(220, p.moveSpeed);
-    const curveBoost = (orbitStacks > 0 ? 1 + orbitStacks * 0.22 : 1) * (proj.shurikenPincer ? 1.55 : 1);
+    const curveBoost =
+      (orbitStacks > 0 ? 1 + orbitStacks * 0.22 : 1) *
+      (proj.shurikenPincer ? 1.3 + 0.25 * world.getSkillRank('gs_wpn_2a') : 1);
     const curveRate = (proj.curveFactor ?? 2.65) * curveBoost * lateral;
     proj.angle += curveRate * dt;
     proj.vx = Math.cos(proj.angle) * proj.speed;
